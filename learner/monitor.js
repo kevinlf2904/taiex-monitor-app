@@ -211,7 +211,10 @@ async function monVerifyRun() {
     const days = monDays().filter(d => monVerifyDue(d)), need = new Map();
     for (const d of days) for (const e of Object.values(monDayE(d))) if (!e.verify && MON_VTYPES.includes(e.type)) need.set(e.code, [...(need.get(e.code) || []), d]);
     const K = (W.monK ||= {});
-    for (const c of need.keys()) if (!K[c]) { try { K[c] = (await getJ(`/api/kline?code=${c === "T00" ? encodeURIComponent("加權") : encodeURIComponent(c)}&months=2`))?.data || []; } catch { K[c] = null; } }
+    // 快取裡已經有要驗證的那幾天才沿用；缺任何一天（日 K 還沒更新）就重抓，按「重新驗證」才抓得到新資料（Codex 審查 #369 P2）
+    const hasDays = c => Array.isArray(K[c]) && need.get(c).every(d => K[c].some(x => String(x.d).slice(0, 10) === d));
+    // 重抓時也要略過瀏覽器的日 K 快取（getJ 在 W.fresh 期間不讀快取），不然拿到的還是舊的那份
+    for (const c of need.keys()) if (!hasDays(c)) { const re = Array.isArray(K[c]), f0 = W.fresh; if (re) W.fresh = Math.max(+W.fresh || 0, Date.now() + 15000); try { K[c] = (await getJ(`/api/kline?code=${c === "T00" ? encodeURIComponent("加權") : encodeURIComponent(c)}&months=2`))?.data || []; } catch { K[c] = null; } finally { if (re) W.fresh = f0; } }
     for (const d of days) {
       const E = monDayE(d), closes = {};
       for (const c of new Set(Object.values(E).map(e => e.code))) { const b = (K[c] || []).find(x => String(x.d).slice(0, 10) === d); if (b?.c > 0) closes[c] = b.c; }
