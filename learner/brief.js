@@ -1589,7 +1589,9 @@ function tdAdrHtml() {
   // 各來源的時間：TSM 是美股收盤（前一個美股交易日），2330 可能是盤中價，兩者不是同一時點時標「非同步報價」（Codex 審查 #368 P2）
   const usD = W.bf?.us?.dataDate || W.bf?.us?.date || "", q2 = W.quotes?.get?.("2330"), twD = adrNum(twq) ? `${q2?.date || ""}${q2?.time ? " " + String(q2.time).slice(0, 5) : ""}`.trim() : H?.ok && H.w.length ? String(H.w[H.w.length - 1].d).slice(0, 10) : "";
   const async_ = !!(usD && twD && twD.slice(0, 10) !== usD);
-  const src = `<span class="note td-adr-src">TSM：${usD ? esc(usD) + " 美股收盤" : "日期未提供"}・2330：${twD ? esc(twD) + (adrNum(twq) ? "" : " 收盤") : "—"}・匯率：最新報價${async_ ? `・<b class="lgwarn">非同步報價</b>（美股收盤和台股價格不是同一時點，只供參考）` : ""}</span>`;
+  // 匯率列沒有自己的日期，用全球行情這次抓取的時間（台北時間；Antigravity 驗證 #368 備註）
+  const fxIso = W.gl?.sourceFetchedAt, fxAt = fxIso && !isNaN(Date.parse(fxIso)) ? new Date(Date.parse(fxIso) + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "";
+  const src = `<span class="note td-adr-src">TSM：${usD ? esc(usD) + " 美股收盤" : "日期未提供"}・2330：${twD ? esc(twD) + (adrNum(twq) ? "" : " 收盤") : "—"}・匯率：${fxAt ? `${esc(fxAt)} 抓取` : "最新報價"}${async_ ? `・<b class="lgwarn">非同步報價</b>（美股收盤和台股價格不是同一時點，只供參考）` : ""}</span>`;
   const hist = H?.busy ? `<span class="note">載入近一年…</span>` : H?.err ? `<span class="note">近一年資料載入失敗（${esc(H.err)}）</span> <button type="button" class="linkbtn" data-tx="adrh">再試一次</button>`
     : R && !R.short ? `<span class="note">近一年（${R.from}～${R.to}，${R.n} 天）：${pc(R.lo)}～${pc(R.hi)}，中位數 ${pc(R.med)}；目前高於 ${Math.round(R.pct * 100)}% 的日子${R.pct >= 0.9 ? "，偏高" : R.pct <= 0.1 ? "，偏低" : ""}</span>`
     : R?.short ? `<span class="note">近一年能配對的日子只有 ${R.n} 天，不算區間${R.fxStale ? `（另有 ${R.fxStale} 天匯率斷更超過 ${ADR_FX_GAP} 天，不算）` : ""}。</span>` : W.off ? "" : `<button type="button" class="linkbtn" data-tx="adrh">看近一年溢價區間 ›</button>`;

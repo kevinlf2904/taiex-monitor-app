@@ -317,6 +317,9 @@ test("全球總經：台積電 ADR 溢價與近一年區間", async () => {
     let t = await p.textContent("#lx [data-adr]");
     assert.match(t, /\+18\.6%/, "190 × 31.2 ÷ 5 ÷ 1000 − 1"); assert.match(t, /2330 1,000 元/); assert.equal(hits, 0, "按了才抓歷史");
     assert.match(t, /TSM：2026-10-23 美股收盤/, "標出各來源時間（Codex 審查 #368 P2）");
+    // 匯率帶出全球行情的抓取時間（台北時間）；沒有時寫「最新報價」
+    await p.evaluate(() => { W.gl = { ...(W.gl || {}), sourceFetchedAt: "2026-10-26T01:30:00Z" }; renderList(); });
+    await p.waitForFunction(() => /匯率：2026-10-26 09:30 抓取/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
     await p.click('#lx [data-tx="adrh"]');
     await p.waitForFunction(() => /近一年（/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
     t = await p.textContent("#lx [data-adr]");
