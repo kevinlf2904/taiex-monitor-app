@@ -141,6 +141,9 @@ test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少
   assert.ok(R.lo <= R.med && R.med <= R.hi); assert.equal(R.pct, 1, "沒給目前值就用最後一天");
   assert.ok(adrPremHist(K(() => 100), K(() => 30), K(() => 600).slice(0, 40)).short, "少於 60 天不算區間");
   assert.equal(adrPremHist(K(() => 100), K(() => 30), K(() => 600), -1).pct, 0, "目前值比整年都低");
+  // 匯率斷更（Codex 審查 #368 P2）：匯率只有前 10 天，之後最多沿用 7 個日曆天，再之後的日子不算
+  const Rs = adrPremHist(K(() => 100), K(() => 30).slice(0, 10), K(() => 600));
+  assert.equal(Rs.short, true); assert.equal(Rs.n, 17, "第 1～10 天＋沿用 7 天"); assert.equal(Rs.fxStale, 53, "其餘 53 天匯率太舊，不算");
 });
 test("所有策略回測合理性", () => {
   const E = engine(), ids = Object.keys(E.STRAT_DEFS); let n = 0;

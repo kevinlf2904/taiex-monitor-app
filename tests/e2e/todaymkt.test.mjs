@@ -316,11 +316,15 @@ test("全球總經：台積電 ADR 溢價與近一年區間", async () => {
     await p.waitForFunction(() => document.querySelector("#lx [data-adr]"), null, { timeout: 15000 });
     let t = await p.textContent("#lx [data-adr]");
     assert.match(t, /\+18\.6%/, "190 × 31.2 ÷ 5 ÷ 1000 − 1"); assert.match(t, /2330 1,000 元/); assert.equal(hits, 0, "按了才抓歷史");
+    assert.match(t, /TSM：2026-10-23 美股收盤/, "標出各來源時間（Codex 審查 #368 P2）");
     await p.click('#lx [data-tx="adrh"]');
     await p.waitForFunction(() => /近一年（/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
     t = await p.textContent("#lx [data-adr]");
     // 2330 從 1000 漲到 1079：溢價 +18.6% → +9.9%，目前 +18.6% 是最高的那一天
     assert.match(t, /80 天/); assert.match(t, /\+9\.9%～\+18\.6%/); assert.match(t, /高於 100%/); assert.match(t, /偏高/);
+    // 缺 TSM 報價：不整段消失，寫出缺什麼
+    await p.evaluate(() => { W.bf.us.megas = []; renderList(); });
+    await p.waitForFunction(() => /資料不足：沒有 TSM 報價/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
     assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
   }
 });

@@ -1553,19 +1553,22 @@ function tdMacSum() {
    只是兩地價差的參考：ADR 長期有溢價（外資持股上限、交易時間、流動性），不代表隔天台股會補漲或補跌。 */
 const ADR_RATIO = 5, adrNum = v => typeof v === "number" && isFinite(v) && v > 0;
 const adrPrem = (tsm, fx, tw) => (adrNum(tsm) && adrNum(fx) && adrNum(tw) ? (tsm * fx) / ADR_RATIO / tw - 1 : null);
+// 匯率缺日最多沿用前 ADR_FX_GAP 個日曆天（約 5 個交易日）；匯率資料斷更久的日子不算，免得用好幾週前的舊匯率（Codex 審查 #368 P2）
+const ADR_FX_GAP = 7, adrDays = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 function adrPremHist(Dt, Df, Dw, cur = null) {
   const m = D => new Map((D || []).filter(b => b && b.d && adrNum(b.c)).map(b => [String(b.d).slice(0, 10), b.c]));
   const T = m(Dt), F = m(Df), Wm = m(Dw), fd = [...F.keys()].sort(), S = [];
-  let k = -1;
+  let k = -1, fxStale = 0;
   for (const d of [...Wm.keys()].sort()) {
     while (k + 1 < fd.length && fd[k + 1] <= d) k++;
     if (k < 0 || !T.has(d)) continue;
+    if (adrDays(fd[k], d) > ADR_FX_GAP) { fxStale++; continue; }
     const p = adrPrem(T.get(d), F.get(fd[k]), Wm.get(d)); if (p != null) S.push([d, p]);
   }
-  if (S.length < 60) return { n: S.length, short: true };
+  if (S.length < 60) return { n: S.length, short: true, fxStale };
   const v = S.map(x => x[1]).sort((a, b) => a - b), q = f => { const x = (v.length - 1) * f, i = Math.floor(x); return v[i] + (v[Math.min(i + 1, v.length - 1)] - v[i]) * (x - i); };
   const now = cur ?? S[S.length - 1][1];
-  return { n: S.length, from: S[0][0], to: S[S.length - 1][0], lo: v[0], hi: v[v.length - 1], med: q(0.5), p10: q(0.1), p90: q(0.9), now, pct: v.filter(x => x <= now).length / v.length, last: S[S.length - 1] };
+  return { n: S.length, from: S[0][0], to: S[S.length - 1][0], lo: v[0], hi: v[v.length - 1], med: q(0.5), p10: q(0.1), p90: q(0.9), now, pct: v.filter(x => x <= now).length / v.length, last: S[S.length - 1], fxStale };
 }
 async function adrHistLoad() {
   if (W.adrH?.busy) return; W.adrH = { busy: true }; renderList();
@@ -1578,15 +1581,20 @@ async function adrHistLoad() {
 }
 function tdAdrHtml() {
   const tsm = (W.bf?.us?.megas || []).find(x => x.code === "TSM"), fx = tdGlRows().find(r => r.c === "TWD=X")?.px, H = W.adrH;
-  if (!adrNum(tsm?.price) || !adrNum(fx)) return "";
+  // 缺 TSM 或匯率時不整段消失，寫出缺什麼（Codex 審查 #368 P2）；美股資料還沒載入時先不顯示
+  if (!adrNum(tsm?.price) || !adrNum(fx)) return W.bf?.us ? `<div class="td-adr" data-adr><span class="note">台積電 ADR 溢價</span><b class="num">—</b><span class="note">資料不足：${[!adrNum(tsm?.price) && "沒有 TSM 報價", !adrNum(fx) && "沒有美元兌台幣匯率"].filter(Boolean).join("、")}，算不出溢價。</span></div>` : "";
   const twq = W.quotes?.get?.("2330")?.price, tw = adrNum(twq) ? twq : H?.ok ? H.twLast : null, p = adrPrem(tsm.price, fx, tw);
   const pc = x => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
   const R = H?.ok ? adrPremHist(H.t, H.f, H.w, p) : null;
+  // 各來源的時間：TSM 是美股收盤（前一個美股交易日），2330 可能是盤中價，兩者不是同一時點時標「非同步報價」（Codex 審查 #368 P2）
+  const usD = W.bf?.us?.dataDate || W.bf?.us?.date || "", q2 = W.quotes?.get?.("2330"), twD = adrNum(twq) ? `${q2?.date || ""}${q2?.time ? " " + String(q2.time).slice(0, 5) : ""}`.trim() : H?.ok && H.w.length ? String(H.w[H.w.length - 1].d).slice(0, 10) : "";
+  const async_ = !!(usD && twD && twD.slice(0, 10) !== usD);
+  const src = `<span class="note td-adr-src">TSM：${usD ? esc(usD) + " 美股收盤" : "日期未提供"}・2330：${twD ? esc(twD) + (adrNum(twq) ? "" : " 收盤") : "—"}・匯率：最新報價${async_ ? `・<b class="lgwarn">非同步報價</b>（美股收盤和台股價格不是同一時點，只供參考）` : ""}</span>`;
   const hist = H?.busy ? `<span class="note">載入近一年…</span>` : H?.err ? `<span class="note">近一年資料載入失敗（${esc(H.err)}）</span> <button type="button" class="linkbtn" data-tx="adrh">再試一次</button>`
     : R && !R.short ? `<span class="note">近一年（${R.from}～${R.to}，${R.n} 天）：${pc(R.lo)}～${pc(R.hi)}，中位數 ${pc(R.med)}；目前高於 ${Math.round(R.pct * 100)}% 的日子${R.pct >= 0.9 ? "，偏高" : R.pct <= 0.1 ? "，偏低" : ""}</span>`
-    : R?.short ? `<span class="note">近一年能配對的日子只有 ${R.n} 天，不算區間。</span>` : W.off ? "" : `<button type="button" class="linkbtn" data-tx="adrh">看近一年溢價區間 ›</button>`;
+    : R?.short ? `<span class="note">近一年能配對的日子只有 ${R.n} 天，不算區間${R.fxStale ? `（另有 ${R.fxStale} 天匯率斷更超過 ${ADR_FX_GAP} 天，不算）` : ""}。</span>` : W.off ? "" : `<button type="button" class="linkbtn" data-tx="adrh">看近一年溢價區間 ›</button>`;
   return `<div class="td-adr" data-adr><span class="note">台積電 ADR 溢價</span><b class="num ${p == null ? "" : cls(p)}">${p == null ? "—" : pc(p)}</b>
-    <span class="note">TSM ${(+tsm.price).toFixed(2)} 美元 × ${(+fx).toFixed(3)} ÷ 5${tw ? ` vs 2330 ${(+tw).toLocaleString()} 元${adrNum(twq) ? "" : "（最近收盤）"}` : "；還沒有 2330 的價格"}</span>${hist}</div>`;
+    <span class="note">TSM ${(+tsm.price).toFixed(2)} 美元 × ${(+fx).toFixed(3)} ÷ 5${tw ? ` vs 2330 ${(+tw).toLocaleString()} 元${adrNum(twq) ? "" : "（最近收盤）"}` : "；還沒有 2330 的價格"}</span>${src}${hist}</div>`;
 }
 function tdMacBody() {
   // 國際行情由 V2「全球總經」工作區按需載入；不在今日市場初次渲染時額外抓取。
