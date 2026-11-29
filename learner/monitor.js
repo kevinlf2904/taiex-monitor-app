@@ -32,15 +32,16 @@ function monAudit(Q, codes, today, now = Date.now()) {
 const monAuditTxt = a => Object.entries(a?.bad || {}).map(([k, L]) => `${MON_BAD[k] || k} ${L.length} 檔`).join("、");
 // 一輪偵測：Q＝報價 Map（代號 → quote）、ctx＝{ today, codes: [{ c, hold }]（沒給 hold＝伺服器巡檢，標題不分庫存／自選）, plan（今日市場的推演快照）, prevPx（上一輪的價格）, names, now }
 // 回傳候選事件 [{ id, type, code, dir, level, sev, title, msg, px, pct }]，還沒有和既有事件合併
-/* 同時段量能：過去 20 個交易日（5 分 K）每天到某個時間的累積成交量取中位數，當成這個時間的「平常量」；
+/* 同時段量能：過去 20 個交易日（5 分 K，優先用富果：含開盤集合競價，和今天的累積量同口徑）每天到某個時間的累積成交量取中位數，當成這個時間的「平常量」；
    今天到同一時間的累積量 ÷ 平常量 ＝ 同時段量比。開盤前 15 分鐘量太少不判斷，平常量不到 MON_VOL_MIN 張（冷門股）也不判斷。 */
 const MON_VOL = [3, 5], MON_VOL_MIN = 200, MON_VOL_DAYS = 20, MON_VOL_FROM = "09:15";
 const monHm = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null; };
 const monSlotEnd = t => { const [h, m] = t.split(":").map(Number), x = h * 60 + m + 5; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; }; // 5 分 K 的 t 是開始時間
 function monVolBase(bars, days = MON_VOL_DAYS) {
-  const by = new Map(); for (const b of bars || []) { if (!b?.d || !b.t || !(b.v >= 0)) continue; (by.get(b.d) || by.set(b.d, []).get(b.d)).push(b); }
+  const by = new Map(); for (const b of bars || []) { if (!b?.d || !b.t || !(Number.isFinite(b.v) && b.v >= 0)) continue; /* null（缺量）不能當 0 量 */ (by.get(b.d) || by.set(b.d, []).get(b.d)).push(b); }
   // 先排除開盤那根沒有資料的日子（累積量會偏低），再取最近 days 個有效交易日（Codex 審查 #373 P2：不能先截再篩，會少於 20 天）
-  const D = [...by.keys()].sort().map(d => by.get(d).sort((a, b) => a.t.localeCompare(b.t))).filter(L => L.some(b => b.t.slice(0, 5) === "09:00")).slice(-days); // 一定要有 09:00 那根（有盤前 08:55 但缺 09:00 的不算；Codex 複審 #373 P2）
+  const D = [...by.keys()].sort().map(d => by.get(d).sort((a, b) => a.t.localeCompare(b.t))).filter(L => L.some(b => b.t.slice(0, 5) === "09:00" && b.v > 0)).slice(-days); // 一定要有 09:00 那根（有盤前 08:55 但缺 09:00 的不算；Codex 複審 #373 P2），而且有量：
+  // 今天的累積量含開盤集合競價，Yahoo 有些日子 09:00 那根是 0（不含集合競價），這種日子早盤平常量偏低、量比偏高，不列入（#376）
   if (D.length < 5) return null;
   // 每天從 09:00 起連續、沒缺的 5 分 K 到哪裡為止：缺了中間某根，那根之後的時間點這天不列入（不能把缺的當成 0 量，會讓平常量偏低）
   const okTo = L => { const T = new Set(L.map(b => b.t.slice(0, 5))); let e = "09:00"; while (T.has(e)) e = monSlotEnd(e); return e; };
@@ -186,7 +187,7 @@ async function monTick(now = Date.now()) {
 const MON_VB_PER = 4;
 async function monVolLoad(codes, today) {
   const V = (W.monVB ||= {}), need = codes.filter(c => V[c]?.d !== today).slice(0, MON_VB_PER);
-  await Promise.all(need.map(async c => { try { const j = await getJ(`/api/intraday?code=${encodeURIComponent(c)}&tf=5&before=${today}`); V[c] = { d: today, B: j?.ok === false ? null : monVolBase(j?.bars) }; } catch { V[c] = { d: today, B: null }; } }));
+  await Promise.all(need.map(async c => { try { const j = await getJ(`/api/intraday?code=${encodeURIComponent(c)}&tf=5&before=${today}&src=fugle`); V[c] = { d: today, B: j?.ok === false ? null : monVolBase(j?.bars) }; } catch { V[c] = { d: today, B: null }; } }));
 }
 // 伺服器巡檢的事件（/api/sync?op=mon），2 分鐘拿一次；拿不到就算了，這台照樣自己偵測
 const MON_SRV_EVERY = 120e3;
@@ -208,7 +209,7 @@ function monPage() {
     <p class="note mon-srv">${esc(monSrvState(M.runs)[1])}</p>
     <p class="note">監控範圍：大盤＋自選 ${codes.filter(x => !x.hold).length} 檔＋台股庫存 ${codes.filter(x => x.hold).length} 檔，每 20 秒一次${M.okAt ? `・最後成功 ${monTime(M.okAt)}` : ""}${M.fails ? `・連續失敗 ${M.fails} 次` : ""}。只推「■ 警示」到這台裝置（同一檔 15 分鐘最多一則、每天最多 20 則）；到價、指標提醒照原本的方式通知，這裡一起記錄。</p>
     ${L.length ? `<ul class="mon-list">${L.map(row).join("")}</ul>` : `<p class="note mon-empty">${empty}</p>`}
-    <details class="dh-more"><summary>怎麼判斷的</summary><p class="note">大盤漲跌超過 1%、2%、3%；自選與庫存漲跌超過 5%、7% 或漲跌停；自選與庫存到目前的累積成交量是最多近 20 個交易日同一時間中位數的 3 倍、5 倍以上（09:15 以後，平常量 200 張以上才算；只記錄、不推播；實際天數看抓得到的 5 分 K，目前多半約 14 日，事件裡會寫「近 N 日」；當天累積量含開盤集合競價、歷史 5 分 K 不含，早盤倍數可能偏高）；加權穿越今日市場的推估分水嶺、支撐、壓力。同一檔同一方向一天只開一件，幅度變大時更新同一件。報價超過 3 分鐘沒更新、不是今天的、或只是估價時不判斷。事件只代表行情達到條件，不代表原因，也不是買賣建議。事件存在這台裝置 20 天，不會雲端同步。伺服器巡檢開著時，關掉頁面也會檢查（GitHub 排程，約每 5–15 分鐘），它找到的標「伺服器」；在「工具 → 提醒」勾「盤中警示」並綁定 Telegram，會收到「■ 警示」。</p></details>
+    <details class="dh-more"><summary>怎麼判斷的</summary><p class="note">大盤漲跌超過 1%、2%、3%；自選與庫存漲跌超過 5%、7% 或漲跌停；自選與庫存到目前的累積成交量是近 20 個交易日同一時間中位數的 3 倍、5 倍以上（09:15 以後，平常量 200 張以上才算；只記錄、不推播；歷史量用富果 5 分 K，和當天累積量一樣含開盤集合競價；富果抓不到時改用 Yahoo，開盤那根沒有量的日子不列入，天數可能不到 20 日，事件裡會寫實際的「近 N 日」）；加權穿越今日市場的推估分水嶺、支撐、壓力。同一檔同一方向一天只開一件，幅度變大時更新同一件。報價超過 3 分鐘沒更新、不是今天的、或只是估價時不判斷。事件只代表行情達到條件，不代表原因，也不是買賣建議。事件存在這台裝置 20 天，不會雲端同步。伺服器巡檢開著時，關掉頁面也會檢查（GitHub 排程，約每 5–15 分鐘），它找到的標「伺服器」；在「工具 → 提醒」勾「盤中警示」並綁定 Telegram，會收到「■ 警示」。</p></details>
   </section>`;
   return { h, note: "盤中監控只在這個頁面開著、在前景時偵測；關掉或切到 K線學堂、存股就暫停。" };
 }
