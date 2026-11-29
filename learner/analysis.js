@@ -428,7 +428,9 @@ const TAX_BOND_FREE = { from: "2017-01-01", until: "2026-12-31" };
 const taxOf = (c, d) => { if (/^00\d+B$/.test(c || "")) { const x = d ? String(d).slice(0, 10) : ""; return x && (x < TAX_BOND_FREE.from || x > TAX_BOND_FREE.until) ? 0.001 : 0; } return /^00/.test(c || "") ? 0.001 : undefined; };
 // 回測用：依賣出那根 K 棒的日期查稅率（backtest 的 opt.tax 可以是函式）。
 // K 棒缺日期或日期格式不對時，不能當成停徵期間（會讓回測成本偏低）：保守用停徵期間外的稅率（Codex 審查 #366 P2）
-const taxAt = c => d => taxOf(c, /^\d{4}-\d{2}-\d{2}/.test(String(d ?? "")) ? d : "9999-12-31") ?? TAX;
+// 日期要是真的日曆日（例如 2026-02-31、13 月都不算），可以帶時間（"2026-03-02 09:05"、"2026-03-02T09:05"），其他字尾不算（Codex 複審 #366 P2）
+const taxDateOk = d => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(String(d ?? "")); if (!m) return false; const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return t.getUTCFullYear() === +m[1] && t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3]; };
+const taxAt = c => d => taxOf(c, taxDateOk(d) ? d : "9999-12-31") ?? TAX;
 function backtest(D, sigs, opt = {}) {
   const cap = opt.capital || 1e6, lot = opt.lot || 1, useBuy = opt.useBuy !== false, useSell = opt.useSell !== false, skip = opt.skip || new Set();
   // 手續費與證交稅都是無條件捨去；ETF 證交稅 0.1%。opt.fee 手續費率（預設 0.1425%，可以乘上券商折扣）、opt.minFee 每筆最低手續費（預設 20 元）、opt.slip 每邊滑價（小數，買進價往上加、賣出價往下扣）
