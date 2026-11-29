@@ -1963,12 +1963,15 @@ test("盤中監控 同時段量能：近 20 日同時間累積量中位數、09:
   const B = monVolBase(bars); assert.equal(B.n, 20, "先排除開盤沒資料的第 22 天，再取最近 20 個有效交易日（第 2～21 天；Codex 審查 #373 P2）");
   assert.deepEqual(J(B.S), { "09:05": 100, "09:10": 150, "09:15": 200, "09:20": 315 }, "09:20 的累積量＝200 ＋ k×10，第 2～21 天（20 天）的中位數是第 11、12 天的平均 → 315");
   assert.equal(monVolRatio(B, 900, "09:14:59"), null, "09:15 以前不判斷");
-  assert.deepEqual(J(monVolRatio(B, 600, "09:17:30")), { ratio: 3, base: 200, at: "09:15" });
+  assert.deepEqual(J(monVolRatio(B, 600, "09:17:30")), { ratio: 3, base: 200, at: "09:15", n: 20 });
   assert.equal(monVolRatio({ n: 20, S: { "09:15": 150 } }, 900, "09:20"), null, "平常量不到 200 張不判斷");
   assert.equal(monVolBase(bars.slice(0, 12)), null, "不到 5 天不算");
+  // 有盤前 08:55 但缺 09:00 的日子不是有效開盤日，不佔 20 天的名額（Codex 複審 #373 P2）
+  const pre = bars.map(b => (b.d === "2026-10-21" && b.t === "09:00" ? { ...b, t: "08:55" } : b)), P = monVolBase(pre);
+  assert.equal(P.n, 20, "排除第 21 天後往前補第 1 天"); assert.deepEqual([P.N["09:05"], P.N["09:20"]], [20, 20]);
   // 缺中間的 5 分 K（Codex 審查 #373 P2）：第 21 天只剩 09:00、09:15，這天只列入 09:05 的平常量，09:10 以後不列入（不當成 0 量）
   const gap = bars.filter(b => !(b.d === "2026-10-21" && (b.t === "09:05" || b.t === "09:10"))), G = monVolBase(gap);
-  assert.equal(G.n, 20); assert.equal(G.S["09:05"], 100); assert.equal(G.S["09:20"], 310, "09:20 只用第 2～20 天（19 天）→ 中位數第 11 天 310，不被缺漏那天（只剩 09:00、09:15 的 k=21）拉低");
+  assert.equal(G.n, 20); assert.equal(G.S["09:05"], 100); assert.deepEqual([G.N["09:05"], G.N["09:20"]], [20, 19], "每個時間點實際用了幾天"); assert.equal(G.S["09:20"], 310, "09:20 只用第 2～20 天（19 天）→ 中位數第 11 天 310，不被缺漏那天（只剩 09:00、09:15 的 k=21）拉低");
   const today = "2026-10-26", now = Date.parse("2026-10-26T09:20:30+08:00"), q = (code, vol) => ({ code, price: 101, prev: 100, chgPct: 1, vol, date: today, time: "09:20:00" });
   const Q = new Map([["T00", { ...q("T00"), price: 100, chgPct: 0 }], ["2330", q("2330", 1000)], ["2317", q("2317", 1800)], ["1101", q("1101", 300)]]);
   const ev = monScan(Q, { today, now, codes: [{ c: "2330", hold: true }, { c: "2317", hold: false }, { c: "1101", hold: false }], vb: { 2330: B, 2317: B } });
