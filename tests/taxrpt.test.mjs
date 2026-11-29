@@ -66,3 +66,13 @@ test("資料不完整（Codex 審查 #371 P1）：同年度有錯誤或沒套用
   // 待對帳的持股也算不完整
   assert.equal(T.build({ L: { ...L, pendingCount: 2 }, txs: TXS, year: "2025" }).incomplete.pending, 2);
 });
+
+test("資料不完整（Codex 複審 #371 P2）：只有 reconcile.pendingSymbols、市場不明的持股，也要標出來並寫進 CSV", () => {
+  // 沒有 pendingCount，只有對帳結果裡的待對帳代號
+  const R1 = T.build({ L: { ...J(L), pendingCount: undefined, reconcile: { pendingSymbols: ["0050", "2330"] } }, txs: TXS, year: "2025" });
+  assert.equal(R1.incomplete.pending, 2); assert.equal(R1.incomplete.any, true); assert.match(T.toCSV(R1), /資料不完整/);
+  // 市場不是 tw／us 的持股：列入 unknown，並標資料不完整
+  const L2 = J(L); L2.positions.push({ symbol: "XXX", market: "other", currency: "EUR", history: [{ date: "2025-05-01", realized: 100 }] });
+  const R2 = T.build({ L: L2, txs: TXS, year: "2025" });
+  assert.equal(R2.incomplete.unknown, 1); assert.deepEqual(J(R2.unknown), ["XXX"]); assert.equal(R2.incomplete.any, true); assert.match(T.toCSV(R2), /資料不完整/);
+});
