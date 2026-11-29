@@ -426,8 +426,9 @@ const btKey = s => `${s.i}${s.side}`;
 // d（YYYY-MM-DD，可帶時間）：賣出日期；停徵期間外的債券 ETF 照 ETF 0.1%。沒給日期時視為在停徵期間內（和以前一樣）。延長修法三讀後只要改 TAX_BOND_FREE.until（#356）
 const TAX_BOND_FREE = { from: "2017-01-01", until: "2026-12-31" };
 const taxOf = (c, d) => { if (/^00\d+B$/.test(c || "")) { const x = d ? String(d).slice(0, 10) : ""; return x && (x < TAX_BOND_FREE.from || x > TAX_BOND_FREE.until) ? 0.001 : 0; } return /^00/.test(c || "") ? 0.001 : undefined; };
-// 回測用：依賣出那根 K 棒的日期查稅率（backtest 的 opt.tax 可以是函式）
-const taxAt = c => d => taxOf(c, d) ?? TAX;
+// 回測用：依賣出那根 K 棒的日期查稅率（backtest 的 opt.tax 可以是函式）。
+// K 棒缺日期或日期格式不對時，不能當成停徵期間（會讓回測成本偏低）：保守用停徵期間外的稅率（Codex 審查 #366 P2）
+const taxAt = c => d => taxOf(c, /^\d{4}-\d{2}-\d{2}/.test(String(d ?? "")) ? d : "9999-12-31") ?? TAX;
 function backtest(D, sigs, opt = {}) {
   const cap = opt.capital || 1e6, lot = opt.lot || 1, useBuy = opt.useBuy !== false, useSell = opt.useSell !== false, skip = opt.skip || new Set();
   // 手續費與證交稅都是無條件捨去；ETF 證交稅 0.1%。opt.fee 手續費率（預設 0.1425%，可以乘上券商折扣）、opt.minFee 每筆最低手續費（預設 20 元）、opt.slip 每邊滑價（小數，買進價往上加、賣出價往下扣）
