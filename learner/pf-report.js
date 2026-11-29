@@ -48,7 +48,8 @@ function rptTaxHtml(L, txs, fx) {
   if (typeof KLTaxRpt === "undefined") return "";
   const Y = KLTaxRpt.years(txs), y = rptTaxYear(txs), R = KLTaxRpt.build({ L, txs, year: y, fx }); W.rptTax = { L, txs, fx, y };
   const tw = v => lgMoney(v, "TWD"), us = v => lgMoney(v, "USD"), sg = (v, c) => lgSgn(v, c), kv = (k, v, sub = "") => `<div><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
-  const O = R.overseas;
+  const O = R.overseas, I = R.incomplete || {};
+  const warn = I.any ? `<p class="note lgwarn rpttx-incomplete" role="alert">⚠︎ 資料不完整：${[I.errors && `${I.errors} 筆交易有錯誤`, I.notApplied && `${I.notApplied} 筆交易沒有套用`, I.pending && `${I.pending} 檔待對帳`, I.unknown && `${I.unknown} 檔看不出市場`].filter(Boolean).join("、")}。下面只是<b>部分彙整</b>，不能當成完整的年度數字；先到「交易紀錄」處理錯誤或對帳。</p>` : "";
   const body = R.empty ? `<p class="note">${esc(y)} 年沒有股利、賣出或手續費紀錄。</p>` : `
     <h6 class="rpttx-h">台股</h6><div class="rptkv">${kv("現金股利（總額）", tw(R.tw.divGross), `${R.tw.divN} 筆・已扣 ${tw(R.tw.divTax)}（多半是二代健保）`) + kv("已實現損益", sg(R.tw.realized, "TWD"), "證券交易所得目前停徵所得稅，只供對帳") + kv("手續費／證交稅", `${tw(R.tw.fees)}／${tw(R.tw.tradeTax)}`)}</div>
     <h6 class="rpttx-h">美股</h6><div class="rptkv">${kv("股息（總額）", us(R.us.divGross), `${R.us.divN} 筆・預扣 ${us(R.us.divTax)}`) + kv("已實現損益", sg(R.us.realized, "USD"), `獲利 ${us(R.us.gain)}・虧損 ${us(-R.us.loss)}（同年度可互抵）`) + kv("海外所得（估）", O.twd == null ? `${us(O.usd)}` : tw(O.twd), O.twd == null ? "沒有匯率，沒換算台幣" : O.over ? `超過 ${(O.min / 1e4).toLocaleString()} 萬：要計入基本所得額` : `未達 ${(O.min / 1e4).toLocaleString()} 萬：不用計入基本所得額`)}</div>
@@ -56,7 +57,7 @@ function rptTaxHtml(L, txs, fx) {
     ${R.rows.length ? `<div class="rptwrap"><table class="rpttbl rpttx-tbl"><thead><tr><th>股票</th><th>股利總額</th><th>已扣</th><th>已實現</th></tr></thead><tbody>${R.rows.map(r => `<tr><td>${esc(nameOf(r.symbol))} <small class="note">${esc(r.symbol)}</small></td><td>${r.divGross ? lgMoney(r.divGross, r.currency) : "—"}</td><td>${r.divTax ? lgMoney(r.divTax, r.currency) : "—"}</td><td class="${r.realized > 0 ? "up" : r.realized < 0 ? "down" : ""}">${r.realized ? sg(r.realized, r.currency) : "—"}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
   return `<h5 class="pfh">年度報稅彙整</h5>
     <div class="lgbar rpttx-bar">${Y.length > 1 ? `<span class="seg sm" role="group" aria-label="年度">${Y.slice(0, 6).map(v => `<button type="button" data-rpttx="${v}" aria-pressed="${v === y}">${v}</button>`).join("")}</span>` : `<span class="note">${esc(y)} 年</span>`}${R.empty ? "" : `<button type="button" class="btn sm" data-rpttx-csv>下載 CSV</button>`}</div>
-    ${body}
+    ${warn}${body}
     <p class="note">只整理帳本有記的交易：股利以交易金額為總額，「稅」欄當作已扣款；美股換算用目前匯率${fx ? `（${(+fx).toFixed(3)}）` : ""}，申報時依國稅局規定的匯率。最低稅負制的扣除額、股利所得合併或分開計稅請看存股頁的「實拿股息試算」與國稅局當年公告；扣繳憑單、券商對帳單才是申報依據，這裡不是報稅建議。</p>`;
 }
 document.addEventListener("click", e => {

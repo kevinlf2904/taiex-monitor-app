@@ -41,13 +41,18 @@
       if (t.type === "sell" && num(t.shares) && num(t.price)) m.sold += t.shares * t.price;
     }
     for (const m of Object.values(M)) for (const k of Object.keys(m)) m[k] = k === "divN" ? m[k] : r2(m[k]);
+    // 資料完整度（Codex 審查 #371 P1）：這一年有錯誤或沒套用的交易、有待對帳的持股、市場不明的持股時，上面的數字只是部分彙整，要明確標出來
+    const bad = ((L && L.txs) || []).filter(x => x && (!x.applied || (x.errors && x.errors.length)) && (yearOf(x.tx && x.tx.date) === Y || !yearOf(x.tx && x.tx.date)));
+    const pending = num(L && L.pendingCount) ? L.pendingCount : 0, recon = (L && L.reconcile && L.reconcile.pendingSymbols && L.reconcile.pendingSymbols.length) || 0;
+    const incomplete = { errors: bad.filter(x => x.errors && x.errors.length).length, notApplied: bad.filter(x => !(x.errors && x.errors.length)).length, pending: Math.max(pending, recon), unknown: unknown.length };
+    incomplete.any = !!(incomplete.errors || incomplete.notApplied || incomplete.pending || incomplete.unknown);
     const usOverseas = M.us.divGross + Math.max(0, M.us.realized), rate = num(fx) && fx > 0 ? fx : null;
     const overseasTWD = rate ? Math.round(usOverseas * rate) : null;
     return {
       v: VERSION, year: Y, tw: M.tw, us: M.us,
       rows: [...rows.values()].map(r => ({ ...r, divGross: r2(r.divGross), divTax: r2(r.divTax), realized: r2(r.realized) })).sort((a, b) => a.market.localeCompare(b.market) || (b.divGross + Math.abs(b.realized)) - (a.divGross + Math.abs(a.realized)) || a.symbol.localeCompare(b.symbol)),
       overseas: { usd: r2(usOverseas), twd: overseasTWD, fx: rate, over: overseasTWD == null ? null : overseasTWD >= OVERSEAS_MIN, min: OVERSEAS_MIN },
-      nhiMiss, unknown,
+      nhiMiss, unknown, incomplete,
       empty: !rows.size && !M.tw.fees && !M.us.fees,
     };
   }
@@ -56,6 +61,7 @@
   function toCSV(R, name = c => c) {
     const q = v => { let s = v == null ? "" : String(v); if (/^[=+\-@]/.test(s) && !/^-?\d/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const L = [["年度", "市場", "代號", "名稱", "幣別", "現金股利總額", "已扣稅款／保費", "已實現損益"].join(",")];
+    if (R.incomplete && R.incomplete.any) L.push([R.year, "資料不完整", "", "", "", "帳本有錯誤、未套用或待對帳的交易，以下只是部分彙整", "", ""].map(q).join(","));
     for (const r of R.rows) L.push([R.year, r.market === "tw" ? "台股" : "美股", r.symbol, name(r.symbol), r.currency, r.divGross, r.divTax, r.realized].map(q).join(","));
     for (const [k, m, c] of [["台股小計", R.tw, "TWD"], ["美股小計", R.us, "USD"]]) L.push([R.year, k, "", "", c, m.divGross, m.divTax, m.realized].map(q).join(","));
     L.push([R.year, "手續費", "", "", "TWD／USD", R.tw.fees, R.us.fees, ""].map(q).join(","));

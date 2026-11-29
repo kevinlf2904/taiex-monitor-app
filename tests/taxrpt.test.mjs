@@ -52,3 +52,17 @@ test("每檔明細、年份清單、沒有資料的年份、CSV 跳脫與 BOM", 
   const csv = T.toCSV(R, c => (c === "2330" ? "=台積電" : c));
   assert.ok(csv.startsWith("﻿年度,市場,代號")); assert.match(csv, /2025,台股,2330,'=台積電,TWD,55000,633,38653\.2/); assert.match(csv, /美股小計,,,USD,40,12,2498\.5/); assert.match(csv, /海外所得（估）,,,TWD,81232/);
 });
+
+test("資料不完整（Codex 審查 #371 P1）：同年度有錯誤或沒套用的交易時標出來，CSV 也加註；完整時不標", () => {
+  const ok = T.build({ L, txs: TXS, year: "2025" });
+  assert.equal(ok.incomplete.any, false, "全部合法：不標資料不完整");
+  // 超賣：賣 5000 股（只有 600 股），這筆不會套用，帳本會標錯誤
+  const T2 = [...TXS, tx("x", "2025-12-15", "sell", "2330", { shares: 5000, price: 600 })], L2 = LG.buildLedger(T2, { method: "avg" });
+  const R = T.build({ L: L2, txs: T2, year: "2025" });
+  assert.equal(R.incomplete.any, true); assert.ok(R.incomplete.errors + R.incomplete.notApplied >= 1, "至少一筆錯誤或未套用");
+  assert.match(T.toCSV(R), /資料不完整/);
+  // 別的年度的錯誤不影響 2026 年
+  assert.equal(T.build({ L: L2, txs: T2, year: "2026" }).incomplete.errors, 0);
+  // 待對帳的持股也算不完整
+  assert.equal(T.build({ L: { ...L, pendingCount: 2 }, txs: TXS, year: "2025" }).incomplete.pending, 2);
+});
