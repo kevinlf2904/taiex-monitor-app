@@ -146,6 +146,9 @@ test("明日觀察清單：下一交易日行事曆＞盤中警示＞大漲跌�
   assert.deepEqual(L[3].why, ["今天 +3.2%", "月營收公布"], "後天的事件不算、ETF 換股不算");
   assert.deepEqual(tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: [], mine: ["2330"], pct: () => 1 }), []);
   assert.equal(tdNextTrade("2026-10-23"), "2026-10-26", "週五的下一交易日是週一");
+  // 開盤前報價還是上一個交易日的收盤：寫成「11/27 +5.2%」，不寫「今天」（Antigravity 驗證 #370 P2）
+  assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-27" }) })[0].why, ["11/27 +5.2%"]);
+  assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-30" }) })[0].why, ["今天 +5.2%"]);
 });
 test("所有策略回測合理性", () => {
   const E = engine(), ids = Object.keys(E.STRAT_DEFS); let n = 0;
