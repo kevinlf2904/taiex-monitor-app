@@ -39,11 +39,14 @@ const monHm = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? `$
 const monSlotEnd = t => { const [h, m] = t.split(":").map(Number), x = h * 60 + m + 5; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; }; // 5 分 K 的 t 是開始時間
 function monVolBase(bars, days = MON_VOL_DAYS) {
   const by = new Map(); for (const b of bars || []) { if (!b?.d || !b.t || !(b.v >= 0)) continue; (by.get(b.d) || by.set(b.d, []).get(b.d)).push(b); }
-  const D = [...by.keys()].sort().slice(-days).map(d => by.get(d).sort((a, b) => a.t.localeCompare(b.t))).filter(L => L.length && L[0].t <= "09:00"); // 開盤那根就有資料的日子才算（缺開盤的那天累積量會偏低）
+  // 先排除開盤那根沒有資料的日子（累積量會偏低），再取最近 days 個有效交易日（Codex 審查 #373 P2：不能先截再篩，會少於 20 天）
+  const D = [...by.keys()].sort().map(d => by.get(d).sort((a, b) => a.t.localeCompare(b.t))).filter(L => L.length && L[0].t <= "09:00").slice(-days);
   if (D.length < 5) return null;
+  // 每天從 09:00 起連續、沒缺的 5 分 K 到哪裡為止：缺了中間某根，那根之後的時間點這天不列入（不能把缺的當成 0 量，會讓平常量偏低）
+  const okTo = L => { const T = new Set(L.map(b => b.t.slice(0, 5))); let e = "09:00"; while (T.has(e)) e = monSlotEnd(e); return e; };
   const slots = new Set(); D.forEach(L => L.forEach(b => slots.add(monSlotEnd(b.t))));
   const med = a => { const v = [...a].sort((x, y) => x - y), i = v.length >> 1; return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2; };
-  const S = {}; for (const e of [...slots].sort()) S[e] = med(D.map(L => L.filter(b => monSlotEnd(b.t) <= e).reduce((s, b) => s + b.v, 0)));
+  const S = {}; for (const e of [...slots].sort()) { const V = D.filter(L => okTo(L) >= e).map(L => L.filter(b => monSlotEnd(b.t) <= e).reduce((s, b) => s + b.v, 0)); if (V.length >= 5) S[e] = med(V); }
   return { n: D.length, S };
 }
 // 現在（hm）之前最近的一個時間點的平常量；回傳 { ratio, base, at } 或 null
