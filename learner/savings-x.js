@@ -81,7 +81,8 @@
     const H = (L.positions || []).filter(p => p.open && p.shares > 0 && twCode(String(p.symbol || "").toUpperCase())).map(p => ({ code: String(p.symbol).toUpperCase(), sh: +p.shares, cost: p.costBasis > 0 ? p.costBasis / p.shares : null }));
     return { src: "ledger", H, nTx, snaps: L.reconcile?.snapshotCount || 0, pending: (L.reconcile?.pendingSymbols || []).length };
   }
-  const srcNote = X => X.src === "ledger" ? `持股來自交易紀錄（${X.nTx} 筆交易${X.snaps ? `・${X.snaps} 檔快照基準` : ""}），和投資組合「股利」分頁同一份。${X.pending ? `有 ${X.pending} 檔待對帳，股數以已確認的基準計算。` : ""}` : "持股來自看盤的庫存（還沒有交易紀錄）。";
+  // 只有已確認快照、沒有交易時不能寫成「來自交易紀錄（0 筆交易）」（Codex 審查 #367 P2）
+  const srcNote = X => X.src === "ledger" ? `持股來自${X.nTx ? `交易紀錄（${X.nTx} 筆交易${X.snaps ? `・${X.snaps} 檔快照基準` : ""}）` : `已確認的庫存快照（${X.snaps} 檔，還沒有交易紀錄）`}，和投資組合「股利」分頁同一份。${X.pending ? `有 ${X.pending} 檔待對帳，股數以已確認的基準計算。` : ""}` : "持股來自看盤的庫存（還沒有交易紀錄）。";
   const names = () => { try { return JSON.parse(localStorage.getItem("kline:watch:names") || "{}") || {}; } catch { return {}; } };
   async function holdRun() {
     const out = $("hx-out"); let X;

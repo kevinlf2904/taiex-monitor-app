@@ -110,3 +110,20 @@ test("我的庫存股息：有交易紀錄就用交易紀錄的持股", async ()
   assert.match(await p.textContent("#hx-out"), /60,000/);
   assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
 });
+
+// Codex 審查 #367 P2：只有已確認快照、沒有交易時，用快照股數，來源寫「已確認的庫存快照」，不寫「交易紀錄（0 筆交易）」；全程只讀
+test("我的庫存股息：只有庫存快照、沒有交易時用快照的股數並標對來源", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "savings.html", { width: 390, touch: true });
+  await p.route("**/api/yield**", r => { const cs = new URL(r.request().url()).searchParams.get("codes").split(","); J(r, { ok: true, rows: cs.filter(c => YIELD[c]).map(c => { const y = YIELD[c], cash12 = y.divs.reduce((a, d) => a + d[1], 0); return { code: c, cash12, n: 4, price: y.price, yield: +((cash12 / y.price) * 100).toFixed(2), divs: y.divs }; }) }); });
+  const recon = { v: 1, snapshots: [{ id: "s1", date: "2026-03-02", symbol: "0056", market: "tw", currency: "TWD", shares: 5000, avgCost: 30, origin: "import", scope: "partial", status: "confirmed", confirmedAt: "2026-03-02T00:00:00Z", supersededBy: null, batchId: "b1", note: "" }],
+    conflicts: [], initialTags: {}, sameDayRelations: {}, imports: [], audit: [], pendingCommit: null };
+  // 舊庫存 0056 放 10000 股、快照 5000 股：金額看得出用了哪一邊
+  const before = await p.evaluate(o => { localStorage.removeItem("kline:pf:v1"); localStorage.setItem("kline:pf:recon:v1", JSON.stringify(o)); localStorage.setItem("kline:watch:hold", JSON.stringify({ "0056": { sh: 10000, cost: 30 } }));
+    return ["kline:pf:v1", "kline:pf:recon:v1", "kline:watch:hold"].map(k => localStorage.getItem(k)); }, recon);
+  await p.click('[data-sxg="hold"]'); await p.click("#hx-go"); await p.waitForFunction(() => /一年大約領/.test(document.getElementById("hx-out").innerText));
+  const t = await p.textContent("#hx-out");
+  assert.match(t, /20,000/, "快照 5000 股 × 4 元"); assert.doesNotMatch(t, /40,000/, "不是舊庫存的 10000 股");
+  assert.match(t, /持股來自已確認的庫存快照（1 檔，還沒有交易紀錄）/); assert.doesNotMatch(t, /0 筆交易/);
+  assert.deepEqual(await p.evaluate(() => ["kline:pf:v1", "kline:pf:recon:v1", "kline:watch:hold"].map(k => localStorage.getItem(k))), before, "只讀，不改任何存檔");
+  assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
+});
