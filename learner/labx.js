@@ -103,7 +103,7 @@ function labxRender() {
   // 交易設定：三個分頁共用
   h += `<details class="lxset"${LX.setOpen ? " open" : ""}><summary>交易設定：停損 ${LX.stop ? LX.stop + "%" : "不用"}・停利 ${LX.take ? LX.take + "%" : "不用"}・移動停利 ${LX.trail ? LX.trail + "%" : "不用"}・手續費 ${LX.disc >= 10 ? "不打折" : LX.disc + " 折"}・滑價 ${LX.slip}%</summary>
     <div class="lxform">${num("stop", "停損 %", 50, 0.5)}${num("take", "停利 %", 200, 1)}${num("trail", "移動停利 %", 50, 0.5)}${num("disc", "手續費折扣（折）", 10, 0.5)}${num("slip", "滑價 %（每邊）", 3, 0.05)}</div>
-    <p class="note" style="margin:0 0 8px">0＝不用。手續費 0.1425% × 折扣（6 折就填 6，每筆最低 20 元），賣出另收證交稅 0.3%（ETF 0.1%）；滑價是成交價比預期差多少，買進往上加、賣出往下扣。
+    <p class="note" style="margin:0 0 8px">0＝不用。手續費 0.1425% × 折扣（6 折就填 6，每筆最低 20 元），賣出另收證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底（之後 0.1%，依賣出日期））；滑價是成交價比預期差多少，買進往上加、賣出往下扣。
     進場一樣在訊號隔天開盤；停損、停利從進場隔天起，用每根 K 棒的最高、最低價判斷：盤中碰到就以停損（停利）價成交，開盤就跳空越過則以開盤價成交。移動停利是從持有期間的最高價回落幾 % 出場。</p></details>`;
   if (LX.tab === "combo") {
     const R = lxCombo();
