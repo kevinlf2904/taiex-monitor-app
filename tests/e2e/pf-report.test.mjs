@@ -52,6 +52,11 @@ for (const width of [390, 1280]) test(`報告 ${width}：年度報稅彙整（�
   assert.match(t, /年度報稅彙整/); assert.match(t, /現金股利（總額）\s*25,000/); assert.match(t, /0056[\s\S]*可能被扣 2\.11%，約 528/);
   // 賣 5000 股：180,000 − 100 − 180 − 150,000 ＝ 29,720
   assert.match(t, /已實現損益\s*\+29,720/);
+  // 暗色時警示文字（二代健保提醒）不能被全站 .note 的灰色蓋掉（Antigravity 驗證 #371 P2）
+  const col = await p.evaluate(() => { const H = document.documentElement, old = [H.dataset.theme, H.dataset.style]; H.dataset.theme = "dark"; H.dataset.style = "lab";
+    const w = getComputedStyle(document.querySelector("#lx .rpttx-warn")).color, n = getComputedStyle([...document.querySelectorAll("#lx .rpt .note")].find(e => !e.classList.contains("lgwarn"))).color;
+    H.dataset.theme = old[0] || ""; if (old[1] == null) delete H.dataset.style; else H.dataset.style = old[1]; return { w, n }; });
+  assert.notEqual(col.w, col.n, "暗色的警示色和一般灰字不同");
   assert.equal(await p.getAttribute('#lx [data-rpttx="2025"]', "aria-pressed"), "true", "預設前一年");
   const dl = p.waitForEvent("download"); await p.click("#lx [data-rpttx-csv]"); const d = await dl;
   assert.equal(d.suggestedFilename(), "tax-summary-2025.csv");
