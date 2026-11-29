@@ -325,6 +325,9 @@ test("全球總經：台積電 ADR 溢價與近一年區間", async () => {
     // 三個來源都有時間、但日期不同（TSM 10/23、匯率 10/26）：標「非同步報價」
     await p.evaluate(() => { W.quotes.set("2330", { ...W.quotes.get("2330"), date: "2026-10-26", time: "10:00:00" }); renderList(); });
     await p.waitForFunction(() => /非同步報價/.test(document.querySelector("#lx [data-adr]")?.innerText || "") && !/時間未知（/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
+    // 2330 有價格但沒有日期：以前會當成同步、什麼都不標；現在要標「時間未知」
+    await p.evaluate(() => { const q = { ...W.quotes.get("2330") }; delete q.date; delete q.time; W.quotes.set("2330", q); renderList(); });
+    await p.waitForFunction(() => /時間未知（有來源沒有日期/.test(document.querySelector("#lx [data-adr]")?.innerText || ""), null, { timeout: 5000 });
     await p.click('#lx [data-tx="adrh"]');
     await p.waitForFunction(() => /近一年（/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
     t = await p.textContent("#lx [data-adr]");
