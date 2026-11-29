@@ -1448,14 +1448,15 @@ function flowsDecisionHtml(M) {
    純規則加權排序，不用 AI、不連網；只是「該先看哪幾檔」的提醒，不是買賣建議。 */
 const tdNextTrade = d => { let x = nextWd(d); for (let i = 0; i < 15 && typeof TWHOL !== "undefined" && TWHOL.set?.has?.(x); i++) x = nextWd(x); return x; };
 function tdTomorrow({ today, t1, hold = [], mine = [], pct = () => null, cal = null, mon = [], ev = [], max = 10 }) {
-  const H = new Set(hold), M = new Set([...hold, ...mine]), R = new Map(), add = (c, w, why) => { if (!M.has(c)) return; const r = R.get(c) || { code: c, hold: H.has(c), score: H.has(c) ? 0.5 : 0, why: [] }; r.score += w; if (!r.why.includes(why)) r.why.push(why); R.set(c, r); };
+  // tier：畫面寫的優先順序（4 除權息／法說會＞3 盤中警示＞2 今天漲跌 5% 以上＞1 其他），排序先比 tier 再比分數，分數加總不會越級（Codex 審查 #370 P2）
+  const H = new Set(hold), M = new Set([...hold, ...mine]), R = new Map(), add = (c, w, why, tier = 1) => { if (!M.has(c)) return; const r = R.get(c) || { code: c, hold: H.has(c), score: H.has(c) ? 0.5 : 0, tier: 0, why: [] }; r.score += w; r.tier = Math.max(r.tier, tier); if (!r.why.includes(why)) r.why.push(why); R.set(c, r); };
   const md = d => d.slice(5).replace("-", "/");
-  for (const x of [...(cal?.rows || []).map(x => [x, x.kind || "除權息"]), ...(cal?.conf || []).map(x => [x, "法說會"])]) if (x[0]?.date === t1) add(x[0].code, 3, `${md(t1)} ${x[1]}`);
+  for (const x of [...(cal?.rows || []).map(x => [x, x.kind || "除權息"]), ...(cal?.conf || []).map(x => [x, "法說會"])]) if (x[0]?.date === t1) add(x[0].code, 3, `${md(t1)} ${x[1]}`, 4);
   const VT = { cont: "收盤延續", fade: "收盤回吐", rev: "收盤反轉" };
-  for (const e of mon || []) if (e?.type === "SYM" && e.code) add(e.code, e.sev === "alert" ? 3 : 2, `盤中${e.title.replace(/^(庫存|自選) \S+ /, "")}${e.verify ? `，${VT[e.verify.res] || ""}` : ""}`);
-  for (const c of M) { const v = pct(c); if (v == null || !isFinite(v) || Math.abs(v) < 3) continue; add(c, Math.abs(v) >= 5 ? 2 : 1, `今天 ${v > 0 ? "+" : ""}${(+v).toFixed(1)}%`); }
+  for (const e of mon || []) if (e?.type === "SYM" && e.code) add(e.code, e.sev === "alert" ? 3 : 2, `盤中${e.title.replace(/^(庫存|自選) \S+ /, "")}${e.verify ? `，${VT[e.verify.res] || ""}` : ""}`, e.sev === "alert" ? 3 : 1);
+  for (const c of M) { const v = pct(c); if (v == null || !isFinite(v) || Math.abs(v) < 3) continue; add(c, Math.abs(v) >= 5 ? 2 : 1, `今天 ${v > 0 ? "+" : ""}${(+v).toFixed(1)}%`, Math.abs(v) >= 5 ? 2 : 1); }
   for (const x of ev || []) if (x?.code && x.kind !== "etf") add(x.code, 1, x.kind === "rev" ? "月營收公布" : x.kind === "pm3" ? "三率三升" : x.kind === "conf" ? "法說會公告" : "事件提醒");
-  return [...R.values()].sort((a, b) => b.score - a.score || b.why.length - a.why.length || String(a.code).localeCompare(String(b.code))).slice(0, max).map(r => ({ ...r, today }));
+  return [...R.values()].sort((a, b) => b.tier - a.tier || b.score - a.score || b.why.length - a.why.length || String(a.code).localeCompare(String(b.code))).slice(0, max).map(r => ({ ...r, today }));
 }
 function tdTomorrowHtml(t) {
   const hold = Object.keys(W.hold || {}).filter(c => !W.hold[c]?.demo), mine = myCodes(), t1 = tdNextTrade(t);
