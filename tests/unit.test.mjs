@@ -2432,6 +2432,57 @@ test("P1-02 flows.js：法人缺值的股票金額是 null，板塊加總只算�
   assert.ok(Number.isFinite(g("flowMood")(M).net), "情緒的淨買超不會變 NaN");
 });
 
+test("#393 SEC-01 Podcast POST act=sum 整集音檔：要有上傳時的憑證；檔案網址由伺服器組、只刪驗證過的那個檔（mock fetch，不呼叫 Gemini）", async () => {
+  const P = await import("../api/_lib/podcast.js");
+  const save = process.env.GEMINI_API_KEY, realFetch = globalThis.fetch, calls = [];
+  process.env.GEMINI_API_KEY = "test-only-fake-key";
+  globalThis.fetch = async (url, o = {}) => { url = String(url); calls.push([o.method || "GET", url, String(o.body || "")]); if (!url.startsWith("https://generativelanguage.googleapis.com/")) throw new Error("不該連其他網站：" + url);
+    if (url.includes(":generateContent")) return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ tldr: "重點", points: ["一", "二"], topics: [], calls: [] }) }] } }] }) };
+    if ((o.method || "GET") === "GET" && /\/v1beta\/files\/[a-z0-9]+$/.test(url)) return meta === "down" ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ name: "files/abc123", mimeType: meta }) };
+    return { ok: true, status: 200, json: async () => ({}) }; };
+  let meta = "audio/mp4";
+  const call = async body => { let code = 200, out; await P.default({ method: "POST", query: {}, body: { title: "t", show: "s", desc: "", ...body, act: "sum" }, headers: { "x-real-ip": "198.51.100.30" } }, { status: c => ((code = c), { json: b => (out = b) }), setHeader() {} }); return { code, body: out }; };
+  try {
+    const now = Date.now(), exp = now + P.FILE_TTL, tok = P.fileTok("files/abc123", exp, "test-only-fake-key"), G = "https://generativelanguage.googleapis.com/v1beta/files/";
+    const bad = [
+      [{ uri: G + "victim9", file: "files/victim9", mime: "audio/mpeg" }, "沒有憑證（以前會讀了再刪別人的檔）"],
+      [{ uri: G + "victim9", file: "files/victim9", exp: String(exp), tok }, "拿自己檔案的憑證整理別人的檔案"],
+      [{ uri: G + "abc123", file: "files/abc123", exp: String(exp), tok: tok.slice(0, -2) + "xx" }, "憑證錯"],
+      [{ uri: G + "abc123", file: "files/abc123", exp: String(exp + 1000), tok }, "改到期時間"],
+      [{ uri: G + "abc123", file: "files/abc123", exp: String(now - 1000), tok: P.fileTok("files/abc123", now - 1000, "test-only-fake-key") }, "過期"],
+      [{ uri: G + "abc123" }, "只給 uri"],
+      [{ file: "files/../x", exp: String(exp), tok }, "非法檔名"],
+    ];
+    for (const [b, why] of bad) { const r = await call(b); assert.deepEqual([r.code, r.body.ok], [403, false], why); }
+    assert.equal(calls.length, 0, "沒有權限的請求不會打到 Gemini，也不會刪任何檔");
+    const ok = await call({ uri: G + "victim9", file: "files/abc123", exp: String(exp), tok, mime: "audio/mpeg" });
+    assert.deepEqual([ok.code, ok.body.ok, ok.body.mode, ok.body.tldr], [200, true, "audio", "重點"]);
+    const gen = calls.find(c => c[1].includes(":generateContent")), del = calls.filter(c => c[0] === "DELETE");
+    assert.ok(gen[2].includes(G + "abc123") && !gen[2].includes("victim9"), "整理用的是憑證對應的檔案，不是前端傳的 uri");
+    assert.deepEqual(del.map(c => c[1]), [G + "abc123"], "只刪驗證過的那個檔");
+    assert.ok(gen[2].includes('"mimeType":"audio/mp4"') && !gen[2].includes("text/html"), "MIME 用 Gemini 上傳時記下的類型，不用前端傳的");
+    // MIME（Codex 審查 #394 P2）：前端傳的值不採用；Gemini 說不是音檔就拒絕；查不到檔案資料時只接受清單裡的音檔類型
+    calls.length = 0; const r1 = await call({ file: "files/abc123", exp: String(exp), tok, mime: "text/html" });
+    assert.equal(r1.code, 200); assert.ok(calls.find(c => c[1].includes(":generateContent"))[2].includes('"mimeType":"audio/mp4"'), "前端亂傳 MIME 也照上傳時的類型");
+    meta = "application/pdf"; calls.length = 0; const r2 = await call({ file: "files/abc123", exp: String(exp), tok });
+    assert.deepEqual([r2.code, r2.body.ok, calls.some(c => c[1].includes(":generateContent") || c[0] === "DELETE")], [400, false, false], "不是音檔就不整理、不刪檔");
+    // 查不到 Gemini 檔案資料：停下來，不退回前端傳的 MIME（Codex 重審 #394 P2）
+    meta = "down";
+    for (const mime of ["audio/x-m4a", "text/html", undefined]) {
+      calls.length = 0; const r = await call({ file: "files/abc123", exp: String(exp), tok, mime });
+      assert.deepEqual([r.code, r.body.ok, /讀不到/.test(r.body.error)], [200, false, true], "查不到檔案資料就不整理：" + mime);
+      assert.ok(!calls.some(c => c[1].includes(":generateContent") || c[0] === "DELETE"), "不呼叫 AI、不刪檔：" + mime);
+    }
+    meta = "audio/mp4";
+    delete process.env.GEMINI_API_KEY; calls.length = 0;
+    const nk = await call({ file: "files/abc123", exp: String(exp), tok });
+    assert.deepEqual([nk.body.ok, /GEMINI_API_KEY/.test(nk.body.error), calls.length], [false, true, 0], "沒有金鑰時照舊提示，不打 Gemini");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (save === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = save;
+  }
+});
+
 test("P2-01 Podcast GET act=file：要有上傳時的憑證、檔名驗證、限流、404 與服務暫停（mock fetch，不呼叫 Gemini）", async () => {
   const P = await import("../api/_lib/podcast.js"), L = await import("../api/_lib/_limit.js");
   const save = { g: process.env.GEMINI_API_KEY, u: process.env.KV_REST_API_URL, t: process.env.KV_REST_API_TOKEN }, realFetch = globalThis.fetch, calls = [];
