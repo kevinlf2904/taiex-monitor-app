@@ -518,3 +518,38 @@ test("並行上傳（SEC-05）：兩台同時帶同一個 base 上傳，只有�
     store.delete(lockKey); const big = await push({ base: 1, data: { "kline:watch:x": "x".repeat(950 * 1024) } }); assert.equal(big.status, 413); assert.equal(store.has(lockKey), false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+// 2026-11-30 深度掃描 P2：tg:／alert: 原本沒有期限，同步資料 400 天過期後綁定與提醒摘要仍永久留在 KV。
+// 現在綁定、寫提醒摘要都帶 400 天期限；每次上傳時把 tg: 一起續期，和同步資料同時計時。
+test("tg:／alert: 帶 400 天期限，上傳時續期", async () => {
+  const save = { u: process.env.KV_REST_API_URL, t: process.env.KV_REST_API_TOKEN, g: process.env.TELEGRAM_BOT_TOKEN };
+  const originalFetch = globalThis.fetch, id = "ttl_sync_token_abcdefghij", h = hashId(id), KEEP = 400 * 86400;
+  const store = new Map(), ttl = new Map(), cmds = [];
+  try {
+    process.env.KV_REST_API_URL = "https://mock-kv.upstash.io"; process.env.KV_REST_API_TOKEN = "mock_token"; process.env.TELEGRAM_BOT_TOKEN = "123:mock";
+    globalThis.fetch = async (url, opts) => {
+      const R = result => ({ ok: true, json: async () => ({ ok: true, result }) });
+      if (String(url).includes("api.telegram.org")) return String(url).endsWith("/getUpdates") ? R([{ message: { text: `/start ${bindTok(h)}`, chat: { id: 777 } } }]) : R({});
+      const c = JSON.parse(opts.body), [op, k, v] = c; cmds.push(c);
+      if (op === "INCR") return R(1); if (op === "GET") return R(store.get(k) ?? null);
+      if (op === "SET") { store.set(k, v); const i = c.indexOf("EX"); if (i > 0) ttl.set(k, +c[i + 1]); else ttl.delete(k); return R("OK"); }
+      if (op === "EXPIRE") { if (store.has(k)) ttl.set(k, +v); return R(1); }
+      if (op === "DEL") { store.delete(k); ttl.delete(k); return R(1); } return R(1);
+    };
+    const data = { "kline:watch:alerts": JSON.stringify({ "2330": { up: 1000 } }) };
+    const run = async body => { const m = mockHttp({ body: { id, ...body } }); await handler(m.req, m.res); return m; };
+    assert.equal((await run({ op: "push", data })).data.ok, true);
+    const b = await run({ op: "tgbind" }); assert.equal(b.data.ok, true);
+    assert.equal(ttl.get(`tg:${h}`), KEEP, "綁定時 tg: 帶 400 天期限");
+    assert.equal(ttl.get(`alert:${h}`), KEEP, "綁定時寫的 alert: 帶 400 天期限");
+    // 模擬時間過了一陣子：期限變短，再上傳一次要重新計時
+    ttl.set(`tg:${h}`, 5); ttl.set(`alert:${h}`, 5); cmds.length = 0;
+    const p = await run({ op: "push", data }); assert.deepEqual([p.data.ok, p.data.tg], [true, true]);
+    assert.equal(ttl.get(`tg:${h}`), KEEP, "上傳時 tg: 續期");
+    assert.equal(ttl.get(`alert:${h}`), KEEP, "上傳時 alert: 續期");
+    assert.ok(cmds.every(c => !(c[0] === "SET" && /^(tg|alert):/.test(c[1])) || c.includes("EX")), "寫入 tg:／alert: 一律帶期限");
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of [["KV_REST_API_URL", save.u], ["KV_REST_API_TOKEN", save.t], ["TELEGRAM_BOT_TOKEN", save.g]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});

@@ -18,7 +18,7 @@ import { userMsg } from "./_err.js";
 const KV_URL = () => (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/$/, "");
 const KV_TOKEN = () => (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
 const TG = () => (process.env.TELEGRAM_BOT_TOKEN || "").trim();
-const MAX = 900 * 1024, KEEP = 400 * 86400; // 同步資料 400 天沒更新就自動刪掉（每次上傳都會重新計時）
+const MAX = 900 * 1024, KEEP = 400 * 86400; // 同步資料、Telegram 綁定（tg:）、提醒摘要（alert:）400 天沒更新就自動刪掉（每次上傳都會重新計時）
 export const hashId = id => createHash("sha256").update(String(id)).digest("hex");
 export const bindTok = h => h.slice(0, 24);
 // 優先採用邊緣反向代理（如 Vercel Edge）提供的 x-real-ip，防止攻擊者藉由偽造 x-forwarded-for 標頭繞過限流
@@ -215,7 +215,8 @@ export default async function handler(req, res) {
         at = Date.now(); await kv("SET", key, mkBody(at), "EX", KEEP);
       } finally { if (locked) { try { if ((await kv("GET", lockKey)) === lockTok) await kv("DEL", lockKey); } catch { /* 鎖 10 秒後自己失效 */ } } }
       const chat = await kv("GET", `tg:${h}`);
-      if (chat) { const doc = alertDoc(data, chat); if (docHas(doc)) { await kv("SET", `alert:${h}`, JSON.stringify(doc)); await kv("SADD", "alerts", h); } else { await kv("DEL", `alert:${h}`); await kv("SREM", "alerts", h); } }
+      // 綁定跟著同步資料續期：使用者還在用就不會過期；400 天沒上傳，三個鍵一起過期，不會留下沒人用的綁定
+      if (chat) { await kv("EXPIRE", `tg:${h}`, KEEP); const doc = alertDoc(data, chat); if (docHas(doc)) { await kv("SET", `alert:${h}`, JSON.stringify(doc), "EX", KEEP); await kv("SADD", "alerts", h); } else { await kv("DEL", `alert:${h}`); await kv("SREM", "alerts", h); } }
       return res.status(200).json({ ok: true, at, tg: !!chat });
     }
     if (op === "pull") {
@@ -250,9 +251,9 @@ export default async function handler(req, res) {
       const tok = bindTok(h), ups = await tg("getUpdates", { limit: 100, allowed_updates: ["message"] });
       const m = [...ups].reverse().find(u => String(u.message?.text || "").trim() === `/start ${tok}`);
       if (!m) return res.status(200).json({ ok: false, error: "還沒收到綁定訊息：請先點連結開啟機器人並按「開始（Start）」，再回來按完成綁定。" });
-      const chat = m.message.chat.id; await kv("SET", `tg:${h}`, String(chat));
+      const chat = m.message.chat.id; await kv("SET", `tg:${h}`, String(chat), "EX", KEEP);
       await tg("sendMessage", { chat_id: chat, text: "✅ K線看盤已綁定。收盤後符合你設定的指標或價格提醒時，會在這裡通知你。" });
-      const v = await kv("GET", key); if (v) { const doc = alertDoc(JSON.parse(v).data, String(chat)); if (docHas(doc)) { await kv("SET", `alert:${h}`, JSON.stringify(doc)); await kv("SADD", "alerts", h); } }
+      const v = await kv("GET", key); if (v) { const doc = alertDoc(JSON.parse(v).data, String(chat)); if (docHas(doc)) { await kv("SET", `alert:${h}`, JSON.stringify(doc), "EX", KEEP); await kv("SADD", "alerts", h); } }
       return res.status(200).json({ ok: true });
     }
     if (op === "tgtest") {
