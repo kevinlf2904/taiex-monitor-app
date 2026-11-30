@@ -818,6 +818,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
 
   window.KLMarketCenter = Object.freeze({
     researchInput,
+    technicalLevels: readTechnicalLevels, // 看盤頁加權 K 線畫壓力、分水嶺、支撐（#210 第 3 項）
     workspaces: WORKSPACES,
     normalizeWorkspace,
     ensureState,
