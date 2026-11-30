@@ -36,6 +36,18 @@ for (const [w, opt] of [[390, { width: 390, touch: true }], [1280, { width: 1280
   });
 }
 
+test("加權日 K：畫三條位階線（Codex 審查 #378 P3：日 K 也要有斷言） 1280", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
+  await p.evaluate(() => { select("T00"); setDtab("tech"); }); await p.waitForTimeout(600);
+  await p.evaluate(() => document.querySelector('#kSeg [data-k="D"]').click());
+  await p.waitForFunction(() => W.k === "D" && kChart?.D?.length > 30 && !kChart.D[0].d.includes(" "), null, { timeout: 15000 });
+  const last = await p.evaluate(() => kChart.D.at(-1).c), L = { pressure: last * 1.01, pivot: last, support: last * 0.99, forDate: DAY, estimate: false };
+  await stub(p, L); await p.evaluate(() => drawK());
+  const lv = await p.evaluate(() => cssVar("--level"));
+  assert.deepEqual((await lines(p)).filter(x => /推估/.test(x[2])).map(x => [x[0], x[1], x[3]]), [["壓力", L.pressure, lv], ["分水嶺", L.pivot, lv], ["支撐", L.support, lv]]);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
 test("週 K 與個股不畫今日市場位階 1280", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
   await stub(p, { pressure: 125, pivot: 112, support: 101, forDate: DAY, estimate: false });
