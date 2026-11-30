@@ -232,6 +232,26 @@ test("個股及美股歷史仍走 Yahoo，原有成交量單位維持不變", as
   assert.equal(us.calls.length, 0); assert.equal(us.body.unit, "千股"); assert.equal(us.body.bars[0].v, 123);
 });
 
+// #376：盤中監控的同時段量能帶 src=fugle，個股歷史改用富果歷史分 K（含開盤集合競價、約 30 個交易日）；抓不到才用 Yahoo
+const stockHist = (days, bars = ["09:00", "09:05"]) => ({ data: days.flatMap(d => bars.map((t, k) => ({ date: `${d}T${t}:00.000+08:00`, open: 1000, high: 1010, low: 990, close: 1005, volume: k ? 300 : 2000 }))) });
+const yahooStock = async () => ({ bars: [{ d: "2026-10-29", t: "09:00", o: 1000, h: 1010, l: 990, c: 1005, v: 0 }], prev: 990 });
+test("個股歷史帶 src=fugle：富果歷史 5 分 K（含集合競價、標 auction），日期範圍 45 天、不含 before 當天；失敗或沒金鑰改用 Yahoo", async () => {
+  const r = await call({ code: "2330", tf: "5", before: "2026-10-31", src: "fugle" }, url => (url.includes("/historical/candles/2330") ? ok(stockHist(["2026-10-29", "2026-10-30", "2026-10-31"])) : fail(404)), { yahooBarsImpl: async () => { throw new Error("富果有資料時不該呼叫 Yahoo"); } });
+  const u = new URL(r.calls[0]); assert.equal(r.calls.length, 1);
+  assert.deepEqual([u.searchParams.get("timeframe"), u.searchParams.get("from"), u.searchParams.get("to")], ["5", "2026-09-16", "2026-10-30"]);
+  assert.deepEqual([r.body.ok, r.body.source, r.body.auction, r.body.unit, r.body.end], [true, "富果歷史分 K", true, "張", false]);
+  assert.deepEqual(r.body.bars.map(b => [b.d, b.t, b.v]), [["2026-10-29", "09:00", 2000], ["2026-10-29", "09:05", 300], ["2026-10-30", "09:00", 2000], ["2026-10-30", "09:05", 300]], "before 當天不列入");
+  for (const route of [() => fail(403), () => fail(500), () => ok({ data: [] })]) {
+    const y = await call({ code: "2330", tf: "5", before: "2026-10-31", src: "fugle" }, route, { yahooBarsImpl: yahooStock });
+    assert.deepEqual([y.body.source, y.body.auction, y.body.bars.length], ["Yahoo Finance", undefined, 1], "富果失敗或沒資料改用 Yahoo，不標 auction");
+  }
+  const nk = await call({ code: "2330", tf: "5", before: "2026-10-31", src: "fugle" }, () => { throw new Error("沒有金鑰不可呼叫富果"); }, { key: "", yahooBarsImpl: yahooStock });
+  assert.equal(nk.calls.length, 0); assert.equal(nk.body.source, "Yahoo Finance");
+  const us = await call({ code: "AAPL", tf: "5", before: "2026-10-30", src: "fugle" }, () => { throw new Error("美股不可呼叫富果"); },
+    { yahooBarsImpl: async () => ({ bars: [{ d: "2026-10-29", t: "09:30", o: 250, h: 251, l: 249, c: 250.5, v: 123 }], prev: 249, meta: {}, session: { open: "09:30", close: "16:00" } }) });
+  assert.equal(us.calls.length, 0); assert.equal(us.body.unit, "千股");
+});
+
 // NEW-04／FIN-05（#262、#264 C4）：個股 1 分 K 沒給量時是 { v: 0, vNa: 1 }；合成 5／15／30／60 分 K 時只有「桶裡第一根」的 vNa 會留下（用展開複製），
 // 後面幾根的 vNa 被丟掉，合成的那根會被前端當成真的量（均量被拉低、被判成「量縮」）。
 test("合成 N 分 K：桶裡任何一分鐘缺量（vNa），合成的那根也標 vNa，不論缺的是第幾根；沒有缺量的不加", () => {

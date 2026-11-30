@@ -3,6 +3,7 @@
 // GET /api/intraday?code=t00&spark=1  只回當天每分鐘收盤 spark: [["09:00", 價], …]（大盤卡片的走勢線用，資料量小）
 // 有設定 FUGLE_API_KEY 時用富果 intraday/candles（1 分 K），否則改用 Yahoo Finance 1 分 K（可能有延遲）。
 // GET /api/intraday?code=2330&tf=5&before=2026-10-01   往前載入那一天以前的分 K（個股／美股 Yahoo；大盤指數優先 Fugle Historical Candles）
+// GET /api/intraday?code=2330&tf=5&before=2026-10-01&src=fugle   個股改用富果歷史分 K（含開盤集合競價、約 30 個交易日；盤中監控的同時段量能用），抓不到時改用 Yahoo
 // 美股（英文代號）一律用 Yahoo，時間是美東當地時間，量的單位是千股。
 // 當天的資料一律先抓 1 分 K，再在伺服器端合成需要的週期。回傳 { ok, source, date, tf, prev, bars: [{ t: "09:05", o, h, l, c, v, a? }] }（a 是富果提供的當日均價），v 單位：張；指數（t00、o00）沒有可靠的分 K 成交量（Yahoo 的 ^TWII 欄位全是 0、^TWOII 沒資料），v 一律是 null（不是 0），前端看到 null 就不畫量。
 
@@ -193,8 +194,25 @@ async function yahooHistory(code, tf, before, yahooBarsImpl = yahooBars) {
   }
   return { ...(last || {}), bars: last?.bars || [], end: period1 <= earliest + 1, next: ymd(period1 + (us ? (usEasternParts(period1 * 1000)?.utcOffsetSec ?? -5 * 3600) : 8 * 3600)) };
 }
+// 個股同時段量能（learner/monitor.js，?src=fugle）用富果歷史分 K：09:00 那根含開盤集合競價、每天合計和盤中報價的累積量同口徑；
+// Yahoo 的 09:00 那根有時是 0（不含集合競價），一次也只有約 14 個交易日（#376）。一次抓 FUGLE_STOCK_DAYS 個日曆天（約 30 個交易日）；
+// 沒有金鑰、富果失敗或沒資料時回 null，改走原本的 Yahoo。個股 K 線圖的「載入更早」沒帶 src，維持 Yahoo。
+const FUGLE_STOCK_DAYS = 45;
+async function fugleStockHistory(code, tf, before, { fetchImpl = fetch, sleep } = {}) {
+  const key = (process.env.FUGLE_API_KEY || "").trim();
+  if (!key || !validYmd(before)) return null;
+  const to = shiftYmd(before, -1), from = shiftYmd(to, -(FUGLE_STOCK_DAYS - 1));
+  const params = new URLSearchParams({ timeframe: String(tf), from, to, fields: "open,high,low,close,volume", sort: "asc" });
+  try {
+    const j = await getJSONRetry(`https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/${encodeURIComponent(code)}?${params}`, { "X-API-KEY": key }, { fetchImpl, sleep });
+    const bars = parseFugleHistoryCandles(j).filter(b => b.d < before && toMin(b.t) >= 540 && toMin(b.t) <= 810);
+    return bars.length ? { bars, end: false, next: from, source: "富果歷史分 K", auction: true } : null;
+  } catch { return null; }
+}
 async function history(code, tf, before, opts = {}) {
-  return INDEX[code] ? indexHistory(code, tf, before, opts) : yahooHistory(code, tf, before, opts.yahooBarsImpl || yahooBars);
+  if (INDEX[code]) return indexHistory(code, tf, before, opts);
+  if (opts.src === "fugle" && !isUS(code)) { const f = await fugleStockHistory(code, tf, before, opts); if (f) return f; }
+  return yahooHistory(code, tf, before, opts.yahooBarsImpl || yahooBars);
 }
 async function usToday(code, tf) {
   const p = await yahooBars(code, 1);
@@ -210,7 +228,7 @@ export default async function handler(req, res, { fetchImpl = fetch, sleep, yaho
   if (!code) return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?code=2330&tf=5（t00 是加權指數，美股用英文代號）。" });
   const before = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query?.before || "")) ? String(req.query.before) : null, us = isUS(code);
   if (before) {
-    const h = await history(code, tf, before, { fetchImpl, sleep, yahooBarsImpl });
+    const h = await history(code, tf, before, { fetchImpl, sleep, yahooBarsImpl, src: req.query?.src === "fugle" ? "fugle" : null });
     const empty = !h.bars.length;
     res.setHeader("Cache-Control", empty ? "no-store, max-age=0" : "s-maxage=3600, stale-while-revalidate=86400");
     if (h.error && empty && !h.end) return res.status(200).json({ ok: false, empty: true, error: `拿不到更早的分 K（${h.error}）` });
@@ -219,6 +237,7 @@ export default async function handler(req, res, { fetchImpl = fetch, sleep, yaho
       end: h.end, next: h.next, prev: h.prev ?? null, name: h.name || "",
       session: h.session || null, unit: us ? "千股" : INDEX[code] ? "億元" : "張",
       ...(INDEX[code] ? { amountNa: h.amountNa ?? !h.bars.some(b => b.v != null) } : {}),
+      ...(h.auction ? { auction: true } : {}), // 量含開盤集合競價（富果）；沒有這個欄位＝Yahoo，09:00 那根可能是 0
       ...(empty ? { empty: true } : {}),
     });
   }
