@@ -297,3 +297,70 @@ for (const width of [390, 1280]) test(`盤前推演：密集價位的標籤和�
   assert.ok(r.off <= 17, `標籤離自己的線 ${r.off.toFixed(1)}px`); assert.ok(r.cut <= 0.5, `底部文字超出 ${r.cut.toFixed(1)}px`);
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+for (const width of [390, 1280]) test(`今日市場：明日觀察清單 ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  await p.clock.setFixedTime(new Date("2026-10-26T14:00:00+08:00"));
+  // 頁面的「今天」跟著報價日期走：下一個平日設成休市，除息放在再下一個平日
+  const exp = await p.evaluate(() => {
+    const d = W.today || twDay(), h = nextWd(d), t2 = nextWd(h);
+    twHolSet([{ date: h, name: "測試休市" }], new Date(d + "T12:00:00+08:00"));
+    W.cal = { hol: [], rows: [{ code: "2454", date: t2, kind: "除息" }, { code: "2454", date: h, kind: "除權" }], conf: [] };
+    W.quotes.set("2317", { ...(W.quotes.get("2317") || {}), code: "2317", price: 94, chgPct: -6 });
+    W.hold = { ...(W.hold || {}), 2317: { sh: 1000, cost: 100 } };
+    if (!myCodes().includes("2454")) W.groups[0].list.push("2454");
+    window.__cal = W.cal; setLt("today"); renderList(); return t2.slice(5).replace("-", "/");
+  });
+  await selectWorkspace(p, "technical");
+  await p.waitForTimeout(300); await p.evaluate(() => { const d = W.today || twDay(); twHolSet([{ date: nextWd(d), name: "測試休市" }], new Date(d + "T12:00:00+08:00")); W.cal = { ...(W.cal || {}), rows: window.__cal.rows, conf: [] }; renderList(); }); // 行事曆可能被頁面自己的載入覆蓋，最後再放一次
+  await p.evaluate(() => { const d = document.querySelector('#lx details[data-tdbox="plan"]'); if (!d.open) d.querySelector("summary").click(); });
+  await p.waitForSelector("#lx .td-tmr");
+  const t = await p.textContent("#lx .td-tmr");
+  assert.ok(t.includes(exp + "（週"), `休市日跳過，標題是 ${exp}：${t}`);
+  assert.ok(t.includes(`${exp} 除息`) && !/\d 除權(?!息)/.test(t), "只列下一交易日的除權息（休市那天的不算）"); assert.match(t, /★[\s\S]*2317[\s\S]*今天 -6\.0%/);
+  assert.ok(t.indexOf("2454") < t.indexOf("2317"), "除權息排在大跌前面");
+  await p.click('#lx .td-tmr [data-sel="2454"]'); await p.waitForFunction(() => W.sel === "2454");
+  assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("全球總經：台積電 ADR 溢價與近一年區間", async () => {
+  for (const width of [390, 1280]) {
+    const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+    const days = Array.from({ length: 80 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10));
+    const K = (code, f) => ({ ok: true, code, data: days.map((d, i) => { const c = f(i); return { d, o: c, h: c, l: c, c, v: 1 }; }) });
+    let hits = 0;
+    await p.route("**/api/kline?code=TSM**", r => { hits++; r.fulfill({ contentType: "application/json", body: JSON.stringify(K("TSM", () => 190)) }); });
+    await p.route("**/api/kline?code=TWD%3DX**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(K("TWD=X", () => 31.2)) }));
+    await p.route("**/api/kline?code=2330**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(K("2330", i => 1000 + i)) }));
+    await p.evaluate(() => {
+      W.bf = { at: Date.now(), us: { ok: true, date: "2026-10-23", dataDate: "2026-10-23", sourceTime: "16:00", indices: [], megas: [{ code: "TSM", name: "台積電 ADR", price: 190, chgPct: 2 }], macro: [] } };
+      W.quotes.set("2330", { ...(W.quotes.get("2330") || {}), code: "2330", price: 1000 });
+      setLt("today"); renderList();
+    });
+    await selectWorkspace(p, "global");
+    await p.waitForFunction(() => document.querySelector("#lx [data-adr]"), null, { timeout: 15000 });
+    let t = await p.textContent("#lx [data-adr]");
+    assert.match(t, /\+18\.6%/, "190 × 31.2 ÷ 5 ÷ 1000 − 1"); assert.match(t, /2330 1,000 元/); assert.equal(hits, 0, "按了才抓歷史");
+    assert.match(t, /TSM：2026-10-23 美股收盤/, "標出各來源時間（Codex 審查 #368 P2）");
+    // 有來源沒有時間（這時匯率還沒有抓取時間）：標「時間未知」，不能當成同步（Codex 複審 #368 P2）
+    if (!(await p.evaluate(() => W.gl?.sourceFetchedAt))) assert.match(t, /時間未知（有來源沒有日期/);
+    // 匯率帶出全球行情的抓取時間（台北時間）；沒有時寫「最新報價」
+    await p.evaluate(() => { W.gl = { ...(W.gl || {}), sourceFetchedAt: "2026-10-26T01:30:00Z" }; renderList(); });
+    await p.waitForFunction(() => /匯率：2026-10-26 09:30 抓取/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
+    // 三個來源都有時間、但日期不同（TSM 10/23、匯率 10/26）：標「非同步報價」
+    await p.evaluate(() => { W.quotes.set("2330", { ...W.quotes.get("2330"), date: "2026-10-26", time: "10:00:00" }); renderList(); });
+    await p.waitForFunction(() => /非同步報價/.test(document.querySelector("#lx [data-adr]")?.innerText || "") && !/時間未知（/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
+    // 2330 有價格但沒有日期：以前會當成同步、什麼都不標；現在要標「時間未知」
+    await p.evaluate(() => { const q = { ...W.quotes.get("2330") }; delete q.date; delete q.time; W.quotes.set("2330", q); renderList(); });
+    await p.waitForFunction(() => /時間未知（有來源沒有日期/.test(document.querySelector("#lx [data-adr]")?.innerText || ""), null, { timeout: 5000 });
+    await p.click('#lx [data-tx="adrh"]');
+    await p.waitForFunction(() => /近一年（/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
+    t = await p.textContent("#lx [data-adr]");
+    // 2330 從 1000 漲到 1079：溢價 +18.6% → +9.9%，目前 +18.6% 是最高的那一天
+    assert.match(t, /80 天/); assert.match(t, /\+9\.9%～\+18\.6%/); assert.match(t, /高於 100%/); assert.match(t, /偏高/);
+    // 缺 TSM 報價：不整段消失，寫出缺什麼
+    await p.evaluate(() => { W.bf.us.megas = []; renderList(); });
+    await p.waitForFunction(() => /資料不足：沒有 TSM 報價/.test(document.querySelector("#lx [data-adr]")?.innerText || ""));
+    assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
+  }
+});

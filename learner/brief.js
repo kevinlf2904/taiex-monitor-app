@@ -1444,6 +1444,30 @@ function flowsDecisionHtml(M) {
   </div>`;
 }
 
+/* 明日觀察清單：從今天已經有的資料（自選與庫存的漲跌、行事曆、盤中監控事件與盤後驗證、事件提醒）挑出下一交易日要先看的股票，每檔寫出原因。
+   純規則加權排序，不用 AI、不連網；只是「該先看哪幾檔」的提醒，不是買賣建議。 */
+const tdNextTrade = d => { let x = nextWd(d); for (let i = 0; i < 15 && typeof TWHOL !== "undefined" && TWHOL.set?.has?.(x); i++) x = nextWd(x); return x; };
+// pct(c) 可以回傳數字，或 { v, d }（d＝報價日期）；報價日期不是今天時（開盤前還是上一個交易日的收盤），原因寫成「MM/DD 漲跌」，不寫「今天」（Antigravity 驗證 #370 P2）
+function tdTomorrow({ today, t1, hold = [], mine = [], pct = () => null, cal = null, mon = [], ev = [], max = 10 }) {
+  // tier：畫面寫的優先順序（4 除權息／法說會＞3 盤中警示＞2 今天漲跌 5% 以上＞1 其他），排序先比 tier 再比分數，分數加總不會越級（Codex 審查 #370 P2）
+  const H = new Set(hold), M = new Set([...hold, ...mine]), R = new Map(), add = (c, w, why, tier = 1) => { if (!M.has(c)) return; const r = R.get(c) || { code: c, hold: H.has(c), score: H.has(c) ? 0.5 : 0, tier: 0, why: [] }; r.score += w; r.tier = Math.max(r.tier, tier); if (!r.why.includes(why)) r.why.push(why); R.set(c, r); };
+  const md = d => d.slice(5).replace("-", "/");
+  for (const x of [...(cal?.rows || []).map(x => [x, x.kind || "除權息"]), ...(cal?.conf || []).map(x => [x, "法說會"])]) if (x[0]?.date === t1) add(x[0].code, 3, `${md(t1)} ${x[1]}`, 4);
+  const VT = { cont: "收盤延續", fade: "收盤回吐", rev: "收盤反轉" };
+  for (const e of mon || []) if (e?.type === "SYM" && e.code) add(e.code, e.sev === "alert" ? 3 : 2, `盤中${e.title.replace(/^(庫存|自選) \S+ /, "")}${e.verify ? `，${VT[e.verify.res] || ""}` : ""}`, e.sev === "alert" ? 3 : 1);
+  for (const c of M) { const p = pct(c), v = p != null && typeof p === "object" ? p.v : p, pd = p != null && typeof p === "object" ? p.d : null; if (v == null || !isFinite(v) || Math.abs(v) < 3) continue;
+    add(c, Math.abs(v) >= 5 ? 2 : 1, `${pd && pd !== today ? md(pd) : "今天"} ${v > 0 ? "+" : ""}${(+v).toFixed(1)}%`, Math.abs(v) >= 5 ? 2 : 1); }
+  for (const x of ev || []) if (x?.code && x.kind !== "etf") add(x.code, 1, x.kind === "rev" ? "月營收公布" : x.kind === "pm3" ? "三率三升" : x.kind === "conf" ? "法說會公告" : "事件提醒");
+  return [...R.values()].sort((a, b) => b.tier - a.tier || b.score - a.score || b.why.length - a.why.length || String(a.code).localeCompare(String(b.code))).slice(0, max).map(r => ({ ...r, today }));
+}
+function tdTomorrowHtml(t) {
+  const hold = Object.keys(W.hold || {}).filter(c => !W.hold[c]?.demo), mine = myCodes(), t1 = tdNextTrade(t);
+  const L = tdTomorrow({ today: t, t1, hold, mine, pct: c => { if (isIdx(c)) return null; const q = W.quotes.get(c); return q?.chgPct == null ? null : { v: q.chgPct, d: q.date ? String(q.date).slice(0, 10) : null }; }, cal: W.cal, mon: typeof monE === "function" ? Object.values(monE(t)) : [], ev: W.evHits || [] });
+  return `<div class="dh-card td-tmr"><div class="dh-head"><b>明日觀察清單</b><span class="note">${t1.slice(5).replace("-", "/")}（週${WEEK[new Date(t1 + "T00:00:00Z").getUTCDay()]}）・自選與庫存</span></div>
+    ${L.length ? `<ol class="td-tmr-l">${L.map(r => `<li><button type="button" class="linkbtn" data-sel="${esc(r.code)}">${r.hold ? "★" : ""}${esc(nameOf(r.code) || r.code)} <small class="note">${esc(r.code)}</small></button><span class="td-tmr-w">${r.why.map(w => `<span>${esc(w)}</span>`).join("")}</span></li>`).join("")}</ol>`
+      : `<p class="note">自選與庫存今天沒有大漲跌、盤中事件，下一交易日也沒有除權息或法說會。</p>`}
+    <p class="note">依序：下一交易日的除權息、法說會＞盤中警示＞今天漲跌 5% 以上＞其他事件；★ 是庫存。只是提醒先看哪幾檔，不是買賣建議。</p></div>`;
+}
 function nextActionHtml(plan, val) {
   const p = plan?.keyLevels;
   return `<div class="dh-card act">
@@ -1547,6 +1571,57 @@ function tdMacSum() {
   const us = W.bf?.us?.ok ? [...(W.bf.us.indices || []), ...(W.bf.us.macro || [])] : [], f = c => us.find(x => x.code === c), dji = f("^DJI"), tnx = f("^TNX"), tw = tdGlRows().find(r => r.c === "TWD=X");
   const L = [dji?.chgPct != null && `道瓊 ${sgn(dji.chgPct, 1)}%`, tnx?.price != null && `美債 ${(+tnx.price).toFixed(2)}%`, tw && `台幣 ${(+tw.px).toFixed(2)}`].filter(Boolean);
   return L.length ? L.join("・") : "昨晚美股、利率、匯率、原物料";
+}
+/* 台積電 ADR 溢價：1 股 TSM＝5 股 2330。溢價＝TSM（美元）× 美元兌台幣 ÷ 5 ÷ 2330（台幣）− 1。
+   歷史：同一個日期的收盤配對（TSM 在台股收盤後才交易，所以日期 d 的溢價＝台股 d 收盤 vs 當晚美股 d 收盤）；那天沒有匯率就用前一個有匯率的日子。
+   只是兩地價差的參考：ADR 長期有溢價（外資持股上限、交易時間、流動性），不代表隔天台股會補漲或補跌。 */
+const ADR_RATIO = 5, adrNum = v => typeof v === "number" && isFinite(v) && v > 0;
+const adrPrem = (tsm, fx, tw) => (adrNum(tsm) && adrNum(fx) && adrNum(tw) ? (tsm * fx) / ADR_RATIO / tw - 1 : null);
+// 匯率缺日最多沿用前 ADR_FX_GAP 個日曆天（約 5 個交易日）；匯率資料斷更久的日子不算，免得用好幾週前的舊匯率（Codex 審查 #368 P2）
+const ADR_FX_GAP = 7, adrDays = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+function adrPremHist(Dt, Df, Dw, cur = null) {
+  const m = D => new Map((D || []).filter(b => b && b.d && adrNum(b.c)).map(b => [String(b.d).slice(0, 10), b.c]));
+  const T = m(Dt), F = m(Df), Wm = m(Dw), fd = [...F.keys()].sort(), S = [];
+  let k = -1, fxStale = 0;
+  for (const d of [...Wm.keys()].sort()) {
+    while (k + 1 < fd.length && fd[k + 1] <= d) k++;
+    if (k < 0 || !T.has(d)) continue;
+    if (adrDays(fd[k], d) > ADR_FX_GAP) { fxStale++; continue; }
+    const p = adrPrem(T.get(d), F.get(fd[k]), Wm.get(d)); if (p != null) S.push([d, p]);
+  }
+  if (S.length < 60) return { n: S.length, short: true, fxStale };
+  const v = S.map(x => x[1]).sort((a, b) => a - b), q = f => { const x = (v.length - 1) * f, i = Math.floor(x); return v[i] + (v[Math.min(i + 1, v.length - 1)] - v[i]) * (x - i); };
+  const now = cur ?? S[S.length - 1][1];
+  return { n: S.length, from: S[0][0], to: S[S.length - 1][0], lo: v[0], hi: v[v.length - 1], med: q(0.5), p10: q(0.1), p90: q(0.9), now, pct: v.filter(x => x <= now).length / v.length, last: S[S.length - 1], fxStale };
+}
+async function adrHistLoad() {
+  if (W.adrH?.busy) return; W.adrH = { busy: true }; renderList();
+  try {
+    const k = c => getJ(`/api/kline?code=${encodeURIComponent(c)}&months=12`).then(r => r?.data || []);
+    const [t, f, w] = await Promise.all([k("TSM"), k("TWD=X"), k("2330")]);
+    W.adrH = { ok: true, t, f, w, twLast: w.length ? w[w.length - 1].c : null, at: Date.now() };
+  } catch (e) { W.adrH = { err: e.message || "載入失敗" }; }
+  renderList();
+}
+function tdAdrHtml() {
+  const tsm = (W.bf?.us?.megas || []).find(x => x.code === "TSM"), fx = tdGlRows().find(r => r.c === "TWD=X")?.px, H = W.adrH;
+  // 缺 TSM 或匯率時不整段消失，寫出缺什麼（Codex 審查 #368 P2）；美股資料還沒載入時先不顯示
+  if (!adrNum(tsm?.price) || !adrNum(fx)) return W.bf?.us ? `<div class="td-adr" data-adr><span class="note">台積電 ADR 溢價</span><b class="num">—</b><span class="note">資料不足：${[!adrNum(tsm?.price) && "沒有 TSM 報價", !adrNum(fx) && "沒有美元兌台幣匯率"].filter(Boolean).join("、")}，算不出溢價。</span></div>` : "";
+  const twq = W.quotes?.get?.("2330")?.price, tw = adrNum(twq) ? twq : H?.ok ? H.twLast : null, p = adrPrem(tsm.price, fx, tw);
+  const pc = x => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+  const R = H?.ok ? adrPremHist(H.t, H.f, H.w, p) : null;
+  // 各來源的時間：TSM 是美股收盤（前一個美股交易日），2330 可能是盤中價，兩者不是同一時點時標「非同步報價」（Codex 審查 #368 P2）
+  const usD = W.bf?.us?.dataDate || W.bf?.us?.date || "", q2 = W.quotes?.get?.("2330"), twD = adrNum(twq) ? `${q2?.date || ""}${q2?.time ? " " + String(q2.time).slice(0, 5) : ""}`.trim() : H?.ok && H.w.length ? String(H.w[H.w.length - 1].d).slice(0, 10) : "";
+  // 「同步」要三個來源都知道時間才能判斷；任一缺時間＝時間未知，不能當成同步（Codex 複審 #368 P2）
+  // 匯率列沒有自己的日期，用全球行情這次抓取的時間（台北時間；Antigravity 驗證 #368 備註）
+  const fxIso = W.gl?.sourceFetchedAt, fxAt = fxIso && !isNaN(Date.parse(fxIso)) ? new Date(Date.parse(fxIso) + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "";
+  const unknownT = !usD || !twD || !fxAt, async_ = !unknownT && new Set([usD, twD.slice(0, 10), fxAt.slice(0, 10)]).size > 1;
+  const src = `<span class="note td-adr-src">TSM：${usD ? esc(usD) + " 美股收盤" : "日期未提供"}・2330：${twD ? esc(twD) + (adrNum(twq) ? "" : " 收盤") : "—"}・匯率：${fxAt ? `${esc(fxAt)} 抓取` : "時間未知"}${unknownT ? `・<b class="lgwarn">時間未知</b>（有來源沒有日期，無法確認是同一時點，只供參考）` : async_ ? `・<b class="lgwarn">非同步報價</b>（美股收盤、匯率和台股價格不是同一天，只供參考）` : ""}</span>`;
+  const hist = H?.busy ? `<span class="note">載入近一年…</span>` : H?.err ? `<span class="note">近一年資料載入失敗（${esc(H.err)}）</span> <button type="button" class="linkbtn" data-tx="adrh">再試一次</button>`
+    : R && !R.short ? `<span class="note">近一年（${R.from}～${R.to}，${R.n} 天）：${pc(R.lo)}～${pc(R.hi)}，中位數 ${pc(R.med)}；目前高於 ${Math.round(R.pct * 100)}% 的日子${R.pct >= 0.9 ? "，偏高" : R.pct <= 0.1 ? "，偏低" : ""}</span>`
+    : R?.short ? `<span class="note">近一年能配對的日子只有 ${R.n} 天，不算區間${R.fxStale ? `（另有 ${R.fxStale} 天匯率斷更超過 ${ADR_FX_GAP} 天，不算）` : ""}。</span>` : W.off ? "" : `<button type="button" class="linkbtn" data-tx="adrh">看近一年溢價區間 ›</button>`;
+  return `<div class="td-adr" data-adr><span class="note">台積電 ADR 溢價</span><b class="num ${p == null ? "" : cls(p)}">${p == null ? "—" : pc(p)}</b>
+    <span class="note">TSM ${(+tsm.price).toFixed(2)} 美元 × ${(+fx).toFixed(3)} ÷ 5${tw ? ` vs 2330 ${(+tw).toLocaleString()} 元${adrNum(twq) ? "" : "（最近收盤）"}` : "；還沒有 2330 的價格"}</span>${src}${hist}</div>`;
 }
 function tdMacBody() {
   // 國際行情由 V2「全球總經」工作區按需載入；不在今日市場初次渲染時額外抓取。
@@ -1945,7 +2020,7 @@ function todayPage() {
     '<section class="td-plan-stage td-plan-live"><h4 class="td-plan-head">' + planLiveHeading + '</h4>' +
       tdLiveViz(mon, hold, historical, livePeriod) + monLine(monitorLabel) + '</section>' +
     '<section class="td-plan-stage td-plan-post"><h4 class="td-plan-head">收盤驗證與下一步</h4>' +
-      tdPostViz(tq, kl, val, pm || sess.session === "closed" || sess.session === "pre") + validateHtml(val, vPlan) + nextActionHtml(plan, val) + '</section>';
+      tdPostViz(tq, kl, val, pm || sess.session === "closed" || sess.session === "pre") + validateHtml(val, vPlan) + nextActionHtml(plan, val) + tdTomorrowHtml(W.today || t) + '</section>';
   const mineBody = () => (mine.length
     ? '<ul class="tdlist">' + mine.map(([k, v]) => '<li><span class="tdk">' + k + '</span><span class="tdv">' + v + '</span></li>').join("") + '</ul>'
     : '<p class="note">庫存與自選今天沒有大漲跌、除權息、法說會、ETF 換股或事件提醒。</p>') + tdMineExtras(t, hold);
@@ -2156,13 +2231,14 @@ $("#lx").addEventListener("submit", e => {
 });
 $("#lx").addEventListener("change", e => { const k = e.target.dataset?.eva; if (!k || W.lt !== "tools") return; EVA()[k] = e.target.checked; evaSave(); if (e.target.checked && !EV_PUSH.includes(k)) { try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} evStart(); } renderList(); });
 $("#lx").addEventListener("click", e => {
-  if (W.lt !== "tools" && W.lt !== "today") return; const b = e.target.closest("[data-ntdel],[data-ntclr],[data-mk='evscope'],[data-tx='tdre'],[data-tx='tdai'],[data-tx='tdtxt'],[data-tx='evnow']"); if (!b) return;
+  if (W.lt !== "tools" && W.lt !== "today") return; const b = e.target.closest("[data-ntdel],[data-ntclr],[data-mk='evscope'],[data-tx='tdre'],[data-tx='adrh'],[data-tx='tdai'],[data-tx='tdtxt'],[data-tx='evnow']"); if (!b) return;
   const d = b.dataset;
   if (d.ntdel) { const [c, i] = d.ntdel.split(":"); NT()[c]?.splice(+i, 1); if (!NT()[c]?.length) delete NT()[c]; ntSave(); return renderList(); }
   if (d.ntclr) { if (!confirm(`清除 ${nameOf(d.ntclr)} ${d.ntclr} 的筆記和目標價？`)) return; delete NT()[d.ntclr]; ntSave(); delete W.alerts[d.ntclr]; store.set("watch:alerts", W.alerts); return renderList(); }
   if (d.mk === "evscope") { EVA().scope = d.v; evaSave(); return renderList(); }
   if (d.tx === "evnow") return evCheck();
   if (d.tx === "tdre") { W.sum = null; W.dk = new Map(); W.tdAI = null; if (W.mf) W.mf.sumTry = false; return briefLoad(true); }
+  if (d.tx === "adrh") return adrHistLoad();
   if (d.tx === "tdtxt") { navigator.clipboard?.writeText(todayText()).then(() => toast("已複製", 1500), () => toast("複製失敗")); return; }
   if (d.tx === "tdai") { if (W.tdAI?.loading) return; W.tdAI = { loading: true }; renderList(); // 整理中不能重複按
     tdAiRun().then(x => { W.tdAI = x; if (x.parsed?.ok && !x.parsed.insufficient) tdAiSave(x); }, err => { W.tdAI = { err: err.message }; }).finally(() => renderList()); }

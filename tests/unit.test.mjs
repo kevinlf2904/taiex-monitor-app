@@ -131,6 +131,39 @@ test("漲跌家數排程：只拿到上市（上櫃還沒出來）時不算完�
   tw.set("6488", { market: "上櫃", pct: 2 });
   assert.equal(full(countDay(tw)), true, "上市、上櫃都有：完整");
 });
+test("明日觀察清單：下一交易日行事曆＞盤中警示＞大漲跌＞事件；只列自選與庫存；跳過休市日", () => {
+  const E = engine(), { tdNextTrade } = E.B, tdTomorrow = o => JSON.parse(JSON.stringify(E.B.tdTomorrow(o))); // vm 裡的陣列換成這邊的，deepEqual 才比得了
+  const L = tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: ["2330", "2317"], mine: ["2454", "3008"],
+    pct: c => ({ 2330: 1, 2317: -6, 2454: 3.2, 3008: 0.5, 9999: 9 })[c],
+    cal: { rows: [{ code: "3008", date: "2026-10-27", kind: "除息" }, { code: "9999", date: "2026-10-27" }, { code: "2454", date: "2026-10-28" }], conf: [{ code: "2330", date: "2026-10-27" }] },
+    mon: [{ type: "SYM", code: "2317", sev: "alert", title: "庫存 股2317 跌超過 7%", verify: { res: "rev" } }, { type: "IDX", code: "T00", sev: "watch", title: "加權" }],
+    ev: [{ code: "2454", kind: "rev" }, { code: "2330", kind: "etf" }] });
+  // 照畫面寫的順序：行事曆（2330 法說會、3008 除息）＞盤中警示（2317）＞其他（2454）；分數加總不會越級（Codex 審查 #370 P2）
+  assert.deepEqual(L.map(r => r.code), ["2330", "3008", "2317", "2454"], "9999 不在自選庫存；3008 只有自選");
+  assert.deepEqual(L[2].why, ["盤中跌超過 7%，收盤反轉", "今天 -6.0%"]); assert.deepEqual(L[0].why, ["10/27 法說會"]); assert.equal(L[0].hold, true);
+  // 同分時也照類型：只有行事曆的 9910 排在只有盤中警示的 1101 前面（以前同為 3 分，會照代號排成 1101 在前）
+  assert.deepEqual(tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: [], mine: ["1101", "9910"], pct: () => 0, cal: { rows: [{ code: "9910", date: "2026-10-27", kind: "除息" }] }, mon: [{ type: "SYM", code: "1101", sev: "alert", title: "自選 1101 漲超過 7%" }] }).map(r => r.code), ["9910", "1101"]);
+  assert.deepEqual(L[3].why, ["今天 +3.2%", "月營收公布"], "後天的事件不算、ETF 換股不算");
+  assert.deepEqual(tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: [], mine: ["2330"], pct: () => 1 }), []);
+  assert.equal(tdNextTrade("2026-10-23"), "2026-10-26", "週五的下一交易日是週一");
+  // 開盤前報價還是上一個交易日的收盤：寫成「11/27 +5.2%」，不寫「今天」（Antigravity 驗證 #370 P2）
+  assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-27" }) })[0].why, ["11/27 +5.2%"]);
+  assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-30" }) })[0].why, ["今天 +5.2%"]);
+});
+test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少不算區間", () => {
+  const { adrPrem, adrPremHist } = engine().B;
+  assert.ok(Math.abs(adrPrem(190, 31.2, 1000) - 0.1856) < 1e-9); assert.equal(adrPrem(190, 0, 1000), null); assert.equal(adrPrem(null, 31.2, 1000), null);
+  const ds = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10)), K = f => ds.map((d, i) => ({ d, c: f(i) }));
+  // 匯率只有偶數日：奇數日沿用前一天的匯率；第一天之前沒有匯率的不算
+  const fx = K(i => 30 + i).filter((_, i) => i % 2 === 0), R = adrPremHist(K(() => 100), fx, K(() => 600));
+  assert.equal(R.n, 70); assert.ok(Math.abs(R.last[1] - (100 * (30 + 68) / 5 / 600 - 1)) < 1e-9, "最後一天（奇數）用前一天的匯率");
+  assert.ok(R.lo <= R.med && R.med <= R.hi); assert.equal(R.pct, 1, "沒給目前值就用最後一天");
+  assert.ok(adrPremHist(K(() => 100), K(() => 30), K(() => 600).slice(0, 40)).short, "少於 60 天不算區間");
+  assert.equal(adrPremHist(K(() => 100), K(() => 30), K(() => 600), -1).pct, 0, "目前值比整年都低");
+  // 匯率斷更（Codex 審查 #368 P2）：匯率只有前 10 天，之後最多沿用 7 個日曆天，再之後的日子不算
+  const Rs = adrPremHist(K(() => 100), K(() => 30).slice(0, 10), K(() => 600));
+  assert.equal(Rs.short, true); assert.equal(Rs.n, 17, "第 1～10 天＋沿用 7 天"); assert.equal(Rs.fxStale, 53, "其餘 53 天匯率太舊，不算");
+});
 test("證交稅依賣出日期（#356）：債券 ETF 停徵期間內 0、期間外 0.1%；股票、ETF 不看日期；舊的數字稅率不變", () => {
   const E = engine(), F = E.TAX_BOND_FREE;
   assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0.001, 0.001, 0.001, 0], "期間內、期間後、期間前、分 K 帶時間、沒給日期");
