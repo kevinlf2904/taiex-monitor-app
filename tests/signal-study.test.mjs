@@ -114,7 +114,7 @@ test("訊號回測：每個條件在排程引擎裡都不會丟錯（sigScan 會
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sigDefs, build, main } from "../scripts/signal-study.mjs";
+import { sigDefs, build, main, extBench } from "../scripts/signal-study.mjs";
 
 const walk = (seed, n = 200) => { let s = seed, p = 100; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   return Array.from({ length: n }, (_, i) => { const o = p; p = Math.max(5, p * (1 + (rnd() - 0.49) * 0.06)); return { d: day(i), o: +o.toFixed(2), h: +(Math.max(o, p) * 1.01).toFixed(2), l: +(Math.min(o, p) * 0.99).toFixed(2), c: +p.toFixed(2), v: 1000 + Math.round(rnd() * 3000) }; }); };
@@ -137,14 +137,15 @@ test("訊號回測腳本：沒有樣本回傳 null；沒有快取或沒有樣本
   const dir = mkdtempSync(join(tmpdir(), "sig-")), out = join(dir, "signal-study.json"), cache = join(dir, "allk.json");
   try {
     writeFileSync(out, '{"old":1}');
-    assert.equal(await main({ cache: join(dir, "沒有.json"), out }), null); assert.equal(readFileSync(out, "utf8"), '{"old":1}');
+    const extFn = null; // 測試不連網路（外部基準另外測）
+    assert.equal(await main({ cache: join(dir, "沒有.json"), out, extFn }), null); assert.equal(readFileSync(out, "utf8"), '{"old":1}');
     writeFileSync(cache, JSON.stringify({ s: { 2330: { n: "台積電", b: walk(11, 30) } } }));
-    assert.equal(await main({ cache, out }), null); assert.equal(readFileSync(out, "utf8"), '{"old":1}');
-    writeFileSync(cache, "{ 壞掉的 JSON"); assert.equal(await main({ cache, out }), null); assert.equal(readFileSync(out, "utf8"), '{"old":1}');
+    assert.equal(await main({ cache, out, extFn }), null); assert.equal(readFileSync(out, "utf8"), '{"old":1}');
+    writeFileSync(cache, "{ 壞掉的 JSON"); assert.equal(await main({ cache, out, extFn }), null); assert.equal(readFileSync(out, "utf8"), '{"old":1}');
     writeFileSync(cache, JSON.stringify({ s: { 2330: { n: "台積電", b: walk(11) } } }));
-    const R = await main({ cache, out }); assert.equal(R.stocks, 1); assert.equal(JSON.parse(readFileSync(out, "utf8")).defs.length, 27);
+    const R = await main({ cache, out, extFn }); assert.equal(R.stocks, 1); assert.equal(JSON.parse(readFileSync(out, "utf8")).defs.length, 27);
     // 直接執行（workflow 的用法）：沒有快取 → 結束碼 1、印 ::warning::，workflow 才分得出這次沒更新
-    const cli = env => spawnSync(process.execPath, [new URL("../scripts/signal-study.mjs", import.meta.url).pathname, "--dry"], { env: { ...process.env, ...env }, encoding: "utf8" });
+    const cli = env => spawnSync(process.execPath, [new URL("../scripts/signal-study.mjs", import.meta.url).pathname, "--dry"], { env: { ...process.env, SIG_EXT: "0", ...env }, encoding: "utf8" });
     let r = cli({ SIG_CACHE: join(dir, "沒有.json") }); assert.equal(r.status, 1); assert.match(r.stdout, /::warning::沒有全市場日 K 快取/);
     writeFileSync(cache, "{ 壞掉的 JSON"); r = cli({ SIG_CACHE: cache }); assert.equal(r.status, 1);
     writeFileSync(cache, JSON.stringify({ s: { 2330: { n: "台積電", b: walk(11) } } })); r = cli({ SIG_CACHE: cache }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /訊號回測完成/);
@@ -310,4 +311,46 @@ test("訊號回測：進場漲停基準取 b[a-1]（同 sigForward D[i] 語意�
   assert.equal(Bc.pool, 5); assert.equal(Bc.noEntryBar, 4); assert.equal(Bc.entry, 1); assert.equal(Bc.entryLock, 0); assert.equal(Bc.done, 1);
   assert.equal(Bc.pool, Bc.entry + Bc.noEntryBar + Bc.entryLock);
   assert.equal(Bc.entry, Bc.done + Bc.noExitOrPath + Bc.jumpExcl);
+});
+
+// #377：外部基準（TAIEX 價格指數、0050 還原價）和訊號同一組進出場日期；缺值不算；0050 扣 ETF 成本、TAIEX 不扣
+test("訊號回測外部基準：sigExtRet 用訊號股的進出場日期對齊、缺值不算、0050 扣 ETF 成本", () => {
+  const D = flat(12, i => (i === 6 ? { o: 104 } : i === 10 ? { c: 120 } : {}));
+  assert.equal(G.SIG_ETF_COST, 0.001425 * 2 + 0.001);
+  const X = Object.fromEntries(D.map(b => [b.d, [200, 200]])); X[day(6)] = [200, 201]; X[day(10)] = [199, 210];
+  assert.ok(Math.abs(G.sigExtRet(X, D, 5, 5) - (210 / 200 - 1)) < 1e-12, "第 6 根開盤進、第 10 根收盤出，用的是基準自己那兩天的開、收");
+  assert.ok(Math.abs(G.sigExtRet(X, D, 5, 5, G.SIG_ETF_COST) - (210 / 200 - 1 - G.SIG_ETF_COST)) < 1e-12);
+  const miss = { ...X }; delete miss[day(10)]; assert.equal(G.sigExtRet(miss, D, 5, 5), null, "出場日基準沒資料：不算、不補值");
+  const zero = { ...X, [day(6)]: [0, 201] }; assert.equal(G.sigExtRet(zero, D, 5, 5), null, "進場價 0：不算");
+  assert.equal(G.sigExtRet(X, D, 8, 5), null, "還沒成熟（i+n 超過資料）：不算");
+  assert.equal(G.sigExtRet(null, D, 5, 5), null);
+  // 不偷看未來：基準在出場日之後的資料改掉，結果不變
+  const later = { ...X, [day(11)]: [1, 1] }; assert.equal(G.sigExtRet(later, D, 5, 5), G.sigExtRet(X, D, 5, 5));
+});
+test("訊號回測外部基準：sigStudy 的 ext 統計（超額＝訊號報酬－基準報酬），沒給 ext 時沒有這個欄位", () => {
+  const up = flat(100, i => ({ o: 100 + i, h: 101 + i, l: 99 + i, c: 100 + i }));
+  const flatX = Object.fromEntries(up.map(b => [b.d, [100, 100]]));
+  const R = plain(G.sigStudy([{ c: "1111", n: "漲", bars: up }], always, noInd, { ext: { taiex: flatX, etf: null } }));
+  const s5 = R[0].stats[5]; assert.equal(s5.ext.etf, null, "沒有 0050 資料：那一欄是 null");
+  assert.equal(s5.ext.taiex.n, s5.n, "每一筆訊號都有對應的 TAIEX 報酬");
+  assert.ok(Math.abs(s5.ext.taiex.avg - s5.avg) < 1e-4, "基準報酬 0：超額等於訊號報酬（已扣訊號成本）"); assert.equal(s5.ext.taiex.win, 1);
+  const N = plain(G.sigStudy([{ c: "1111", n: "漲", bars: up }], always, noInd)); assert.equal("ext" in N[0].stats[5], false);
+});
+test("訊號回測外部基準：extBench 抓 ^TWII 與 0050 還原價（假資料）；抓不到時那個是 null、記原因；build 帶出口徑說明", async () => {
+  const H = { s: { 2330: { n: "台積電", b: walk(11) }, "0050": { n: "元大台灣50", b: walk(12) } } }, B = H.s["0050"].b;
+  const yj = rows => ({ chart: { result: [{ meta: { gmtoffset: 28800 }, timestamp: rows.map(r => Date.parse(r.d + "T01:00:00Z") / 1000 - 28800), indicators: { quote: [{ open: rows.map(r => r.o), high: rows.map(r => r.h), low: rows.map(r => r.l), close: rows.map(r => r.c), volume: rows.map(() => 1e6) }] } }] } });
+  const urls = [], adjCalls = [];
+  const ok = await extBench(H, { fetchJson: async u => { urls.push(u); return yj(walk(13)); }, adj: async (sym, rows, sa, code, tw) => { adjCalls.push([sym, rows.length, sa, code, tw]); return { rows: rows.map(r => ({ ...r, ac: r.c * 0.9 })) }; } });
+  assert.match(urls[0], /%5ETWII\?period1=\d+&period2=\d+&interval=1d$/); assert.deepEqual(adjCalls, [["0050.TW", B.length, false, "0050", "上市"]]);
+  assert.ok(Object.keys(ok.taiex).length > 100); assert.deepEqual(ok.note, {});
+  const d0 = B[5].d; assert.ok(Math.abs(ok.etf[d0][0] - B[5].o * 0.9) < 1e-3 && Math.abs(ok.etf[d0][1] - B[5].c * 0.9) < 1e-9, "還原開盤＝原始開盤 × 還原收盤／原始收盤");
+  const bad = await extBench(H, { fetchJson: async () => { throw new Error("HTTP 429"); }, adj: async () => { throw new Error("沒有除權息資料"); } });
+  assert.deepEqual([bad.taiex, bad.etf, bad.note], [null, null, { taiex: "HTTP 429", etf: "沒有除權息資料" }]);
+  const noEtf = await extBench({ s: { 2330: H.s[2330] } }, { fetchJson: async () => yj(walk(13)), adj: async () => { throw new Error("不該呼叫"); } });
+  assert.equal(noEtf.etf, null); assert.equal(noEtf.note.etf, "日 K 快取沒有 0050");
+  const out = plain(build(H, E, new Date("2026-11-12T08:30:00Z"), ok));
+  assert.equal(out.ext.taiex.ok, true); assert.match(out.ext.taiex.basis, /價格指數.*不含息/); assert.equal(out.ext.etf.ok, true); assert.match(out.ext.etf.basis, /還原價.*含息/);
+  assert.ok(out.defs.some(x => x.stats[5]?.ext?.taiex?.n > 0));
+  const out2 = plain(build(H, E, new Date("2026-11-12T08:30:00Z"), bad)); assert.equal(out2.ext.taiex.ok, false); assert.equal(out2.ext.taiex.err, "HTTP 429");
+  assert.equal("ext" in plain(build(H, E, new Date("2026-11-12T08:30:00Z"))), false, "沒給外部基準：輸出和原本一樣");
 });

@@ -91,6 +91,7 @@ test("選股「訊號回測」：相容舊版 JSON（無 exN、signalAudit、ben
   const t = await p.evaluate(() => $(".sgdetail").innerText.replace(/\s+/g, " "));
   assert.match(t, /5 天 330 \+1\.1%/); assert.match(t, /20 天 312 \+3\.4%/);
   assert.doesNotMatch(t, /配對 0|undefined|NaN/);
+  assert.doesNotMatch(t, /超額（TAIEX）|外部基準/, "舊版資料沒有外部基準：不多出欄位");
   assert.ok(await noHOverflow(p), "舊版資料相容不溢出");
   await ctx.close(); assert.deepEqual(errs, []);
 });
@@ -101,5 +102,24 @@ test("選股「訊號回測」：還沒有資料檔", async () => {
   await goSig(p); await p.waitForFunction(() => /還沒有回測資料/.test($("#lx").innerText));
   await p.evaluate(() => { W.scrG = "kline"; renderList(); }); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => document.querySelectorAll(".sgbadge").length), 0); assert.ok(await p.evaluate(() => document.querySelectorAll(".gtile").length > 0), "K 線分類照常");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+// #377：外部基準（TAIEX 價格指數、0050 還原價）：明細多兩欄，口徑寫清楚；抓不到的那個顯示「—」和原因
+for (const width of [390, 1280]) test(`選股「訊號回測」：外部基準 TAIEX／0050 欄位與口徑說明 ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  const X = { taiex: { n: 330, avg: 0.006, win: 0.55 }, etf: null };
+  const EXT = { ...DATA, ext: { taiex: { ok: true, basis: "TAIEX 價格指數（Yahoo ^TWII，不含息、不扣成本）", err: null }, etf: { ok: false, basis: "0050 還原價（含息、扣 ETF 來回成本）", cost: 0.00385, err: "HTTP 429" } },
+    defs: DATA.defs.map(d => d.id === "k:boom" ? { ...d, stats: { ...d.stats, 5: { ...d.stats[5], ext: X }, 20: { ...d.stats[20], ext: { taiex: { n: 300, avg: -0.004, win: 0.47 }, etf: null } } } } : d) };
+  await p.route("**/data/signal-study.json", r => J(r, EXT));
+  await goSig(p); await p.waitForSelector(".sgtbl");
+  await p.click('.sgtbl [data-sgid="k:boom"] .linkbtn'); await p.waitForSelector(".sgdetail");
+  const t = await p.evaluate(() => $(".sgdetail").innerText.replace(/\s+/g, " "));
+  assert.match(t, /超額（TAIEX） 超額（0050）/);
+  assert.match(t, /5 天 330[^天]*\+0\.6% ?（贏 55%・330 筆） —/, "5 天：TAIEX 有值、0050 沒資料顯示 —");
+  assert.match(t, /20 天 312[^天]*−0\.4%|20 天 312[^天]*-0\.4%/);
+  assert.match(t, /外部基準（和訊號同一個進出場日期，任一天缺值就不算）：TAIEX 價格指數（Yahoo \^TWII，不含息、不扣成本）；0050：這次沒有抓到資料（HTTP 429）/);
+  assert.doesNotMatch(t, /undefined|NaN/);
+  assert.ok(await noHOverflow(p), "多兩欄不造成整頁橫向溢出（表格自己捲）");
   await ctx.close(); assert.deepEqual(errs, []);
 });
