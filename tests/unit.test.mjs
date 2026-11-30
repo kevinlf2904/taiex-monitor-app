@@ -395,6 +395,24 @@ test("期交所報價日期：夜盤 05:00 前算隔天，週末打開時近全�
   assert.equal(pickCurrent({ ...d, session: "day" }, { ...n, session: "night" }, "closed").session, "night", "週五夜盤（週六清晨收）比週五日盤新");
 });
 
+test("#393 FIN-03 近全：夜盤還沒開盤的佔位（沒有價格）不能蓋掉有價格的日盤；沒成交時漲跌不回 0", async () => {
+  const { pickCurrent, parseTaifexList } = await import("../api/_lib/futures.js");
+  const day = { session: "day", price: 2564.1, date: "2026-11-30", at: Date.parse("2026-11-30T13:44:59+08:00") };
+  const ph = { session: "night", price: null, chg: null, date: "2026-12-01", at: Date.parse("2026-12-01T00:00:00+08:00") };
+  assert.equal(pickCurrent(day, ph, "closed"), day, "收盤後空檔：用日盤");
+  assert.equal(pickCurrent(day, ph, "night"), day, "夜盤剛開、還沒成交：先用日盤");
+  const live = { ...ph, price: 2570, at: Date.parse("2026-11-30T15:00:05+08:00"), date: "2026-11-30" };
+  assert.equal(pickCurrent(day, live, "night"), live, "夜盤有成交就用夜盤");
+  assert.equal(pickCurrent(day, live, "closed"), live, "都收盤時取時間比較晚、有價格的那一盤");
+  assert.equal(pickCurrent({ ...day, price: null }, live, "day"), live, "日盤沒價格時用有價格的夜盤");
+  assert.equal(pickCurrent(null, ph, "closed"), ph, "只有佔位時照舊回傳（畫面顯示沒有報價）");
+  const L = n => ({ RtData: { QuoteList: [{ SymbolID: "EXFL6-M", CLastPrice: n, CRefPrice: "2564.1", CDiff: "0", CDiffRate: "0", CDate: "20261130", CTime: "150000", CTotalVolume: "0" }] } });
+  const q = parseTaifexList(L(""), "EXFL6", "night", "EXF");
+  assert.deepEqual([q.price, q.chg, q.chgPct], [null, null, null], "沒成交時漲跌是 null，不是 0");
+  const q2 = parseTaifexList(L("2570"), "EXFL6", "night", "EXF");
+  assert.deepEqual([q2.price, q2.chg], [2570, 5.9]);
+});
+
 test("台指期 1 分 K 存檔：依盤別分組（夜盤跨午夜算同一盤）", async () => {
   const { groupSessions } = await import("../scripts/fut-1m.mjs");
   const at = (d, t) => Date.parse(`${d}T${t}:00+08:00`), b = (d, t, s) => ({ at: at(d, t), d, t, o: 1, h: 2, l: 0, c: 1, v: 3, s });
