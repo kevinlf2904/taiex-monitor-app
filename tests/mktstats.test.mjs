@@ -76,3 +76,13 @@ test("期貨法人：英文欄位（OpenAPI 形式）也能辨識佔位 0 與完
   const g = parseFutRows([...ok, ...zero.slice(0, 2)]);
   assert.deepEqual([g.date, g.incomplete, g.unpublished], ["2026-11-27", "2026-11-30", undefined]);
 });
+
+test("期貨法人：6 種組合都在、淨額全 0，但多方／空方未平倉欄位是空的 → 資料不完整，不當成全 0 佔位（Codex 重審 #395 P2）", () => {
+  const blank = day("2026/11/30", Array(6).fill([0, 0, 0])).map(l => { const c = l.split(","); c[9] = ""; c[11] = ""; return c.join(","); });
+  const f = parseFutRows(csv([...D26, ...D27, ...blank]));
+  assert.deepEqual([f.date, f.unpublished, f.incomplete], ["2026-11-27", undefined, "2026-11-30"], "缺值不能當成 0");
+  // 有空欄位但淨額有非 0 值：仍是有效資料（缺的是多空明細，淨額照用）
+  const partBlank = day("2026/11/30", [[1, 1, -100], [1, 1, 50], [1, 1, 10], [1, 1, -5], [1, 1, 3], [1, 1, 2]]).map(l => { const c = l.split(","); c[9] = ""; return c.join(","); });
+  const g = parseFutRows(csv([...D27, ...partBlank]));
+  assert.deepEqual([g.date, g.incomplete, g.rows[0].tx], ["2026-11-30", undefined, -100]);
+});

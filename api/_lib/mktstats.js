@@ -77,11 +77,13 @@ export function parseFutRows(rows) {
     const who = /外資|Foreign/i.test(w) ? "外資" : /投信|Investment Trust/i.test(w) ? "投信" : /自營|Dealer/i.test(w) ? "自營商" : null;
     if (!prod || !who || n == null || !/^\d{8}$/.test(d)) continue;
     if (!by.has(d)) by.set(d, {}); const D = by.get(d); (D[who] ||= {})[prod] = n;
-    const z = oi.get(d) || { n: 0, nz: 0, combos: new Set() }; z.combos.add(`${who}|${prod}`); for (const c of kOI) { const v = num(r[c]); if (v != null) { z.n++; if (v !== 0) z.nz++; } } oi.set(d, z);
+    const z = oi.get(d) || { n: 0, nz: 0, miss: 0, combos: new Set() }; z.combos.add(`${who}|${prod}`); for (const c of kOI) { const v = num(r[c]); if (v != null) { z.n++; if (v !== 0) z.nz++; } else z.miss++; } oi.set(d, z);
   }
+  // 「全 0 佔位」要 6 種組合都在、每一列的每個未平倉欄位都讀得到數值而且都是 0；有欄位是空的就是資料不完整，不能把缺值當成 0（Codex 重審 #395 P2）
   const full = d => oi.get(d)?.combos.size === 6;
-  const pending = [...by.keys()].filter(d => { const z = oi.get(d); return full(d) && z.n > 0 && z.nz === 0; }).sort();
-  const incomplete = [...by.keys()].filter(d => !full(d)).sort();
+  const allZero = d => { const z = oi.get(d); return z.n > 0 && z.nz === 0; };
+  const pending = [...by.keys()].filter(d => full(d) && allZero(d) && oi.get(d).miss === 0).sort();
+  const incomplete = [...by.keys()].filter(d => !full(d) || (allZero(d) && oi.get(d).miss > 0)).sort();
   for (const d of [...pending, ...incomplete]) by.delete(d);
   const dates = [...by.keys()].sort(); date = dates[dates.length - 1] || null;
   if (!date) return null;
