@@ -150,6 +150,43 @@ test("明日觀察清單：下一交易日行事曆＞盤中警示＞大漲跌�
   assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-27" }) })[0].why, ["11/27 +5.2%"]);
   assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-30" }) })[0].why, ["今天 +5.2%"]);
 });
+test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少不算區間", () => {
+  const { adrPrem, adrPremHist } = engine().B;
+  assert.ok(Math.abs(adrPrem(190, 31.2, 1000) - 0.1856) < 1e-9); assert.equal(adrPrem(190, 0, 1000), null); assert.equal(adrPrem(null, 31.2, 1000), null);
+  const ds = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10)), K = f => ds.map((d, i) => ({ d, c: f(i) }));
+  // 匯率只有偶數日：奇數日沿用前一天的匯率；第一天之前沒有匯率的不算
+  const fx = K(i => 30 + i).filter((_, i) => i % 2 === 0), R = adrPremHist(K(() => 100), fx, K(() => 600));
+  assert.equal(R.n, 70); assert.ok(Math.abs(R.last[1] - (100 * (30 + 68) / 5 / 600 - 1)) < 1e-9, "最後一天（奇數）用前一天的匯率");
+  assert.ok(R.lo <= R.med && R.med <= R.hi); assert.equal(R.pct, 1, "沒給目前值就用最後一天");
+  assert.ok(adrPremHist(K(() => 100), K(() => 30), K(() => 600).slice(0, 40)).short, "少於 60 天不算區間");
+  assert.equal(adrPremHist(K(() => 100), K(() => 30), K(() => 600), -1).pct, 0, "目前值比整年都低");
+  // 匯率斷更（Codex 審查 #368 P2）：匯率只有前 10 天，之後最多沿用 7 個日曆天，再之後的日子不算
+  const Rs = adrPremHist(K(() => 100), K(() => 30).slice(0, 10), K(() => 600));
+  assert.equal(Rs.short, true); assert.equal(Rs.n, 17, "第 1～10 天＋沿用 7 天"); assert.equal(Rs.fxStale, 53, "其餘 53 天匯率太舊，不算");
+});
+test("證交稅依賣出日期（#356）：債券 ETF 停徵期間內 0、期間外 0.1%；股票、ETF 不看日期；舊的數字稅率不變", () => {
+  const E = engine(), F = E.TAX_BOND_FREE;
+  assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0.001, 0.001, 0.001, 0], "期間內、期間後、期間前、分 K 帶時間、沒給日期");
+  assert.deepEqual([E.taxOf("0050", "2027-01-04"), E.taxOf("2330", "2027-01-04")], [0.001, undefined]);
+  assert.deepEqual([E.taxAt("2330")("2027-01-04"), E.taxAt("00679B")("2026-06-01"), E.taxAt(undefined)("2026-06-01")], [0.003, 0, 0.003]);
+  // 回測的 K 棒缺日期／日期格式不對：不當成停徵，保守照 0.1%（Codex 審查 #366 P2）
+  assert.deepEqual([E.taxAt("00679B")(undefined), E.taxAt("00679B")(""), E.taxAt("00679B")("bad"), E.taxAt("0050")(undefined), E.taxAt("2330")(undefined)], [0.001, 0.001, 0.001, 0.001, 0.003]);
+  // 不存在的日期、13 月、尾巴有垃圾字元也不當成停徵；真的日期（可帶時間）、閏年 2/29 照常（Codex 複審 #366 P2）
+  assert.deepEqual(["2026-02-31", "2026-02-29", "2026-13-01", "2026-06-01xyz", "2026-06-01 09:05", "2026-06-01T09:05:00", "2026-06-01T01:05:00.000Z", "2024-02-29"].map(d => E.taxAt("00679B")(d)), [0.001, 0.001, 0.001, 0.001, 0, 0, 0, 0]);
+  // 同一段走勢、同一組訊號：賣在 2026 年底前不課稅，賣在 2027 年起課 0.1%（買進持有的期末賣出也一樣）
+  const bars = ds => ds.map(d => ({ d, o: 100, h: 101, l: 99, c: 100, v: 1 })), S = [{ i: 0, side: "buy" }, { i: 1, side: "sell" }];
+  const D0 = bars(["2026-12-28", "2026-12-29", "2026-12-30"]), D1 = bars(["2026-12-30", "2026-12-31", "2027-01-04"]);
+  const r0 = E.backtest(D0, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") }), r1 = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") });
+  assert.equal(r0.trades[0].xi, 2); assert.equal(r1.trades[0].xi, 2, "隔日開盤成交：賣在第 3 根");
+  const sh = r1.trades[0].sh, fee = Math.max(20, Math.floor(sh * 100 * 0.001425));
+  assert.equal(r0.costs, 2 * fee, "2026-12-30 賣出：只有手續費");
+  assert.equal(r1.costs, 2 * fee + Math.floor(sh * 100 * 0.001), "2027-01-04 賣出：加 0.1% 證交稅");
+  assert.equal(r0.bhEnd - r1.bhEnd, Math.floor(r1.bhShares * 100 * 0.001), "買進持有的期末賣出也依日期");
+  // 數字稅率照舊（含 0），不給就是 0.3%
+  const n = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: 0 }), d = E.backtest(D1, S, { capital: 1e6, lot: 1000 }), f = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: () => 0.003 });
+  assert.equal(n.costs, 2 * fee); assert.equal(d.costs, f.costs); assert.equal(d.costs, 2 * fee + Math.floor(sh * 100 * 0.003));
+  assert.ok(F.from < F.until);
+});
 test("所有策略回測合理性", () => {
   const E = engine(), ids = Object.keys(E.STRAT_DEFS); let n = 0;
   assert.ok(ids.length > 20);
@@ -1975,6 +2012,23 @@ function m2World({ users: U, hol = M2_HOL, px: P } = {}) {
   return W;
 }
 
+test("盤中監控 盤後驗證：延續、回吐、反轉；關鍵價位守住、收回；提醒不驗證；統計樣本太少不算比例", () => {
+  const { monVerify, monVerifyDay, monStats } = engine().M;
+  // 個股漲 8% 觸發（觸發價 108、昨收 100）
+  const up = { type: "SYM", code: "2330", dir: "up", snaps: [{ px: 108, pct: 8 }] }, dn = { type: "IDX", code: "T00", dir: "dn", snaps: [{ px: 98, pct: -2 }] };
+  assert.deepEqual([110, 108, 103, 99].map(c => monVerify(up, c).res), ["cont", "cont", "fade", "rev"]);
+  assert.equal(monVerify(up, 103).pct, 3, "收盤漲跌幅用換算的昨收");
+  assert.deepEqual([97, 98, 99, 101].map(c => monVerify(dn, c).res), ["cont", "cont", "fade", "rev"]);
+  const lv = { type: "LEVEL", code: "T00", dir: "dn", lv: 23000, title: "加權跌破支撐（推估價位 23,000）" }, old = { ...lv, lv: undefined };
+  assert.deepEqual([monVerify(lv, 22950).res, monVerify(lv, 23050).res, monVerify(old, 22950).res], ["hold", "fail", "hold"], "舊事件沒有 lv：從標題讀價位");
+  assert.equal(monVerify({ type: "RULE", code: "2330" }, 100), null); assert.equal(monVerify(up, 0), null); assert.equal(monVerify({ type: "SYM", dir: "up", snaps: [] }, 100), null);
+  const E = { a: { ...up, id: "a" }, b: { ...dn, id: "b" }, c: { type: "RULE", code: "2330", id: "c" } };
+  assert.equal(monVerifyDay(E, { 2330: 99 }, 1), 1, "沒有收盤的不驗證"); assert.equal(E.a.verify.res, "rev"); assert.equal(E.b.verify, undefined);
+  assert.equal(monVerifyDay(E, { 2330: 120, T00: 97 }, 2), 1, "已驗證的不重算"); assert.equal(E.a.verify.res, "rev");
+  const S = monStats([{ d: "2026-10-26", E }]); assert.equal(S.n, 3); assert.equal(S.T.SYM.rev, 1); assert.equal(S.revRate.SYM, null, "少於 5 件不算比例");
+  const many = Object.fromEntries([99, 99, 110, 103, 110].map((c, i) => [i, { ...up, verify: monVerify(up, c) }]));
+  assert.equal(monStats([{ E: many }]).revRate.SYM, 0.4);
+});
 test("盤中監控 M2：推播範圍、重跑不重複、升級、只通知持有的人、Telegram 失敗後重試、來源失敗、公開資料不含使用者", async () => {
   const t0 = at8("2026-10-26T10:00:30");
   // 推播清單：盤中警示的範圍是庫存台股＋自選台股（範例庫存、美股不算）；沒勾就沒有
