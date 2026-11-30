@@ -345,6 +345,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### Podcast 整理整集驗證上傳憑證（2026.12.01-279）
+- AI 整理整集音檔時驗證上傳時的憑證，檔案網址與類型由伺服器決定，只刪驗證過的檔（#393 SEC-01、#394）
+
 ### 看盤頁 ETF 價格位數（2026.12.01-278）
 - 台股 ETF 50 元以上價格、五檔與漲跌停改留 2 位小數，不再撞成同一價（#393 FIN-02、#397）
 
