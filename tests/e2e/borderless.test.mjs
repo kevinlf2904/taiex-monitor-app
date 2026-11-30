@@ -77,6 +77,10 @@ test("無框：庫存區各頁與匯入視窗沒有四邊框線或實心底卡�
     await p.click('#lx [data-lg="imp"]'); await p.waitForSelector("#impSheet:not([hidden]) [data-lgimp-upload]"); await p.waitForTimeout(300);
     for (const x of await p.evaluate(scan, true)) bad.add(`hold:匯入 ${x}`);
     assert.ok(await p.evaluate(() => { const s = getComputedStyle(document.querySelector("#impSheet")); return s.backgroundColor !== "rgba(0, 0, 0, 0)"; }), "匯入視窗本身仍有底色（浮動面板）");
+    // 健檢清單（資料來源狀態）：拿掉底色，但左邊的紅／綠／黃狀態色條要保留（Codex 審查 #379 P3）
+    const bars = await p.evaluate(() => { const u = document.createElement("ul"); u.className = "stlist"; u.innerHTML = '<li class="bad">a</li><li class="ok">b</li><li class="warn">c</li>'; document.body.append(u);
+      const r = [...u.children].map(li => { const s = getComputedStyle(li); return [li.className, / 3px 0px 0px 0px inset$/.test(s.boxShadow), s.backgroundColor]; }); u.remove(); return r; });
+    for (const [k, bar, bg] of bars) { assert.ok(bar, `.stlist li.${k} 保留左邊狀態色條`); assert.equal(bg, "rgba(0, 0, 0, 0)", `.stlist li.${k} 沒有底色`); }
     await ctx.close();
   }
   assert.deepEqual([...bad], [], "庫存區還有框的元件：\n" + [...bad].join("\n"));
