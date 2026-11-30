@@ -206,6 +206,15 @@ test("債券 ETF 證交稅停徵依交易日期判斷（稽核 AUD-04）：期�
   // 規則說明與回測的稅率註解寫同一個到期日，改期限時不會漏改其中一處
   assert.ok(L.DEFAULT_RULES.tw.source.includes(F.until), "ledger 規則說明的到期日");
   assert.ok(readFileSync(new URL("../learner/analysis.js", import.meta.url), "utf8").includes(`停徵到 ${F.until}`), "analysis.js taxOf 註解的到期日");
+  // 回測（analysis.js 的 TAX_BOND_FREE）和帳本用同一段停徵期間（#356）
+  const A = readFileSync(new URL("../learner/analysis.js", import.meta.url), "utf8").match(/const TAX_BOND_FREE = \{ from: "([\d-]+)", until: "([\d-]+)" \}/);
+  assert.deepEqual(A && [A[1], A[2]], [F.from, F.until], "analysis.js TAX_BOND_FREE 和帳本一致");
+  // 回測說明文字不能還寫死「賣出另收 0.3%」：要寫出 ETF 與債券 ETF 的稅率和停徵到期年（Antigravity 驗證 #366 P2）
+  for (const f of ["index.html", "labx.js", "watch.html"]) {
+    const t = readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8");
+    assert.ok(!/賣出另[收計] ?0\.3% ?證交稅|證交稅 0\.3%（ETF 0\.1%）/.test(t), `${f} 回測說明沒有寫死 0.3%`);
+    assert.ok(t.includes(`債券 ETF 停徵到 ${F.until.slice(0, 4)} 年底`), `${f} 回測說明寫出債券 ETF 停徵到期年`);
+  }
 });
 
 test("CSV 匯出：中文欄名、依日期排序、有 BOM；含逗號、引號的備註正確跳脫；開頭是 = + - @ 的文字前面加 ' 防止被當成公式", () => {

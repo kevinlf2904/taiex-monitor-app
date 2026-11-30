@@ -131,6 +131,43 @@ test("漲跌家數排程：只拿到上市（上櫃還沒出來）時不算完�
   tw.set("6488", { market: "上櫃", pct: 2 });
   assert.equal(full(countDay(tw)), true, "上市、上櫃都有：完整");
 });
+test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少不算區間", () => {
+  const { adrPrem, adrPremHist } = engine().B;
+  assert.ok(Math.abs(adrPrem(190, 31.2, 1000) - 0.1856) < 1e-9); assert.equal(adrPrem(190, 0, 1000), null); assert.equal(adrPrem(null, 31.2, 1000), null);
+  const ds = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10)), K = f => ds.map((d, i) => ({ d, c: f(i) }));
+  // 匯率只有偶數日：奇數日沿用前一天的匯率；第一天之前沒有匯率的不算
+  const fx = K(i => 30 + i).filter((_, i) => i % 2 === 0), R = adrPremHist(K(() => 100), fx, K(() => 600));
+  assert.equal(R.n, 70); assert.ok(Math.abs(R.last[1] - (100 * (30 + 68) / 5 / 600 - 1)) < 1e-9, "最後一天（奇數）用前一天的匯率");
+  assert.ok(R.lo <= R.med && R.med <= R.hi); assert.equal(R.pct, 1, "沒給目前值就用最後一天");
+  assert.ok(adrPremHist(K(() => 100), K(() => 30), K(() => 600).slice(0, 40)).short, "少於 60 天不算區間");
+  assert.equal(adrPremHist(K(() => 100), K(() => 30), K(() => 600), -1).pct, 0, "目前值比整年都低");
+  // 匯率斷更（Codex 審查 #368 P2）：匯率只有前 10 天，之後最多沿用 7 個日曆天，再之後的日子不算
+  const Rs = adrPremHist(K(() => 100), K(() => 30).slice(0, 10), K(() => 600));
+  assert.equal(Rs.short, true); assert.equal(Rs.n, 17, "第 1～10 天＋沿用 7 天"); assert.equal(Rs.fxStale, 53, "其餘 53 天匯率太舊，不算");
+});
+test("證交稅依賣出日期（#356）：債券 ETF 停徵期間內 0、期間外 0.1%；股票、ETF 不看日期；舊的數字稅率不變", () => {
+  const E = engine(), F = E.TAX_BOND_FREE;
+  assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0.001, 0.001, 0.001, 0], "期間內、期間後、期間前、分 K 帶時間、沒給日期");
+  assert.deepEqual([E.taxOf("0050", "2027-01-04"), E.taxOf("2330", "2027-01-04")], [0.001, undefined]);
+  assert.deepEqual([E.taxAt("2330")("2027-01-04"), E.taxAt("00679B")("2026-06-01"), E.taxAt(undefined)("2026-06-01")], [0.003, 0, 0.003]);
+  // 回測的 K 棒缺日期／日期格式不對：不當成停徵，保守照 0.1%（Codex 審查 #366 P2）
+  assert.deepEqual([E.taxAt("00679B")(undefined), E.taxAt("00679B")(""), E.taxAt("00679B")("bad"), E.taxAt("0050")(undefined), E.taxAt("2330")(undefined)], [0.001, 0.001, 0.001, 0.001, 0.003]);
+  // 不存在的日期、13 月、尾巴有垃圾字元也不當成停徵；真的日期（可帶時間）、閏年 2/29 照常（Codex 複審 #366 P2）
+  assert.deepEqual(["2026-02-31", "2026-02-29", "2026-13-01", "2026-06-01xyz", "2026-06-01 09:05", "2026-06-01T09:05:00", "2026-06-01T01:05:00.000Z", "2024-02-29"].map(d => E.taxAt("00679B")(d)), [0.001, 0.001, 0.001, 0.001, 0, 0, 0, 0]);
+  // 同一段走勢、同一組訊號：賣在 2026 年底前不課稅，賣在 2027 年起課 0.1%（買進持有的期末賣出也一樣）
+  const bars = ds => ds.map(d => ({ d, o: 100, h: 101, l: 99, c: 100, v: 1 })), S = [{ i: 0, side: "buy" }, { i: 1, side: "sell" }];
+  const D0 = bars(["2026-12-28", "2026-12-29", "2026-12-30"]), D1 = bars(["2026-12-30", "2026-12-31", "2027-01-04"]);
+  const r0 = E.backtest(D0, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") }), r1 = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") });
+  assert.equal(r0.trades[0].xi, 2); assert.equal(r1.trades[0].xi, 2, "隔日開盤成交：賣在第 3 根");
+  const sh = r1.trades[0].sh, fee = Math.max(20, Math.floor(sh * 100 * 0.001425));
+  assert.equal(r0.costs, 2 * fee, "2026-12-30 賣出：只有手續費");
+  assert.equal(r1.costs, 2 * fee + Math.floor(sh * 100 * 0.001), "2027-01-04 賣出：加 0.1% 證交稅");
+  assert.equal(r0.bhEnd - r1.bhEnd, Math.floor(r1.bhShares * 100 * 0.001), "買進持有的期末賣出也依日期");
+  // 數字稅率照舊（含 0），不給就是 0.3%
+  const n = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: 0 }), d = E.backtest(D1, S, { capital: 1e6, lot: 1000 }), f = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: () => 0.003 });
+  assert.equal(n.costs, 2 * fee); assert.equal(d.costs, f.costs); assert.equal(d.costs, 2 * fee + Math.floor(sh * 100 * 0.003));
+  assert.ok(F.from < F.until);
+});
 test("所有策略回測合理性", () => {
   const E = engine(), ids = Object.keys(E.STRAT_DEFS); let n = 0;
   assert.ok(ids.length > 20);
