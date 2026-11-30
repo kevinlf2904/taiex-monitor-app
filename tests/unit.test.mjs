@@ -2448,10 +2448,13 @@ test("#393 SEC-01 Podcast POST act=sum 整集音檔：要有上傳時的憑證�
     assert.equal(r1.code, 200); assert.ok(calls.find(c => c[1].includes(":generateContent"))[2].includes('"mimeType":"audio/mp4"'), "前端亂傳 MIME 也照上傳時的類型");
     meta = "application/pdf"; calls.length = 0; const r2 = await call({ file: "files/abc123", exp: String(exp), tok });
     assert.deepEqual([r2.code, r2.body.ok, calls.some(c => c[1].includes(":generateContent") || c[0] === "DELETE")], [400, false, false], "不是音檔就不整理、不刪檔");
-    meta = "down"; calls.length = 0; await call({ file: "files/abc123", exp: String(exp), tok, mime: "text/html" });
-    assert.ok(calls.find(c => c[1].includes(":generateContent"))[2].includes('"mimeType":"audio/mpeg"'), "查不到檔案資料、前端給清單外的值 → audio/mpeg");
-    calls.length = 0; await call({ file: "files/abc123", exp: String(exp), tok, mime: "audio/x-m4a" });
-    assert.ok(calls.find(c => c[1].includes(":generateContent"))[2].includes('"mimeType":"audio/x-m4a"'), "查不到檔案資料時，清單內的音檔類型可以用");
+    // 查不到 Gemini 檔案資料：停下來，不退回前端傳的 MIME（Codex 重審 #394 P2）
+    meta = "down";
+    for (const mime of ["audio/x-m4a", "text/html", undefined]) {
+      calls.length = 0; const r = await call({ file: "files/abc123", exp: String(exp), tok, mime });
+      assert.deepEqual([r.code, r.body.ok, /讀不到/.test(r.body.error)], [200, false, true], "查不到檔案資料就不整理：" + mime);
+      assert.ok(!calls.some(c => c[1].includes(":generateContent") || c[0] === "DELETE"), "不呼叫 AI、不刪檔：" + mime);
+    }
     meta = "audio/mp4";
     delete process.env.GEMINI_API_KEY; calls.length = 0;
     const nk = await call({ file: "files/abc123", exp: String(exp), tok });
