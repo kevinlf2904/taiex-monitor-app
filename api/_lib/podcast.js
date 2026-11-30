@@ -306,7 +306,12 @@ export default async function handler(req, res) {
       }
       if (b.act === "sum") {
         const meta = { title: String(b.title || "").slice(0, 200), show: String(b.show || "").slice(0, 100), date: String(b.date || "").slice(0, 20), desc: String(b.desc || "").slice(0, 6000) };
-        const uri = typeof b.uri === "string" && /^https:\/\/generativelanguage\.googleapis\.com\//.test(b.uri) ? b.uri : null, video = !uri && isYtVideo(b.video) ? b.video : null, mode = uri ? "audio" : video ? "video" : "notes";
+        // 整集音檔：只接受上傳時伺服器簽的憑證（file＋exp＋tok，和 GET act=file 同一套）；Gemini 的檔案網址由伺服器自己組，不用前端傳的 uri。
+        // 以前只要前端帶 uri／file 就會拿去整理，整理完還會刪檔：知道別人的檔名就能讀、刪別人上傳的音檔（#393 SEC-01）。
+        const wantAudio = b.uri != null || b.file != null;
+        if (wantAudio && !gem) return res.status(200).json({ ok: false, error: "伺服器沒有設定 GEMINI_API_KEY，無法用 AI 整理。" });
+        if (wantAudio && !fileTokOk(b.file, b.exp, b.tok, gem)) return res.status(403).json({ ok: false, error: "沒有權限整理這個音檔（只有上傳的人能用，或憑證已過期），請重新整理頁面再試一次。" });
+        const uri = wantAudio ? `${GEMINI}/v1beta/${b.file}` : null, video = !uri && isYtVideo(b.video) ? b.video : null, mode = uri ? "audio" : video ? "video" : "notes";
         if (video && !gem) return res.status(200).json({ ok: false, error: "看 YouTube 影片需要在 Vercel 設定 GEMINI_API_KEY；現在可以先用影片說明整理。" });
         if (mode === "notes" && meta.desc.replace(/\s/g, "").length < 40) return res.status(200).json({ ok: false, error: "這集的節目說明太短，沒辦法只靠說明整理。" });
         let out;
@@ -314,7 +319,7 @@ export default async function handler(req, res) {
         else if (gem) out = await geminiJSON([...(uri ? [{ fileData: { mimeType: String(b.mime || "audio/mpeg"), fileUri: uri } }] : []), { text: PROMPT(meta, mode) }], gem, deadline, {}, null, WEB_TRIES);
         else if (claude && mode === "notes") out = await claudeJSON(PROMPT(meta, mode));
         else return res.status(200).json({ ok: false, error: "伺服器沒有設定 GEMINI_API_KEY，無法用 AI 整理。" });
-        if (uri && b.file && /^files\/[a-z0-9-]+$/i.test(b.file) && uri.endsWith("/" + b.file)) await fetch(`${GEMINI}/v1beta/${b.file}`, { method: "DELETE", headers: { "x-goog-api-key": gem }, signal: AbortSignal.timeout(5000) }).catch(() => {}); // 整理完就刪掉音檔（等它刪完，回應送出後函式可能就被凍結）
+        if (uri) await fetch(`${GEMINI}/v1beta/${b.file}`, { method: "DELETE", headers: { "x-goog-api-key": gem }, signal: AbortSignal.timeout(5000) }).catch(() => {}); // 整理完就刪掉音檔（等它刪完，回應送出後函式可能就被凍結）
         const sum = parseSum(out.text); if (!sum) return res.status(200).json({ ok: false, error: "AI 回傳的格式不對，請再試一次。" });
         return res.status(200).json({ ok: true, ...sum, mode, model: out.model });
       }
