@@ -284,6 +284,8 @@ export async function fileState(name, key) { const r = await fetch(`${GEMINI}/v1
 // 上傳音檔的查詢憑證：上傳時發給這個瀏覽器，查狀態時要帶回來，別人猜到檔名也查不到（不回 uri）。
 // 用伺服器 Gemini 金鑰導出的子密鑰簽章（HMAC-SHA256，金鑰本身不外流），不用另外設定環境變數；48 小時後失效（和 Gemini 自動刪檔同時間）
 export const FILE_TTL = 48 * 3600e3;
+// 整理整集時，查不到 Gemini 檔案資料才用的後備 MIME 清單（Gemini 支援的音檔格式）
+const AUDIO_MIME = new Set(["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/aiff", "audio/ogg", "audio/flac", "audio/webm"]);
 const FILE_RE = /^files\/[a-z0-9-]{1,64}$/i;
 export function fileTok(file, exp, key) { const k = createHmac("sha256", String(key)).update("klinelab:podcast-file:v1").digest(); return createHmac("sha256", k).update(`${file}|${exp}`).digest("base64url"); }
 export function fileTokOk(file, exp, tok, key, now = Date.now()) {
@@ -311,12 +313,19 @@ export default async function handler(req, res) {
         const wantAudio = b.uri != null || b.file != null;
         if (wantAudio && !gem) return res.status(200).json({ ok: false, error: "伺服器沒有設定 GEMINI_API_KEY，無法用 AI 整理。" });
         if (wantAudio && !fileTokOk(b.file, b.exp, b.tok, gem)) return res.status(403).json({ ok: false, error: "沒有權限整理這個音檔（只有上傳的人能用，或憑證已過期），請重新整理頁面再試一次。" });
+        // MIME 不信任前端：用 Gemini 上傳時記下的檔案類型；查不到時才退回允許清單裡的音檔類型（Codex 審查 #394 P2）
+        let audioMime = null;
+        if (wantAudio) {
+          const m = await fetch(`${GEMINI}/v1beta/${b.file}`, { headers: { "x-goog-api-key": gem }, signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+          if (m?.mimeType && !/^audio\//.test(m.mimeType)) return res.status(400).json({ ok: false, error: "這個檔案不是音檔，沒辦法整理。" });
+          audioMime = m?.mimeType || (AUDIO_MIME.has(String(b.mime)) ? String(b.mime) : "audio/mpeg");
+        }
         const uri = wantAudio ? `${GEMINI}/v1beta/${b.file}` : null, video = !uri && isYtVideo(b.video) ? b.video : null, mode = uri ? "audio" : video ? "video" : "notes";
         if (video && !gem) return res.status(200).json({ ok: false, error: "看 YouTube 影片需要在 Vercel 設定 GEMINI_API_KEY；現在可以先用影片說明整理。" });
         if (mode === "notes" && meta.desc.replace(/\s/g, "").length < 40) return res.status(200).json({ ok: false, error: "這集的節目說明太短，沒辦法只靠說明整理。" });
         let out;
         if (gem && video) out = await geminiJSON(ytParts(video, PROMPT(meta, mode)), gem, deadline, YT_CFG, null, WEB_TRIES);
-        else if (gem) out = await geminiJSON([...(uri ? [{ fileData: { mimeType: String(b.mime || "audio/mpeg"), fileUri: uri } }] : []), { text: PROMPT(meta, mode) }], gem, deadline, {}, null, WEB_TRIES);
+        else if (gem) out = await geminiJSON([...(uri ? [{ fileData: { mimeType: audioMime, fileUri: uri } }] : []), { text: PROMPT(meta, mode) }], gem, deadline, {}, null, WEB_TRIES);
         else if (claude && mode === "notes") out = await claudeJSON(PROMPT(meta, mode));
         else return res.status(200).json({ ok: false, error: "伺服器沒有設定 GEMINI_API_KEY，無法用 AI 整理。" });
         if (uri) await fetch(`${GEMINI}/v1beta/${b.file}`, { method: "DELETE", headers: { "x-goog-api-key": gem }, signal: AbortSignal.timeout(5000) }).catch(() => {}); // 整理完就刪掉音檔（等它刪完，回應送出後函式可能就被凍結）
