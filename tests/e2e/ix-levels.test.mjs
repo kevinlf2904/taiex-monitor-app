@@ -48,12 +48,14 @@ test("加權日 K：畫三條位階線（Codex 審查 #378 P3：日 K 也要有�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("週 K 與個股不畫今日市場位階 1280", async () => {
+test("週 K、月 K 與個股不畫今日市場位階 1280", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
   await stub(p, { pressure: 125, pivot: 112, support: 101, forDate: DAY, estimate: false });
   await p.evaluate(() => { select("T00"); setDtab("tech"); });
   await p.evaluate(() => { W.k = "W"; drawK(); });
   assert.equal((await p.evaluate(() => (kChart.o?.hlines || []).filter(h => /推估/.test(h.label || "")).length)), 0, "週 K 不畫");
+  await p.evaluate(() => { W.k = "M"; drawK(); });
+  assert.equal((await p.evaluate(() => (kChart.o?.hlines || []).filter(h => /推估/.test(h.label || "")).length)), 0, "月 K 不畫（Codex 審查 #378 P3）");
   await p.evaluate(() => { select("2330"); W.k = "D"; drawK(); });
   assert.equal((await p.evaluate(() => (kChart.o?.hlines || []).filter(h => /推估/.test(h.label || "")).length)), 0, "個股不畫");
   await ctx.close(); assert.deepEqual(errs, []);
