@@ -256,7 +256,8 @@ test("今日市場總覽：沒切過全球總經也會補抓國際行情，美�
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
   let hits = 0;
   await ctx.route("**/api/global", r => { hits++; r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, at: new Date().toISOString(), groups: [{ id: "fx", name: "外匯", rows: [{ code: "TWD=X", name: "美元台幣", price: 32.1, chgPct: 0.1, dataStatus: "stale" }] }] }) }); });
-  await p.evaluate(() => { W.gl = undefined; W.tdPh = null; setLt("today"); renderList(); });
+  // 這項測「總覽」：先固定在總覽分頁（今日市場第一次打開會依時段自動選分頁，#210 第 2 項）
+  await p.evaluate(() => { W.gl = undefined; W.tdPh = null; W.marketCenter = { workspace: "overview", auto: false }; setLt("today"); renderList(); });
   await p.waitForFunction(() => [...document.querySelectorAll("#lx .dh-core-card")].some(c => /美元／台幣[\s\S]*32\.1/.test(c.textContent)));
   assert.equal(hits, 1);
   await p.evaluate(() => renderList());
@@ -511,3 +512,24 @@ test("今日市場 UI 修正回歸：分時圖順序、摘要預覽、空白工�
 });
 
 
+
+// #210 第 2 項：今日市場第一次打開時依時段選分頁；使用者點了其他分頁就停留，不再自動切換
+test("今日市場依時段預設分頁：盤前全球、盤中總覽、收盤後技術攻防、15:00 後資金籌碼、休市全球；點了別的分頁就停留 390", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
+  const at = (iso) => p.evaluate(t => { const a = KLMarketCenter.autoWorkspace(W, Date.parse(t)); return [a.workspace, a.phase]; }, iso);
+  assert.deepEqual(await at("2026-11-30T08:30:00+08:00"), ["global", "盤前"]);
+  assert.deepEqual(await at("2026-11-30T10:00:00+08:00"), ["overview", "盤中"]);
+  assert.deepEqual(await at("2026-11-30T14:10:00+08:00"), ["technical", "收盤後"]);
+  assert.deepEqual(await at("2026-11-30T16:00:00+08:00"), ["capital", "收盤後"]);
+  assert.deepEqual(await at("2026-11-28T10:00:00+08:00"), ["global", "休市"], "週六");
+  // 實際畫面：盤前打開 → 全球總經分頁，說明寫出是自動選的；點總覽後停留在總覽，重畫也不跳回
+  await p.evaluate(() => { W.marketCenter = null; const real = Date.now; Date.now = () => Date.parse("2026-11-30T08:30:00+08:00"); try { KLMarketCenter.ensureState(W); } finally { Date.now = real; } setLt("today"); renderList(); });
+  await p.waitForSelector('#lx [data-mc-tab="global"][aria-selected="true"]');
+  assert.match(await p.textContent("#lx [data-mc-description]"), /現在是盤前，自動先顯示這一頁/);
+  await p.click('#lx [data-mc-tab="overview"]');
+  await p.waitForSelector('#lx [data-mc-tab="overview"][aria-selected="true"]');
+  await p.evaluate(() => renderList()); await p.waitForTimeout(300);
+  assert.equal(await p.getAttribute('#lx [data-mc-tab="overview"]', "aria-selected"), "true", "使用者選了總覽，重畫後仍是總覽");
+  assert.doesNotMatch(await p.textContent("#lx [data-mc-description]"), /自動先顯示/);
+  await ctx.close(); assert.deepEqual(errs, []);
+});

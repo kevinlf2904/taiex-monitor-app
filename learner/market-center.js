@@ -21,10 +21,27 @@
     catch { return null; }
   };
 
+  // 依時段變化的預設分頁（#210 第 2 項）：盤前看全球（美股、期貨）、盤中看總覽（走勢、廣度、族群資金）、
+  // 收盤後到 15:00 看技術攻防（隔日推估）、15:00 以後看資金籌碼（法人資料這時才陸續出來）、休市看全球。
+  // 只在這次打開頁面第一次建立狀態時套用；使用者點了其他分頁就照使用者的（state.auto 變 false），不自動跳走。
+  const PHASE_WS = { pre: ["global", "盤前"], live: ["overview", "盤中"], post: ["technical", "收盤後"], postChips: ["capital", "收盤後"], closed: ["global", "休市"] };
+  function autoWorkspace(W, now = Date.now()) {
+    let sess = null;
+    try {
+      const holidays = W?.cal?.hol || (typeof TWHOL !== "undefined" && TWHOL.set ? [...TWHOL.set].map(date => ({ date })) : []);
+      sess = typeof sessionStatus === "function" ? sessionStatus(now, { holidays, lastTradeDate: getQuote(W, "T00")?.date }) : null;
+    } catch {}
+    const ph = sess?.session, hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
+    const key = ph === "post" && hm >= "15:00" ? "postChips" : ph;
+    const hit = PHASE_WS[key];
+    return hit ? { workspace: hit[0], phase: hit[1] } : { workspace: "overview", phase: null };
+  }
+
   function ensureState(W) {
     if (!W || typeof W !== "object") return null;
     if (!W.marketCenter || typeof W.marketCenter !== "object") {
-      W.marketCenter = { workspace: "overview", selectedSector: null, selectedStock: null, analysisDate: null };
+      const a = autoWorkspace(W);
+      W.marketCenter = { workspace: a.workspace, auto: !!a.phase, autoPhase: a.phase, selectedSector: null, selectedStock: null, analysisDate: null };
     }
     W.marketCenter.workspace = normalizeWorkspace(W.marketCenter.workspace);
     return W.marketCenter;
@@ -602,13 +619,14 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     const title = page.querySelector("[data-mc-title]");
     const description = page.querySelector("[data-mc-description]");
     if (title) title.textContent = active.title;
-    if (description) description.textContent = active.description;
+    if (description) description.textContent = active.description + (state.auto && state.autoPhase ? "（現在是" + state.autoPhase + "，自動先顯示這一頁；點其他分頁就會停留在那裡）" : "");
   }
 
   function activateWorkspace(button) {
     const currentPage = button.closest(".td-page");
     if (!currentPage || !stateRef) return false;
     const workspace = normalizeWorkspace(button.dataset.mcTab);
+    stateRef.auto = false; // 使用者自己選了：之後不再依時段自動切換
     applyWorkspace(currentPage, stateRef, workspace);
     syncGlobalRefreshTimer(runtimeRef, workspace === "global");
     if (workspace === "global") refreshGlobalIfNeeded(runtimeRef);
@@ -819,6 +837,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
 
   window.KLMarketCenter = Object.freeze({
     researchInput,
+    autoWorkspace,
     workspaces: WORKSPACES,
     normalizeWorkspace,
     ensureState,

@@ -36,7 +36,7 @@ const views = async (p, file) => {
   if (file === "index.html") {
     for (const t of ["learn", "intel", "quiz", "lab"]) { await p.evaluate(t => goTab(t), t).catch(() => {}); await add(t); }
   } else {
-    for (const lt of ["today", "mkt", "tw", "us", "rank", "screen", "ind", "money", "earn", "etf", "after", "tools", "cong", "pod", "watch"]) { await p.evaluate(lt => setLt(lt), lt).catch(() => {}); await add(lt); }
+    for (const lt of ["today", "mkt", "tw", "us", "rank", "screen", "ind", "money", "earn", "etf", "after", "tools", "cong", "pod", "watch"]) { await p.evaluate(lt => { if (lt === "today") W.marketCenter = { workspace: "overview", auto: false }; setLt(lt); }, lt).catch(() => {}); await add(lt); } // 今日市場固定掃總覽（第一次打開會依時段自動選分頁，#210 第 2 項；其他分頁的框線另案）
     await p.evaluate(() => select("2330")).catch(() => {});
     for (const t of ["ovw", "tech", "chips", "fin", "trend", "news"]) { await p.evaluate(t => setDtab(t), t).catch(() => {}); await add("2330/" + t); }
   }
