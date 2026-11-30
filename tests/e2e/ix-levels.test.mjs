@@ -26,15 +26,29 @@ for (const [w, opt] of [[390, { width: 390, touch: true }], [1280, { width: 1280
     await openK(p, "T00", "5", () => typeof kChart !== "undefined" && kChart?.D?.length && kChart.D[0].d.includes(" "));
     const lv = await p.evaluate(() => cssVar("--level")); assert.ok(lv, "--level 有值");
     assert.deepEqual(await lines(p), [["壓力", 125.4, "壓力 125（推估）", lv], ["分水嶺", 112, "分水嶺 112（推估）", lv], ["支撐", 101.2, "支撐 101（推估）", lv]]);
+    assert.match(await p.textContent("#kNote"), /・今日市場推估：壓力 125／分水嶺 112／支撐 101$/, "說明列寫出三個價位（超出畫面的線也看得到數字）");
     await stub(p, { pressure: 125, pivot: 112, support: 101, forDate: "2026-10-06", estimate: true });
     await p.evaluate(() => drawK());
     assert.match((await lines(p))[1][2], /^分水嶺 112（10\/06 推估）$/, "收盤後是下一交易日的推估");
+    assert.match(await p.textContent("#kNote"), /今日市場 10\/06 推估：/);
+    // 價位很接近的兩條線（例如疊加的支撐壓力和推估位階）：標籤要錯開，不疊在一起（#378 Antigravity 驗證）
+    await stub(p, { pressure: 125, pivot: 112, support: 111.9, forDate: DAY, estimate: false }); await p.evaluate(() => drawK());
+    const ys = await p.evaluate(() => [...kChart.hlabY]); assert.equal(ys.length, 3);
+    const sy = [...ys].sort((a, b) => a - b); assert.ok(sy[1] - sy[0] >= 15 && sy[2] - sy[1] >= 15, `標籤錯開至少 15px：${ys}`);
     await stub(p, null); await p.evaluate(() => drawK());
     assert.deepEqual(await lines(p), [], "沒有位階就不畫");
+    assert.match(await p.textContent("#kNote"), /今日市場的推估位階還沒算出來（打開「今日市場」一次就會畫上）/, "盤中還沒有今天的推演：寫出怎麼產生，不默默不畫");
     assert.equal(await noHOverflow(p), true, "沒有橫向溢出");
     await ctx.close(); assert.deepEqual(errs, []);
   });
 }
+
+test("水平線標籤錯開 hlabLayout：間隔至少 15、超出範圍往回推、順序不變", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
+  const r = await p.evaluate(() => [hlabLayout([100, 105, 300], 0, 400), hlabLayout([395, 390], 0, 400), hlabLayout([-5], 0, 400), hlabLayout([], 0, 400)]);
+  assert.deepEqual(r, [[100, 115, 300], [400, 385], [0], []]);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
 
 test("加權日 K：畫三條位階線（Codex 審查 #378 P3：日 K 也要有斷言） 1280", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });

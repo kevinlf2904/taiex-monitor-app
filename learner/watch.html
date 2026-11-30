@@ -6191,12 +6191,16 @@ renderCmp();
 // 指數分 K 整段都沒有成交金額（例如富果失敗改用 Yahoo）時不藏量能區，寫出「成交金額暫缺」和來源，價格 K 線照畫
 // 加權 K 線（日 K、分 K）畫今日市場「技術攻防」的壓力、分水嶺、支撐：中性色 --level（推估不是行情）；收盤後是下一交易日的推估，標出日期。
 // 週 K、月 K 不畫（位階是單日的）；位階不在畫面價格範圍內就不畫（#210 第 3 項）
+// W.ixLvNote：K 線下方說明列加一段文字，三個價位都寫出來（超出畫面範圍、畫不出來的線也看得到數字）；
+// 盤中還沒有今天的盤前推演（沒打開過今日市場）時寫出怎麼產生，不默默不畫（#378 Antigravity 驗證）
 function ixLevelLines() {
+  W.ixLvNote = "";
   if (W.sel !== "T00" || "WM".includes(W.k)) return [];
   let L = null; try { L = window.KLMarketCenter?.technicalLevels?.(W) || null; } catch {}
-  if (!L) return [];
-  const c = cssVar("--level"), tag = L.estimate && L.forDate ? `（${String(L.forDate).slice(5).replace("-", "/")} 推估）` : "（推估）";
-  return [["壓力", L.pressure], ["分水嶺", L.pivot], ["支撐", L.support]].map(([k, v]) => ({ price: v, kind: k, color: c, label: `${k} ${Math.round(v).toLocaleString()}${tag}` }));
+  if (!L) { W.ixLvNote = "・今日市場的推估位階還沒算出來（打開「今日市場」一次就會畫上）"; return []; }
+  const c = cssVar("--level"), tag = L.estimate && L.forDate ? `（${String(L.forDate).slice(5).replace("-", "/")} 推估）` : "（推估）", R = [["壓力", L.pressure], ["分水嶺", L.pivot], ["支撐", L.support]];
+  W.ixLvNote = `・今日市場${L.estimate && L.forDate ? ` ${String(L.forDate).slice(5).replace("-", "/")} ` : ""}推估：${R.map(([k, v]) => `${k} ${Math.round(v).toLocaleString()}`).join("／")}`;
+  return R.map(([k, v]) => ({ price: v, kind: k, color: c, label: `${k} ${Math.round(v).toLocaleString()}${tag}` }));
 }
 function amtFmt(v) { return (v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(v >= 10 ? 1 : 2)) + " 億"; }
 function kVolOpts(D, minute = minuteK()) {
@@ -6238,7 +6242,7 @@ function drawK(fresh = false, shift = 0) {
   // 一開始根數太少、還不能往左拉時，先自動多載入一些
   if (N < want + 10 && !olderState().end && !W.busyOlder && (minute ? W.intra : W.daily?.data?.length)) setTimeout(loadOlder, 0);
   const st = olderState(), first = minute ? D[0].d.split(" ")[0] : W.daily?.data?.[0]?.d;
-  $("#kNote").textContent = `${first ? first.replace(/-/g, "/") + " 起・" : ""}共 ${N} 根${st.end ? (minute ? "（已到資料來源的最早）" : "（已到最早）") : W.busyOlder ? "・載入更早資料中…" : st.failAt ? `・更早的資料暫時載不到（${W.olderErr || "連線問題"}），往左拉會再試` : "・往左拉可以一直載入更早的 K 線"}・${minute ? W.intra?.source || "" : W.daily?.source || ""}`;
+  $("#kNote").textContent = `${first ? first.replace(/-/g, "/") + " 起・" : ""}共 ${N} 根${st.end ? (minute ? "（已到資料來源的最早）" : "（已到最早）") : W.busyOlder ? "・載入更早資料中…" : st.failAt ? `・更早的資料暫時載不到（${W.olderErr || "連線問題"}），往左拉會再試` : "・往左拉可以一直載入更早的 K 線"}・${minute ? W.intra?.source || "" : W.daily?.source || ""}${W.ixLvNote || ""}`;
   if (S?.fn) { let txt = `${sigs.length} 個訊號`; const r = bt;
     if (r?.trades.length) { const why = {}; r.trades.forEach(t => (why[t.why] = (why[t.why] || 0) + 1));
       txt += `・${String(r.from).slice(0, 10).replace(/-/g, "/")}～${String(r.to).slice(0, 10).replace(/-/g, "/")} 投入 ${Math.round(r.cap).toLocaleString()} 元，照做回測 ${r.total >= 0 ? "+" : ""}${(r.total * 100).toFixed(1)}%（${r.pnl >= 0 ? "賺" : "賠"} ${Math.abs(Math.round(r.pnl)).toLocaleString()} 元；買進持有 ${r.bh >= 0 ? "+" : ""}${(r.bh * 100).toFixed(1)}%），${r.trades.length} 筆、勝率 ${Math.round(r.win * 100)}%、最大回落 ${(r.mdd * 100).toFixed(1)}%・出場：${Object.entries(why).map(([k, v]) => `${k} ${v}`).join("、")}`; }
