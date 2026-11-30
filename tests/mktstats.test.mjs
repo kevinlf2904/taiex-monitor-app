@@ -51,3 +51,28 @@ test("期貨法人：格式不對、沒資料回 null", () => {
   assert.equal(parseFutRows([]), null); assert.equal(parseFutRows(null), null);
   assert.equal(parseFutRows([{ a: 1 }]), null);
 });
+
+test("期貨法人：最新一天只收到部分列（法人／商品沒到齊）→ 資料不完整，不當有效、也不說成佔位 0（Codex 審查 #395 P1）", () => {
+  // Codex 的重現：某日只剩一筆外資台指、未平倉全 0，其他五種組合缺漏
+  const one0 = csv([...D26, ...D27, row(["2026/11/30", "臺股期貨", "外資", 0, 0, 0])]);
+  const f = parseFutRows(one0);
+  assert.deepEqual([f.date, f.unpublished, f.incomplete], ["2026-11-27", undefined, "2026-11-30"], "只有一筆 0 不能判定成「整天還沒公布」，標成不完整");
+  // 只收到部分、而且不是 0 的列：同樣不完整，沿用前一天
+  const part = csv([...D26, ...D27, ...day("2026/11/30", Array(6).fill([1, 2, 3])).slice(0, 4)]);
+  const g = parseFutRows(part);
+  assert.deepEqual([g.date, g.incomplete, g.rows[0].tx], ["2026-11-27", "2026-11-30", -107503]);
+  // 只有一天而且不完整 → null
+  assert.equal(parseFutRows(csv(day("2026/11/30", Array(6).fill([1, 2, 3])).slice(0, 3))), null);
+});
+
+test("期貨法人：英文欄位（OpenAPI 形式）也能辨識佔位 0 與完整度", () => {
+  // 欄位名稱依程式的判斷規則（Date／ContractName／Item／OpenInterest…Net…Volume）編寫；不是從期交所實際回應擷取，真實欄位名稱要另用唯讀 probe-live 確認
+  const P = { tx: "TAIEX Futures", mtx: "Mini-TAIEX Futures" }, Wh = ["Foreign Institutional Investors", "Investment Trust", "Dealers"];
+  const mk = (d, nets) => [P.tx, P.mtx].flatMap((p, i) => Wh.map((w, j) => ({ Date: d, ContractName: p, Item: w, "LongOpenInterestVolume": 0 + Math.abs(nets[i * 3 + j]), "ShortOpenInterestVolume": 0, "NetOpenInterestVolume": nets[i * 3 + j], "NetOpenInterestValue": nets[i * 3 + j] * 10 })));
+  const ok = mk("20261127", [-107503, 104355, -3566, -1000, 50, -1000]), zero = mk("20261130", [0, 0, 0, 0, 0, 0]);
+  const f = parseFutRows([...ok, ...zero]);
+  assert.deepEqual([f.date, f.unpublished, f.rows[0].who, f.rows[0].tx, f.rows[2].mtx], ["2026-11-27", "2026-11-30", "外資", -107503, -1000]);
+  assert.equal(parseFutRows(zero), null, "只有佔位的一天");
+  const g = parseFutRows([...ok, ...zero.slice(0, 2)]);
+  assert.deepEqual([g.date, g.incomplete, g.unpublished], ["2026-11-27", "2026-11-30", undefined]);
+});
