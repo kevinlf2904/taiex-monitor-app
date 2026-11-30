@@ -131,6 +131,20 @@ test("漲跌家數排程：只拿到上市（上櫃還沒出來）時不算完�
   tw.set("6488", { market: "上櫃", pct: 2 });
   assert.equal(full(countDay(tw)), true, "上市、上櫃都有：完整");
 });
+test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少不算區間", () => {
+  const { adrPrem, adrPremHist } = engine().B;
+  assert.ok(Math.abs(adrPrem(190, 31.2, 1000) - 0.1856) < 1e-9); assert.equal(adrPrem(190, 0, 1000), null); assert.equal(adrPrem(null, 31.2, 1000), null);
+  const ds = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10)), K = f => ds.map((d, i) => ({ d, c: f(i) }));
+  // 匯率只有偶數日：奇數日沿用前一天的匯率；第一天之前沒有匯率的不算
+  const fx = K(i => 30 + i).filter((_, i) => i % 2 === 0), R = adrPremHist(K(() => 100), fx, K(() => 600));
+  assert.equal(R.n, 70); assert.ok(Math.abs(R.last[1] - (100 * (30 + 68) / 5 / 600 - 1)) < 1e-9, "最後一天（奇數）用前一天的匯率");
+  assert.ok(R.lo <= R.med && R.med <= R.hi); assert.equal(R.pct, 1, "沒給目前值就用最後一天");
+  assert.ok(adrPremHist(K(() => 100), K(() => 30), K(() => 600).slice(0, 40)).short, "少於 60 天不算區間");
+  assert.equal(adrPremHist(K(() => 100), K(() => 30), K(() => 600), -1).pct, 0, "目前值比整年都低");
+  // 匯率斷更（Codex 審查 #368 P2）：匯率只有前 10 天，之後最多沿用 7 個日曆天，再之後的日子不算
+  const Rs = adrPremHist(K(() => 100), K(() => 30).slice(0, 10), K(() => 600));
+  assert.equal(Rs.short, true); assert.equal(Rs.n, 17, "第 1～10 天＋沿用 7 天"); assert.equal(Rs.fxStale, 53, "其餘 53 天匯率太舊，不算");
+});
 test("證交稅依賣出日期（#356）：債券 ETF 停徵期間內 0、期間外 0.1%；股票、ETF 不看日期；舊的數字稅率不變", () => {
   const E = engine(), F = E.TAX_BOND_FREE;
   assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0.001, 0.001, 0.001, 0], "期間內、期間後、期間前、分 K 帶時間、沒給日期");
