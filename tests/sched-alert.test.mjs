@@ -117,8 +117,8 @@ test("sched-alert：錯誤摘要寫進 Issue 前遮蔽憑證、網址查詢參�
     "Error: HTTP 502: Server Error (https://api.github.com/repos/o/r/releases/assets/784367079)",
   ].join("\n");
   const out = errorLines(log, 10).join("\n");
-  for (const leak of ["abc123secret", "2330&", "abcdefghijklmnop", "AIzaSyA123", "ghp_abc", "supersecretvalue123", "eyJhbGciOi"]) assert.ok(!out.includes(leak), "不能外露：" + leak);
-  assert.match(out, /quote\?token=\*\*\*&code=\*\*\*/); assert.match(out, /Authorization: \*\*\*/);
+  for (const leak of ["abc123secret", "abcdefghijklmnop", "AIzaSyA123", "ghp_abc", "supersecretvalue123", "eyJhbGciOi"]) assert.ok(!out.includes(leak), "不能外露：" + leak);
+  assert.match(out, /quote\?token=\*\*\*&code=2330/, "只遮敏感參數，code=2330 這種診斷值保留（Codex 重審 #382 P2）"); assert.match(out, /Authorization: \*\*\*/);
   assert.match(out, /HTTP 502: Server Error \(https:\/\/api\.github\.com\/repos\/o\/r\/releases\/assets\/784367079\)/, "一般錯誤訊息與網址路徑保留，才看得出原因");
   assert.equal(redact("Error: HTTP 403"), "Error: HTTP 403");
 });
@@ -135,4 +135,17 @@ test("sched-alert：一般 key-value 與 JSON 裡的敏感欄位也遮蔽（Code
   for (const leak of ["dynamic-secret", "abc.def-ghi", "k-123", "cs-456", "hunter2", "xyz", "t-789"]) assert.ok(!out.includes(leak), "不能外露：" + leak);
   assert.match(out, /api_key=\*\*\*/); assert.match(out, /"client_secret":"\*\*\*"/); assert.match(out, /"ok":false/, "非敏感欄位保留");
   assert.match(out, /expires_in=3600/); assert.match(out, /user=bot/);
+});
+
+test("sched-alert：遮蔽不能誤遮一般錯誤訊息（Codex 重審 #382 P2 反例）", () => {
+  const keep = [
+    "Error: token unavailable from upstream",
+    "Error: HTTP 400 https://example.test/api?code=2330&status=invalid",
+    "Error: commit 9bf21d3213988847be31e7f9d1b723ac45ef7ac2 not found",
+    "Error: The operation was aborted due to timeout",
+    "Error: monkey=business keyboard broken",
+  ];
+  for (const l of keep) assert.equal(redact(l), l, "不該遮：" + l);
+  assert.equal(redact("Error: Bearer abcdefghijklmnop rejected"), "Error: Bearer *** rejected");
+  assert.equal(redact("Error: GET https://x.test/a?key=AIzaSyFAKE&sig=abc123&code=2330"), "Error: GET https://x.test/a?key=***&sig=***&code=2330");
 });

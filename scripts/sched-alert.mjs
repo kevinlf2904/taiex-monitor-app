@@ -35,15 +35,17 @@ export function plan({ latest, streak, threshold = 1, issue }) {
 }
 
 // 寫進公開 Issue 前的第二層遮蔽（GitHub 已遮蔽 secrets，這裡再擋動態 token、網址查詢參數、授權標頭；Codex 審查 #382 P2）
-const SECRET_KEYS = "api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|secret|password|passwd|pwd|private[_-]?key|session[_-]?id|token";
+// 只遮「敏感欄位的值」與已知憑證格式；一般英文字、非敏感網址參數（code=2330）、commit SHA 等診斷資訊保留（Codex 重審 #382 P2：遮太寬會看不出失敗原因）
+const SECRET_KEYS = "api[_-]?key|apikey|key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|secret|password|passwd|pwd|private[_-]?key|session[_-]?id|token|sig|signature|auth|credential|credentials";
 export const redact = s => String(s)
-  // JSON 或一般 key-value：{"api_key":"…"}、access_token=…、password: …（Codex 重審 #382 P2）
-  .replace(new RegExp(`(["']?\\b(?:${SECRET_KEYS})\\b["']?\\s*[:=]\\s*)("[^"]*"|'[^']*'|[^\\s,;&}\\]]+)`, "gi"), (m, k, v) => k + (/^["']/.test(v) ? v[0] + "***" + v[0] : "***"))
-  .replace(/\b(authorization|x-[a-z-]*(?:key|token)|cookie)\s*[:=]\s*\S+(?:\s+\S+)?/gi, "$1: ***")
-  .replace(/\b(bearer|basic|token)\s+[A-Za-z0-9._~+\/=-]{8,}/gi, "$1 ***")
-  .replace(/([?&][^=\s&#]+=)[^&\s#'"]+/g, "$1***")
-  .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xox[abp]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]{10,})\b/g, "***")
-  .replace(/\b[A-Fa-f0-9]{32,}\b|\b[A-Za-z0-9+\/_-]{40,}={0,2}/g, "***");
+  // 敏感欄位：JSON、一般 key-value、網址參數都適用（{"api_key":"…"}、access_token=…、password: …、?token=…&code=2330 只遮 token）
+  .replace(new RegExp(`(["']?\\b(?:${SECRET_KEYS})\\b["']?\\s*[:=]\\s*)("[^"]*"|'[^']*'|[^\\s,;&#}\\]]+)`, "gi"), (m, k, v) => k + (/^["']/.test(v) ? v[0] + "***" + v[0] : "***"))
+  // 授權類標頭：Authorization: Bearer xxx、x-api-key: xxx、Cookie: …
+  .replace(/\b(authorization|proxy-authorization|x-[a-z-]*(?:key|token)|cookie|set-cookie)\s*:\s*(?:(?:bearer|basic|token)\s+)?\S+/gi, "$1: ***")
+  // Bearer／Basic 後面接憑證；「token」只在 key-value 時遮，避免把 token unavailable 之類的一般句子遮掉
+  .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+\/=-]{8,}/gi, "$1 ***")
+  // 已知憑證格式
+  .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xox[abp]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]{10,})\b/g, "***");
 // 從 job 的 log 取錯誤摘要：##[error] 與含 Error 的行，最後 n 行、去掉時間戳、遮蔽憑證、每行最多 200 字
 export function errorLines(log, n = 6) {
   const L = String(log || "").split(/\r?\n/).map(s => s.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, ""))
