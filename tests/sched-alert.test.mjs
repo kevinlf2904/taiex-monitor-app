@@ -122,3 +122,17 @@ test("sched-alert：錯誤摘要寫進 Issue 前遮蔽憑證、網址查詢參�
   assert.match(out, /HTTP 502: Server Error \(https:\/\/api\.github\.com\/repos\/o\/r\/releases\/assets\/784367079\)/, "一般錯誤訊息與網址路徑保留，才看得出原因");
   assert.equal(redact("Error: HTTP 403"), "Error: HTTP 403");
 });
+
+test("sched-alert：一般 key-value 與 JSON 裡的敏感欄位也遮蔽（Codex 重審 #382 P2）", () => {
+  const log = [
+    "Error: upstream failed api_key=dynamic-secret",
+    "Error: refresh failed access_token=abc.def-ghi expires_in=3600",
+    'Error: bad body {"api_key":"k-123","client_secret":"cs-456","ok":false}',
+    "Error: login failed password: hunter2; user=bot",
+    "Error: SECRET=xyz TOKEN='t-789'",
+  ].join("\n");
+  const out = errorLines(log, 10).join("\n");
+  for (const leak of ["dynamic-secret", "abc.def-ghi", "k-123", "cs-456", "hunter2", "xyz", "t-789"]) assert.ok(!out.includes(leak), "不能外露：" + leak);
+  assert.match(out, /api_key=\*\*\*/); assert.match(out, /"client_secret":"\*\*\*"/); assert.match(out, /"ok":false/, "非敏感欄位保留");
+  assert.match(out, /expires_in=3600/); assert.match(out, /user=bot/);
+});

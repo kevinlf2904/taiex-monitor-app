@@ -35,7 +35,10 @@ export function plan({ latest, streak, threshold = 1, issue }) {
 }
 
 // 寫進公開 Issue 前的第二層遮蔽（GitHub 已遮蔽 secrets，這裡再擋動態 token、網址查詢參數、授權標頭；Codex 審查 #382 P2）
+const SECRET_KEYS = "api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|secret|password|passwd|pwd|private[_-]?key|session[_-]?id|token";
 export const redact = s => String(s)
+  // JSON 或一般 key-value：{"api_key":"…"}、access_token=…、password: …（Codex 重審 #382 P2）
+  .replace(new RegExp(`(["']?\\b(?:${SECRET_KEYS})\\b["']?\\s*[:=]\\s*)("[^"]*"|'[^']*'|[^\\s,;&}\\]]+)`, "gi"), (m, k, v) => k + (/^["']/.test(v) ? v[0] + "***" + v[0] : "***"))
   .replace(/\b(authorization|x-[a-z-]*(?:key|token)|cookie)\s*[:=]\s*\S+(?:\s+\S+)?/gi, "$1: ***")
   .replace(/\b(bearer|basic|token)\s+[A-Za-z0-9._~+\/=-]{8,}/gi, "$1 ***")
   .replace(/([?&][^=\s&#]+=)[^&\s#'"]+/g, "$1***")
