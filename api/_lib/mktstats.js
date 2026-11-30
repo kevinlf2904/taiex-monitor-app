@@ -64,16 +64,25 @@ export function parseFutRows(rows) {
   const keys = Object.keys(rows[0]), k = re => keys.find(x => re.test(x.replace(/\s/g, "")));
   const kD = k(/日期|Date/i), kP = k(/商品名稱|ContractName|Product/i), kW = k(/身份別|Identity|Item/i), kN = k(/未平倉口數淨額|NetOpenInterest.*Volume|OpenInterest.*Net.*Volume/i);
   if (!kP || !kW || !kN) return null;
-  const by = new Map(); let date = null;
+  // 期交所盤後還沒結算完成時，當天的列會先出現、未平倉欄位全部是 0（佔位）。這種日子不是有效資料：
+  // 以前會被當成最新一天，算出「外資 0、增減 +10 萬口」的假訊號，還被標成收盤確認（#393 FIN-01）。
+  // 判斷：某一天三大法人的台指、小台所有「未平倉」欄位（多方、空方、淨額，有哪些看哪些）全部是 0 → 當作還沒公布，整天略過。
+  // 只有單一欄位或單一法人是 0 是合法的，不會被排除。
+  const kOI = keys.filter(x => /未平倉|OpenInterest/i.test(x.replace(/\s/g, "")) && !/金額|Amount|Value/i.test(x));
+  const by = new Map(), oi = new Map(); let date = null;
   for (const r of rows) {
     const p = String(r[kP] ?? ""), w = String(r[kW] ?? "").trim(), n = num(r[kN]), d = String(r[kD] ?? "").replace(/\D/g, "");
     const prod = /小型臺指|小型台指|Mini-TAIEX/i.test(p) ? "mtx" : /^臺股期貨$|^台股期貨$|TAIEX Futures/i.test(p.trim()) ? "tx" : null;
     const who = /外資|Foreign/i.test(w) ? "外資" : /投信|Investment Trust/i.test(w) ? "投信" : /自營|Dealer/i.test(w) ? "自營商" : null;
     if (!prod || !who || n == null || !/^\d{8}$/.test(d)) continue;
-    if (!by.has(d)) by.set(d, {}); const D = by.get(d); (D[who] ||= {})[prod] = n; date = !date || d > date ? d : date;
+    if (!by.has(d)) by.set(d, {}); const D = by.get(d); (D[who] ||= {})[prod] = n;
+    const z = oi.get(d) || { n: 0, nz: 0 }; for (const c of kOI) { const v = num(r[c]); if (v != null) { z.n++; if (v !== 0) z.nz++; } } oi.set(d, z);
   }
+  const pending = [...by.keys()].filter(d => { const z = oi.get(d); return z && z.n > 0 && z.nz === 0; }).sort();
+  for (const d of pending) by.delete(d);
+  const dates = [...by.keys()].sort(); date = dates[dates.length - 1] || null;
   if (!date) return null;
-  const dates = [...by.keys()].sort(), prev = by.get(dates[dates.length - 2]), cur = by.get(date);
+  const prev = by.get(dates[dates.length - 2]), cur = by.get(date);
   const rowsOut = ["外資", "投信", "自營商"].map(who => ({ who, tx: cur[who]?.tx ?? null, mtx: cur[who]?.mtx ?? null, txChg: prev?.[who]?.tx != null && cur[who]?.tx != null ? cur[who].tx - prev[who].tx : null, mtxChg: prev?.[who]?.mtx != null && cur[who]?.mtx != null ? cur[who].mtx - prev[who].mtx : null }));
   const sum = (o, p) => ["外資", "投信", "自營商"].reduce((s, w) => s + (o?.[w]?.[p] ?? 0), 0);
   const retail = { mtx: -sum(cur, "mtx"), mtxChg: prev ? -(sum(cur, "mtx") - sum(prev, "mtx")) : null };
@@ -86,6 +95,7 @@ export function parseFutRows(rows) {
     updateMode: "after_close",
     rows: rowsOut,
     retail,
+    ...(pending.length && pending[pending.length - 1] > date ? { unpublished: dashed(pending[pending.length - 1]) } : {}), // 比這筆還新、但期交所還沒公布完成的日期（畫面可以註明）
   };
 }
 export function csvRows(text) {
