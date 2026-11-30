@@ -77,6 +77,14 @@ test("無框：庫存區各頁與匯入視窗沒有四邊框線或實心底卡�
     await p.click('#lx [data-lg="imp"]'); await p.waitForSelector("#impSheet:not([hidden]) [data-lgimp-upload]"); await p.waitForTimeout(300);
     for (const x of await p.evaluate(scan, true)) bad.add(`hold:匯入 ${x}`);
     assert.ok(await p.evaluate(() => { const s = getComputedStyle(document.querySelector("#impSheet")); return s.backgroundColor !== "rgba(0, 0, 0, 0)"; }), "匯入視窗本身仍有底色（浮動面板）");
+    // 小徽章與標籤（高度不到 24px，上面的掃描不會掃到）：亮、暗主題都不能有框線（Antigravity 驗證 #379：亮色 .pfbadge 仍有棕框、.dvk／.thk 有框）
+    for (const theme of ["light", "dark"]) {
+      const tags = await p.evaluate(theme => { const R = document.documentElement, old = R.getAttribute("data-theme"); R.setAttribute("data-theme", theme);
+        const box = document.createElement("div"); box.innerHTML = '<span class="pfbadge">估算</span><span class="dvk dvk-est">預估</span><span class="thk thk-exdiv">除權息</span><div class="lgimp-banner">提示</div>'; document.querySelector("#lx").append(box);
+        const r = [...box.children].map(e => { const s = getComputedStyle(e); return [e.className, ["Top", "Right", "Bottom", "Left"].filter(k => parseFloat(s[`border${k}Width`]) >= 0.5 && s[`border${k}Style`] !== "none" && !/rgba\([^)]*, 0\)$/.test(s[`border${k}Color`])).length]; });
+        box.remove(); old == null ? R.removeAttribute("data-theme") : R.setAttribute("data-theme", old); return r; }, theme);
+      for (const [k, n] of tags) assert.equal(n, 0, `${theme}：${k} 不能有框線`);
+    }
     // 健檢清單（資料來源狀態）：拿掉底色，但左邊的紅／綠／黃狀態色條要保留（Codex 審查 #379 P3）
     const bars = await p.evaluate(() => { const u = document.createElement("ul"); u.className = "stlist"; u.innerHTML = '<li class="bad">a</li><li class="ok">b</li><li class="warn">c</li>'; document.body.append(u);
       const r = [...u.children].map(li => { const s = getComputedStyle(li); return [li.className, / 3px 0px 0px 0px inset$/.test(s.boxShadow), s.backgroundColor]; }); u.remove(); return r; });
