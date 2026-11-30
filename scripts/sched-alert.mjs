@@ -11,7 +11,9 @@ import { pathToFileURL } from "node:url";
 const REPO = process.env.GITHUB_REPOSITORY || "kevinlf2904/taiex-monitor-app";
 export const LABEL = { name: "sched-fail", color: "b60205", description: "排程或 main 的 CI 失敗（sched-alert 自動開關）" };
 export const MARK = name => `<!-- sched-alert:${name} -->`;
-// 連續失敗幾次才開提醒（沒列的是 1 次）：盤中巡檢每 5 分鐘一次，偶爾一次連不上不必開
+// 連續失敗幾次才開提醒（沒列的是 1 次）：盤中巡檢每 5 分鐘一次，偶爾一次連不上不必開。
+// 通知量：每支 workflow 最多一則開著的提醒，再失敗只改內容；同一個上游故障讓多支排程同時失敗時會各開一則——
+// 資料排程彼此獨立、各自要補跑，刻意不合併成一則（Codex 審查 #382 P2，選擇接受這個通知量）
 export const THRESHOLD = { monitor: 3 };
 const BAD = new Set(["failure", "timed_out", "startup_failure"]), GOOD = "success";
 
@@ -32,11 +34,18 @@ export function plan({ latest, streak, threshold = 1, issue }) {
   return streak >= threshold ? "open" : "none";
 }
 
-// 從 job 的 log 取錯誤摘要：##[error] 與含 Error 的行，最後 n 行、去掉時間戳、每行最多 200 字
+// 寫進公開 Issue 前的第二層遮蔽（GitHub 已遮蔽 secrets，這裡再擋動態 token、網址查詢參數、授權標頭；Codex 審查 #382 P2）
+export const redact = s => String(s)
+  .replace(/\b(authorization|x-[a-z-]*(?:key|token)|cookie)\s*[:=]\s*\S+(?:\s+\S+)?/gi, "$1: ***")
+  .replace(/\b(bearer|basic|token)\s+[A-Za-z0-9._~+\/=-]{8,}/gi, "$1 ***")
+  .replace(/([?&][^=\s&#]+=)[^&\s#'"]+/g, "$1***")
+  .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xox[abp]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]{10,})\b/g, "***")
+  .replace(/\b[A-Fa-f0-9]{32,}\b|\b[A-Za-z0-9+\/_-]{40,}={0,2}/g, "***");
+// 從 job 的 log 取錯誤摘要：##[error] 與含 Error 的行，最後 n 行、去掉時間戳、遮蔽憑證、每行最多 200 字
 export function errorLines(log, n = 6) {
   const L = String(log || "").split(/\r?\n/).map(s => s.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, ""))
     .filter(s => /##\[error\]|\bError\b|\bERR_|HTTP [45]\d\d/.test(s) && !/DeprecationWarning/.test(s));
-  return L.slice(-n).map(s => s.replace(/`{3,}/g, "'''").slice(0, 200));
+  return L.slice(-n).map(s => redact(s).replace(/`{3,}/g, "'''").slice(0, 200));
 }
 
 export const taipei = iso => iso ? new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "?";

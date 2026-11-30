@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { summarize, plan, errorLines, issueBody, MARK, LABEL, main, taipei } from "../scripts/sched-alert.mjs";
+import { summarize, plan, errorLines, issueBody, MARK, LABEL, main, taipei, redact } from "../scripts/sched-alert.mjs";
 
 const run = (id, conclusion, o = {}) => ({ id, run_number: id, conclusion, head_branch: "main", event: "schedule", html_url: `https://example.test/runs/${id}`, run_started_at: "2026-11-27T03:40:14Z", ...o });
 
@@ -28,7 +28,7 @@ test("sched-alert：plan 依最近一次的結果與門檻決定開／更新／�
 test("sched-alert：錯誤摘要去掉時間戳、略過 DeprecationWarning、不讓 ``` 跑出程式碼區塊", () => {
   const log = ["2026-11-27T03:40:22.3662791Z   if (!day) throw new Error(x)", "2026-11-27T03:40:22.3Z (node:1) [DEP0169] DeprecationWarning: Error-ish", "2026-11-27T03:40:22.3665820Z Error: HTTP 403", "2026-11-27T03:40:22.4Z ##[error]Process completed with exit code 1.", "ok line", "Error: ```boom```"].join("\n");
   assert.deepEqual(errorLines(log), ["  if (!day) throw new Error(x)", "Error: HTTP 403", "##[error]Process completed with exit code 1.", "Error: '''boom'''"]);
-  assert.equal(errorLines("Error: " + "x".repeat(500))[0].length, 200);
+  assert.equal(errorLines("Error: " + "upstream timeout ".repeat(40))[0].length, 200);
   assert.deepEqual(errorLines(""), []);
 });
 
@@ -104,4 +104,21 @@ test("sched-alert.yml：清單涵蓋所有排程與 ci（只排除 pr-guard、pr
   for (const k of ["head_branch == github.event.repository.default_branch", "head_repository.full_name == github.repository", "event != 'pull_request'", "persist-credentials: false", "ref: ${{ github.event.repository.default_branch }}"]) assert.ok(y.includes(k), k);
   for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/);
   const runStep = y.split("- run:")[1]; assert.ok(!/\$\{\{[^}]*workflow_run\.(name|display_title|head_commit)/.test(runStep.split("env:")[0]), "事件值不直接寫進指令");
+});
+
+test("sched-alert：錯誤摘要寫進 Issue 前遮蔽憑證、網址查詢參數與授權標頭（Codex 審查 #382 P2）", () => {
+  const log = [
+    "Error: HTTP 403 https://api.example.test/v1/quote?token=abc123secret&code=2330",
+    "Error: request failed Authorization: Bearer abcdefghijklmnop.qrstuvwx",
+    "Error: bad key AIzaSyA1234567890abcdefghijklmnopqrstuv",
+    "Error: gh token ghp_abcdefghijklmnopqrstuvwxyz0123456789 leaked",
+    "Error: x-api-key=supersecretvalue123 rejected",
+    "Error: jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
+    "Error: HTTP 502: Server Error (https://api.github.com/repos/o/r/releases/assets/784367079)",
+  ].join("\n");
+  const out = errorLines(log, 10).join("\n");
+  for (const leak of ["abc123secret", "2330&", "abcdefghijklmnop", "AIzaSyA123", "ghp_abc", "supersecretvalue123", "eyJhbGciOi"]) assert.ok(!out.includes(leak), "不能外露：" + leak);
+  assert.match(out, /quote\?token=\*\*\*&code=\*\*\*/); assert.match(out, /Authorization: \*\*\*/);
+  assert.match(out, /HTTP 502: Server Error \(https:\/\/api\.github\.com\/repos\/o\/r\/releases\/assets\/784367079\)/, "一般錯誤訊息與網址路徑保留，才看得出原因");
+  assert.equal(redact("Error: HTTP 403"), "Error: HTTP 403");
 });
