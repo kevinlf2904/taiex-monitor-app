@@ -1256,7 +1256,7 @@ tr.on td { background: var(--surface-2); }
             <li>成交時機：訊號隔天開盤或當根收盤。</li>
             <li>出場條件：依賣出訊號、停損、停利、移動停利（從最高點回落）、最多持有幾根，哪個先到就先賣。</li></ul></li>
           <li><b>看結果</b>：訊號數、回測期間、投入金額、報酬率與賺賠金額，和同一段「買進持有」比較；筆數、勝率、最大回落（資金從高點掉下來最多幾 %）與出場原因。</li>
-          <li><b>注意</b>：只做多、一次一筆；已扣手續費 0.1425%（最低 20 元）與證交稅（股票 0.3%、ETF 0.1%）；沒有計算滑價與股利。回測是過去的結果，不代表未來，也不是投資建議。</li>
+          <li><b>注意</b>：只做多、一次一筆；已扣手續費 0.1425%（最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底（之後 0.1%，依賣出日期））；沒有計算滑價與股利。回測是過去的結果，不代表未來，也不是投資建議。</li>
         </ol></details>
       </details>
       <details class="kset" id="klCmp"><summary><span>比較走勢</span><span class="note" id="klCmpSum"></span></summary><div class="strat cmp"><span>比較走勢</span><span id="cmpChips"></span><form id="cmpForm" class="cmp-f"><input class="sel" id="cmpIn" placeholder="代號或名稱" aria-label="加入比較的股票" autocomplete="off"><button class="btn sm">加入</button></form><button type="button" class="btn sm" data-cq="T00">＋加權</button><button type="button" class="btn sm" data-cq="O00">＋櫃買</button><span class="note" id="cmpNote">日／週／月 K 才能比較，以開始比較時畫面最左邊那天為基準換算漲跌幅（拖曳時不變；按圖上的「全部」重設基準）</span></div></details>
@@ -1307,7 +1307,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.11.25-267</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.11.30-272</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -2110,7 +2110,7 @@ async function loadHoldDivs(force = false) {
 function holdPnL(c, q) {
   const h = W.hold[c]; if (!h || !h.sh || !h.cost || q?.price == null) return null; const mv = h.sh * q.price, buy = h.sh * h.cost, us = isUS(c);
   // 交易紀錄的持股（h.lg）：成本已含實際的買進手續費與稅，不再估；股息用帳本記到的已領股息（美股也有）
-  const fr = W.hfee && !us ? 0.001425 * W.hdisc : 0, tr = W.hfee && !us ? taxOf(c) ?? 0.003 : 0, bf = fr && !h.lg ? Math.max(20, Math.round(buy * fr)) : 0, sf = fr ? Math.max(20, Math.round(mv * fr)) : 0, tax = Math.round(mv * tr);
+  const fr = W.hfee && !us ? 0.001425 * W.hdisc : 0, tr = W.hfee && !us ? taxOf(c, new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)) ?? 0.003 : 0, bf = fr && !h.lg ? Math.max(20, Math.round(buy * fr)) : 0, sf = fr ? Math.max(20, Math.round(mv * fr)) : 0, tax = Math.round(mv * tr);
   const dvAll = us && !h.lg ? null : holdDiv(c, h), got = h.lg ? h.dv || 0 : dvAll?.got, dv = W.hdiv ? got || 0 : 0, hc = buy + bf - dv, pnl = mv - sf - tax - hc;
   return { mv, pnl, pct: hc > 0 ? (pnl / hc) * 100 : null, day: q.chg != null ? h.sh * q.chg : null, fee: bf + sf, tax, dv, divGot: got ?? null, divYr: dvAll?.yr ?? null, hc, avg: hc / h.sh, be: hc / (h.sh * (1 - fr - tr)) };
 }
@@ -6211,7 +6211,7 @@ function drawK(fresh = false, shift = 0) {
   const win = S?.fn ? btWindow(D) : null; let bt = null;
   if (win) try { const Dw = D.slice(win.a, win.b + 1), sw = sigs.filter(g => g.i >= win.a && g.i <= win.b).map(g => ({ ...g, i: g.i - win.a })), units = W.btOpt.size === "units" && !isFut(W.sel);
     const cap = units ? Math.max(W.btOpt.cap, W.btOpt.units * 1000 * Math.max(...Dw.map(x => x.h)) * 1.01) : W.btOpt.cap;
-    const base = { capital: cap, lot: units ? 1000 : 1, tax: taxOf(W.sel), ...btOptions() };
+    const base = { capital: cap, lot: units ? 1000 : 1, tax: taxAt(W.sel), ...btOptions() };
     bt = backtest(Dw, sw, base); bt.trades.forEach(t => { t.i += win.a; t.xi += win.a; }); bt.from = Dw[0].d; bt.to = Dw.at(-1).d; W.btLast = { bt, D, Dw, sw, base, off: win.a, name: S.name }; } catch {}
   // 停損、停利、移動停利、到期的出場點也標在圖上；回測期間外的訊號畫淡
   const exitMk = (bt?.trades || []).filter(t => t.why && !["訊號", "期末"].includes(t.why)).map(t => ({ i: t.xi, side: "sell", label: t.why }));

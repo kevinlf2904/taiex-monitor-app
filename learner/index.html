@@ -939,7 +939,7 @@ footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } foo
     <button class="btn primary" id="chatSend">送出</button><button type="button" class="btn" id="chatStop" hidden>停止</button>
   </form>
 </section>
-<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.11.25-267</span></footer>
+<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.11.30-272</span></footer>
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
 <script src="core.js"></script>
@@ -2810,7 +2810,7 @@ function renderBT(sigs) {
   if (!S.fn) { html += `<p class="note" style="margin:0">選一個策略，圖上會標出買賣訊號，這裡會顯示用這些訊號進出的結果。</p>`; }
   else {
     const lc = labUsesReal() ? REAL.cur?.code : null, etf = /^00/.test(lc || ""), bond = /^00\d+B$/.test(lc || ""), idx = lc === "TAIEX";
-    const r = backtest(lab.D, sigs, { capital: lab.capital, lot: lab.lot, useBuy: lab.useBuy, useSell: lab.useSell, skip: lab.skip, tax: taxOf(lc) }), cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
+    const r = backtest(lab.D, sigs, { capital: lab.capital, lot: lab.lot, useBuy: lab.useBuy, useSell: lab.useSell, skip: lab.skip, tax: taxAt(lc) }), cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
     const nBuy = sigs.filter(x => x.side === "buy" && !x.note).length, nSell = sigs.filter(x => x.side === "sell" && !x.note).length;
     const mode = lab.useBuy && lab.useSell ? "" : lab.useBuy ? "只依買進訊號進場，之後一直持有到期末。" : lab.useSell ? "第一天開盤先全額買進，依賣出訊號出場後不再買回。" : "買進、賣出都沒勾，不會有任何交易。";
     if (idx) html += `<p class="note" style="margin:0 0 8px">⚠︎ 加權指數本身不能買賣，這裡的回測只是看訊號在指數上的效果；實際可以用 0050 等 ETF 或台指期操作。</p>`;
@@ -2829,7 +2829,7 @@ function renderBT(sigs) {
     else html += `<p class="note" style="margin:0">${lab.useBuy || lab.useSell ? "這段走勢沒有觸發任何交易。換一段走勢、換策略，或在下方訊號清單多勾幾個試試。" : ""}</p>`;
     // 完整績效報告（quant.js）：展開時才算
     if (r.trades.length) { let rep = "";
-      if (lab.repOpen) { const base = { capital: lab.capital, lot: lab.lot, useBuy: lab.useBuy, useSell: lab.useSell, skip: lab.skip, tax: taxOf(lc) }, M = btMetrics(r, lab.D), B = btBreakdown(r, lab.D), V = btVariants((s, o) => backtest(lab.D, s, { ...base, ...o }), lab.D, sigs, base), ak = "lab:" + lab.strat;
+      if (lab.repOpen) { const base = { capital: lab.capital, lot: lab.lot, useBuy: lab.useBuy, useSell: lab.useSell, skip: lab.skip, tax: taxAt(lc) }, M = btMetrics(r, lab.D), B = btBreakdown(r, lab.D), V = btVariants((s, o) => backtest(lab.D, s, { ...base, ...o }), lab.D, sigs, base), ak = "lab:" + lab.strat;
         lab.qa[ak] = { ctx: () => `${labUsesReal() ? realName(REAL.cur) + " 的真實日 K" : "程式模擬的走勢"}（${lab.D.length} 根）的回測結果：\n` + btReportText(M, B, V, S.name), q: "請只根據上面的回測數字做風險報酬分析：1) 這個策略的優勢與弱點 2) 哪些行情會讓它失效 3) 3 項降低風險的改善方法 4) 2 種不增加風險、提高報酬的方法，盡量引用「試算」裡的數字。用繁體中文、條列，不要給買賣建議。" };
         rep = btReportHtml(r, M, B, V, { D: lab.D, ai: { key: ak, R: lab.ai[ak] } }); }
       html += `<details class="bt-list" id="btRepD"${lab.repOpen ? " open" : ""}><summary>完整績效報告 <span class="note">年化、夏普、回撤、不同行情的表現、改善試算</span></summary>${rep}</details>`; }
@@ -2842,7 +2842,7 @@ function renderBT(sigs) {
       <ul>
         <li><strong>成交方式</strong>：訊號出現在某天收盤後，<strong>隔天以開盤價</strong>成交（當天收盤才知道訊號，不能用當天價格買）。只做多，不放空。</li>
         <li><strong>資金</strong>：每次買進都用手上全部現金，依「交易單位」取整數股數；買不起一個單位就不會成交。賣出後的錢再用於下一筆。</li>
-        <li><strong>成本</strong>：買賣各收 0.1425% 手續費（每筆最低 20 元），賣出另收 0.3% 證交稅。交易越頻繁，成本吃掉越多報酬。</li>
+        <li><strong>成本</strong>：買賣各收 0.1425% 手續費（每筆最低 20 元），賣出另收證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底（之後 0.1%，依賣出日期））。交易越頻繁，成本吃掉越多報酬。</li>
         <li><strong>策略報酬</strong>：期末資金 ÷ 初始資金 − 1。期末還持有的部位，以最後一天收盤價賣出計算（表中標 ＊）。</li>
         <li><strong>買進持有</strong>：比較基準，第一天開盤全買、最後一天收盤賣出。換策略不會變，因為它只和這段走勢有關；策略要贏過它才算有價值。上漲的走勢中，大多數策略會輸給買進持有，因為進出之間會錯過一段漲幅。</li>
         <li><strong>勝率</strong>：賺錢（扣成本後）的交易筆數占比。勝率高不代表賺錢，要同時看每筆賺多少、賠多少。</li>
@@ -2850,7 +2850,7 @@ function renderBT(sigs) {
         <li><strong>勾選</strong>：取消「依賣出訊號賣出」會買進後一直抱到期末；取消「依買進訊號買進」則第一天先買進（表中標 †），只用賣出訊號找出場點。訊號清單可以一個一個取消，比較「只做低檔訊號」或「略過某次假訊號」的差別。</li>
         <li><strong>注意</strong>：回測只代表這一段過去的走勢；模擬走勢是隨機產生的，真實個股也不保證未來重演。多換幾段走勢、幾檔股票測試，結果穩定的規則才比較可信。</li>
       </ul></details>`;
-    html += `<p class="note" style="margin:0">規則：隔天開盤價成交、只做多、全額進出；手續費 0.1425%（最低 20 元），賣出另計 0.3% 證交稅。${r.trades.some(t => t.open) ? "＊期末仍持有，以最後收盤價計算。" : ""}${r.trades.some(t => t.start) ? "†第一天開盤買進。" : ""}</p>`;
+    html += `<p class="note" style="margin:0">規則：隔天開盤價成交、只做多、全額進出；手續費 0.1425%（最低 20 元），賣出另計證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底（之後 0.1%，依賣出日期））。${r.trades.some(t => t.open) ? "＊期末仍持有，以最後收盤價計算。" : ""}${r.trades.some(t => t.start) ? "†第一天開盤買進。" : ""}</p>`;
   }
   $("#btPanel").innerHTML = html;
   $("#stratSel").addEventListener("change", e => { lab.strat = e.target.value; store.set("labStrat", lab.strat); lab.skip = new Set(); labDraw(); });
