@@ -16,12 +16,12 @@ if (process.argv[2] === "extbench") {
   // 再和獨立來源核對：TAIEX 對證交所「發行量加權股價指數歷史資料」逐日開收盤；0050 還原收盤對 Yahoo adjclose 的逐日報酬與期間報酬，列出除權息日前後的原始價、還原因子、還原開盤。只讀，不寫任何檔案
   const K = await import("../api/_lib/kline.js"), S = await import("./signal-study.mjs");
   const J = async u => { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(`HTTP ${r.status}（${new URL(u).host}）`); return r.json(); };
-  const wait = ms => new Promise(r => setTimeout(r, ms)), num = x => +String(x).replace(/,/g, ""), iso = x => { const [y, m, d] = String(x).split("/"); return `${+y + 1911}-${m}-${d}`; };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   const months = []; for (let i = 12; i >= 0; i--) { const t = new Date(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() - i); months.push([t.getUTCFullYear(), String(t.getUTCMonth() + 1).padStart(2, "0")]); }
   const raw = [], twii = new Map();
   for (const [y, m] of months) {
     try { const p = K.parseTwseStockDay(await J(`https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=${y}${m}01&stockNo=0050&response=json`)); if (p) raw.push(...p.rows); } catch (e) { console.log("0050 逐月失敗", y, m, e.message); } await wait(400);
-    try { const j = await J(`https://www.twse.com.tw/rwd/zh/indicesReport/MI_5MINS_HIST?date=${y}${m}01&response=json`); for (const r of j.data || []) twii.set(iso(r[0]), [num(r[1]), num(r[4])]); } catch (e) { console.log("加權指數逐月失敗", y, m, e.message); } await wait(400);
+    try { const p = K.parseTwseIndex(await J(`https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=${y}${m}01&response=json`)); for (const r of p?.rows || []) twii.set(r.d, [r.o, r.c]); } catch (e) { console.log("加權指數逐月失敗", y, m, e.message); } await wait(400);
   }
   raw.sort((a, b) => a.d.localeCompare(b.d)); console.log(`0050 原始日 K ${raw.length} 天（${raw[0]?.d}～${raw.at(-1)?.d}）；證交所加權指數 ${twii.size} 天`);
   const ext = await S.extBench({ s: { "0050": { n: "元大台灣50", b: raw } } }); console.log("extBench note", JSON.stringify(ext.note));
@@ -29,7 +29,8 @@ if (process.argv[2] === "extbench") {
   if (ext.taiex) { const ds = Object.keys(ext.taiex).filter(d => d >= raw[0].d), miss = [...twii.keys()].filter(d => d >= raw[0].d && !ext.taiex[d]), extra = ds.filter(d => !twii.has(d));
     const bad = ds.filter(d => twii.has(d)).map(d => [d, ext.taiex[d], twii.get(d)]).filter(([, a, b]) => Math.abs(a[0] / b[0] - 1) > 1e-4 || Math.abs(a[1] / b[1] - 1) > 1e-4);
     console.log(`\nTAIEX（Yahoo ^TWII）vs 證交所：共同 ${ds.length - extra.length} 天；Yahoo 缺 ${miss.length} 天 ${miss.slice(0, 10).join(",")}；Yahoo 多 ${extra.length} 天 ${extra.slice(0, 10).join(",")}；開或收差 >0.01% 的 ${bad.length} 天`);
-    for (const [d, a, b] of bad.slice(0, 12)) console.log(`  ${d} Yahoo 開 ${a[0]} 收 ${a[1]}｜證交所 開 ${b[0]} 收 ${b[1]}`); }
+    for (const [d, a, b] of bad.slice(0, 12)) console.log(`  ${d} Yahoo 開 ${a[0]} 收 ${a[1]}｜證交所 開 ${b[0]} 收 ${b[1]}`);
+    const rc = new Map(raw.map(r => [r.d, r])); console.log("  最近 8 天：", ds.slice(-8).map(d => `${d} Yahoo ${ext.taiex[d].join("/")}｜證交所 ${twii.get(d)?.join("/") ?? "—"}｜0050 ${rc.get(d) ? rc.get(d).o + "/" + rc.get(d).c : "—"}`).join("；")); }
   if (ext.etf) {
     const p1 = Math.floor(Date.parse(raw[0].d) / 1000) - 86400, p2 = Math.floor(Date.now() / 1000), yj = await J(`https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?period1=${p1}&period2=${p2}&interval=1d&events=div%2Csplit`), res = yj.chart.result[0];
     const YA = new Map(res.timestamp.map((t, i) => [new Date((t + (res.meta.gmtoffset ?? 28800)) * 1000).toISOString().slice(0, 10), res.indicators.adjclose?.[0]?.adjclose?.[i]]).filter(([, v]) => v > 0));
