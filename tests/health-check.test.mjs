@@ -1,0 +1,75 @@
+// 正式站資料健檢（scripts/health-check.mjs）：固定假資料，不連網站
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { checkHealth, expectDate, lastTradeDay, main } from "../scripts/health-check.mjs";
+
+const at = s => new Date(s + "+08:00"); // 台北時間
+const rowsOk = [{ who: "外資", tx: -110584, mtx: 6151 }, { who: "投信", tx: 106311, mtx: -25 }, { who: "自營商", tx: -3889, mtx: -1471 }];
+const good = (d, prev) => ({
+  mktstats: { ok: true, orders: { date: d }, margin: { date: prev }, futures: { date: prev, rows: rowsOk } },
+  quote: { ok: true, quotes: [{ code: "2330", price: 2315, dataDate: d }] },
+  futures: { ok: true, quote: { price: 23000, chg: 120 } },
+  market: { ok: true, date: d, failed: [] },
+});
+
+test("expectDate／lastTradeDay：週末、國定假日、公布時間前後", () => {
+  const closed = new Set(["2026-10-09"]); // 週五國慶補假
+  assert.equal(lastTradeDay("2026-10-11", closed), "2026-10-08", "週日往前跳過週六與假日週五");
+  assert.equal(expectDate(at("2026-12-01T10:00:00"), new Set(), 16 * 60 + 30), "2026-11-30", "盤中：期貨未平倉應是前一交易日");
+  assert.equal(expectDate(at("2026-12-01T16:40:00"), new Set(), 16 * 60 + 30), "2026-12-01", "公布後應是今天");
+  assert.equal(expectDate(at("2026-11-30T10:00:00"), new Set(), 16 * 60 + 30), "2026-11-27", "週一盤中 → 上週五");
+  assert.equal(expectDate(at("2026-10-12T10:00:00"), closed, 16 * 60 + 30), "2026-10-08", "假日後的週一 → 跳過假日");
+});
+
+test("checkHealth：資料都正常 → 沒有問題", () => {
+  assert.deepEqual(checkHealth({ now: at("2026-12-01T10:07:00"), r: good("2026-12-01", "2026-11-30") }), []);
+});
+
+test("checkHealth：期貨未平倉 null（#393 FIN-01 正式站情況）、全 0 佔位、公布後還是舊日期 → 都要報", () => {
+  const r = good("2026-12-01", "2026-11-30"); r.mktstats.futures = null; r.mktstats.futuresError = "期交所 OpenAPI：沒有有效資料；CSV：沒有有效資料";
+  const p = checkHealth({ now: at("2026-12-01T10:07:00"), r });
+  assert.equal(p.length, 1); assert.match(p[0].msg, /null（期交所 OpenAPI/);
+  const z = good("2026-12-01", "2026-11-30"); z.mktstats.futures = { date: "2026-11-30", rows: rowsOk.map(x => ({ ...x, tx: 0, mtx: 0 })) };
+  assert.match(checkHealth({ now: at("2026-12-01T10:07:00"), r: z })[0].msg, /全是 0/);
+  const late = checkHealth({ now: at("2026-12-01T16:40:00"), r: good("2026-12-01", "2026-11-30") }).map(x => x.k);
+  assert.deepEqual(late, ["mktstats.futures"], "16:30 後期貨應是今天；融資融券 22:00 前還是前一天不報");
+});
+
+test("checkHealth：盤中報價／委買委賣不是今天、台指期沒價格卻漲跌 0（#393 FIN-03）→ 報", () => {
+  const r = good("2026-12-01", "2026-11-30"); r.quote.quotes[0].dataDate = "2026-11-30"; r.mktstats.orders.date = "2026-11-28"; r.futures.quote = { price: null, chg: 0 };
+  const p = checkHealth({ now: at("2026-12-01T10:07:00"), r });
+  assert.deepEqual(p.map(x => x.k).sort(), ["futures", "mktstats.orders", "quote"]);
+  assert.match(p.find(x => x.k === "futures").msg, /漲跌卻是 0/);
+  // 收盤後報價日期不檢查（已收盤）
+  const c = good("2026-11-30", "2026-11-30"); assert.deepEqual(checkHealth({ now: at("2026-12-01T08:00:00"), r: c }), []);
+});
+
+test("checkHealth：沒拿到休市日表 → 跳過日期落後檢查（避免國定假日誤報），但 null／連不上照報", () => {
+  const r = good("2026-11-20", "2026-11-20");
+  assert.ok(checkHealth({ now: at("2026-12-01T16:40:00"), r }).length > 0);
+  assert.deepEqual(checkHealth({ now: at("2026-12-01T16:40:00"), holKnown: false, r }), []);
+  r.market = { fetchError: "HTTP 504" }; r.quote = { ok: false, error: "暫時拿不到即時報價" };
+  assert.deepEqual(checkHealth({ now: at("2026-12-01T16:40:00"), holKnown: false, r }).map(x => x.k).sort(), ["market", "quote"]);
+});
+
+test("checkHealth：大盤附帶資料暫缺（failed）要報", () => {
+  const r = good("2026-12-01", "2026-11-30"); r.market.failed = ["inst"];
+  assert.match(checkHealth({ now: at("2026-12-01T10:07:00"), r })[0].msg, /暫缺：inst/);
+});
+
+test("main：用假 fetcher 串起來，休市日表交給判斷", async () => {
+  const d = good("2026-12-01", "2026-11-30"), seen = [], logs = [];
+  const fetcher = async p => { seen.push(p); return p.startsWith("/api/calendar") ? { ok: true, holOk: true, hol: [{ date: "2026-12-25", name: "x" }] } : d[p.slice(5).split("?")[0]]; };
+  assert.deepEqual(await main({ now: at("2026-12-01T10:07:00"), fetcher, log: s => logs.push(s) }), []);
+  assert.equal(seen.length, 5); assert.match(logs.join("\n"), /全部正常/);
+});
+
+test("health-check.yml：只讀權限、固定 SHA 的 action、有排程，且列進 sched-alert（失敗會開 Issue）", () => {
+  const y = readFileSync(new URL("../.github/workflows/health-check.yml", import.meta.url), "utf8");
+  assert.match(y, /^name: health-check$/m); assert.match(y, /schedule:/); assert.match(y, /permissions:\n  contents: read\n/);
+  assert.ok(!/secrets\./.test(y), "不需要任何密鑰");
+  for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/);
+  const s = readFileSync(new URL("../.github/workflows/sched-alert.yml", import.meta.url), "utf8");
+  assert.ok(s.match(/workflows: \[(.*)\]/)[1].split(/,\s*/).includes("health-check"));
+});

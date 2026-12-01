@@ -1,0 +1,29 @@
+# 正式站資料健檢（唯讀）：平日固定時段打網站自己的 API，依台北時間檢查資料日期、null、全 0 佔位、夜盤空檔（scripts/health-check.mjs）。
+# 有問題就以失敗結束，sched-alert 會自動開「排程失敗：health-check」Issue，恢復後自動關閉。
+# 時段（台北）：10:07 盤中、14:22 日盤收盤到夜盤開盤的空檔、16:47 期交所公布未平倉後、22:17 融資融券公布後。
+# 只讀網站 API；不直接打交易所、不呼叫付費 API、不用任何密鑰、不寫資料。
+name: health-check
+on:
+  schedule:
+    - cron: "7 2 * * 1-5"
+    - cron: "22 6 * * 1-5"
+    - cron: "47 8 * * 1-5"
+    - cron: "17 14 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: health-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - run: node scripts/health-check.mjs
