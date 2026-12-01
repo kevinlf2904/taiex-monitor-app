@@ -509,20 +509,19 @@ if (process.argv[2] === "futoi") {
   const s = await hit("/api/mktstats"); console.log("site /api/mktstats", s.status ?? s.err, `${s.ms}ms`, "cache", s.cache, "futures", JSON.stringify(s.j?.futures)?.slice(0, 400), "futuresError", s.j?.futuresError);
   const byDate = rows => { const o = {}; for (const r of rows) { const k = Object.entries(r).find(([k]) => /日期|Date/i.test(k))?.[1]; o[k] = (o[k] || 0) + 1; } return JSON.stringify(o); };
   let t0 = Date.now(); try { const r = await fetch(m.FUT_OAPI, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) }); const t = await r.text(); console.log(`\n### OpenAPI ${r.status} ${Date.now() - t0}ms ${t.length} bytes ${r.headers.get("content-type")}`);
-    const j = JSON.parse(t); console.log("列數", j.length, "欄位", JSON.stringify(Object.keys(j[0] || {})), "\n前 2 列", JSON.stringify(j.slice(0, 2)), "\n日期分佈", byDate(j), "\n商品／身份", JSON.stringify([...new Set(j.map(r => Object.values(r).slice(1, 3).join("|")))].slice(0, 20)));
+    const j = m.oapiRows(t); console.log("格式", /^\s*[\[{]/.test(t.replace(/^\uFEFF/, "")) ? "JSON" : "CSV", "列數", j.length, "欄位", JSON.stringify(Object.keys(j[0] || {})), "\n前 2 列", JSON.stringify(j.slice(0, 2)), "\n日期分佈", byDate(j), "\n商品／身份", JSON.stringify([...new Set(j.map(r => Object.values(r).slice(1, 3).join("|")))].slice(0, 20)));
     const a = m.parseFutRows(j); console.log("parseFutRows →", JSON.stringify(a)); } catch (e) { console.log(`OpenAPI 錯誤 ${e.message} ${Date.now() - t0}ms`); }
   const now = new Date(Date.now() + 8 * 3600e3), end = now.toISOString().slice(0, 10).replace(/-/g, "/"), start = new Date(now.getTime() - 10 * 864e5).toISOString().slice(0, 10).replace(/-/g, "/");
   t0 = Date.now(); try { const r = await fetch(m.FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(20000) });
     const t = new TextDecoder("big5").decode(await r.arrayBuffer()); console.log(`\n### CSV ${r.status} ${Date.now() - t0}ms ${t.length} chars ${r.headers.get("content-type")}\n${t.split(/\r?\n/).slice(0, 3).join("\n")}`);
     const rows = m.csvRows(t); console.log("列數", rows.length, "日期分佈", byDate(rows)); console.log("parseFutRows →", JSON.stringify(m.parseFutRows(rows))); } catch (e) { console.log(`CSV 錯誤 ${e.message} ${Date.now() - t0}ms`); }
-  // CSV 回 HTML 時：印完整內容，並試幾種表單參數，找出期交所目前接受的寫法
-  for (const [name, body, extra] of [["原樣", `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, {}],
-    ["commodityId 空", `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}&commodityId=`, {}],
-    ["commodityId=TXF", `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}&commodityId=TXF`, {}],
-    ["firstDate＋Referer", `firstDate=&lastDate=&queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}&commodityId=`, { Referer: "https://www.taifex.com.tw/cht/3/futContractsDate" }]]) {
-    t0 = Date.now(); try { const r = await fetch(m.FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0", ...extra }, body, signal: AbortSignal.timeout(20000) });
-      const t = new TextDecoder("big5").decode(await r.arrayBuffer()); const rows = m.csvRows(t), f = m.parseFutRows(rows);
-      console.log(`\n--- CSV 試「${name}」${r.status} ${Date.now() - t0}ms ${r.headers.get("content-type")} ${t.length} chars 解析 ${f ? f.date + " 增減 " + f.rows[0].txChg : "null"}\n${/html/i.test(r.headers.get("content-type") || "") ? t.replace(/\s+/g, " ").slice(0, 1500) : t.split(/\r?\n/).slice(0, 2).join("\n")}`); } catch (e) { console.log(`CSV 試「${name}」錯誤 ${e.message}`); }
+  // CSV 回「DateTime error」時：試不同的結束日期（懷疑結束日不能超過期交所已公布的最後一天）與日期寫法
+  const fmt = d => d.toISOString().slice(0, 10).replace(/-/g, "/"), back = k => new Date(now.getTime() - k * 864e5);
+  for (const [name, s0, e0, raw] of [["今天", back(10), back(0)], ["昨天", back(10), back(1)], ["前天", back(10), back(2)], ["3 天前", back(10), back(3)], ["昨天（不編碼斜線）", back(10), back(1), 1], ["起訖同為 3 天前", back(3), back(3)]]) {
+    const enc = raw ? x => x : encodeURIComponent, body = `queryStartDate=${enc(fmt(s0))}&queryEndDate=${enc(fmt(e0))}`;
+    t0 = Date.now(); try { const r = await fetch(m.FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body, signal: AbortSignal.timeout(20000) });
+      const t = new TextDecoder("big5").decode(await r.arrayBuffer()); const f = /html/i.test(r.headers.get("content-type") || "") ? null : m.parseFutRows(m.csvRows(t));
+      console.log(`--- CSV「${name}」${body} → ${r.status} ${Date.now() - t0}ms ${r.headers.get("content-type")} ${t.length} chars 解析 ${f ? f.date + " 增減 " + f.rows[0].txChg : "null"} ${/html/i.test(r.headers.get("content-type") || "") ? (t.match(/alert\("([^"]*)"/) || [])[1] : t.split(/\r?\n/)[0]}`); } catch (e) { console.log(`CSV「${name}」錯誤 ${e.message}`); }
   }
   console.log("\nfutures() →", JSON.stringify(await m.futures()));
   process.exit(0);

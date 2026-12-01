@@ -7,7 +7,7 @@
 //   futures  期貨三大法人淨未平倉（期交所，收盤後公布）＋散戶（＝法人反向，用小台估）
 //            { date, rows: [{ who, tx, txChg, mtx, mtxChg }], retail: { mtx, mtxChg } }
 // 每一塊各自抓，失敗的那塊回 null，不影響其他。
-import { getJSON, num } from "./_tw.js";
+import { getJSON, num, UA } from "./_tw.js";
 import { pickTable } from "./daily.js";
 
 const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
@@ -114,12 +114,18 @@ export function csvRows(text) {
 // 兩個來源各自抓、互不牽連：以前 OpenAPI 一失敗（逾時、被擋）就直接回 null，連 CSV 都不試，
 // 大盤頁整塊「期貨淨未平倉」消失（#393 FIN-01 正式站驗證，2026-12-01 盤中 futures: null）。
 // CSV 有近幾天、能算增減，同一天以上時優先用 CSV；兩邊都沒有效資料才回 null，並把各自的原因放進 errors 方便除錯。
+// 同一個 OpenAPI 網址有時回 JSON（英文欄位）、有時回 CSV（中文欄位，2026-12-01 probe-live futoi 實測），兩種都要能讀
+export function oapiRows(text) {
+  const t = String(text).replace(/^\uFEFF/, "").trim();
+  if (t.startsWith("[") || t.startsWith("{")) { const j = JSON.parse(t); return Array.isArray(j) ? j : []; }
+  return csvRows(t);
+}
 export const FUT_OAPI = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate";
 export const FUT_CSV = "https://www.taifex.com.tw/cht/3/futContractsDateDown";
 export async function futures(now = tpNow()) {
   const end = now.toISOString().slice(0, 10).replace(/-/g, "/"), start = new Date(now.getTime() - 10 * 864e5).toISOString().slice(0, 10).replace(/-/g, "/");
   const [oa, cv] = await Promise.allSettled([
-    getJSON(FUT_OAPI, 12000).then(parseFutRows), // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
+    fetch(FUT_OAPI, { headers: UA, signal: AbortSignal.timeout(12000) }).then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return parseFutRows(oapiRows(await r.text())); }), // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
     (async () => { // 2. CSV 下載近幾天，補上「增減」
       const r = await fetch(FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

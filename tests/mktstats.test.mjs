@@ -2,7 +2,7 @@
 // #393 FIN-01：期交所盤後還沒結算完成時，當天的列未平倉欄位全是 0（佔位），不能當成有效資料
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFutRows, csvRows, futures, FUT_OAPI, FUT_CSV } from "../api/_lib/mktstats.js";
+import { parseFutRows, csvRows, futures, oapiRows, FUT_OAPI, FUT_CSV } from "../api/_lib/mktstats.js";
 
 const HEAD = "日期,商品名稱,身份別,多方交易口數,多方交易契約金額(千元),空方交易口數,空方交易契約金額(千元),多空交易口數淨額,多空交易契約金額淨額(千元),多方未平倉口數,多方未平倉契約金額(千元),空方未平倉口數,空方未平倉契約金額(千元),多空未平倉口數淨額,多空未平倉契約金額淨額(千元)";
 // [日期, 商品, 身份, 多方未平倉, 空方未平倉, 淨額]；交易欄位隨便給非 0，確認判斷只看未平倉
@@ -98,8 +98,8 @@ async function withFetch(routes, fn) {
   globalThis.fetch = async (url) => { const h = routes[String(url)]; if (!h) throw new Error("unexpected " + url); return h(); };
   try { return await fn(); } finally { globalThis.fetch = orig; }
 }
-const ok = body => () => ({ ok: true, status: 200, json: async () => body, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
-const fail = st => () => ({ ok: false, status: st, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
+const ok = body => () => ({ ok: true, status: 200, text: async () => (typeof body === "string" ? body : JSON.stringify(body)), arrayBuffer: async () => new TextEncoder().encode(body).buffer });
+const fail = st => () => ({ ok: false, status: st, text: async () => "", arrayBuffer: async () => new ArrayBuffer(0) });
 const boom = () => { throw new Error("timeout"); };
 const NOW = new Date(Date.UTC(2026, 11, 1, 10));
 
@@ -134,4 +134,12 @@ test("期貨法人：期交所 OpenAPI 實際欄位（ContractCode、OpenInteres
   assert.equal(f.date, "2026-11-30");
   assert.deepEqual(f.rows.map(x => [x.who, x.tx, x.mtx, x.txChg]), [["外資", -107503, -1000, null], ["投信", 106160, 50, null], ["自營商", -3947, -1000, null]]);
   assert.deepEqual(f.retail, { mtx: 1950, mtxChg: null });
+});
+
+test("futures()：OpenAPI 回 CSV（中文欄位、開頭帶 BOM）也能讀，不會因為不是 JSON 就丟掉（2026-12-01 probe-live 實測）", async () => {
+  const text = "\uFEFF" + [HEAD, ...D27].join("\n");
+  assert.equal(oapiRows(text).length, 6);
+  const f = await withFetch({ [FUT_OAPI]: ok(text), [FUT_CSV]: fail(500) }, () => futures(NOW));
+  assert.deepEqual([f.date, f.rows[0].tx], ["2026-11-27", -107503]);
+  assert.equal(oapiRows("[]").length, 0); assert.equal(oapiRows('{"x":1}').length, 0);
 });
