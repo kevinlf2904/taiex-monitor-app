@@ -10,7 +10,7 @@
 import { getJSON, num } from "./_tw.js";
 import { pickTable } from "./daily.js";
 import { session } from "./quote.js";
-import { holWarm } from "./calendar.js";
+import { holReady } from "./calendar.js";
 
 const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
 const tpNow = () => new Date(Date.now() + 8 * 3600e3);
@@ -130,7 +130,7 @@ export const mktDataStatus = (date, { today, open, isOrd = false }) => (date ===
 export default async function handler(req, res) {
   const fetchedAt = new Date().toISOString();
   const today = tpNow().toISOString().slice(0, 10);
-  holWarm(); // 休市日表：盤中判斷和 /api/quote 的 session() 共用，平日國定假日不算盤中（以前只看星期與時間）
+  await holReady(); // 休市日表（冷啟動最多等 1.5 秒）：盤中判斷和 /api/quote 的 session() 共用，平日國定假日不算盤中（以前只看星期與時間）
   const open = session() === "open";
   const [o, m, f] = await Promise.allSettled([orders(), margin(), futures()]);
   const tag = (v, isOrd = false) => (v ? { ...v, fetchedAt, dataStatus: mktDataStatus(v.date, { today, open, isOrd }) } : null);

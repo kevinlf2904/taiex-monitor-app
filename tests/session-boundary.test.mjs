@@ -6,10 +6,36 @@ import assert from "node:assert/strict";
 import { sessionOf, nearMonth } from "../api/_lib/futures.js";
 import { session } from "../api/_lib/quote.js";
 import { mktDataStatus } from "../api/_lib/mktstats.js";
-import { holLoad } from "../api/_lib/calendar.js";
+import { holLoad, holReady, holState } from "../api/_lib/calendar.js";
+import { readFileSync } from "node:fs";
 
 const at = (d, hm) => +new Date(`${d}T${hm}:00+08:00`);
 // 2026-12：週一 11/30、週二 12/1 … 週五 12/4、週六 12/5、週日 12/6、週一 12/7
+
+// 這一項要排在 holLoad 之前（模組狀態：休市日表一開始是空的，模擬 serverless 冷啟動）
+test("冷啟動：休市日表還沒載入時，holReady 會等它回來，國定假日不會被當成開盤；上游很慢時最多等 ms 就放行（ChatGPT 審查 #406 P1）", async () => {
+  const orig = globalThis.fetch, now = at("2026-12-03", "10:00");
+  try {
+    assert.equal(holState("2026-12-03"), "unknown", "情境：表還沒載入");
+    assert.equal(sessionOf(now), "day", "情境有效：不等表就會誤判成日盤");
+    let calls = 0; globalThis.fetch = async () => { calls++; await new Promise(r => setTimeout(r, 300)); return { ok: true, json: async () => [{ Date: "20261203", Name: "測試休市", Description: "" }] }; };
+    await holReady(2000, now);
+    assert.equal(calls, 1); assert.equal(holState("2026-12-03"), "closed");
+    assert.equal(sessionOf(now), "closed"); assert.equal(session(new Date(now)), "closed");
+  } finally { globalThis.fetch = orig; }
+  // handler 都要在判斷盤別前 await holReady（不能只呼叫 holWarm 不等）
+  for (const [f, call] of [["futures.js", "sessionOf()"], ["mktstats.js", 'session() === "open"']]) {
+    const src = readFileSync(new URL(`../api/_lib/${f}`, import.meta.url), "utf8"), h = src.slice(src.indexOf("export default async function handler"));
+    assert.ok(h.indexOf("await holReady(") >= 0 && h.indexOf("await holReady(") < h.indexOf(call), `${f}：先 await holReady 再 ${call}`);
+  }
+});
+
+test("holReady：上游一直沒回應時，最多等 ms 就放行（不讓 API 卡住）", async () => {
+  const { holReady: hr } = await import("../api/_lib/calendar.js?slow"); // 另一個模組實例：狀態是空的
+  const orig = globalThis.fetch; globalThis.fetch = () => new Promise(() => {});
+  try { const t0 = Date.now(); await hr(200, at("2026-12-03", "10:00")); const dt = Date.now() - t0; assert.ok(dt >= 180 && dt < 1500, `等了 ${dt}ms`); }
+  finally { globalThis.fetch = orig; }
+});
 
 test("期貨 sessionOf：日盤 08:45–13:45、夜盤 15:00–隔天 05:00 的每個邊界（休市日表未載入時只看星期與時間）", () => {
   const W = { "08:44": "closed", "08:45": "day", "13:44": "day", "13:45": "closed", "14:59": "closed", "15:00": "night", "23:59": "night", "00:00": "night", "04:59": "night", "05:00": "closed" };

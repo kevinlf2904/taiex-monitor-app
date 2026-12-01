@@ -5,7 +5,7 @@
 // 近月合約：每月第三個星期三結算，結算日 13:30 以後改看下個月。代號 TXF＋月份字母（A＝1 月…L＝12 月）＋年份個位數，例如 2026 年 10 月 → TXFJ6。
 // 有 FUGLE_API_KEY 時用富果期貨 API（含 1 分 K）；沒有或失敗時用期交所行情網站（只有報價）。
 import { errText } from "./_err.js";
-import { holState, holWarm } from "./calendar.js";
+import { holState, holReady } from "./calendar.js";
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)", Accept: "application/json" };
 const num = v => { if (v == null || v === "" || v === "-") return null; const n = parseFloat(String(v).replace(/[,\s+]/g, "")); return Number.isFinite(n) ? n : null; };
@@ -178,7 +178,7 @@ async function dailyHistory(cid, months, before = null) {
 }
 
 export default async function handler(req, res) {
-  holWarm(); // 休市日表（12 小時更新一次，不等它）：sessionOf 要靠它認出平日國定假日（#393 FIN-06）
+  await holReady(); // 休市日表（12 小時更新一次；冷啟動最多等 1.5 秒）：sessionOf 要靠它認出平日國定假日（#393 FIN-06）
   const cid = Object.hasOwn(FUT_NAMES, String(req.query?.cid || "").toUpperCase()) ? String(req.query.cid).toUpperCase() : "TXF", fname = FUT_NAMES[cid];
   if (String(req.query?.daily || "") === "1") { // 近全日 K
     const before = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query?.before || "")) ? String(req.query.before) : null;
