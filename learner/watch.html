@@ -1239,7 +1239,7 @@ tr.on td { background: var(--surface-2); }
     <!-- 技術：K 線＋疊加＋策略＋判讀 -->
     <div class="panel sec" id="secK" data-pane="tech">
       <div class="ph"><h2>K 線</h2><button class="btn sm exp-btn" id="kExpandBtn" type="button" title="放大 K 線圖（全螢幕檢視，或按 Esc 縮小）" aria-label="放大 K 線圖">⛶ 放大</button></div>
-      <div class="k-status"><span id="kNote"></span><span>往左拖曳會自動載入更早的資料；兩指縮放；放大後圖表鎖定，按「全部」解鎖</span></div>
+      <div class="k-status"><span id="kNote"></span><button class="btn sm" id="ixLvBtn" type="button" aria-pressed="true" hidden title="加權日 K／分 K 上今日市場推估的壓力、分水嶺、支撐">位階線：開</button><span>往左拖曳會自動載入更早的資料；兩指縮放；放大後圖表鎖定，按「全部」解鎖</span></div>
       <div class="klayers" id="kset">
       <details class="kset" id="klInd"><summary><span>指標</span><span class="note" id="klIndSum"></span></summary><div class="ibar" id="dIbar"></div><p class="note" style="margin:0 14px 8px">線的顏色、參數、新增線：K 線圖右上「設定」→「線型」</p></details>
       <details class="kset" id="klOv"><summary><span>疊加分析</span><span class="note" id="klOvSum"></span></summary><div class="ibar" id="dObar"></div></details>
@@ -6193,14 +6193,18 @@ renderCmp();
 // 週 K、月 K 不畫（位階是單日的）；位階不在畫面價格範圍內就不畫（#210 第 3 項）
 // W.ixLvNote：K 線下方說明列加一段文字，三個價位都寫出來（超出畫面範圍、畫不出來的線也看得到數字）；
 // 盤中還沒有今天的盤前推演（沒打開過今日市場）時寫出怎麼產生，不默默不畫（#378 Antigravity 驗證）
+// 位階線可以關掉（看盤頁 K 線下方「位階線」按鈕，記在 ixlv:v1:on），關掉時說明列仍寫出三個價位
 function ixLevelLines() {
   W.ixLvNote = "";
-  if (W.sel !== "T00" || "WM".includes(W.k)) return [];
+  const btn = $("#ixLvBtn"), on = store.get("ixlv:v1:on", true) !== false, show = W.sel === "T00" && !"WM".includes(W.k);
+  if (btn) { btn.hidden = !show; btn.setAttribute("aria-pressed", String(on)); btn.textContent = on ? "位階線：開" : "位階線：關"; }
+  if (!show) return [];
   let L = null; try { L = window.KLMarketCenter?.technicalLevels?.(W) || null; } catch {}
   if (!L) { W.ixLvNote = "・今日市場的推估位階還沒算出來（打開「今日市場」一次就會畫上）"; return []; }
   const c = cssVar("--level"), tag = L.estimate && L.forDate ? `（${String(L.forDate).slice(5).replace("-", "/")} 推估）` : "（推估）", R = [["壓力", L.pressure], ["分水嶺", L.pivot], ["支撐", L.support]];
   W.ixLvNote = `・今日市場${L.estimate && L.forDate ? ` ${String(L.forDate).slice(5).replace("-", "/")} ` : ""}推估：${R.map(([k, v]) => `${k} ${Math.round(v).toLocaleString()}`).join("／")}`;
-  return R.map(([k, v]) => ({ price: v, kind: k, color: c, label: `${k} ${Math.round(v).toLocaleString()}${tag}` }));
+  if (!on) { W.ixLvNote += "（位階線已關）"; return []; }
+  return R.map(([k, v]) => ({ price: v, kind: k, color: c, soft: true, label: `${k} ${Math.round(v).toLocaleString()}${tag}` }));
 }
 function amtFmt(v) { return (v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(v >= 10 ? 1 : 2)) + " 億"; }
 function kVolOpts(D, minute = minuteK()) {
@@ -6282,6 +6286,7 @@ function breadthAttach(D) {
   if (!B) { if (!W.breadthBusy) { W.breadthBusy = true; fetch(`data/market/breadth.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => { W.breadth = { m: new Map((j?.rows || []).map(r => [r[0], r])) }; if (W.dtab === "tech") drawK(); }); } return; }
   const k = W.sel === "O00" ? 3 : 1; for (const x of D) { const r = B.m.get(String(x.d).slice(0, 10)); if (r) { x.adv = r[k]; x.dec = r[k + 1]; } }
 }
+$("#ixLvBtn").addEventListener("click", () => { store.set("ixlv:v1:on", store.get("ixlv:v1:on", true) === false); drawK(); });
 $("#kSeg").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (!b) return; W.k = b.dataset.k; store.set("watch:k", W.k); kChart.view = null; drawK(true); renderAna(); if (W.cmp.length) loadCmp(); });
 const olderState = () => (minuteK() ? (W.mk[W.k] ||= {}) : W.daily || {});
 async function loadDaily() {

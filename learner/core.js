@@ -1843,8 +1843,9 @@ class Chart {
     const hlab = [];
     (o.hlines || []).forEach(h => {
       const y = Y(h.price); if (y < top0 - 1 || y > top0 + mainH + 1) return; const c = h.color ? col[h.color] || h.color : h.kind === "壓力" ? col.down : col.up;
-      ctx.strokeStyle = c; ctx.setLineDash([6, 4]); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(Math.max(L, X(h.i ?? 0)), y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.setLineDash([]);
-      hlab.push({ y, c, t: h.label || `${h.kind} ${fmtP(h.price)}` });
+      // h.soft：推估用的參考線（今日市場位階），線和標籤都半透明，不擋 K 棒（#378 後續）
+      ctx.strokeStyle = c; ctx.globalAlpha = h.soft ? 0.45 : 1; ctx.setLineDash([6, 4]); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(Math.max(L, X(h.i ?? 0)), y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      hlab.push({ y, c, t: h.label || `${h.kind} ${fmtP(h.price)}`, soft: !!h.soft });
     });
     this.hlabY = hlabLayout(hlab.map(l => l.y - 19), top0 + 1, top0 + mainH - 15); // 標籤框的上緣（測試用）
     // 區塊（訂單塊、公平價值缺口）：畫在 K 棒後面，只畫到目前可見的範圍
@@ -1985,7 +1986,7 @@ class Chart {
 
     ctx.restore();
     // 支撐壓力的標籤：畫在最上層、錯開；底色不透明一點，K 棒和均線不會穿過字
-    if (hlab.length) { ctx.textAlign = "right"; ctx.font = `11px ${cssVar("--font-body")}`; hlab.forEach((l, k) => { const yb = this.hlabY[k], tw = ctx.measureText(l.t).width; ctx.fillStyle = col.surface; ctx.globalAlpha = 0.94; ctx.fillRect(L + pw - 6 - tw, yb, tw + 4, 14); ctx.globalAlpha = 1; ctx.fillStyle = l.c; ctx.fillText(l.t, L + pw - 4, yb + 11); }); ctx.font = `11px ${cssVar("--font-num")}`; }
+    if (hlab.length) { ctx.textAlign = "right"; ctx.font = `11px ${cssVar("--font-body")}`; hlab.forEach((l, k) => { const yb = this.hlabY[k], tw = ctx.measureText(l.t).width; ctx.fillStyle = col.surface; ctx.globalAlpha = l.soft ? 0.35 : 0.94; ctx.fillRect(L + pw - 6 - tw, yb, tw + 4, 14); ctx.globalAlpha = l.soft ? 0.75 : 1; ctx.fillStyle = l.c; ctx.fillText(l.t, L + pw - 4, yb + 11); ctx.globalAlpha = 1; }); ctx.font = `11px ${cssVar("--font-num")}`; }
     if (logS || this.yz !== 1) { ctx.fillStyle = col.muted; ctx.textAlign = "left"; ctx.font = `10px ${cssVar("--font-body")}`; ctx.fillText([logS ? "對數座標" : "", this.yz !== 1 ? `價格軸 ${+this.yz.toFixed(1)}×` : ""].filter(Boolean).join("・"), L + 4, top0 + mainH - 8); ctx.font = `11px ${cssVar("--font-num")}`; }
     // 成交量
     if (!o.noVol) {
