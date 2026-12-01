@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { withRetry, errKind, retryable, backoff, retryErr, singleFlight } from "../api/_lib/_retry.js";
-import { misFetch, misReset, MIS } from "../api/_lib/quote.js";
+import { misFetch, misReset, MIS, parseMis } from "../api/_lib/quote.js";
 import { misAll, marketRows, KEEP_COMPLETE_MS } from "../api/_lib/_live.js";
 import { aggregate } from "../api/_lib/intraday.js";
 import { usEasternParts } from "../api/_lib/_yahoo.js";
@@ -347,4 +347,14 @@ test("P3-4：單一批次連續逾時 3 次不會開斷路器（門檻 5 次）"
   for (let i = 0; i < 3; i++) await assert.rejects(misFetch(["a"], { fetchImpl: to }), e => errKind(e) === "timeout");
   assert.equal((await misFetch(["tse_2330.tw"], { fetchImpl: async () => res(200, { msgArray: [misRow("tse_2330.tw")] }) })).length, 1);
   misReset();
+});
+
+// #380：盤中 z 是 "-"（這幾秒沒有新成交）時，pz 是前一筆真的成交價，不算估價；只有改用買賣價中間價才標 estimated
+test("parseMis：z 有值照用；z 是 \"-\" 時用 pz（不算估價）；連 pz 都沒有才用買賣中間價並標估價", () => {
+  const base = { c: "2330", y: "2250", v: "30000", d: "20261130", t: "10:30:05", a: "2285_2290_", f: "10_20_", b: "2280_2275_", g: "5_8_" };
+  const z = parseMis({ ...base, z: "2283", pz: "2280" }); assert.deepEqual([z.price, z.estimated, z.vol], [2283, false, 30000]);
+  const pz = parseMis({ ...base, z: "-", pz: "2280" }); assert.deepEqual([pz.price, pz.estimated, pz.chg, pz.vol], [2280, false, 30, 30000], "用 pz，不標估價，累積量照用");
+  const mid = parseMis({ ...base, z: "-", pz: "-" }); assert.deepEqual([mid.price, mid.estimated], [2282.5, true], "沒有任何成交價：買賣中間價，標估價");
+  const one = parseMis({ ...base, z: "-", a: "-", f: "-" }); assert.deepEqual([one.price, one.estimated], [2280, true], "只有買價");
+  const none = parseMis({ ...base, z: "-", a: "-", f: "-", b: "-", g: "-" }); assert.deepEqual([none.price, none.estimated], [null, false], "什麼都沒有：沒有價格、也不是估價");
 });

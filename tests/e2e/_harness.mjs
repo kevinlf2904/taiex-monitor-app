@@ -55,7 +55,7 @@ export async function mock(ctx) {
   await ctx.route("**/api/sync**", r => { const q = r.request(); if (q.method() === "GET") return J(r, { ok: true, kv: true, tg: true, bot: "testbot" }); const b = JSON.parse(q.postData() || "{}");
     if (b.op === "push") { KV.set(b.id, { at: Date.now(), data: b.data }); return J(r, { ok: true, at: KV.get(b.id).at }); } if (b.op === "pull") return J(r, KV.has(b.id) ? { ok: true, ...KV.get(b.id) } : { ok: false, error: "無" }); J(r, { ok: true }); });
   await ctx.route("**/data/f13.json", r => J(r, { funds: [{ cik: "1", who: "測試機構", name: "TEST", period: "2026-06-30", filed: "2026-08-14", total: 1e9, n: 2, doc: "x", rows: [{ name: "NVIDIA", cusip: "2", ticker: "NVDA", value: 1e8, sh: 1e6, psh: 0, pct: 10, chg: "new" }], sold: [] }], notes: [] }));
-  await ctx.route("**/data/insider.json", r => J(r, { rows: [{ d: "2026-09-01", code: "2330", name: "台積電", who: "董事", role: "董事本人", how: "一般交易", sh: 500000, hold: 2e6, market: "上市" }] }));
+  await ctx.route("**/data/insider.json", r => J(r, { rows: [{ d: new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10) /* 固定在「約兩個月前」：寫死日期會在 90 天後掉出「近 90 天」而讓測試失效（2026-12-01 起 congx 失敗） */, code: "2330", name: "台積電", who: "董事", role: "董事本人", how: "一般交易", sh: 500000, hold: 2e6, market: "上市" }] }));
   await ctx.route("**/data/chipx.json", r => J(r, { date: "2026-10-13", lend: { "2330": [120, 5000] }, dt: { "2330": 25.5 }, pcr: [["2026-10-13", 88.76, 68.95]], notes: [] }));
   await ctx.route("**/data/tdcc/*.json", r => J(r, {}));
   await ctx.route("**/data/tw-officials.json", r => J(r, { updated: "2026-10-14T00:00:00Z", issues: [{ no: 321, date: "2026-09-22" }, { no: 300, date: "2026-03-20" }], decl: [

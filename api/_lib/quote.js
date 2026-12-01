@@ -34,12 +34,15 @@ export function normCodes(raw, max = 10) {
     .filter(s => INDEX[s] || /^\d{4,6}[A-Z]?$/.test(s) || isUS(s)).slice(0, max);
 }
 const levels = (p, v) => { const ps = String(p || "").split("_"), vs = String(v || "").split("_"); return ps.map((x, k) => ({ p: num(x), v: num(vs[k]) })).filter(x => x.p != null && x.p > 0).slice(0, 5); };
-// MIS 的一筆：z 最近成交價（"-" 代表這個快照沒有成交）、y 昨收、o/h/l 開高低、v 累計量（張）、a/f 委賣價量、b/g 委買價量、d 日期、t 時間
+// MIS 的一筆：z 最近成交價（"-" 代表這個快照沒有成交）、pz 前一筆成交價、y 昨收、o/h/l 開高低、v 累計量（張）、a/f 委賣價量、b/g 委買價量、d 日期、t 時間
+// 盤中 z 常是 "-"（這幾秒沒有新成交）：pz 是真的成交價，不算估價；連 pz 都沒有、改用買賣價中間價才標 estimated。
+// 原本用 pz 也標 estimated，盤中監控把大部分自選股當成「只有估價」整輪不判斷（#380；probe-live mispz：收盤後 2317 z=227.5、pz=228，pz 是前一筆成交）
 export function parseMis(m) {
   const code = String(m.c || "").toUpperCase(), isIdx = code === "T00" || code === "O00";
   const bids = levels(m.b, m.g), asks = levels(m.a, m.f), prev = num(m.y);
   let price = num(m.z), estimated = false;
-  if (price == null) { price = num(m.pz) ?? (bids[0] && asks[0] ? +((bids[0].p + asks[0].p) / 2).toFixed(2) : bids[0]?.p ?? asks[0]?.p ?? null); estimated = price != null; }
+  if (price == null) price = num(m.pz);
+  if (price == null) { price = bids[0] && asks[0] ? +((bids[0].p + asks[0].p) / 2).toFixed(2) : bids[0]?.p ?? asks[0]?.p ?? null; estimated = price != null; }
   const d = String(m.d || ""), date = /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null;
   const time = m.t || null;
   return { code, name: m.n || (INDEX[code]?.name ?? ""), market: m.ex === "otc" ? "上櫃" : "上市", price, prev, open: num(m.o), high: num(m.h), low: num(m.l), vol: isIdx ? null : num(m.v),

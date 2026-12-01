@@ -1,0 +1,88 @@
+// 期貨三大法人淨未平倉（api/_lib/mktstats.js 的 parseFutRows）：固定假資料，不連期交所
+// #393 FIN-01：期交所盤後還沒結算完成時，當天的列未平倉欄位全是 0（佔位），不能當成有效資料
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseFutRows, csvRows } from "../api/_lib/mktstats.js";
+
+const HEAD = "日期,商品名稱,身份別,多方交易口數,多方交易契約金額(千元),空方交易口數,空方交易契約金額(千元),多空交易口數淨額,多空交易契約金額淨額(千元),多方未平倉口數,多方未平倉契約金額(千元),空方未平倉口數,空方未平倉契約金額(千元),多空未平倉口數淨額,多空未平倉契約金額淨額(千元)";
+// [日期, 商品, 身份, 多方未平倉, 空方未平倉, 淨額]；交易欄位隨便給非 0，確認判斷只看未平倉
+const row = ([d, p, w, l, s, n]) => [d, p, w, 1000, 1, 900, 1, 100, 1, l, l * 10, s, s * 10, n, n * 10].join(",");
+const day = (d, v) => [["臺股期貨", "外資", ...v[0]], ["臺股期貨", "投信", ...v[1]], ["臺股期貨", "自營商", ...v[2]], ["小型臺指期貨", "外資", ...v[3]], ["小型臺指期貨", "投信", ...v[4]], ["小型臺指期貨", "自營商", ...v[5]]].map(r => row([d, ...r]));
+const D27 = day("2026/11/27", [[20000, 127503, -107503], [110000, 5645, 104355], [10000, 13566, -3566], [5000, 6000, -1000], [100, 50, 50], [2000, 3000, -1000]]);
+const D26 = day("2026/11/26", [[20000, 125000, -105000], [108000, 5000, 103000], [10000, 12000, -2000], [5000, 5500, -500], [100, 60, 40], [2000, 2500, -500]]);
+const Z30 = day("2026/11/30", Array(6).fill([0, 0, 0]));
+const csv = lines => csvRows([HEAD, ...lines].join("\n"));
+
+test("期貨法人：正常兩天，取最新一天並算出增減與散戶", () => {
+  const f = parseFutRows(csv([...D26, ...D27]));
+  assert.equal(f.date, "2026-11-27"); assert.equal(f.unpublished, undefined);
+  assert.deepEqual(f.rows[0], { who: "外資", tx: -107503, mtx: -1000, txChg: -2503, mtxChg: -500 });
+  assert.deepEqual(f.retail, { mtx: 1950, mtxChg: 990 });
+});
+
+test("期貨法人：當天未平倉全是 0（還沒公布）→ 略過那天，沿用前一天、增減照前一天算，標出還沒公布的日期", () => {
+  const f = parseFutRows(csv([...D26, ...D27, ...Z30]));
+  assert.equal(f.date, "2026-11-27", "不能把 11/30 的佔位 0 當成最新一天");
+  assert.equal(f.unpublished, "2026-11-30");
+  assert.deepEqual(f.rows.map(r => [r.tx, r.txChg]), [[-107503, -2503], [104355, 1355], [-3566, -1566]], "不能出現 +107,503 這種假增減");
+  assert.notEqual(f.retail.mtx, 0);
+});
+
+test("期貨法人：只有佔位的那一天（期交所 OpenAPI 只給一天）→ 回 null，不顯示假資料", () => {
+  assert.equal(parseFutRows(csv(Z30)), null);
+});
+
+test("期貨法人：合法的 0 不會被排除（只有部分法人或部分欄位是 0）", () => {
+  const some0 = day("2026/11/30", [[20000, 20000, 0], [0, 0, 0], [10000, 13566, -3566], [5000, 5000, 0], [0, 0, 0], [2000, 3000, -1000]]);
+  const f = parseFutRows(csv([...D27, ...some0]));
+  assert.equal(f.date, "2026-11-30"); assert.equal(f.unpublished, undefined);
+  assert.deepEqual(f.rows.map(r => r.tx), [0, 0, -3566]);
+  assert.equal(f.rows[0].txChg, 107503, "外資淨額真的變成 0 時，增減照算");
+});
+
+test("期貨法人：只有淨額欄位（沒有多空未平倉欄）時，淨額全為 0 也當成還沒公布", () => {
+  const rows = [["日期", "商品名稱", "身份別", "多空未平倉口數淨額"].join(","), ...[["2026/11/27", -107503, 104355, -3566, -1000, 50, -1000], ["2026/11/30", 0, 0, 0, 0, 0, 0]].flatMap(([d, ...n]) =>
+    [["臺股期貨", "外資"], ["臺股期貨", "投信"], ["臺股期貨", "自營商"], ["小型臺指期貨", "外資"], ["小型臺指期貨", "投信"], ["小型臺指期貨", "自營商"]].map(([p, w], i) => [d, p, w, n[i]].join(",")))];
+  const f = parseFutRows(csvRows(rows.join("\n")));
+  assert.deepEqual([f.date, f.unpublished, f.rows[0].tx], ["2026-11-27", "2026-11-30", -107503]);
+});
+
+test("期貨法人：格式不對、沒資料回 null", () => {
+  assert.equal(parseFutRows([]), null); assert.equal(parseFutRows(null), null);
+  assert.equal(parseFutRows([{ a: 1 }]), null);
+});
+
+test("期貨法人：最新一天只收到部分列（法人／商品沒到齊）→ 資料不完整，不當有效、也不說成佔位 0（Codex 審查 #395 P1）", () => {
+  // Codex 的重現：某日只剩一筆外資台指、未平倉全 0，其他五種組合缺漏
+  const one0 = csv([...D26, ...D27, row(["2026/11/30", "臺股期貨", "外資", 0, 0, 0])]);
+  const f = parseFutRows(one0);
+  assert.deepEqual([f.date, f.unpublished, f.incomplete], ["2026-11-27", undefined, "2026-11-30"], "只有一筆 0 不能判定成「整天還沒公布」，標成不完整");
+  // 只收到部分、而且不是 0 的列：同樣不完整，沿用前一天
+  const part = csv([...D26, ...D27, ...day("2026/11/30", Array(6).fill([1, 2, 3])).slice(0, 4)]);
+  const g = parseFutRows(part);
+  assert.deepEqual([g.date, g.incomplete, g.rows[0].tx], ["2026-11-27", "2026-11-30", -107503]);
+  // 只有一天而且不完整 → null
+  assert.equal(parseFutRows(csv(day("2026/11/30", Array(6).fill([1, 2, 3])).slice(0, 3))), null);
+});
+
+test("期貨法人：英文欄位（OpenAPI 形式）也能辨識佔位 0 與完整度", () => {
+  // 欄位名稱依程式的判斷規則（Date／ContractName／Item／OpenInterest…Net…Volume）編寫；不是從期交所實際回應擷取，真實欄位名稱要另用唯讀 probe-live 確認
+  const P = { tx: "TAIEX Futures", mtx: "Mini-TAIEX Futures" }, Wh = ["Foreign Institutional Investors", "Investment Trust", "Dealers"];
+  const mk = (d, nets) => [P.tx, P.mtx].flatMap((p, i) => Wh.map((w, j) => ({ Date: d, ContractName: p, Item: w, "LongOpenInterestVolume": 0 + Math.abs(nets[i * 3 + j]), "ShortOpenInterestVolume": 0, "NetOpenInterestVolume": nets[i * 3 + j], "NetOpenInterestValue": nets[i * 3 + j] * 10 })));
+  const ok = mk("20261127", [-107503, 104355, -3566, -1000, 50, -1000]), zero = mk("20261130", [0, 0, 0, 0, 0, 0]);
+  const f = parseFutRows([...ok, ...zero]);
+  assert.deepEqual([f.date, f.unpublished, f.rows[0].who, f.rows[0].tx, f.rows[2].mtx], ["2026-11-27", "2026-11-30", "外資", -107503, -1000]);
+  assert.equal(parseFutRows(zero), null, "只有佔位的一天");
+  const g = parseFutRows([...ok, ...zero.slice(0, 2)]);
+  assert.deepEqual([g.date, g.incomplete, g.unpublished], ["2026-11-27", "2026-11-30", undefined]);
+});
+
+test("期貨法人：6 種組合都在、淨額全 0，但多方／空方未平倉欄位是空的 → 資料不完整，不當成全 0 佔位（Codex 重審 #395 P2）", () => {
+  const blank = day("2026/11/30", Array(6).fill([0, 0, 0])).map(l => { const c = l.split(","); c[9] = ""; c[11] = ""; return c.join(","); });
+  const f = parseFutRows(csv([...D26, ...D27, ...blank]));
+  assert.deepEqual([f.date, f.unpublished, f.incomplete], ["2026-11-27", undefined, "2026-11-30"], "缺值不能當成 0");
+  // 有空欄位但淨額有非 0 值：仍是有效資料（缺的是多空明細，淨額照用）
+  const partBlank = day("2026/11/30", [[1, 1, -100], [1, 1, 50], [1, 1, 10], [1, 1, -5], [1, 1, 3], [1, 1, 2]]).map(l => { const c = l.split(","); c[9] = ""; return c.join(","); });
+  const g = parseFutRows(csv([...D27, ...partBlank]));
+  assert.deepEqual([g.date, g.incomplete, g.rows[0].tx], ["2026-11-30", undefined, -100]);
+});

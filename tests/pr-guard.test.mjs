@@ -90,6 +90,18 @@ test("pr-guard：解析 AI 留言第一行（類型、工具、→ 對象、SHA�
   assert.equal(parseAiComment(""), null);
 });
 
+test("pr-guard：只有「審查」取結論；請求／驗證列出選項不算結論，多個結論字樣視為不明確（#389）", () => {
+  const req = parseAiComment("請求（Claude Code → Codex）：請獨立審查 head `b187264`，結論用「可以合併／修改後再合併／不建議合併」");
+  assert.equal(req.kind, "請求"); assert.equal(req.sha, "b187264"); assert.equal(req.verdict, null);
+  assert.equal(parseAiComment("請求（Claude Code → Codex）：`b187264` 請審查，可以合併就回報").verdict, null);
+  assert.equal(parseAiComment("驗證（Claude Code）：`b187264` 390／1280 正常，可以合併").verdict, null);
+  assert.equal(parseAiComment("處置（Claude Code）：`b187264` 已修正，請重審是否可以合併").verdict, null);
+  assert.equal(parseAiComment("審查（Codex）：`b187264` 結論：可以合併／修改後再合併／不建議合併").verdict, null);
+  assert.equal(parseAiComment("審查（Codex）：`b187264` 不建議合併").verdict, "不建議合併");
+  assert.equal(parseAiComment("審查（Codex）：`b187264` 可以合併（之前是修改後再合併）").verdict, null);
+  assert.equal(parseAiComment("審查（Codex）：`b187264` 可以合併，可以合併").verdict, "可以合併");
+});
+
 test("pr-guard：留言分成最新／舊 SHA／未附 SHA，短 SHA 比前綴，沒寫 SHA 不能當最新", () => {
   const list = summarizeComments([
     { id: 1, created_at: "t1", body: "審查（Codex）：`c6cd9df` 修改後再合併" },
