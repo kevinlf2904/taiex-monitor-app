@@ -5,6 +5,7 @@
 // 近月合約：每月第三個星期三結算，結算日 13:30 以後改看下個月。代號 TXF＋月份字母（A＝1 月…L＝12 月）＋年份個位數，例如 2026 年 10 月 → TXFJ6。
 // 有 FUGLE_API_KEY 時用富果期貨 API（含 1 分 K）；沒有或失敗時用期交所行情網站（只有報價）。
 import { errText } from "./_err.js";
+import { holState, holReady } from "./calendar.js";
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)", Accept: "application/json" };
 const num = v => { if (v == null || v === "" || v === "-") return null; const n = parseFloat(String(v).replace(/[,\s+]/g, "")); return Number.isFinite(n) ? n : null; };
@@ -24,10 +25,14 @@ export function nearMonth(ms = Date.now(), cid = "TXF") {
   return { code: `${cid}${MONTHS[m]}${y % 10}`, ym: `${y}-${String(m + 1).padStart(2, "0")}`, month: m + 1, settle: iso(thirdWednesday(y, m)) };
 }
 // 交易時段：日盤 08:45–13:45（週一～五），夜盤 15:00–隔天 05:00（週一～五開盤）
+// 平日國定假日（證交所休市日表，和 quote.js 的 session() 共用）：當天沒有日盤，也沒有從當天 15:00 開始的夜盤（#393 FIN-06）。
+// 凌晨 00:00–05:00 屬於前一天開始的夜盤，所以看「前一天」是不是休市日。休市日表還沒拿到（unknown）時照舊只看星期與時間。
 export function sessionOf(ms = Date.now()) {
   const t = tpe(ms), d = t.getUTCDay(), m = t.getUTCHours() * 60 + t.getUTCMinutes();
-  if (d >= 1 && d <= 5 && m >= 525 && m < 825) return "day";
-  if ((d >= 1 && d <= 5 && m >= 900) || (d >= 2 && d <= 6 && m < 300)) return "night";
+  const today = iso(t), yday = iso(new Date(t.getTime() - 864e5));
+  if (d >= 1 && d <= 5 && m >= 525 && m < 825) return holState(today) === "closed" ? "closed" : "day";
+  if (d >= 1 && d <= 5 && m >= 900) return holState(today) === "closed" ? "closed" : "night";
+  if (d >= 2 && d <= 6 && m < 300) return holState(yday) === "closed" ? "closed" : "night";
   return "closed";
 }
 const hms = ms => tpe(ms).toISOString().slice(11, 19);
@@ -173,6 +178,7 @@ async function dailyHistory(cid, months, before = null) {
 }
 
 export default async function handler(req, res) {
+  await holReady(); // 休市日表（12 小時更新一次；冷啟動最多等 1.5 秒）：sessionOf 要靠它認出平日國定假日（#393 FIN-06）
   const cid = Object.hasOwn(FUT_NAMES, String(req.query?.cid || "").toUpperCase()) ? String(req.query.cid).toUpperCase() : "TXF", fname = FUT_NAMES[cid];
   if (String(req.query?.daily || "") === "1") { // 近全日 K
     const before = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query?.before || "")) ? String(req.query.before) : null;

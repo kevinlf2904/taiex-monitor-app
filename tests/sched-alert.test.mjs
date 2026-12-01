@@ -12,6 +12,10 @@ test("sched-alert：連續失敗次數只算 main、非 PR，cancelled／skipped
   assert.equal(summarize([run(2, "success"), run(1, "failure")]).streak, 0);
   assert.deepEqual(summarize([run(1, "cancelled")]), { latest: null, streak: 0, lastFail: null });
   assert.equal(summarize([]).latest, null);
+  // probe-live：只算排程（正式站資料健檢），手動除錯執行的失敗不開提醒、成功也不關提醒
+  const P = [run(3, "failure", { event: "workflow_dispatch" }), run(2, "success", { event: "workflow_dispatch" }), run(1, "failure", { event: "schedule" })];
+  assert.deepEqual([summarize(P, "probe-live").latest.run_number, summarize(P, "probe-live").streak], [1, 1]);
+  assert.equal(summarize(P, "chipx").latest.run_number, 3, "其他 workflow 照舊");
 });
 
 test("sched-alert：plan 依最近一次的結果與門檻決定開／更新／關／不動", () => {
@@ -95,10 +99,10 @@ test("sched-alert main：較舊的失敗晚到時以最近一次（成功）為�
   await assert.rejects(main({ env: { WF_NAME: "x", WF_ID: "abc" }, api: F.api, log: quiet }), /WF_ID/);
 });
 
-test("sched-alert.yml：清單涵蓋所有排程與 ci（只排除 pr-guard、probe-live 與自己），並限制在 main、非 PR、最小權限", () => {
+test("sched-alert.yml：清單涵蓋所有排程與 ci（只排除 pr-guard 與自己），並限制在 main、非 PR、最小權限", () => {
   const dir = new URL("../.github/workflows/", import.meta.url), names = readdirSync(dir).filter(f => f.endsWith(".yml")).map(f => readFileSync(new URL(f, dir), "utf8").match(/^name: (\S+)/m)[1]);
   const y = readFileSync(new URL("sched-alert.yml", dir), "utf8"), listed = y.match(/workflows: \[(.*)\]/)[1].split(/,\s*/);
-  assert.deepEqual([...listed].sort(), names.filter(n => !["pr-guard", "probe-live", "sched-alert"].includes(n)).sort(), "新增排程 workflow 時要加進 sched-alert.yml");
+  assert.deepEqual([...listed].sort(), names.filter(n => !["pr-guard", "sched-alert"].includes(n)).sort(), "新增排程 workflow 時要加進 sched-alert.yml");
   assert.ok(listed.includes("ci"));
   assert.match(y, /permissions:\n  contents: read\n  actions: read\n  issues: write\njobs:/);
   for (const k of ["head_branch == github.event.repository.default_branch", "head_repository.full_name == github.repository", "event != 'pull_request'", "persist-credentials: false", "ref: ${{ github.event.repository.default_branch }}"]) assert.ok(y.includes(k), k);
