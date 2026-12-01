@@ -22,3 +22,18 @@ test("vercel.json：原本的設定不變", () => {
   assert.equal(V.ignoreCommand, "node scripts/vercel-ignore.mjs");
   assert.deepEqual(V.redirects.map(r => r.source), ["/", "/watch", "/pro"]);
 });
+
+// #393 SEC-02 第二步：站內 iframe 之間的 postMessage 只送同源、只收同源（外層與 iframe 都比對 e.origin）
+const SRC = ["learner/index.html", "learner/watch.html", "learner/savings.html", "learner/core.js"].map(f => [f, readFileSync(new URL("../" + f, import.meta.url), "utf8")]);
+test("postMessage：送出不用 \"*\"，一律指定同源", () => {
+  for (const [f, s] of SRC) {
+    const calls = s.match(/postMessage\([^;]*?\)\s*[;}]/g) || [];
+    for (const c of calls) assert.doesNotMatch(c, /,\s*"\*"\s*\)/, `${f}：${c.slice(0, 80)}`);
+  }
+});
+test("message 事件：每個接收端都比對 e.origin 與 e.source", () => {
+  for (const [f, s] of SRC) {
+    const ls = s.split("addEventListener(\"message\"").slice(1).map(x => x.slice(0, 400));
+    for (const l of ls) { assert.match(l, /e\.origin\s*[!=]==\s*location\.origin/, `${f}：${l.slice(0, 80)}`); assert.match(l, /e\.source|kline-big/, `${f}：${l.slice(0, 80)}`); }
+  }
+});

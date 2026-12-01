@@ -6710,13 +6710,13 @@ function applyFont(f) { if (f === "song") document.documentElement.dataset.font 
 function applyTheme(t) { document.documentElement.dataset.theme = t; $('meta[name="theme-color"]').setAttribute("content", t === "dark" ? "#09090B" : "#FAFAFA"); CSSV.clear(); Chart.all.forEach(c => c.draw()); drawTs(); if (!$("#secCost")?.hidden) renderCost(); }
 
 /* ---------- 嵌在 K線學堂（?embed=1）：回報高度、接收主題與「看這一檔」、把「判讀」交給外層 ---------- */
-function post(msg) { if (EMBED && parent !== window) parent.postMessage(msg, "*"); }
+function post(msg) { if (EMBED && parent !== window) parent.postMessage(msg, location.origin); }
 let lastH = 0;
 function postHeight() { if (!EMBED || document.querySelector(".chart-fullscreen")) return; requestAnimationFrame(() => { if (document.querySelector(".chart-fullscreen")) return; const h = Math.ceil($("#main").getBoundingClientRect().bottom + scrollY + 8); if (Math.abs(h - lastH) > 2) { lastH = h; post({ type: "watch-height", h }); } postTabs(); }); }
 if (EMBED) {
   new ResizeObserver(postHeight).observe($("#main"));
   addEventListener("message", e => {
-    if (e.source !== parent || !e.data) return;
+    if (e.source !== parent || e.origin !== location.origin || !e.data) return; // 只聽同源的外層（#393 SEC-02）
     if (e.data.type === "kline-theme") applyTheme(e.data.theme);
     else if (e.data.type === "kline-font") applyFont(e.data.font);
     else if (e.data.type === "kline-style" && e.data.style !== klStyle()) applyStyle(e.data.style);
