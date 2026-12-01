@@ -1,0 +1,41 @@
+# 排程失敗提醒：資料排程或 main 的 CI 跑完時，用 scripts/sched-alert.mjs 判斷——
+# 在 main 上失敗就開（或原地更新）一則「排程失敗：<名稱>」Issue（標籤 sched-fail），下一次成功時自動留言並關閉。
+# 以前排程失敗（外部網站 403、逾時、5xx）沒有任何通知，要等畫面資料變舊才發現。
+# 安全：只處理 main、同一個 repo、不是 pull_request 觸發的執行；一律 checkout 預設分支的腳本來跑，
+# 事件裡的值只用 env 傳（不直接寫進 run，避免指令注入）；權限只開 actions: read（讀執行紀錄）與 issues: write，只用 GITHUB_TOKEN。
+# GITHUB_TOKEN 開的 Issue 不會觸發其他 workflow，所以不會自己叫自己。
+# 新增排程 workflow 時要加進下面的 workflows 清單（tests/sched-alert.test.mjs 會檢查）。pr-guard、probe-live 不列：前者跟著 PR 跑，後者是手動唯讀檢查。
+name: sched-alert
+on:
+  workflow_run:
+    workflows: [chipx, ci, confai-sync, congress, earn-hist, etf-annual, etf-holdings, etf-yield, fut-1m, industry-news, insider, macro-news, macro, market-after, market-breadth, market-hilo, market-scan, monitor, morning-brief, podcast-sync, sec13f, tdcc, tpex-daily, tpex-ic, tw-officials, twse-daily, us-earn]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  issues: write
+jobs:
+  alert:
+    concurrency:
+      group: sched-alert-${{ github.event.workflow_run.workflow_id }} # 同一支 workflow 依序處理，不會同時開兩則
+      cancel-in-progress: false
+    if: >-
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request' &&
+      contains(fromJSON('["success","failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - run: node scripts/sched-alert.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WF_NAME: ${{ github.event.workflow_run.name }}
+          WF_ID: ${{ github.event.workflow_run.workflow_id }}
