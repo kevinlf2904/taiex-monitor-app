@@ -2,7 +2,8 @@
 // 390（手機觸控）／768（平板觸控）／1280（桌面）三種寬度，看盤頁主要分頁、個股明細、首頁、存股頁逐一檢查：
 //   1. 沒有水平溢出（_harness 的 hOverflow，#249）
 //   2. 沒有 pageerror
-//   3. 可點的元素（按鈕、連結、分頁）捲到畫面中間後，中心點仍被別的元素蓋住 → 失敗（捲動中途暫時擋到、會滑走的浮動按鈕不算）
+//   3. 可點的元素（按鈕、連結、分頁）捲到畫面中間（直向、橫向都是）後，中心點仍被別的元素蓋住 → 失敗
+//      （捲動中途暫時擋到不算：會滑走的浮動返回鈕 #navBack、橫向分頁列右端固定的「▾ 全部」.segall）
 //   4. 按鈕、分頁的文字被裁切（scrollWidth > clientWidth，含 ellipsis）→ 失敗；一般文字的刻意省略不檢查
 // 全部用 _harness 的離線假資料。
 import test from "node:test";
@@ -21,7 +22,7 @@ function scan() {
   const occluded = [], cut = [];
   for (const e of document.querySelectorAll("button, a[href], [role=tab], input:not([type=hidden]), select")) {
     const r = shown(e); if (!r) continue;
-    if (inView(r) && coverOf(e)) { const sx = scrollX, sy = scrollY; e.scrollIntoView({ block: "center", inline: "nearest" }); const t = coverOf(e); window.scrollTo(sx, sy); if (t) occluded.push(`${lab(e)} 被 ${lab(t)} 蓋住`); }
+    if (inView(r) && coverOf(e)) { const sx = scrollX, sy = scrollY; e.scrollIntoView({ block: "center", inline: "center" }); const t = coverOf(e); window.scrollTo(sx, sy); if (t) occluded.push(`${lab(e)} 被 ${lab(t)} 蓋住`); }
     if (/^(BUTTON|A)$/.test(e.tagName) || e.getAttribute("role") === "tab") { const s = getComputedStyle(e), txt = (e.textContent || "").trim(); if (txt.length > 2 && e.scrollWidth > e.clientWidth + 1 && /hidden|clip/.test(s.overflowX)) cut.push(`${lab(e)} 文字被裁切（需要 ${e.scrollWidth}px，只有 ${e.clientWidth}px）`); }
   }
   return { occluded: [...new Set(occluded)], cut: [...new Set(cut)] };
