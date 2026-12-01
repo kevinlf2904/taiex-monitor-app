@@ -526,6 +526,9 @@ if (process.argv[2] === "futoi") {
   console.log("\nfutures() →", JSON.stringify(await m.futures()));
   process.exit(0);
 }
+if (process.argv[2] === "health") { // 手動跑一次正式站資料健檢（和 health-check.yml 同一支腳本；有問題只印出，不以失敗結束）
+  const { main } = await import("./health-check.mjs"); await main(); process.exit(0);
+}
 if (process.argv[2] === "fut") {
   // 台指期分 K：網站 /api/futures 回傳幾根、note、錯誤；再直接看期交所 1 分 K（日盤 -F、夜盤 -M）原始回應
   const f = await hit("/api/futures"); const j = f.j || {}, B = j.bars || [];

@@ -4,11 +4,12 @@
 # 安全：只處理 main、同一個 repo、不是 pull_request 觸發的執行；一律 checkout 預設分支的腳本來跑，
 # 事件裡的值只用 env 傳（不直接寫進 run，避免指令注入）；權限只開 actions: read（讀執行紀錄）與 issues: write，只用 GITHUB_TOKEN。
 # GITHUB_TOKEN 開的 Issue 不會觸發其他 workflow，所以不會自己叫自己。
-# 新增排程 workflow 時要加進下面的 workflows 清單（tests/sched-alert.test.mjs 會檢查）。pr-guard、probe-live 不列：前者跟著 PR 跑，後者是手動唯讀檢查。
+# 新增排程 workflow 時要加進下面的 workflows 清單（tests/sched-alert.test.mjs 會檢查）。pr-guard 不列（跟著 PR 跑）。
+# probe-live 有列：它的排程是正式站資料健檢；手動執行是除錯用，scripts/sched-alert.mjs 的 ONLY_EVENT 只算排程的成敗。
 name: sched-alert
 on:
   workflow_run:
-    workflows: [chipx, ci, codeql, confai-sync, congress, earn-hist, etf-annual, etf-holdings, etf-yield, fut-1m, industry-news, insider, macro-news, macro, market-after, market-breadth, market-hilo, market-scan, monitor, morning-brief, podcast-sync, sec13f, tdcc, tpex-daily, tpex-ic, tw-officials, twse-daily, us-earn]
+    workflows: [chipx, ci, codeql, confai-sync, congress, earn-hist, etf-annual, etf-holdings, etf-yield, fut-1m, industry-news, insider, macro-news, macro, market-after, market-breadth, market-hilo, market-scan, monitor, morning-brief, podcast-sync, probe-live, sec13f, tdcc, tpex-daily, tpex-ic, tw-officials, twse-daily, us-earn]
     types: [completed]
 permissions:
   contents: read
