@@ -133,7 +133,10 @@ export function parseAiComment(body = "") {
   if (!m) return null;
   const [from, to] = (m[2] || "").split(/\s*→\s*/).map(s => s.trim());
   const sha = (first.match(/\b[0-9a-f]{7,40}\b/) || [])[0] || null;
-  const verdict = (first.match(/可以合併|修改後再合併|不建議合併/) || [])[0] || null;
+  // 只有「審查」有結論（AGENTS.md「PR 與審查」）；請求／驗證等留言裡提到「可以合併／修改後再合併／不建議合併」只是文字，不算結論。
+  // 同一行出現兩種以上結論字樣（例如照抄三個選項）視為不明確，不採用。
+  const words = m[1] === "審查" ? [...new Set(first.match(/可以合併|修改後再合併|不建議合併/g) || [])] : [];
+  const verdict = words.length === 1 ? words[0] : null;
   return { kind: m[1], from: from || null, to: to || null, sha, verdict, line: first.trim() };
 }
 
