@@ -522,6 +522,11 @@ test("今日市場依時段預設分頁：盤前全球、盤中總覽、收盤�
   assert.deepEqual(await at("2026-11-30T14:10:00+08:00"), ["technical", "收盤後"]);
   assert.deepEqual(await at("2026-11-30T16:00:00+08:00"), ["capital", "收盤後"]);
   assert.deepEqual(await at("2026-11-28T10:00:00+08:00"), ["global", "休市"], "週六");
+  // 行事曆還沒載入（W.cal.hol 是空陣列）時要退回 TWHOL，平日的國定假日照樣算休市（Codex 審查 #388 P2）
+  assert.deepEqual(await p.evaluate(() => { const keep = [W.cal, TWHOL.set]; W.cal = { ...(W.cal || {}), hol: [] }; TWHOL.set = new Set(["2026-12-02"]);
+    try { const a = KLMarketCenter.autoWorkspace(W, Date.parse("2026-12-02T10:00:00+08:00")); return [a.workspace, a.phase]; } finally { W.cal = keep[0]; TWHOL.set = keep[1]; } }), ["global", "休市"], "W.cal.hol 空陣列退回 TWHOL");
+  assert.deepEqual(await p.evaluate(() => { const keep = [W.cal, TWHOL.set]; W.cal = { ...(W.cal || {}), hol: [{ date: "2026-12-03" }] }; TWHOL.set = new Set(["2026-12-02"]);
+    try { const a = KLMarketCenter.autoWorkspace(W, Date.parse("2026-12-03T10:00:00+08:00")); return [a.workspace, a.phase]; } finally { W.cal = keep[0]; TWHOL.set = keep[1]; } }), ["global", "休市"], "W.cal.hol 有資料就用它");
   // 實際畫面：盤前打開 → 全球總經分頁，說明寫出是自動選的；點總覽後停留在總覽，重畫也不跳回
   await p.evaluate(() => { W.marketCenter = null; const real = Date.now; Date.now = () => Date.parse("2026-11-30T08:30:00+08:00"); try { KLMarketCenter.ensureState(W); } finally { Date.now = real; } setLt("today"); renderList(); });
   await p.waitForSelector('#lx [data-mc-tab="global"][aria-selected="true"]');

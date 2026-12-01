@@ -21,6 +21,14 @@
     catch { return null; }
   };
 
+  // 休市日清單：W.cal.hol 有資料就用；空陣列（行事曆還沒載入或載入失敗）時退回 TWHOL。
+  // 空陣列在 JS 是 truthy，以前用「W.cal.hol || TWHOL」會選到空陣列，假日被當成交易日（Codex 審查 #388 P2）
+  const holidaysOf = W => {
+    const cal = W?.cal?.hol;
+    if (Array.isArray(cal) && cal.length) return cal;
+    return typeof TWHOL !== "undefined" && TWHOL.set?.size ? [...TWHOL.set].map(date => ({ date })) : [];
+  };
+
   // 依時段變化的預設分頁（#210 第 2 項）：盤前看全球（美股、期貨）、盤中看總覽（走勢、廣度、族群資金）、
   // 收盤後到 15:00 看技術攻防（隔日推估）、15:00 以後看資金籌碼（法人資料這時才陸續出來）、休市看全球。
   // 只在這次打開頁面第一次建立狀態時套用；使用者點了其他分頁就照使用者的（state.auto 變 false），不自動跳走。
@@ -28,7 +36,7 @@
   function autoWorkspace(W, now = Date.now()) {
     let sess = null;
     try {
-      const holidays = W?.cal?.hol || (typeof TWHOL !== "undefined" && TWHOL.set ? [...TWHOL.set].map(date => ({ date })) : []);
+      const holidays = holidaysOf(W);
       sess = typeof sessionStatus === "function" ? sessionStatus(now, { holidays, lastTradeDate: getQuote(W, "T00")?.date }) : null;
     } catch {}
     const ph = sess?.session, hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
@@ -425,7 +433,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
   function readTechnicalLevels(W) {
     try {
       const today = typeof twDay === "function" ? twDay() : todayTW();
-      const holidays = W?.cal?.hol || (typeof TWHOL !== "undefined" && TWHOL.set ? [...TWHOL.set].map(date => ({ date })) : []);
+      const holidays = holidaysOf(W);
       const quote = getQuote(W, "T00");
       const session = typeof sessionStatus === "function"
         ? sessionStatus(Date.now(), { holidays, lastTradeDate: quote?.date })
@@ -813,7 +821,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
   // 預期交易日：盤前看前一交易日收盤是正常的（不算過期）；盤中、收盤後要是今天；休市看最近交易日
   function researchInput(W) {
     const today = typeof twDay === "function" ? twDay() : todayTW();
-    const holidays = W?.cal?.hol || (typeof TWHOL !== "undefined" && TWHOL.set ? [...TWHOL.set].map(date => ({ date })) : []);
+    const holidays = holidaysOf(W);
     const tq = getQuote(W, "T00");
     let sess = null; try { sess = typeof sessionStatus === "function" ? sessionStatus(Date.now(), { holidays, lastTradeDate: tq?.date }) : null; } catch {}
     const prev = typeof findLastTradeDate === "function" ? findLastTradeDate(today, holidays) : null, ph = sess?.session || "unknown";
