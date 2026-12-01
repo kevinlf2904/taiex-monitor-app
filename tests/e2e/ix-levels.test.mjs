@@ -59,6 +59,17 @@ test("加權日 K：畫三條位階線（Codex 審查 #378 P3：日 K 也要有�
   await stub(p, L); await p.evaluate(() => drawK());
   const lv = await p.evaluate(() => cssVar("--level"));
   assert.deepEqual((await lines(p)).filter(x => /推估/.test(x[2])).map(x => [x[0], x[1], x[3]]), [["壓力", L.pressure, lv], ["分水嶺", L.pivot, lv], ["支撐", L.support, lv]]);
+  // 推估位階線半透明（soft），不擋 K 棒；其他水平線（疊加的支撐壓力）不受影響
+  assert.deepEqual(await p.evaluate(() => kChart.o.hlines.filter(h => /推估/.test(h.label || "")).map(h => h.soft)), [true, true, true]);
+  // 「位階線」按鈕可以關掉，關掉後不畫但說明列仍寫三個價位；設定記住，重畫後維持（#378 後續）
+  assert.equal(await p.isVisible("#ixLvBtn"), true); assert.equal(await p.getAttribute("#ixLvBtn", "aria-pressed"), "true");
+  await p.click("#ixLvBtn");
+  assert.equal((await lines(p)).filter(x => /推估/.test(x[2])).length, 0, "關掉後不畫");
+  assert.equal(await p.getAttribute("#ixLvBtn", "aria-pressed"), "false"); assert.equal(await p.textContent("#ixLvBtn"), "位階線：關");
+  assert.match(await p.textContent("#kNote"), /推估：壓力 .+／分水嶺 .+／支撐 .+（位階線已關）/);
+  assert.equal(await p.evaluate(() => store.get("ixlv:v1:on", true)), false, "記住關閉");
+  await p.evaluate(() => drawK()); assert.equal((await lines(p)).filter(x => /推估/.test(x[2])).length, 0, "重畫後仍是關");
+  await p.click("#ixLvBtn"); assert.equal((await lines(p)).filter(x => /推估/.test(x[2])).length, 3, "再按一次打開");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
@@ -72,5 +83,6 @@ test("週 K、月 K 與個股不畫今日市場位階 1280", async () => {
   assert.equal((await p.evaluate(() => (kChart.o?.hlines || []).filter(h => /推估/.test(h.label || "")).length)), 0, "月 K 不畫（Codex 審查 #378 P3）");
   await p.evaluate(() => { select("2330"); W.k = "D"; drawK(); });
   assert.equal((await p.evaluate(() => (kChart.o?.hlines || []).filter(h => /推估/.test(h.label || "")).length)), 0, "個股不畫");
+  assert.equal(await p.isVisible("#ixLvBtn"), false, "個股不顯示位階線按鈕");
   await ctx.close(); assert.deepEqual(errs, []);
 });
