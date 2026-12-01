@@ -27,3 +27,5 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/health-check.mjs
+        env:
+          SITE_URL: https://kline-school.vercel.app # 正式站網址（和 learner/README.md、scripts/dev.mjs 等處相同）；寫明避免依賴腳本預設值

@@ -81,3 +81,12 @@ test("holUsable：今年的表可用；12 月時證交所換成明年的表也�
   assert.equal(holUsable(h27, at("2026-11-30T10:00:00")), false);
   assert.equal(holUsable([], at("2026-12-02T01:00:00")), false);
 });
+
+test("main：休市日表連不上、回 ok:false、或沒有今年的資料 → 報 calendar 問題，健檢不能顯示全部正常（ChatGPT 審查 #404 P1-2）", async () => {
+  const d = good("2026-11-30", "2026-11-27");
+  for (const cal of [{ fetchError: "HTTP 504" }, { ok: false, error: "x" }, { ok: true, holOk: false, hol: [{ date: "2025-01-01" }] }]) {
+    const fetcher = async p => (p.startsWith("/api/calendar") ? cal : d[p.slice(5).split("?")[0]]);
+    const P = await main({ now: at("2026-11-30T10:07:00"), fetcher, log: () => {} });
+    assert.deepEqual(P.map(x => x.k), ["calendar"], JSON.stringify(cal));
+  }
+});
