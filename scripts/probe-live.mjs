@@ -228,6 +228,18 @@ if (process.argv[2] === "mops") {
       const i = t.indexOf("公司代號"); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${b.length} bytes\n${t.slice(0, 300)}\n…\n${t.slice(Math.max(0, i - 600), i + 2500).replace(/\s+/g, " ")}`); } catch (e) { console.log(u, "錯誤", e.message); } }
   process.exit(0);
 }
+if (process.argv[2] === "mispz") {
+  // #380：MIS 快照的 z（最近成交價）是 "-" 時，pz 是什麼？每 3 秒抓 20 次，印出 z、pz、tv（這一筆量）、v（累積量）、t（時間）、a／b（五檔第一價）；另抓富果報價的 lastPrice 對照
+  const codes = ["2330", "2317", "2454", "0050", "2603", "2881"], key = (process.env.FUGLE_API_KEY || "").trim();
+  let ck = ""; try { const r = await fetch("https://mis.twse.com.tw/stock/index.jsp", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) }); ck = (r.headers.get("set-cookie") || "").split(";")[0]; } catch {}
+  for (let k = 0; k < 20; k++) {
+    try { const r = await fetch(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${codes.map(c => `tse_${c}.tw`).join("|")}&json=1&delay=0&_=${Date.now()}`, { headers: { "User-Agent": "Mozilla/5.0", Referer: "https://mis.twse.com.tw/stock/index.jsp", Cookie: ck }, signal: AbortSignal.timeout(10000) }); const j = await r.json();
+      console.log(tpe(Date.now()), (j.msgArray || []).map(m => `${m.c} z=${m.z} pz=${m.pz} tv=${m.tv} v=${m.v} t=${m.t} a1=${String(m.a || "").split("_")[0]} b1=${String(m.b || "").split("_")[0]}`).join(" | ")); } catch (e) { console.log("MIS 錯誤", e.message); }
+    if (key && k % 5 === 0) for (const c of codes.slice(0, 2)) { try { const q = await (await fetch(`https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/${c}`, { headers: { "X-API-KEY": key }, signal: AbortSignal.timeout(10000) })).json(); console.log("  富果", c, "lastPrice", q.lastPrice, "lastTrade", JSON.stringify(q.lastTrade)?.slice(0, 120), "total.tradeVolume", q.total?.tradeVolume); } catch (e) { console.log("  富果錯誤", e.message); } }
+    await sleep(3000);
+  }
+  process.exit(0);
+}
 if (process.argv[2] === "auction") {
   // #376：開盤集合競價量在各來源的口徑。富果當日 1 分 K 09:00 那根、富果成交明細最早幾筆、富果報價累積量、富果歷史 5 分 K、Yahoo 5 分 K 的 09:00 那根，和日 K 成交量對照（只印數字）
   const Y = await import("../api/_lib/_yahoo.js"), key = (process.env.FUGLE_API_KEY || "").trim(), H = { "X-API-KEY": key }, F = "https://api.fugle.tw/marketdata/v1.0/stock";

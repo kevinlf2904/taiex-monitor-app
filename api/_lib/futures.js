@@ -52,7 +52,7 @@ export function parseTaifexList(j, near, session, cid = "TXF") {
   if (!r) return null;
   const price = num(r.CLastPrice), prev = num(r.CRefPrice), dt = String(r.CDate || ""), tm = String(r.CTime || "").padStart(6, "0");
   return { code: cid, symbol: String(r.SymbolID || "").replace(/-.*/, ""), sid: String(r.SymbolID || ""), name: r.DispCName || FUT_NAMES[cid], session, price, prev, open: num(r.COpenPrice), high: num(r.CHighPrice), low: num(r.CLowPrice), vol: num(r.CTotalVolume),
-    chg: price != null && prev ? +(price - prev).toFixed(2) : num(r.CDiff), chgPct: price != null && prev ? +((price / prev - 1) * 100).toFixed(2) : num(r.CDiffRate),
+    chg: price == null ? null : prev ? +(price - prev).toFixed(2) : num(r.CDiff), chgPct: price == null ? null : prev ? +((price / prev - 1) * 100).toFixed(2) : num(r.CDiffRate), // 還沒成交（price 是 null）不能回 0 漲跌冒充有效報價（#393 FIN-03）
     time: /^\d{6}$/.test(tm) ? `${tm.slice(0, 2)}:${tm.slice(2, 4)}:${tm.slice(4, 6)}` : null, ...taifexWhen(dt, tm, session) };
 }
 // 期交所的 CDate 是這一盤開始的日期：夜盤 05:00 前的成交其實是隔天。date＝成交當下的日期（顯示用）、sdate＝這一盤開始那天（抓分 K 用）、at＝成交時間（比較哪一盤比較新）
@@ -62,8 +62,12 @@ export function taifexWhen(dt, tm, session) {
   const date = session === "night" && hh < 15 ? iso(new Date(Date.parse(sdate + "T00:00:00Z") + 864e5)) : sdate;
   return { date, sdate, at: /^\d{6}$/.test(tm) ? Date.parse(`${date}T${tm.slice(0, 2)}:${tm.slice(2, 4)}:${tm.slice(4, 6)}+08:00`) : null };
 }
-// 近全：正在交易的那一盤；都收盤時取時間比較晚的那一盤
+// 近全：正在交易的那一盤；都收盤時取時間比較晚的那一盤。
+// 只挑有成交價的那一盤：日盤收盤後（13:45–15:00）期交所會先給還沒開盤的夜盤佔位（價格空白、日期是下一個交易日），
+// 以前因為它的時間比較新就被選上，電子期、金融期報價變成「—」，下面卻還畫著日盤走勢（#393 FIN-03）。兩盤都沒有價格時照舊依時間選。
+const hasPx = q => q && Number.isFinite(q.price);
 export function pickCurrent(day, night, sess) {
+  if (hasPx(day) || hasPx(night)) { day = hasPx(day) ? day : null; night = hasPx(night) ? night : null; }
   if (sess === "day" && day) return day; if (sess === "night" && night) return night;
   if (day && night) return (night.at || Date.parse(`${night.date}T${night.time || "00:00:00"}+08:00`)) > (day.at || Date.parse(`${day.date}T${day.time || "00:00:00"}+08:00`)) ? night : day;
   return day || night || null;
