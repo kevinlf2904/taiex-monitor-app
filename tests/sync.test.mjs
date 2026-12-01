@@ -553,3 +553,34 @@ test("瀏覽器推播：wpsub／wptest／wpoff 與推播清單", async () => {
     delete process.env.VAPID_PUBLIC_KEY; assert.equal((await call({ op: "wptest" })).data.reason, "wp_not_configured");
   } finally { globalThis.fetch = orig; delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY; }
 });
+
+test("候補名單取消要帶登記時的取消憑證（#393 SEC-04）：只知道 Email 不能取消別人；重登記不能換掉憑證", async () => {
+  Object.assign(process.env, { KV_REST_API_URL: "https://mock-kv.upstash.io", KV_REST_API_TOKEN: "mock_token" });
+  const H = new Map(), C = new Map(), orig = globalThis.fetch; let ip = 1;
+  globalThis.fetch = async (url, o) => {
+    const [cmd, ...a] = JSON.parse(o.body), ok = result => ({ ok: true, status: 200, json: async () => ({ result }) });
+    if (cmd === "INCR") { C.set(a[0], (C.get(a[0]) || 0) + 1); return ok(C.get(a[0])); }
+    if (cmd === "HGET") return ok(H.get(a[1]) ?? null);
+    if (cmd === "HSET") { H.set(a[1], a[2]); return ok(1); }
+    if (cmd === "HDEL") { a.slice(1).forEach(k => H.delete(k)); return ok(1); }
+    if (cmd === "HGETALL") return ok([...H].flat());
+    return ok(1);
+  };
+  const call = async body => { const m = mockHttp({ body: { op: "waitlist", ...body }, headers: { "x-real-ip": `198.51.100.${ip++}` } }); await handler(m.req, m.res); return m; };
+  try {
+    const r1 = await call({ email: "Me@Example.com" }); assert.equal(r1.data.ok, true); assert.match(r1.data.tok, /^[0-9a-f]{32}$/, "登記拿到取消憑證");
+    assert.doesNotMatch(H.get("me@example.com"), new RegExp(r1.data.tok), "名單裡只存雜湊，不存憑證本身");
+    assert.equal((await call({ email: "me@example.com", remove: true })).status, 403, "沒帶憑證不能取消");
+    assert.equal((await call({ email: "me@example.com", remove: true, tok: "0".repeat(32) })).status, 403, "憑證不對不能取消");
+    assert.ok(H.has("me@example.com"), "還在名單裡");
+    const r2 = await call({ email: "me@example.com", plan: "team" }); assert.equal(r2.data.ok, true); assert.equal(r2.data.tok, undefined, "別人用同一個 Email 重登記拿不到新憑證");
+    assert.equal(JSON.parse(H.get("me@example.com")).plan, "beta", "也不會蓋掉原本的登記");
+    const r3 = await call({ email: "me@example.com", remove: true, tok: r1.data.tok }); assert.deepEqual(r3.data, { ok: true, removed: true }); assert.ok(!H.has("me@example.com"), "憑證對了才刪");
+    assert.deepEqual((await call({ email: "nobody@example.com", remove: true })).data, { ok: true, removed: true }, "名單裡沒有的照舊回成功");
+    // 舊版登記（沒有憑證）：重新登記時補發一組；過了保存期限的也重新發
+    H.set("old@example.com", JSON.stringify({ at: Date.now(), plan: "beta" }));
+    const r4 = await call({ email: "old@example.com" }); assert.match(r4.data.tok, /^[0-9a-f]{32}$/);
+    H.set("exp@example.com", JSON.stringify({ at: Date.now() - 400 * 86400e3, plan: "beta", th: "ab".repeat(32) }));
+    assert.match((await call({ email: "exp@example.com" })).data.tok, /^[0-9a-f]{32}$/);
+  } finally { globalThis.fetch = orig; }
+});

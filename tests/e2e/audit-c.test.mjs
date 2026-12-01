@@ -64,8 +64,12 @@ test("指標公式：RSI（Wilder）、KD（9,3,3）、MACD（12,26,9）、布�
 test("更新通知：有個人資料告知（目的、保存期限、取消方式）；「取消通知」送出 remove", async () => {
   const { ctx, p, errs } = await open(B, S.url, "pro.html", { width: 390, touch: true });
   let body = null; await ctx.route("**/api/sync", r => { body = JSON.parse(r.request().postData() || "{}"); r.fulfill({ contentType: "application/json", body: '{"ok":true,"removed":true}' }); });
-  assert.match(await p.textContent(".wl-pdpa"), /蒐集目的.*保存期限：登記後最多 1 年.*取消通知/s);
-  await p.fill("#wlEmail", "a@b.co"); await p.click("#wlDel"); await p.waitForFunction(() => /已取消/.test(document.getElementById("wlMsg").textContent));
-  assert.deepEqual(body, { op: "waitlist", email: "a@b.co", remove: true });
+  assert.match(await p.textContent(".wl-pdpa"), /蒐集目的.*保存期限：登記後最多 1 年.*當初登記的瀏覽器.*取消通知/s);
+  // 取消要帶登記時存在這個瀏覽器的憑證（#393 SEC-04）；別的 Email 不帶
+  await p.evaluate(() => store.set("proWait", { at: 1, plan: "beta", email: "a@b.co", tok: "f".repeat(32) }));
+  await p.fill("#wlEmail", "A@b.co"); await p.click("#wlDel"); await p.waitForFunction(() => /已取消/.test(document.getElementById("wlMsg").textContent));
+  assert.deepEqual(body, { op: "waitlist", email: "A@b.co", remove: true, tok: "f".repeat(32) });
+  await p.fill("#wlEmail", "x@b.co"); await p.click("#wlDel"); await p.waitForFunction(() => /已取消/.test(document.getElementById("wlMsg").textContent));
+  assert.deepEqual(body, { op: "waitlist", email: "x@b.co", remove: true });
   await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
 });
