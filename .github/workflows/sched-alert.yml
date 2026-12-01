@@ -9,7 +9,7 @@
 name: sched-alert
 on:
   workflow_run:
-    workflows: [chipx, ci, confai-sync, congress, earn-hist, etf-annual, etf-holdings, etf-yield, fut-1m, industry-news, insider, macro-news, macro, market-after, market-breadth, market-hilo, market-scan, monitor, morning-brief, podcast-sync, probe-live, sec13f, tdcc, tpex-daily, tpex-ic, tw-officials, twse-daily, us-earn]
+    workflows: [chipx, ci, codeql, confai-sync, congress, earn-hist, etf-annual, etf-holdings, etf-yield, fut-1m, industry-news, insider, macro-news, macro, market-after, market-breadth, market-hilo, market-scan, monitor, morning-brief, podcast-sync, probe-live, sec13f, tdcc, tpex-daily, tpex-ic, tw-officials, twse-daily, us-earn]
     types: [completed]
 permissions:
   contents: read

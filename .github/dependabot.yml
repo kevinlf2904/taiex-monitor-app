@@ -1,0 +1,31 @@
+# 相依套件與 GitHub Actions 的更新提醒（#393 CICD-01、建議第 4 步）。
+# 每次更新都會開 PR、跑 CI，也可能觸發 Vercel 預覽部署，所以頻率放低、分組合併成少數幾個 PR。
+# Dependabot 開的 PR 一樣要等同一 head SHA 的 CI test 成功、經使用者授權才合併（AGENTS.md）；
+# Playwright 版本由 ci.yml 固定（1.56.1），不在 package.json，不會被這裡升級。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "10:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 2
+    groups:
+      npm-all:
+        patterns: ["*"]
+    commit-message:
+      prefix: "相依套件"
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+      time: "10:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 1
+    groups:
+      actions-all:
+        patterns: ["*"]
+    commit-message:
+      prefix: "GitHub Actions"
