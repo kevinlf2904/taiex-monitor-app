@@ -44,14 +44,18 @@ export function parseConf(html, market) {
 export const parseHoliday = j => (Array.isArray(j) ? j : []).map(r => ({ date: toIso(r.Date), name: String(r.Name ?? "").trim(), note: String(r.Description ?? "").trim() })).filter(x => x.date);
 // 證交所的休市日表也列了「開始交易日」「最後交易日」這種**有開盤**的日子，判斷休市要排除（learner/core.js 的 twHolSet 同一條規則）
 export const closedHol = hol => (hol || []).filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`));
-// 表裡有今年的日期才算拿到（抓失敗、格式變了都會是空的，不能當成「今年沒有假日」）
-export const holOk = (hol, year) => (Array.isArray(hol) ? hol : []).some(x => typeof x?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.date.startsWith(year)); // 和 learner/core.js 的 twHolSet 同一條規則
+// 表裡有今年的日期才算拿到（抓失敗、格式變了都會是空的，不能當成「今年沒有假日」）。
+// 例外：證交所 12 月就把表換成明年的（2026-12 實測，#405），12 月沒有平日國定假日，所以 12 月時「只有明年的表」也算拿到——
+// 今年 12 月的日期查不到＝交易日。month 不給就只看今年（舊行為）。和 learner/core.js 的 twHolSet 同一條規則
+export const holOk = (hol, year, month = 0) => { const ys = new Set((Array.isArray(hol) ? hol : []).filter(x => typeof x?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x => x.date.slice(0, 4)));
+  return ys.has(String(year)) || (+month === 12 && ys.has(String(+year + 1))); };
+const tpYm = (now = Date.now()) => { const t = new Date(+now + 8 * 3600e3); return [String(t.getUTCFullYear()), t.getUTCMonth() + 1]; };
 const HOL_URL = "https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule";
 // 伺服器端的休市日快取（給 quote.js 的 session() 用）：12 小時更新一次，失敗 10 分鐘後再試；沒拿到就是「不知道」，session() 維持原本只看週末與時間的判斷
 const HOL = { set: null, year: "", at: 0, failAt: 0, p: null };
 export function holLoad(hol, now = Date.now()) {
-  const year = new Date(now + 8 * 3600e3).toISOString().slice(0, 4);
-  if (!holOk(hol, year)) return false;
+  const [year, month] = tpYm(now);
+  if (!holOk(hol, year, month)) return false;
   Object.assign(HOL, { set: new Set(closedHol(hol).map(x => x.date)), year, at: now }); return true;
 }
 export function holWarm(now = Date.now()) {
@@ -77,7 +81,7 @@ async function confList() {
 export default async function handler(req, res) {
   // ?hol=1：只要休市日（網頁一打開就要判斷今天有沒有開盤，不必等除權息、法說會）
   if (req.query?.hol) {
-    const year = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 4), hol = await getJSON(HOL_URL, 12000).then(parseHoliday).catch(() => []), ok = holOk(hol, year);
+    const [year, month] = tpYm(), hol = await getJSON(HOL_URL, 12000).then(parseHoliday).catch(() => []), ok = holOk(hol, year, month);
     if (ok) holLoad(hol);
     res.setHeader("Cache-Control", ok ? "s-maxage=43200, stale-while-revalidate=86400" : "s-maxage=300");
     return res.status(200).json({ ok: true, hol, holOk: ok, source: "證交所" });
@@ -95,6 +99,6 @@ export default async function handler(req, res) {
   if (!rows.length && !cf.length) return res.status(200).json({ ok: false, error: `拿不到除權息預告（${errors.join("；") || "沒有資料"}）` });
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
   res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=21600");
-  const year = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 4), hOk = holOk(hol, year); if (hOk) holLoad(hol);
+  const [year, month] = tpYm(), hOk = holOk(hol, year, month); if (hOk) holLoad(hol);
   return res.status(200).json({ ok: true, source: "證交所、櫃買中心除權除息預告；法說會：公開資訊觀測站；休市日：證交所", rows, conf: cf, hol, holOk: hOk, errors });
 }

@@ -8,7 +8,7 @@
 import { parseTwseAll, parseTpexAll, isStockOrEtf } from "./hot.js";
 import { session, todayTaipei, misFetch, parseMis } from "./quote.js";
 import { closeToday, isValidIsoDate } from "./daily.js";
-import { holWarm, holState } from "./calendar.js";
+import { holReady, holState } from "./calendar.js";
 import { getJSON as _getJ, num as n } from "./_tw.js";
 import { sourceFresh, SRC_LAG } from "./_fresh.js";
 import { withRetry, retryErr, errKind, singleFlight } from "./_retry.js";
@@ -438,7 +438,7 @@ async function buildMarketRows(opts, isCustom, store) {
     rwdFetcher = closeToday
   } = opts;
 
-  holWarm(); // 休市日表：session() 要靠它認出平日的國定假日
+  await holReady(); // 休市日表：session() 要靠它認出平日的國定假日（冷啟動最多等 1.5 秒，#405）
 
   const key = (process.env.FUGLE_API_KEY || "").trim();
   const notes = [];
