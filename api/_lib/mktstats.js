@@ -62,7 +62,9 @@ const margin = () => recent(async d => parseMargin(await getJSON(`https://www.tw
 export function parseFutRows(rows) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const keys = Object.keys(rows[0]), k = re => keys.find(x => re.test(x.replace(/\s/g, "")));
-  const kD = k(/日期|Date/i), kP = k(/商品名稱|ContractName|Product/i), kW = k(/身份別|Identity|Item/i), kN = k(/未平倉口數淨額|NetOpenInterest.*Volume|OpenInterest.*Net.*Volume/i);
+  // 期交所 OpenAPI 實際欄位（2026-12-01 probe-live futoi 擷取）：Date、ContractCode（值是中文商品名）、Item、OpenInterest(Net)、ContractValueofOpenInterest(Net)(Thousands)…
+  // 以前只認 ContractName／…Net…Volume，OpenAPI 永遠解析失敗；淨額欄要排除「契約金額」那欄
+  const kD = k(/日期|Date/i), kP = k(/商品名稱|ContractName|ContractCode|Product/i), kW = k(/身份別|Identity|Item/i), kN = keys.find(x => { const y = x.replace(/\s/g, ""); return /未平倉口數淨額|NetOpenInterest|OpenInterest.*Net/i.test(y) && !/金額|Amount|Value/i.test(y); });
   if (!kP || !kW || !kN) return null;
   // 期交所盤後還沒結算完成時，當天的列會先出現、未平倉欄位全部是 0（佔位）。這種日子不是有效資料：
   // 以前會被當成最新一天，算出「外資 0、增減 +10 萬口」的假訊號，還被標成收盤確認（#393 FIN-01）。

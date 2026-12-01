@@ -515,6 +515,15 @@ if (process.argv[2] === "futoi") {
   t0 = Date.now(); try { const r = await fetch(m.FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(20000) });
     const t = new TextDecoder("big5").decode(await r.arrayBuffer()); console.log(`\n### CSV ${r.status} ${Date.now() - t0}ms ${t.length} chars ${r.headers.get("content-type")}\n${t.split(/\r?\n/).slice(0, 3).join("\n")}`);
     const rows = m.csvRows(t); console.log("列數", rows.length, "日期分佈", byDate(rows)); console.log("parseFutRows →", JSON.stringify(m.parseFutRows(rows))); } catch (e) { console.log(`CSV 錯誤 ${e.message} ${Date.now() - t0}ms`); }
+  // CSV 回 HTML 時：印完整內容，並試幾種表單參數，找出期交所目前接受的寫法
+  for (const [name, body, extra] of [["原樣", `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, {}],
+    ["commodityId 空", `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}&commodityId=`, {}],
+    ["commodityId=TXF", `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}&commodityId=TXF`, {}],
+    ["firstDate＋Referer", `firstDate=&lastDate=&queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}&commodityId=`, { Referer: "https://www.taifex.com.tw/cht/3/futContractsDate" }]]) {
+    t0 = Date.now(); try { const r = await fetch(m.FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0", ...extra }, body, signal: AbortSignal.timeout(20000) });
+      const t = new TextDecoder("big5").decode(await r.arrayBuffer()); const rows = m.csvRows(t), f = m.parseFutRows(rows);
+      console.log(`\n--- CSV 試「${name}」${r.status} ${Date.now() - t0}ms ${r.headers.get("content-type")} ${t.length} chars 解析 ${f ? f.date + " 增減 " + f.rows[0].txChg : "null"}\n${/html/i.test(r.headers.get("content-type") || "") ? t.replace(/\s+/g, " ").slice(0, 1500) : t.split(/\r?\n/).slice(0, 2).join("\n")}`); } catch (e) { console.log(`CSV 試「${name}」錯誤 ${e.message}`); }
+  }
   console.log("\nfutures() →", JSON.stringify(await m.futures()));
   process.exit(0);
 }

@@ -123,3 +123,15 @@ test("futures()：兩邊都失敗或都沒有效資料 → 回 error（寫明各
   const z = await withFetch({ [FUT_OAPI]: ok(enRows("20261130", Array(6).fill(0)).map(r => ({ ...r, LongOpenInterestVolume: 0, ShortOpenInterestVolume: 0 }))), [FUT_CSV]: ok("Date\n") }, () => futures(NOW));
   assert.match(z.error, /OpenAPI：沒有有效資料；CSV：沒有有效資料/);
 });
+
+test("期貨法人：期交所 OpenAPI 實際欄位（ContractCode、OpenInterest(Net)，2026-12-01 probe-live futoi 擷取）能解析，其他商品與金額欄不混入", () => {
+  const K = ["Date", "ContractCode", "Item", "TradingVolume(Long)", "TradingValue(Long)(Thousands)", "TradingVolume(Short)", "TradingValue(Short)(Thousands)", "TradingVolume(Net)", "TradingValue(Net)(Thousands)", "OpenInterest(Long)", "ContractValueofOpenInterest(Long)(Thousands)", "OpenInterest(Short)", "ContractValueofOpenInterest(Short)(Thousands)", "OpenInterest(Net)", "ContractValueofOpenInterest(Net)(Thousands)"];
+  const r = (p, w, l, s) => Object.fromEntries(K.map((k, i) => [k, String([ "20261130", p, w, 5424, 44140691, 5810, 47119891, -386, -2979200, l, l * 8000, s, s * 8000, l - s, (l - s) * 8000][i])]));
+  const rows = [r("臺股期貨", "自營商", 2262, 6209), r("臺股期貨", "投信", 109232, 3072), r("臺股期貨", "外資及陸資", 20000, 127503),
+    r("電子期貨", "外資及陸資", 999, 1), r("微型臺指期貨", "外資及陸資", 888, 1),
+    r("小型臺指期貨", "自營商", 2000, 3000), r("小型臺指期貨", "投信", 100, 50), r("小型臺指期貨", "外資及陸資", 5000, 6000)];
+  const f = parseFutRows(rows);
+  assert.equal(f.date, "2026-11-30");
+  assert.deepEqual(f.rows.map(x => [x.who, x.tx, x.mtx, x.txChg]), [["外資", -107503, -1000, null], ["投信", 106160, 50, null], ["自營商", -3947, -1000, null]]);
+  assert.deepEqual(f.retail, { mtx: 1950, mtxChg: null });
+});
