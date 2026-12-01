@@ -11,6 +11,39 @@ async function raw(url, n = 600) {
   const t0 = Date.now(); try { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "*/*", Referer: "https://mis.twse.com.tw/stock/index.jsp" }, signal: AbortSignal.timeout(20000) }); const t = await r.text();
     console.log(`\n### ${url}\n${r.status} ${Date.now() - t0}ms ${t.length} bytes\n${t.slice(0, n)}`); return t; } catch (e) { console.log(`\n### ${url}\n錯誤 ${e.message}`); }
 }
+if (process.argv[2] === "txo") {
+  // 臺指選擇權未平倉驗收（#372）：抓期交所「選擇權每日交易行情下載」CSV（Big5），印實際欄名、各交易時段／契約筆數，
+  // 用 scripts/chipx.mjs 的 parseOptCsv／txoSummary 整理，再用另一份獨立寫的逐列解析與最大痛點窮舉核對（OI 合計、最大痛點、最大未平倉履約價）。只讀，不寫任何檔案
+  const X = await import("./chipx.mjs"), twD = d => d.replace(/-/g, "/");
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  for (let i = 0, got = 0; i < 8 && got < 1; i++) {
+    const d = new Date(Date.parse(today + "T00:00:00Z") - i * 864e5).toISOString().slice(0, 10); if ([0, 6].includes(new Date(d + "T00:00:00Z").getUTCDay())) continue;
+    let text; try { const r = await fetch("https://www.taifex.com.tw/cht/3/optDataDown", { method: "POST", headers: { "User-Agent": "Mozilla/5.0", Accept: "text/csv,*/*", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ down_type: "1", commodity_id: "TXO", commodity_id2: "", queryStartDate: twD(d), queryEndDate: twD(d) }), signal: AbortSignal.timeout(30000) });
+      text = new TextDecoder("big5").decode(await r.arrayBuffer()); console.log(`\n### ${d} HTTP ${r.status} ${text.length} 字`); } catch (e) { console.log(d, "錯誤", e.message); continue; }
+    const L = text.replace(/^\ufeff/, "").split(/\r?\n/).filter(l => l.trim()), sp = l => l.split(",").map(x => x.trim().replace(/^"|"$/g, "")), H = sp(L[0] || "");
+    console.log("欄名", JSON.stringify(H)); console.log("前兩筆", JSON.stringify(L.slice(1, 3)));
+    const rows = X.parseOptCsv(text); if (!rows.length) { console.log("parseOptCsv 0 筆（非交易日或欄名不符）"); continue; } got++;
+    // 獨立核對：不用 parseOptCsv，直接照欄名位置逐列讀
+    const ix = n => H.findIndex(h => h.includes(n)), iC = ix("契約"), iE = ix("到期月份"), iK = ix("履約價"), iP = ix("買賣權"), iO = ix("未沖銷"), iS = ix("交易時段");
+    const cnt = {}; for (const l of L.slice(1)) { const r = sp(l), k = `${r[iC]}｜${r[iS] ?? "（無時段欄）"}`; cnt[k] = (cnt[k] || 0) + 1; }
+    console.log("各契約｜交易時段筆數", JSON.stringify(cnt), "｜parseOptCsv 留下", rows.length, "筆，資料日", rows[0].d);
+    const raw = L.slice(1).map(sp).filter(r => r[iC] === "TXO" && (iS < 0 || /一般/.test(r[iS]))).map(r => ({ exp: r[iE].replace(/\s/g, ""), k: +r[iK].replace(/,/g, ""), cp: /買/.test(r[iP]) ? "C" : "P", oi: +String(r[iO]).replace(/,/g, "") || 0 }));
+    const S = X.txoSummary(rows, 99, 3);
+    console.log("到期", S.map(x => `${x.exp}（${x.label}）`).join("、"));
+    for (const E of S.slice(0, 2)) {
+      const R = raw.filter(r => r.exp === E.exp && r.oi > 0), ks = [...new Set(R.map(r => r.k))].sort((a, b) => a - b);
+      const pain = s => R.reduce((v, r) => v + r.oi * (r.cp === "C" ? Math.max(0, s - r.k) : Math.max(0, r.k - s)), 0), P = ks.map(k => [k, pain(k)]).sort((a, b) => a[1] - b[1]);
+      const c = R.filter(r => r.cp === "C").reduce((s, r) => s + r.oi, 0), p = R.filter(r => r.cp === "P").reduce((s, r) => s + r.oi, 0), top = cp => R.filter(r => r.cp === cp).sort((a, b) => b.oi - a.oi)[0]?.k ?? null;
+      console.log(`\n${E.exp} ${E.label}：履約價 ${ks.length} 檔（有 OI）`);
+      console.log(`  程式：最大痛點 ${E.mp}｜買權 OI ${E.cOI}｜賣權 OI ${E.pOI}｜P/C ${E.pcr}%｜買權最大 ${E.cMax}｜賣權最大 ${E.pMax}`);
+      console.log(`  獨立：最大痛點 ${P[0]?.[0]}｜買權 OI ${c}｜賣權 OI ${p}｜P/C ${c ? (p / c * 100).toFixed(2) : "—"}%｜買權最大 ${top("C")}｜賣權最大 ${top("P")}`);
+      console.log(`  痛點最小的 5 個結算價（買方價值，點×口）：${P.slice(0, 5).map(([k, v]) => `${k}=${v}`).join("、")}`);
+      const ok = P[0]?.[0] === E.mp && c === E.cOI && p === E.pOI && top("C") === E.cMax && top("P") === E.pMax;
+      console.log(`  → ${ok ? "一致" : "不一致（請檢查）"}`);
+    }
+  }
+  process.exit(0);
+}
 if (process.argv[2] === "extbench") {
   // 訊號回測外部基準驗收（#391）：用證交所 0050 原始日 K（和全市場日 K 快取同一種原始價）跑 scripts/signal-study.mjs 的 extBench（真的連 Yahoo ^TWII 與 adjOf），
   // 再和獨立來源核對：TAIEX 對證交所「發行量加權股價指數歷史資料」逐日開收盤；0050 還原收盤對 Yahoo adjclose 的逐日報酬與期間報酬，列出除權息日前後的原始價、還原因子、還原開盤。只讀，不寫任何檔案
