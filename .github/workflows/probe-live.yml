@@ -1,6 +1,16 @@
-# 線上網站與外部資料源檢查（除錯用）：只手動執行，結果看 log（原本的盤中排程常延遲到收盤後才跑，看不到盤中狀況，已拿掉）
+# 線上網站與外部資料源檢查（AGENTS.md：真實資料檢查只用這支唯讀 workflow）。兩種觸發：
+#   手動（workflow_dispatch）：除錯用，job「probe」，結果看 log。
+#   排程（schedule）：正式站資料健檢，job「health」（scripts/health-check.mjs，#393 後續）：平日台北 10:07 盤中、14:22 日盤收盤到夜盤的空檔、
+#     16:47 期交所公布未平倉後、22:17 融資融券公布後，打網站自己的 API 檢查資料日期、null、全 0 佔位；有問題就失敗，
+#     sched-alert 開「排程失敗：probe-live」Issue（只算排程的成敗，手動除錯不算）。health 不用任何密鑰、不直接打交易所、不寫資料。
+#   （原本的盤中 probe 排程常延遲到收盤後才跑，已拿掉；健檢只看「這個時段應該有的資料」，延遲幾分鐘不影響判斷。）
 name: probe-live
 on:
+  schedule:
+    - cron: "7 2 * * 1-5"
+    - cron: "22 6 * * 1-5"
+    - cron: "47 8 * * 1-5"
+    - cron: "17 14 * * 1-5"
   workflow_dispatch:
     inputs:
       n:
@@ -15,7 +25,22 @@ on:
 permissions:
   contents: read
 jobs:
+  health:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - run: node scripts/health-check.mjs
+        env:
+          SITE_URL: https://kline-school.vercel.app # 正式站網址（和 learner/README.md、scripts/dev.mjs 等處相同）；寫明避免依賴腳本預設值
   probe:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
