@@ -187,6 +187,40 @@ if (process.argv[2] === "mops") {
       const i = t.indexOf("公司代號"); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${b.length} bytes\n${t.slice(0, 300)}\n…\n${t.slice(Math.max(0, i - 600), i + 2500).replace(/\s+/g, " ")}`); } catch (e) { console.log(u, "錯誤", e.message); } }
   process.exit(0);
 }
+if (process.argv[2] === "mispz") {
+  // #380：MIS 快照的 z（最近成交價）是 "-" 時，pz 是什麼？每 3 秒抓 20 次，印出 z、pz、tv（這一筆量）、v（累積量）、t（時間）、a／b（五檔第一價）；另抓富果報價的 lastPrice 對照
+  const codes = ["2330", "2317", "2454", "0050", "2603", "2881"], key = (process.env.FUGLE_API_KEY || "").trim();
+  let ck = ""; try { const r = await fetch("https://mis.twse.com.tw/stock/index.jsp", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) }); ck = (r.headers.get("set-cookie") || "").split(";")[0]; } catch {}
+  for (let k = 0; k < 20; k++) {
+    try { const r = await fetch(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${codes.map(c => `tse_${c}.tw`).join("|")}&json=1&delay=0&_=${Date.now()}`, { headers: { "User-Agent": "Mozilla/5.0", Referer: "https://mis.twse.com.tw/stock/index.jsp", Cookie: ck }, signal: AbortSignal.timeout(10000) }); const j = await r.json();
+      console.log(tpe(Date.now()), (j.msgArray || []).map(m => `${m.c} z=${m.z} pz=${m.pz} tv=${m.tv} v=${m.v} t=${m.t} a1=${String(m.a || "").split("_")[0]} b1=${String(m.b || "").split("_")[0]}`).join(" | ")); } catch (e) { console.log("MIS 錯誤", e.message); }
+    if (key && k % 5 === 0) for (const c of codes.slice(0, 2)) { try { const q = await (await fetch(`https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/${c}`, { headers: { "X-API-KEY": key }, signal: AbortSignal.timeout(10000) })).json(); console.log("  富果", c, "lastPrice", q.lastPrice, "lastTrade", JSON.stringify(q.lastTrade)?.slice(0, 120), "total.tradeVolume", q.total?.tradeVolume); } catch (e) { console.log("  富果錯誤", e.message); } }
+    await sleep(3000);
+  }
+  process.exit(0);
+}
+if (process.argv[2] === "auction") {
+  // #376：開盤集合競價量在各來源的口徑。富果當日 1 分 K 09:00 那根、富果成交明細最早幾筆、富果報價累積量、富果歷史 5 分 K、Yahoo 5 分 K 的 09:00 那根，和日 K 成交量對照（只印數字）
+  const Y = await import("../api/_lib/_yahoo.js"), key = (process.env.FUGLE_API_KEY || "").trim(), H = { "X-API-KEY": key }, F = "https://api.fugle.tw/marketdata/v1.0/stock";
+  const gj = async (label, url, h = {}) => { try { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json", ...h }, signal: AbortSignal.timeout(20000) }); const j = await r.json().catch(() => null); console.log(`${label} → HTTP ${r.status}`); return r.ok ? j : null; } catch (e) { console.log(`${label} → 錯誤 ${e.message}`); return null; } };
+  const day = a => { const m = new Map(); for (const b of a) { const k = b.d; m.set(k, (m.get(k) || 0) + b.v); } return m; };
+  for (const c of ["2330", "2317", "2603"]) {
+    console.log(`\n===== ${c}`);
+    if (key) {
+      const q = await gj("富果報價", `${F}/intraday/quote/${c}`, H); if (q) console.log("date", q.date, "total", JSON.stringify(q.total), "openTime", q.openTime, "lastTrial", JSON.stringify(q.lastTrial)?.slice(0, 200));
+      const k1 = await gj("富果當日 1 分 K", `${F}/intraday/candles/${c}?timeframe=1`, H); if (k1?.data) { const L = k1.data; console.log("date", k1.date, "根數", L.length, "前 3 根", JSON.stringify(L.slice(0, 3).map(x => [x.date.slice(11, 16), x.volume])), "最後 2 根", JSON.stringify(L.slice(-2).map(x => [x.date.slice(11, 16), x.volume])), "合計", L.reduce((s, x) => s + (x.volume || 0), 0)); }
+      const tr = await gj("富果成交明細", `${F}/intraday/trades/${c}?limit=500`, H); if (tr?.data) { const L = [...tr.data].sort((a, b) => a.time - b.time); console.log("筆數", L.length, "最早 4 筆", JSON.stringify(L.slice(0, 4).map(x => [new Date(x.time / 1000 + 8 * 3600e3).toISOString().slice(11, 19), x.size, x.volume, x.serial]))); }
+      const to = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), from = new Date(Date.now() - 50 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
+      for (const tf of ["5", "D"]) { const h = await gj(`富果歷史 ${tf}`, `${F}/historical/candles/${c}?from=${from}&to=${to}&timeframe=${tf}&fields=open,high,low,close,volume`, H);
+        if (h?.data) { const L = h.data.map(x => ({ d: String(x.date).slice(0, 10), t: String(x.date).slice(11, 16), v: x.volume })); const D = [...new Set(L.map(x => x.d))].sort(); console.log(`富果歷史 ${tf}：${L.length} 筆、${D.length} 天（${D[0]}～${D.at(-1)}）`, tf === "5" ? `最近 3 天 09:00 那根量 ${JSON.stringify(D.slice(-3).map(d => [d, L.find(x => x.d === d && x.t === "09:00")?.v, L.find(x => x.d === d && x.t === "13:30")?.v ?? L.filter(x => x.d === d).at(-1)?.t]))} 每日合計 ${JSON.stringify(D.slice(-3).map(d => [d, L.filter(x => x.d === d).reduce((s, x) => s + x.v, 0)]))}` : `最近 3 天 ${JSON.stringify(L.slice(-3).map(x => [x.d, x.v]))}`); } }
+    } else console.log("沒有 FUGLE_API_KEY");
+    try { const p2 = Date.now() / 1000, P = await Y.yahooBars(`${c}.TW`, 5, { period1: p2 - 20 * 86400, period2: p2 }); const L = P?.bars || [], D = [...new Set(L.map(x => x.d))].sort(), S = day(L);
+      console.log(`Yahoo 5 分 K：${L.length} 筆、${D.length} 天`, "最近 3 天 09:00/09:05 量與每日合計", JSON.stringify(D.slice(-3).map(d => [d, L.find(x => x.d === d && x.t === "09:00")?.v, L.find(x => x.d === d && x.t === "09:05")?.v, L.filter(x => x.d === d).at(-1)?.t, S.get(d)]))); } catch (e) { console.log("Yahoo 5 分 K 錯誤", e.message); }
+    try { const p2 = Date.now() / 1000, P = await Y.yahooBars(`${c}.TW`, 1, { period1: p2 - 5 * 86400, period2: p2 }); const L = P?.bars || [], D = [...new Set(L.map(x => x.d))].sort(); console.log("Yahoo 1 分 K 最近一天前 3 根", JSON.stringify(L.filter(x => x.d === D.at(-1)).slice(0, 3).map(x => [x.t, x.v]))); } catch (e) { console.log("Yahoo 1 分 K 錯誤", e.message); }
+    const tw = await gj("證交所日成交", `https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&stockNo=${c}`); if (tw?.data) console.log("證交所最近 3 天 [日期, 成交股數]", JSON.stringify(tw.data.slice(-3).map(r => [r[0], r[1]])));
+  }
+  process.exit(0);
+}
 if (process.argv[2] === "histprobe4") {
   // 第四輪：觀測站內部人轉讓日報表的第二步（ajax_t56sb12 step=2、report=SY）實際表格；上櫃（t56sb12_q2）的 report 代碼
   const cut = (s, n = 900) => String(s).replace(/\s+/g, " ").slice(0, n), UA = { "User-Agent": "Mozilla/5.0" };
