@@ -2,7 +2,7 @@
 // #393 FIN-01：期交所盤後還沒結算完成時，當天的列未平倉欄位全是 0（佔位），不能當成有效資料
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFutRows, csvRows } from "../api/_lib/mktstats.js";
+import { parseFutRows, csvRows, futures, FUT_OAPI, FUT_CSV } from "../api/_lib/mktstats.js";
 
 const HEAD = "日期,商品名稱,身份別,多方交易口數,多方交易契約金額(千元),空方交易口數,空方交易契約金額(千元),多空交易口數淨額,多空交易契約金額淨額(千元),多方未平倉口數,多方未平倉契約金額(千元),空方未平倉口數,空方未平倉契約金額(千元),多空未平倉口數淨額,多空未平倉契約金額淨額(千元)";
 // [日期, 商品, 身份, 多方未平倉, 空方未平倉, 淨額]；交易欄位隨便給非 0，確認判斷只看未平倉
@@ -85,4 +85,41 @@ test("期貨法人：6 種組合都在、淨額全 0，但多方／空方未平�
   const partBlank = day("2026/11/30", [[1, 1, -100], [1, 1, 50], [1, 1, 10], [1, 1, -5], [1, 1, 3], [1, 1, 2]]).map(l => { const c = l.split(","); c[9] = ""; return c.join(","); });
   const g = parseFutRows(csv([...D27, ...partBlank]));
   assert.deepEqual([g.date, g.incomplete, g.rows[0].tx], ["2026-11-30", undefined, -100]);
+});
+
+// ---------- futures()：OpenAPI 與 CSV 各自抓，一邊失敗不拖累另一邊（#393 FIN-01 正式站 futures: null）----------
+// 用假的 fetch，不連期交所。CSV 用英文欄位（純 ASCII，Big5 解碼結果相同）
+const EN = { tx: "TAIEX Futures", mtx: "Mini-TAIEX Futures" }, EW = ["Foreign Institutional Investors", "Investment Trust", "Dealers"];
+const enRows = (d, nets) => [EN.tx, EN.mtx].flatMap((p, i) => EW.map((w, j) => ({ Date: d, ContractName: p, Item: w, LongOpenInterestVolume: Math.abs(nets[i * 3 + j]) + 1, ShortOpenInterestVolume: 1, NetOpenInterestVolume: nets[i * 3 + j] })));
+const N27 = [-107503, 104355, -3566, -1000, 50, -1000], N26 = [-105000, 103000, -2000, -500, 40, -500];
+const enCsv = rows => [Object.keys(rows[0]).join(","), ...rows.map(r => Object.values(r).join(","))].join("\n");
+async function withFetch(routes, fn) {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url) => { const h = routes[String(url)]; if (!h) throw new Error("unexpected " + url); return h(); };
+  try { return await fn(); } finally { globalThis.fetch = orig; }
+}
+const ok = body => () => ({ ok: true, status: 200, json: async () => body, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
+const fail = st => () => ({ ok: false, status: st, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
+const boom = () => { throw new Error("timeout"); };
+const NOW = new Date(Date.UTC(2026, 11, 1, 10));
+
+test("futures()：OpenAPI 逾時，CSV 正常 → 仍用 CSV（有增減），不回 null", async () => {
+  const f = await withFetch({ [FUT_OAPI]: boom, [FUT_CSV]: ok(enCsv([...enRows("20261126", N26), ...enRows("20261127", N27)])) }, () => futures(NOW));
+  assert.deepEqual([f.date, f.rows[0].tx, f.rows[0].txChg, f.error], ["2026-11-27", -107503, -2503, undefined]);
+});
+test("futures()：CSV 失敗，OpenAPI 正常 → 用 OpenAPI（沒有增減）", async () => {
+  const f = await withFetch({ [FUT_OAPI]: ok(enRows("20261127", N27)), [FUT_CSV]: fail(520) }, () => futures(NOW));
+  assert.deepEqual([f.date, f.rows[0].tx, f.rows[0].txChg], ["2026-11-27", -107503, null]);
+});
+test("futures()：兩邊同一天 → 用 CSV（有增減）；OpenAPI 較新 → 用 OpenAPI", async () => {
+  const both = await withFetch({ [FUT_OAPI]: ok(enRows("20261127", N27)), [FUT_CSV]: ok(enCsv([...enRows("20261126", N26), ...enRows("20261127", N27)])) }, () => futures(NOW));
+  assert.equal(both.rows[0].txChg, -2503);
+  const newer = await withFetch({ [FUT_OAPI]: ok(enRows("20261130", N27)), [FUT_CSV]: ok(enCsv([...enRows("20261126", N26), ...enRows("20261127", N27)])) }, () => futures(NOW));
+  assert.deepEqual([newer.date, newer.rows[0].txChg], ["2026-11-30", null]);
+});
+test("futures()：兩邊都失敗或都沒有效資料 → 回 error（寫明各自原因），不給假資料", async () => {
+  const e = await withFetch({ [FUT_OAPI]: fail(403), [FUT_CSV]: boom }, () => futures(NOW));
+  assert.deepEqual(Object.keys(e), ["error"]); assert.match(e.error, /OpenAPI：HTTP 403/); assert.match(e.error, /CSV：timeout/);
+  const z = await withFetch({ [FUT_OAPI]: ok(enRows("20261130", Array(6).fill(0)).map(r => ({ ...r, LongOpenInterestVolume: 0, ShortOpenInterestVolume: 0 }))), [FUT_CSV]: ok("Date\n") }, () => futures(NOW));
+  assert.match(z.error, /OpenAPI：沒有有效資料；CSV：沒有有效資料/);
 });

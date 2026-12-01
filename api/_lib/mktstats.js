@@ -109,18 +109,26 @@ export function csvRows(text) {
   const head = lines[0].split(",").map(s => s.trim());
   return lines.slice(1).map(l => Object.fromEntries(l.split(",").map((v, i) => [head[i], v.trim()])));
 }
-async function futures() {
-  try { // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
-    const j = await getJSON("https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate", 12000);
-    const a = parseFutRows(j);
-    // 2. 再用 CSV 下載近幾天，補上「增減」
-    try {
-      const t = tpNow(), end = t.toISOString().slice(0, 10).replace(/-/g, "/"), start = new Date(t.getTime() - 10 * 864e5).toISOString().slice(0, 10).replace(/-/g, "/");
-      const r = await fetch("https://www.taifex.com.tw/cht/3/futContractsDateDown", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
-      if (r.ok) { const b = parseFutRows(csvRows(new TextDecoder("big5").decode(await r.arrayBuffer()))); if (b && (!a || b.date >= a.date)) return b; }
-    } catch {}
-    return a;
-  } catch { return null; }
+// 兩個來源各自抓、互不牽連：以前 OpenAPI 一失敗（逾時、被擋）就直接回 null，連 CSV 都不試，
+// 大盤頁整塊「期貨淨未平倉」消失（#393 FIN-01 正式站驗證，2026-12-01 盤中 futures: null）。
+// CSV 有近幾天、能算增減，同一天以上時優先用 CSV；兩邊都沒有效資料才回 null，並把各自的原因放進 errors 方便除錯。
+export const FUT_OAPI = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate";
+export const FUT_CSV = "https://www.taifex.com.tw/cht/3/futContractsDateDown";
+export async function futures(now = tpNow()) {
+  const end = now.toISOString().slice(0, 10).replace(/-/g, "/"), start = new Date(now.getTime() - 10 * 864e5).toISOString().slice(0, 10).replace(/-/g, "/");
+  const [oa, cv] = await Promise.allSettled([
+    getJSON(FUT_OAPI, 12000).then(parseFutRows), // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
+    (async () => { // 2. CSV 下載近幾天，補上「增減」
+      const r = await fetch(FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return parseFutRows(csvRows(new TextDecoder("big5").decode(await r.arrayBuffer())));
+    })(),
+  ]);
+  const a = oa.value || null, b = cv.value || null;
+  if (b && (!a || b.date >= a.date)) return b;
+  if (a) return a;
+  const why = s => s.status === "rejected" ? String(s.reason?.message || s.reason).slice(0, 80) : "沒有有效資料";
+  return { error: `期交所 OpenAPI：${why(oa)}；CSV：${why(cv)}` };
 }
 
 export default async function handler(req, res) {
@@ -133,7 +141,8 @@ export default async function handler(req, res) {
     const dataStatus = v.date === today ? (isOrd && open ? "live" : "confirmed") : (isOrd && open ? "delayed" : "pending");
     return { ...v, fetchedAt, dataStatus };
   };
-  const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(f.value, false) };
+  const fut = f.value?.error ? null : f.value;
+  const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(fut, false), ...(f.value?.error ? { futuresError: f.value.error } : {}) };
   if (!out.orders && !out.margin && !out.futures) return res.status(200).json({ ok: false, error: "暫時拿不到證交所、期交所的統計資料" });
   res.setHeader("Cache-Control", open ? "s-maxage=60, stale-while-revalidate=120" : "s-maxage=600, stale-while-revalidate=1800");
   return res.status(200).json(out);
