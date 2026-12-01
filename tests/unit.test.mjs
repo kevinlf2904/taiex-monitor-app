@@ -44,6 +44,11 @@ test("臺指選擇權：CSV 欄名對應、只留 TXO 一般時段、最大痛�
   // 結算 23000：買權 0、賣權 0 ＋ 200×500 ＋ 50×1000 ＝ 150,000；23500：買權 100×500 ＝ 50,000 ＋ 賣權 50×500 ＝ 25,000 → 75,000；24000：買權 100×1000 ＋ 800×500 ＝ 500,000
   assert.equal(maxPain(R.filter(r => r.exp === "202612")), 23500);
   const S = txoSummary(R); assert.deepEqual(S.map(x => x.exp), ["202611W4", "202612"], "週選排在當月月選前面；沒有未平倉的到期不列");
+  // 只有買權、沒有任何賣權未平倉時，賣權最大未平倉是 null（畫面顯示「—」），不是第一個履約價（Codex 審查 #372 P2）
+  const onlyC = txoSummary([{ exp: "202612", k: 23000, cp: "C", oi: 5 }, { exp: "202612", k: 23500, cp: "C", oi: 9 }]);
+  assert.deepEqual([onlyC[0].cMax, onlyC[0].pMax, onlyC[0].pOI], [23500, null, 0]);
+  const onlyP = txoSummary([{ exp: "202612", k: 23000, cp: "P", oi: 3 }, { exp: "202612", k: 23500, cp: "P", oi: 1 }]);
+  assert.deepEqual([onlyP[0].cMax, onlyP[0].pMax], [null, 23000]);
   const M = S[1]; assert.deepEqual([M.mp, M.cOI, M.pOI, M.pcr, M.cMax, M.pMax], [23500, 2100, 750, 35.71, 24000, 23000]);
   assert.deepEqual(M.rows, [[23000, 100, 500], [23500, 800, 200], [24000, 1200, 50]]);
   assert.deepEqual([expLabel("202612"), expLabel("202612W2"), expLabel("202612F1")], ["12 月（月選）", "12 月第 2 週", "12 月第 1 週（週五）"]);

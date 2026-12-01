@@ -64,7 +64,8 @@ export function txoSummary(rows, n = 2, span = 15) {
     const R = by.get(exp), mp = maxPain(R), M = new Map();
     for (const r of R) { const x = M.get(r.k) || [r.k, 0, 0]; x[r.cp === "C" ? 1 : 2] += r.oi; M.set(r.k, x); }
     const all = [...M.values()].sort((a, b) => a[0] - b[0]), i = all.findIndex(x => x[0] === mp), c = all.reduce((s, x) => s + x[1], 0), p = all.reduce((s, x) => s + x[2], 0);
-    const top = j => all.reduce((b, x) => (x[j] > b[j] ? x : b), all[0])[0];
+    // 某一側（買權或賣權）全部沒有未平倉時回 null，畫面顯示「—」；以前會回第一個履約價，看起來像真的有最大未平倉（Codex 審查 #372 P2）
+    const top = j => { const b = all.reduce((b, x) => (x[j] > (b ? b[j] : 0) ? x : b), null); return b ? b[0] : null; };
     return { exp, label: expLabel(exp), mp, cOI: c, pOI: p, pcr: c ? +((p / c) * 100).toFixed(2) : null, cMax: top(1), pMax: top(2), rows: all.slice(Math.max(0, i - span), i + span + 1) };
   });
 }

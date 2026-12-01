@@ -21,5 +21,13 @@ for (const width of [390, 1280]) test(`臺指選擇權未平倉分佈 ${width}`,
   assert.ok(t.indexOf("24,000") < t.indexOf("23,000"), "履約價由高到低");
   assert.equal(await p.$$eval("#lx .txo-r:not(.txo-h)", r => r.length), 3); assert.match(await p.textContent("#lx .txo-r.mp"), /23,500 ◆/);
   const w = await p.$$eval("#lx .txo-c i", a => a.map(i => i.style.width)); assert.deepEqual(w, ["100%", "67%", "8%"], "買權 1200 最長");
+  // 資料日太舊要明白標出來；今天的資料不標（Codex 審查 #372 P2）
+  await p.evaluate(() => { W.today = "2026-12-01"; renderList(); }); await p.waitForSelector("#lx .txo-stale");
+  assert.match(await p.textContent("#lx .txo-stale"), /資料日 2026-11-24，已 7 天沒有更新/);
+  await p.evaluate(t => { W.chipx.txo = { ...t, date: W.today }; renderList(); }, TXO); await p.waitForSelector("#lx .txo .txo-r.mp");
+  assert.equal(await p.$("#lx .txo-stale"), null, "今天的資料不標過期");
+  // 某一側沒有未平倉：最大未平倉顯示「—」
+  await p.evaluate(t => { W.chipx.txo = { ...t, date: W.today, exps: [{ ...t.exps[1], pMax: null }] }; W.txoI = 0; renderList(); }, TXO); await p.waitForSelector("#lx .txo .txo-r.mp");
+  assert.match(await p.textContent("#lx .qx-cards"), /賣權最大未平倉\s*—/);
   assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
 });
