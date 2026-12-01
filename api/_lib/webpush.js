@@ -50,11 +50,12 @@ export async function sendPush(sub0, msg, { fetchImpl = fetch, ttl = 86400 } = {
   return { ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410, status: r.status };
 }
 // 給排程用：同一則訊息送到這個人綁的 Telegram 與瀏覽器推播；至少一個成功就算成功，都失敗才丟出錯誤（呼叫的人照舊重試）。失效的推播訂閱順便刪掉
-// 推播訂閱失效（404／410）：刪掉訂閱，並同步更新提醒索引（alert:<h> 的 wp 旗標；也沒有 Telegram 就整個移出 alerts 清單）（Codex 審查 #374 P2）
-export async function dropPush(kv, h, hasTg) {
+// 推播訂閱失效（404／410）：刪掉訂閱，並同步更新提醒索引（alert:<h> 的 wp 旗標；使用者也沒綁 Telegram 才整個移出 alerts 清單）（Codex 審查 #374 P2）
+// hasChat 看「使用者有沒有綁定 Telegram chat」，不是「這次排程有沒有 Telegram token」：環境暫時沒 token 不能把有綁 Telegram 的人整份提醒刪掉（Codex 重審 #374 P2）
+export async function dropPush(kv, h, hasChat) {
   await kv("DEL", `wp:${h}`).catch(() => {});
   try {
-    if (!hasTg) { await kv("DEL", `alert:${h}`); await kv("SREM", "alerts", h); return; }
+    if (!hasChat) { await kv("DEL", `alert:${h}`); await kv("SREM", "alerts", h); return; }
     const d = JSON.parse((await kv("GET", `alert:${h}`)) || "null"); if (d && d.wp) { d.wp = false; await kv("SET", `alert:${h}`, JSON.stringify(d)); }
   } catch {}
 }
@@ -63,10 +64,11 @@ export async function deliver({ h, chat, text, title, url, tg, kv, push = sendPu
   if (chat && tg) { try { await tg("sendMessage", { chat_id: chat, text }); ok++; } catch (e) { errs.push(e); } }
   if (kv && wpOn()) {
     let sub = null; try { sub = JSON.parse((await kv("GET", `wp:${h}`)) || "null"); } catch {}
-    if (sub) { try { const r = await push(sub, { title, body: text, url }); if (r.ok) ok++; else if (r.gone) { gone = true; await dropPush(kv, h, !!(chat && tg)); } else errs.push(new Error(`推播 HTTP ${r.status}`)); } catch (e) { errs.push(e); } }
+    if (sub) { try { const r = await push(sub, { title, body: text, url }); if (r.ok) ok++; else if (r.gone) { gone = true; await dropPush(kv, h, !!chat); } else errs.push(new Error(`推播 HTTP ${r.status}`)); } catch (e) { errs.push(e); } }
   }
   if (!ok && errs.length) throw errs[0];
-  // 唯一的通道是失效的推播：不能回 0 讓呼叫的人以為送出了（Codex 審查 #374 P2）；訂閱與提醒索引已清掉，之後不會再排到這個人
-  if (!ok && gone) throw Object.assign(new Error("推播訂閱已失效，沒有可用的通知管道"), { gone: true });
+  // 一則都沒送出就一定丟錯，不能回 0 讓呼叫的人以為送出了（Codex 審查、重審 #374 P2）：
+  // 推播剛失效、同一輪後面的事件已經沒有訂閱、或環境沒有 Telegram token，都算「沒有可用的通知管道」
+  if (!ok) throw Object.assign(new Error(gone ? "推播訂閱已失效，沒有可用的通知管道" : "沒有可用的通知管道"), { gone, noChannel: true });
   return ok;
 }

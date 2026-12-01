@@ -64,7 +64,14 @@ test("sendPush：標頭、成功、訂閱失效（404／410）；deliver：Teleg
   store["wp:h3"] = JSON.stringify(SUB); store["alert:h3"] = JSON.stringify({ wp: true, chat: "1" }); store.alerts.add("h3");
   assert.equal(await deliver({ h: "h3", chat: "1", text: "x", tg: tgOk, kv, push: async () => ({ ok: false, gone: true }) }), 1);
   assert.equal(store["wp:h3"], undefined); assert.deepEqual(JSON.parse(store["alert:h3"]), { wp: false, chat: "1" }); assert.equal(store.alerts.has("h3"), true);
-  assert.equal(await deliver({ h: "h2", chat: null, text: "x", tg: tgOk, kv, push: async () => assert.fail("沒訂閱不送") }), 0);
+  // 沒有任何可用的通道（同一輪前一個事件剛清掉訂閱、或從來沒訂閱）：丟錯，不回 0 假裝送出（Codex 重審 #374 P2）
+  await assert.rejects(deliver({ h: "h2", chat: null, text: "x", tg: tgOk, kv, push: async () => assert.fail("沒訂閱不送") }), /沒有可用的通知管道/);
+  await assert.rejects(deliver({ h: "h1", chat: null, text: "x", tg: tgOk, kv, push: async () => assert.fail("訂閱已清掉，同一輪後面的事件不再送") }), /沒有可用的通知管道/, "同輪第二個事件");
+  // 綁了 Telegram，但這次排程沒有 Telegram token、推播又失效：提醒設定保留（只把 wp 關掉），而且要丟錯（Codex 重審 #374 P2）
+  store["wp:h4"] = JSON.stringify(SUB); store["alert:h4"] = JSON.stringify({ wp: true, chat: "9" }); store.alerts.add("h4");
+  await assert.rejects(deliver({ h: "h4", chat: "9", text: "x", tg: null, kv, push: async () => ({ ok: false, gone: true }) }), /推播訂閱已失效/);
+  assert.equal(store["wp:h4"], undefined); assert.deepEqual(JSON.parse(store["alert:h4"]), { wp: false, chat: "9" }, "有綁 Telegram 不刪提醒"); assert.equal(store.alerts.has("h4"), true);
+  await assert.rejects(deliver({ h: "h4", chat: "9", text: "x", tg: null, kv, push: async () => assert.fail("沒訂閱") }), /沒有可用的通知管道/, "沒 token 又沒推播：丟錯");
 });
 
 test("sw.js：推播與通知的網址只開本站（解析後比對 origin），外站與省略協定的網址回首頁（Codex 審查 #374 P2）", async () => {
