@@ -520,8 +520,8 @@ if (process.argv[2] === "futoi") {
   for (const [name, s0, e0, raw] of [["今天", back(10), back(0)], ["昨天", back(10), back(1)], ["前天", back(10), back(2)], ["3 天前", back(10), back(3)], ["昨天（不編碼斜線）", back(10), back(1), 1], ["起訖同為 3 天前", back(3), back(3)]]) {
     const enc = raw ? x => x : encodeURIComponent, body = `queryStartDate=${enc(fmt(s0))}&queryEndDate=${enc(fmt(e0))}`;
     t0 = Date.now(); try { const r = await fetch(m.FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body, signal: AbortSignal.timeout(20000) });
-      const t = new TextDecoder("big5").decode(await r.arrayBuffer()); const f = /html/i.test(r.headers.get("content-type") || "") ? null : m.parseFutRows(m.csvRows(t));
-      console.log(`--- CSV「${name}」${body} → ${r.status} ${Date.now() - t0}ms ${r.headers.get("content-type")} ${t.length} chars 解析 ${f ? f.date + " 增減 " + f.rows[0].txChg : "null"} ${/html/i.test(r.headers.get("content-type") || "") ? (t.match(/alert\("([^"]*)"/) || [])[1] : t.split(/\r?\n/)[0]}`); } catch (e) { console.log(`CSV「${name}」錯誤 ${e.message}`); }
+      const t = new TextDecoder("big5").decode(await r.arrayBuffer()); const f = /^\s*</.test(t) ? null : m.parseFutRows(m.csvRows(t));
+      console.log(`--- CSV「${name}」${body} → ${r.status} ${Date.now() - t0}ms ${r.headers.get("content-type")} ${t.length} chars 解析 ${f ? f.date + " 增減 " + f.rows[0].txChg : "null"} ${/^\s*</.test(t) ? (t.match(/alert\("([^"]*)"/) || [])[1] : t.split(/\r?\n/)[0]}`); } catch (e) { console.log(`CSV「${name}」錯誤 ${e.message}`); }
   }
   console.log("\nfutures() →", JSON.stringify(await m.futures()));
   process.exit(0);

@@ -123,13 +123,21 @@ export function oapiRows(text) {
 export const FUT_OAPI = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate";
 export const FUT_CSV = "https://www.taifex.com.tw/cht/3/futContractsDateDown";
 export async function futures(now = tpNow()) {
-  const end = now.toISOString().slice(0, 10).replace(/-/g, "/"), start = new Date(now.getTime() - 10 * 864e5).toISOString().slice(0, 10).replace(/-/g, "/");
+  const fmt = d => d.toISOString().slice(0, 10).replace(/-/g, "/"), start = fmt(new Date(now.getTime() - 10 * 864e5));
   const [oa, cv] = await Promise.allSettled([
     fetch(FUT_OAPI, { headers: UA, signal: AbortSignal.timeout(12000) }).then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return parseFutRows(oapiRows(await r.text())); }), // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
     (async () => { // 2. CSV 下載近幾天，補上「增減」
-      const r = await fetch(FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return parseFutRows(csvRows(new TextDecoder("big5").decode(await r.arrayBuffer())));
+      // 結束日超過期交所已公布的最後一天（例：盤中查今天）會回 HTML「DateTime error」而不是 CSV（2026-12-01 probe-live 實測），
+      // 所以結束日從今天開始、拿到的不是 CSV 就往前退一天，最多試 3 次
+      for (let k = 0; k < 3; k++) {
+        const end = fmt(new Date(now.getTime() - k * 864e5));
+        const r = await fetch(FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const t = new TextDecoder("big5").decode(await r.arrayBuffer());
+        if (/^\s*</.test(t)) continue; // HTML 錯誤頁
+        return parseFutRows(csvRows(t));
+      }
+      throw new Error("期交所回錯誤頁（日期）");
     })(),
   ]);
   const a = oa.value || null, b = cv.value || null;

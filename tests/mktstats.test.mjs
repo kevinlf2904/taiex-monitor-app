@@ -95,7 +95,7 @@ const N27 = [-107503, 104355, -3566, -1000, 50, -1000], N26 = [-105000, 103000, 
 const enCsv = rows => [Object.keys(rows[0]).join(","), ...rows.map(r => Object.values(r).join(","))].join("\n");
 async function withFetch(routes, fn) {
   const orig = globalThis.fetch;
-  globalThis.fetch = async (url) => { const h = routes[String(url)]; if (!h) throw new Error("unexpected " + url); return h(); };
+  globalThis.fetch = async (url, opt) => { const h = routes[String(url)]; if (!h) throw new Error("unexpected " + url); return h(opt); };
   try { return await fn(); } finally { globalThis.fetch = orig; }
 }
 const ok = body => () => ({ ok: true, status: 200, text: async () => (typeof body === "string" ? body : JSON.stringify(body)), arrayBuffer: async () => new TextEncoder().encode(body).buffer });
@@ -142,4 +142,13 @@ test("futures()：OpenAPI 回 CSV（中文欄位、開頭帶 BOM）也能讀，�
   const f = await withFetch({ [FUT_OAPI]: ok(text), [FUT_CSV]: fail(500) }, () => futures(NOW));
   assert.deepEqual([f.date, f.rows[0].tx], ["2026-11-27", -107503]);
   assert.equal(oapiRows("[]").length, 0); assert.equal(oapiRows('{"x":1}').length, 0);
+});
+
+test("futures()：CSV 結束日是今天（期交所還沒公布）回 HTML 錯誤頁 → 往前退一天再抓；一直是錯誤頁就放棄，不無限重試", async () => {
+  const html = '<!DOCTYPE HTML><html><body><script>alert("DateTime error");</script></body></html>', seen = [];
+  const csvRoute = opt => { const end = decodeURIComponent(/queryEndDate=([^&]*)/.exec(opt.body)[1]); seen.push(end); return end === "2026/12/01" ? ok(html)() : ok(enCsv([...enRows("20261126", N26), ...enRows("20261127", N27)]))(); };
+  const f = await withFetch({ [FUT_OAPI]: fail(503), [FUT_CSV]: csvRoute }, () => futures(NOW));
+  assert.deepEqual(seen, ["2026/12/01", "2026/11/30"]); assert.deepEqual([f.date, f.rows[0].txChg], ["2026-11-27", -2503]);
+  let n = 0; const e = await withFetch({ [FUT_OAPI]: fail(503), [FUT_CSV]: () => { n++; return ok(html)(); } }, () => futures(NOW));
+  assert.equal(n, 3); assert.match(e.error, /CSV：期交所回錯誤頁/);
 });
