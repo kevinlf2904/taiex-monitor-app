@@ -17,11 +17,13 @@ export const MARK = name => `<!-- sched-alert:${name} -->`;
 export const THRESHOLD = { monitor: 3 };
 const BAD = new Set(["failure", "timed_out", "startup_failure"]), GOOD = "success";
 
+// 只算某種觸發方式的 workflow：probe-live 手動執行是除錯用（結果看 log），只有排程（正式站資料健檢）的成敗要開／關提醒
+export const ONLY_EVENT = { "probe-live": "schedule" };
 // 只看 main 上非 PR 觸發的執行；cancelled／skipped／neutral 不算成功也不算失敗
-const relevant = runs => (runs || []).filter(r => r.head_branch === "main" && r.event !== "pull_request" && (BAD.has(r.conclusion) || r.conclusion === GOOD));
+const relevant = (runs, name) => (runs || []).filter(r => r.head_branch === "main" && r.event !== "pull_request" && (!ONLY_EVENT[name] || r.event === ONLY_EVENT[name]) && (BAD.has(r.conclusion) || r.conclusion === GOOD));
 // runs：新到舊。回傳最近一次的結果與連續失敗次數
-export function summarize(runs) {
-  const R = relevant(runs);
+export function summarize(runs, name) {
+  const R = relevant(runs, name);
   let streak = 0; for (const r of R) { if (r.conclusion === GOOD) break; streak++; }
   return { latest: R[0] || null, streak, lastFail: R.find(r => BAD.has(r.conclusion)) || null };
 }
@@ -84,7 +86,7 @@ export async function main({ env = process.env, api = ghCli, dry = false, log = 
   if (!name || !/^\d+$/.test(String(id || ""))) throw new Error("需要 WF_NAME 與數字的 WF_ID");
   const J = (m, p, b) => { const t = api(m, p, b); return t ? JSON.parse(t) : null; };
   const runs = J("GET", `/repos/${REPO}/actions/workflows/${id}/runs?branch=main&status=completed&per_page=30`)?.workflow_runs || [];
-  const S = summarize(runs);
+  const S = summarize(runs, name);
   const open = J("GET", `/repos/${REPO}/issues?state=open&labels=${LABEL.name}&per_page=100`) || [];
   const issue = open.find(i => !i.pull_request && String(i.body || "").includes(MARK(name))) || null;
   const act = plan({ ...S, threshold: THRESHOLD[name] ?? 1, issue });

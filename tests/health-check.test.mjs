@@ -1,7 +1,8 @@
 // 正式站資料健檢（scripts/health-check.mjs）：固定假資料，不連網站
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import { ONLY_EVENT } from "../scripts/sched-alert.mjs";
 import { checkHealth, expectDate, lastTradeDay, main, holUsable } from "../scripts/health-check.mjs";
 
 const at = s => new Date(s + "+08:00"); // 台北時間
@@ -65,13 +66,17 @@ test("main：用假 fetcher 串起來，休市日表交給判斷", async () => {
   assert.equal(seen.length, 5); assert.match(logs.join("\n"), /全部正常/);
 });
 
-test("health-check.yml：只讀權限、固定 SHA 的 action、有排程，且列進 sched-alert（失敗會開 Issue）", () => {
-  const y = readFileSync(new URL("../.github/workflows/health-check.yml", import.meta.url), "utf8");
-  assert.match(y, /^name: health-check$/m); assert.match(y, /schedule:/); assert.match(y, /permissions:\n  contents: read\n/);
-  assert.ok(!/secrets\./.test(y), "不需要任何密鑰");
+test("probe-live.yml：排程只跑健檢 job（不用密鑰、只讀、固定 SHA），手動才跑原本的 probe；sched-alert 有列 probe-live 且只算排程（ChatGPT 審查 #404 P1-3）", () => {
+  const y = readFileSync(new URL("../.github/workflows/probe-live.yml", import.meta.url), "utf8");
+  assert.match(y, /^name: probe-live$/m); assert.match(y, /schedule:/); assert.match(y, /workflow_dispatch:/); assert.match(y, /\npermissions:\n  contents: read\n/);
+  const health = y.slice(y.indexOf("\n  health:"), y.indexOf("\n  probe:")), probe = y.slice(y.indexOf("\n  probe:"));
+  assert.match(health, /if: github\.event_name == 'schedule'/); assert.match(probe, /if: github\.event_name == 'workflow_dispatch'/);
+  assert.match(health, /node scripts\/health-check\.mjs/); assert.ok(!/secrets\./.test(health), "健檢 job 不需要任何密鑰");
   for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/);
+  assert.ok(!existsSync(new URL("../.github/workflows/health-check.yml", import.meta.url)), "不另開 workflow（AGENTS.md：真實資料檢查只用 probe-live.yml）");
   const s = readFileSync(new URL("../.github/workflows/sched-alert.yml", import.meta.url), "utf8");
-  assert.ok(s.match(/workflows: \[(.*)\]/)[1].split(/,\s*/).includes("health-check"));
+  assert.ok(s.match(/workflows: \[(.*)\]/)[1].split(/,\s*/).includes("probe-live"));
+  assert.equal(ONLY_EVENT["probe-live"], "schedule");
 });
 
 test("holUsable：今年的表可用；12 月時證交所換成明年的表也可用；其他月份只有別年的表不可用", () => {
