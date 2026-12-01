@@ -67,7 +67,7 @@ export async function main({ now = new Date(), fetcher = get, log = console.log 
   const hol = Array.isArray(cal?.hol) ? cal.hol : [], holKnown = !!cal?.holOk;
   const closed = new Set(hol.filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`)).map(x => x.date));
   const P = checkHealth({ now, closed, holKnown, r: { mktstats, quote, futures, market } });
-  log(`健檢 ${SITE}｜台北 ${tp(now).toISOString().slice(0, 16).replace("T", " ")}｜休市日表${holKnown ? "已取得" : "沒拿到（跳過日期落後檢查）"}`);
+  log(`健檢 ${SITE}｜台北 ${tp(now).toISOString().slice(0, 16).replace("T", " ")}｜休市日表${holKnown ? `已取得（${closed.size} 天）` : `沒拿到（跳過日期落後檢查；${cal?.fetchError || `holOk=${cal?.holOk}、${hol.length} 筆、年份 ${[...new Set(hol.map(x => String(x?.date).slice(0, 4)))].join("/")}`}）`}`);
   log(P.length ? P.map(p => `❌ [${p.k}] ${p.msg}`).join("\n") : "✅ 全部正常");
   return P;
 }
