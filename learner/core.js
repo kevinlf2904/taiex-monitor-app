@@ -1007,6 +1007,13 @@ async function aiChat(context, q, opt = {}) {
 }
 // CSS 變數讀取會觸發樣式計算，K 線每一格要讀幾十次（手機滑動時很明顯）：快取起來，主題、配色、字型改變（html 的屬性變動）時清掉
 const CSSV = new Map(); let cssvAt = 0;
+// 水平線標籤錯開：ys＝每個標籤框想放的上緣（未排序），回傳實際上緣（同順序）；框高 14、間隔至少 15，超出 [lo, hi] 時整串往回推
+function hlabLayout(ys, lo, hi, gap = 15) {
+  const ord = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]), out = new Array(ys.length);
+  let prev = -Infinity; for (const [y, i] of ord) { prev = Math.max(y, prev + gap, lo); out[i] = prev; }
+  let next = Infinity; for (let k = ord.length - 1; k >= 0; k--) { const i = ord[k][1]; next = Math.min(out[i], next - gap, hi); out[i] = Math.max(next, lo); next = out[i]; }
+  return out;
+}
 function cssVar(n) { const now = performance.now(); if (now - cssvAt > 1500) { CSSV.clear(); cssvAt = now; } let v = CSSV.get(n); if (v === undefined) { v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); CSSV.set(n, v); } return v; }
 try { new MutationObserver(() => CSSV.clear()).observe(document.documentElement, { attributes: true }); } catch {}
 
@@ -1831,12 +1838,15 @@ class Chart {
       if (M.dots) { const r = Math.max(1.7, Math.min(3, bw * 0.22)); for (let i = Math.max(0, va); i < Math.min(vis, vb + 1); i++) { const d = M.dots[i]; if (!d) continue; ctx.fillStyle = d.up ? col.up : col.down; ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(X(i), Y(d.p), r, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
       ctx.restore();
     }
-    // 支撐壓力
+    // 支撐壓力：線畫在 K 棒後面；標籤先收起來，等 K 棒、均線、標記都畫完再畫在最上層（不然會被 K 棒、均線切過去看不清楚），
+    // 而且彼此錯開，兩組位階（例如疊加的支撐壓力和今日市場的推估位階）價位接近時不會疊成一團（#378 Antigravity 驗證）
+    const hlab = [];
     (o.hlines || []).forEach(h => {
       const y = Y(h.price); if (y < top0 - 1 || y > top0 + mainH + 1) return; const c = h.color ? col[h.color] || h.color : h.kind === "壓力" ? col.down : col.up;
       ctx.strokeStyle = c; ctx.setLineDash([6, 4]); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(Math.max(L, X(h.i ?? 0)), y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.setLineDash([]);
-      const t = h.label || `${h.kind} ${fmtP(h.price)}`; ctx.textAlign = "right"; ctx.font = `11px ${cssVar("--font-body")}`; const tw = ctx.measureText(t).width; ctx.fillStyle = col.surface; ctx.globalAlpha = 0.85; ctx.fillRect(L + pw - 6 - tw, y - 19, tw + 4, 14); ctx.globalAlpha = 1; ctx.fillStyle = c; ctx.fillText(t, L + pw - 4, y - 8); ctx.font = `11px ${cssVar("--font-num")}`;
+      hlab.push({ y, c, t: h.label || `${h.kind} ${fmtP(h.price)}` });
     });
+    this.hlabY = hlabLayout(hlab.map(l => l.y - 19), top0 + 1, top0 + mainH - 15); // 標籤框的上緣（測試用）
     // 區塊（訂單塊、公平價值缺口）：畫在 K 棒後面，只畫到目前可見的範圍
     const cmap = { up: col.up, down: col.down, accent: col.accent, muted: col.muted, s2: col.s2, ink: col.ink };
     ctx.save(); ctx.beginPath(); ctx.rect(L, top0, pe, mainH); ctx.clip();
@@ -1974,6 +1984,8 @@ class Chart {
     });
 
     ctx.restore();
+    // 支撐壓力的標籤：畫在最上層、錯開；底色不透明一點，K 棒和均線不會穿過字
+    if (hlab.length) { ctx.textAlign = "right"; ctx.font = `11px ${cssVar("--font-body")}`; hlab.forEach((l, k) => { const yb = this.hlabY[k], tw = ctx.measureText(l.t).width; ctx.fillStyle = col.surface; ctx.globalAlpha = 0.94; ctx.fillRect(L + pw - 6 - tw, yb, tw + 4, 14); ctx.globalAlpha = 1; ctx.fillStyle = l.c; ctx.fillText(l.t, L + pw - 4, yb + 11); }); ctx.font = `11px ${cssVar("--font-num")}`; }
     if (logS || this.yz !== 1) { ctx.fillStyle = col.muted; ctx.textAlign = "left"; ctx.font = `10px ${cssVar("--font-body")}`; ctx.fillText([logS ? "對數座標" : "", this.yz !== 1 ? `價格軸 ${+this.yz.toFixed(1)}×` : ""].filter(Boolean).join("・"), L + 4, top0 + mainH - 8); ctx.font = `11px ${cssVar("--font-num")}`; }
     // 成交量
     if (!o.noVol) {
