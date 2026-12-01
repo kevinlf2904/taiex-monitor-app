@@ -11,6 +11,46 @@ async function raw(url, n = 600) {
   const t0 = Date.now(); try { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "*/*", Referer: "https://mis.twse.com.tw/stock/index.jsp" }, signal: AbortSignal.timeout(20000) }); const t = await r.text();
     console.log(`\n### ${url}\n${r.status} ${Date.now() - t0}ms ${t.length} bytes\n${t.slice(0, n)}`); return t; } catch (e) { console.log(`\n### ${url}\n錯誤 ${e.message}`); }
 }
+if (process.argv[2] === "extbench") {
+  // 訊號回測外部基準驗收（#391）：用證交所 0050 原始日 K（和全市場日 K 快取同一種原始價）跑 scripts/signal-study.mjs 的 extBench（真的連 Yahoo ^TWII 與 adjOf），
+  // 再和獨立來源核對：TAIEX 對證交所「發行量加權股價指數歷史資料」逐日開收盤；0050 還原收盤對 Yahoo adjclose 的逐日報酬與期間報酬，列出除權息日前後的原始價、還原因子、還原開盤。只讀，不寫任何檔案
+  const K = await import("../api/_lib/kline.js"), S = await import("./signal-study.mjs");
+  const J = async u => { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(`HTTP ${r.status}（${new URL(u).host}）`); return r.json(); };
+  const wait = ms => new Promise(r => setTimeout(r, ms)), num = x => +String(x).replace(/,/g, ""), iso = x => { const [y, m, d] = String(x).split("/"); return `${+y + 1911}-${m}-${d}`; };
+  const months = []; for (let i = 12; i >= 0; i--) { const t = new Date(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() - i); months.push([t.getUTCFullYear(), String(t.getUTCMonth() + 1).padStart(2, "0")]); }
+  const raw = [], twii = new Map();
+  for (const [y, m] of months) {
+    try { const p = K.parseTwseStockDay(await J(`https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=${y}${m}01&stockNo=0050&response=json`)); if (p) raw.push(...p.rows); } catch (e) { console.log("0050 逐月失敗", y, m, e.message); } await wait(400);
+    try { const j = await J(`https://www.twse.com.tw/rwd/zh/indicesReport/MI_5MINS_HIST?date=${y}${m}01&response=json`); for (const r of j.data || []) twii.set(iso(r[0]), [num(r[1]), num(r[4])]); } catch (e) { console.log("加權指數逐月失敗", y, m, e.message); } await wait(400);
+  }
+  raw.sort((a, b) => a.d.localeCompare(b.d)); console.log(`0050 原始日 K ${raw.length} 天（${raw[0]?.d}～${raw.at(-1)?.d}）；證交所加權指數 ${twii.size} 天`);
+  const ext = await S.extBench({ s: { "0050": { n: "元大台灣50", b: raw } } }); console.log("extBench note", JSON.stringify(ext.note));
+  const pc = v => (v * 100).toFixed(3) + "%";
+  if (ext.taiex) { const ds = Object.keys(ext.taiex).filter(d => d >= raw[0].d), miss = [...twii.keys()].filter(d => d >= raw[0].d && !ext.taiex[d]), extra = ds.filter(d => !twii.has(d));
+    const bad = ds.filter(d => twii.has(d)).map(d => [d, ext.taiex[d], twii.get(d)]).filter(([, a, b]) => Math.abs(a[0] / b[0] - 1) > 1e-4 || Math.abs(a[1] / b[1] - 1) > 1e-4);
+    console.log(`\nTAIEX（Yahoo ^TWII）vs 證交所：共同 ${ds.length - extra.length} 天；Yahoo 缺 ${miss.length} 天 ${miss.slice(0, 10).join(",")}；Yahoo 多 ${extra.length} 天 ${extra.slice(0, 10).join(",")}；開或收差 >0.01% 的 ${bad.length} 天`);
+    for (const [d, a, b] of bad.slice(0, 12)) console.log(`  ${d} Yahoo 開 ${a[0]} 收 ${a[1]}｜證交所 開 ${b[0]} 收 ${b[1]}`); }
+  if (ext.etf) {
+    const p1 = Math.floor(Date.parse(raw[0].d) / 1000) - 86400, p2 = Math.floor(Date.now() / 1000), yj = await J(`https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?period1=${p1}&period2=${p2}&interval=1d&events=div%2Csplit`), res = yj.chart.result[0];
+    const YA = new Map(res.timestamp.map((t, i) => [new Date((t + (res.meta.gmtoffset ?? 28800)) * 1000).toISOString().slice(0, 10), res.indicators.adjclose?.[0]?.adjclose?.[i]]).filter(([, v]) => v > 0));
+    const R = raw.filter(r => ext.etf[r.d]), f = r => ext.etf[r.d][1] / r.c, ev = [];
+    for (let i = 1; i < R.length; i++) if (Math.abs(f(R[i]) / f(R[i - 1]) - 1) > 1e-3) ev.push(i);
+    console.log(`\n0050 還原價：${R.length} 天；還原因子變動（除權息／分割）${ev.length} 次`);
+    for (const i of ev) for (const r of R.slice(Math.max(0, i - 1), i + 1)) console.log(`  ${r.d} 原始 開 ${r.o} 收 ${r.c}｜還原 開 ${ext.etf[r.d][0]} 收 ${ext.etf[r.d][1]}｜因子 ${f(r).toFixed(5)}｜開盤換算檢查 ${(ext.etf[r.d][0] / r.o).toFixed(5)}`);
+    const com = R.filter(r => YA.has(r.d)), dr = (a, i, g) => g(a[i]) / g(a[i - 1]) - 1;
+    const diff = com.map((r, i) => i && [r.d, dr(com, i, x => ext.etf[x.d][1]), dr(com, i, x => YA.get(x.d))]).filter(x => x && Math.abs(x[1] - x[2]) > 0.005);
+    const ret = g => g(com.at(-1)) / g(com[0]) - 1, rO = ret(x => ext.etf[x.d][1]), rY = ret(x => YA.get(x.d));
+    console.log(`  對 Yahoo adjclose：共同 ${com.length} 天（${com[0]?.d}～${com.at(-1)?.d}）期間報酬 本專案 ${pc(rO)}｜Yahoo ${pc(rY)}｜差 ${((rO - rY) * 100).toFixed(3)} 個百分點；每日報酬差 >0.5% 的 ${diff.length} 天 ${diff.slice(0, 8).map(([d, a, b]) => `${d} ${pc(a)} vs ${pc(b)}`).join("；")}`);
+  }
+  // 手算幾個 5 日持有期間（和訊號同口徑：第 i+1 天開盤進、第 i+5 天收盤出；TAIEX 不扣成本、0050 扣 ETF 來回成本）
+  const D = raw, cost = 0.001425 * 2 + 0.001, picks = [D.length - 7, D.length - 30, D.length - 120].filter(i => i > 0);
+  for (const e of (ext.etf ? Object.keys(ext.etf) : []).filter((d, i, a) => i && Math.abs(ext.etf[d][1] / D.find(x => x.d === d).c / (ext.etf[a[i - 1]][1] / D.find(x => x.d === a[i - 1]).c) - 1) > 1e-3).slice(-1)) { const j = D.findIndex(x => x.d === e); if (j > 3) picks.push(j - 3); }
+  console.log("\n手算 5 日期間（訊號日 → 進場開盤 → 出場收盤）：");
+  for (const i of picks) { if (i + 5 >= D.length) continue; const a = D[i + 1].d, b = D[i + 5].d, T = ext.taiex, E = ext.etf;
+    const t = T?.[a] && T?.[b] ? T[b][1] / T[a][0] - 1 : null, f = E?.[a] && E?.[b] ? E[b][1] / E[a][0] - 1 - cost : null, tw = twii.get(a) && twii.get(b) ? twii.get(b)[1] / twii.get(a)[0] - 1 : null;
+    console.log(`  訊號日 ${D[i].d}：${a} 開 → ${b} 收｜TAIEX ${t == null ? "—" : pc(t)}（證交所 ${tw == null ? "—" : pc(tw)}）｜0050 扣成本 ${f == null ? "—" : pc(f)}（原始價不扣成本 ${pc(D[i + 5].c / D[i + 1].o - 1)}）`); }
+  process.exit(0);
+}
 if (process.argv[2] === "adj") {
   // 還原股價驗收（B0-1）：近 3 年報酬，本專案的算法 vs. Yahoo adjclose（另一家獨立算的還原價）；目標差距 < 0.5 個百分點。
   // A＝Yahoo 價格＋Yahoo 事件（美股、官方資料失敗時的路線）；B＝原始價格（FinMind 免費的 TaiwanStockPrice，失敗改證交所／櫃買逐月）＋官方參考價＋Yahoo 分割（台股的正式路線）
