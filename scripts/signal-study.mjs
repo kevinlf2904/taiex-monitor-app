@@ -13,6 +13,7 @@
 import { readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { engine } from "./_engine.mjs";
+import { parseYahoo, adjOf } from "../api/_lib/kline.js";
 
 const L = f => fileURLToPath(new URL(`../${f}`, import.meta.url));
 const r5 = v => Math.round(v * 1e5) / 1e5;
@@ -23,17 +24,42 @@ export function sigDefs(E = engine()) {
   return [...E.COND.filter(C => !C[0].startsWith("s:") && typeof C[4] === "function").map(C => ({ id: "c:" + C[0], group: "tech", side: null, name: nm(C), desc: "", hit: (D, I) => C[4](D, I, C[3]) })),
     ...E.KPAT.map(k => ({ id: "k:" + k.id, group: "kline", side: k.side, name: k.name, desc: k.desc, hit: D => k.hit(D) }))];
 }
+// 外部基準（#377）：TAIEX 用 Yahoo ^TWII 日 K（價格指數，不含息）；0050 用日 K 快取的原始價加除權息調整（還原價，含息）。
+// 回傳 { taiex, etf, note }：taiex／etf 是 { 日期: [開, 收] }，抓不到的那個是 null（只少一個基準，不擋訊號回測）。fetchJson、adj 給測試換掉，不連網路
+const yahooJson = async url => { const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); };
+export async function extBench(H, { fetchJson = yahooJson, adj = adjOf } = {}) {
+  const ds = Object.values(H?.s || {}).flatMap(s => (s?.b?.length ? [s.b[0].d, s.b.at(-1).d] : [])).sort(), note = {};
+  if (!ds.length) return { taiex: null, etf: null, note: { taiex: "沒有日 K", etf: "沒有日 K" } };
+  const sec = d => Math.floor(Date.parse(d + "T00:00:00Z") / 1000), ok = r => r && r.o > 0 && r.c > 0;
+  let taiex = null, etf = null;
+  try {
+    const rows = parseYahoo(await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/%5ETWII?period1=${sec(ds[0]) - 7 * 86400}&period2=${sec(ds.at(-1)) + 3 * 86400}&interval=1d`))?.rows || [];
+    if (rows.length) taiex = Object.fromEntries(rows.filter(ok).map(r => [r.d, [r.o, r.c]])); else note.taiex = "Yahoo 沒有資料";
+  } catch (e) { note.taiex = e.message; }
+  try {
+    const R = H?.s?.["0050"]?.b;
+    if (R?.length) { const A = await adj("0050.TW", R, false, "0050", "上市"); etf = Object.fromEntries((A?.rows || []).filter(r => ok(r) && r.ac > 0).map(r => [r.d, [+(r.o * r.ac / r.c).toFixed(4), r.ac]])); if (!Object.keys(etf).length) { etf = null; note.etf = "還原價沒有資料"; } }
+    else note.etf = "日 K 快取沒有 0050";
+  } catch (e) { note.etf = e.message; }
+  return { taiex, etf, note };
+}
 // H 是全市場快取 { date, s: { 代號: { n, b: [{ d, o, h, l, c, v（張） }] } } }；沒有任何樣本回傳 null
-export function build(H, E = engine(), now = new Date()) {
+// ext：extBench 的結果（沒給就不算外部基準）
+export function build(H, E = engine(), now = new Date(), ext = null) {
   const G = E.G, stocks = Object.entries(H?.s || {}).filter(([c, s]) => /^[1-9]\d{3}$/.test(c) && s?.b?.length > G.SIG_WARM).map(([c, s]) => ({ c, n: s.n || c, bars: s.b }));
   if (!stocks.length) return null;
-  const defs = G.sigStudy(stocks, sigDefs(E), E.indicators, { includeEvents: false }); if (!defs.some(x => x.stats[G.SIG_NS[0]]?.n)) return null;
+  const X = ext && (ext.taiex || ext.etf) ? { taiex: ext.taiex || null, etf: ext.etf || null } : null;
+  const defs = G.sigStudy(stocks, sigDefs(E), E.indicators, { includeEvents: false, ext: X }); if (!defs.some(x => x.stats[G.SIG_NS[0]]?.n)) return null;
   const days = stocks.flatMap(s => [s.bars[0].d, s.bars.at(-1).d]).sort();
-  return { updated: now.toISOString(), from: days[0], to: days.at(-1), stocks: stocks.length, ns: [...G.SIG_NS], cost: r5(G.SIG_COST), minN: G.SIG_MIN_N, defs };
+  // extBench：每個外部基準的口徑與狀態（網頁照這裡寫說明；ok＝false 時那一欄顯示「—」並寫原因）
+  const extInfo = ext ? { taiex: { ok: !!ext.taiex, basis: "TAIEX 價格指數（Yahoo ^TWII，不含息、不扣成本）", err: ext.note?.taiex || null }, etf: { ok: !!ext.etf, basis: "0050 還原價（含息、扣 ETF 來回成本）", cost: r5(G.SIG_ETF_COST), err: ext.note?.etf || null } } : null;
+  return { updated: now.toISOString(), from: days[0], to: days.at(-1), stocks: stocks.length, ns: [...G.SIG_NS], cost: r5(G.SIG_COST), minN: G.SIG_MIN_N, ...(extInfo ? { ext: extInfo } : {}), defs };
 }
-export async function main({ cache = process.env.SIG_CACHE || L(".cache/allk.json"), out = L("learner/data/signal-study.json"), dry = process.argv.includes("--dry") } = {}) {
+// extFn：外部基準怎麼抓（測試換成假資料）；環境變數 SIG_EXT=0 時不抓（測試用 CLI 跑時不連網路）
+export async function main({ cache = process.env.SIG_CACHE || L(".cache/allk.json"), out = L("learner/data/signal-study.json"), dry = process.argv.includes("--dry"), extFn = process.env.SIG_EXT === "0" ? null : extBench } = {}) {
   let H; try { H = JSON.parse(await readFile(cache, "utf8")); } catch { console.log("::warning::沒有全市場日 K 快取，訊號回測保留舊檔"); return null; }
-  const t = Date.now(), R = build(H); if (!R) { console.log("::warning::算不出任何訊號樣本，訊號回測保留舊檔"); return null; }
+  const ext = extFn ? await extFn(H) : null; if (ext && (ext.note?.taiex || ext.note?.etf)) console.log(`::warning::外部基準有缺：${JSON.stringify(ext.note)}`);
+  const t = Date.now(), R = build(H, engine(), new Date(), ext); if (!R) { console.log("::warning::算不出任何訊號樣本，訊號回測保留舊檔"); return null; }
   const last = R.ns.at(-1), none = R.defs.filter(x => !x.stats[R.ns[0]]?.n).map(x => x.name);
   if (none.length) console.log(`::warning::這些條件全市場一筆樣本都沒有（條件可能在排程裡出錯，sigScan 會把錯誤當成不成立）：${none.join("、")}`);
   console.log(`訊號回測完成（${R.from}～${R.to}・${R.stocks} 檔・${Math.round((Date.now() - t) / 1000)} 秒）：`, R.defs.map(x => `${x.name} ${x.stats[last]?.n ?? 0} 筆`).join("、"));
