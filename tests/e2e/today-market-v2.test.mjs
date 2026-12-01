@@ -536,5 +536,13 @@ test("今日市場依時段預設分頁：盤前全球、盤中總覽、收盤�
   await p.evaluate(() => renderList()); await p.waitForTimeout(300);
   assert.equal(await p.getAttribute('#lx [data-mc-tab="overview"]', "aria-selected"), "true", "使用者選了總覽，重畫後仍是總覽");
   assert.doesNotMatch(await p.textContent("#lx [data-mc-description]"), /自動先顯示/);
+  // 手機分頁列放不下 5 格：收盤後自動選到後面的「技術攻防」時，分頁列要捲到看得到它，整頁不捲（Antigravity 驗證 #388 P3）
+  await p.evaluate(() => { W.marketCenter = null; const real = Date.now; Date.now = () => Date.parse("2026-11-30T14:10:00+08:00"); try { KLMarketCenter.ensureState(W); } finally { Date.now = real; } window.scrollTo(0, 0); renderList(); });
+  await p.waitForSelector('#lx [data-mc-tab="technical"][aria-selected="true"]');
+  const vis = await p.evaluate(() => { const b = document.querySelector('#lx [data-mc-tab="technical"]').getBoundingClientRect(), nav = document.querySelector("#lx .mc-nav"), r = nav.getBoundingClientRect();
+    return { overflow: nav.scrollWidth > nav.clientWidth, inView: b.left >= r.left - 1 && b.right <= r.right + 1, x: window.scrollX }; });
+  assert.ok(vis.overflow, "390 分頁列要能橫向捲動（否則這項測不到）");
+  assert.ok(vis.inView, "自動選到的分頁要在分頁列可視範圍內");
+  assert.equal(vis.x, 0, "整頁不可橫向捲動");
   await ctx.close(); assert.deepEqual(errs, []);
 });

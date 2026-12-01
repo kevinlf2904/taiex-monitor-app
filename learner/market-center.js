@@ -642,6 +642,16 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     return true;
   }
 
+  // 手機分頁列可橫向捲動：預設選到後面的分頁時，只捲分頁列讓它露出來（不捲整頁）
+  function revealSelectedTab(page) {
+    const button = page.querySelector('[data-mc-tab][aria-selected="true"]');
+    const bar = button && button.parentElement;
+    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+    const b = button.getBoundingClientRect(), r = bar.getBoundingClientRect();
+    if (b.left < r.left) bar.scrollLeft -= r.left - b.left;
+    else if (b.right > r.right) bar.scrollLeft += b.right - r.right;
+  }
+
   let stateRef = null;
   let runtimeRef = null;
 
@@ -764,6 +774,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     });
 
     applyWorkspace(page, state, state.workspace);
+    revealSelectedTab(page);
     syncGlobalRefreshTimer(W, state.workspace === "global");
     refreshGlobalIfNeeded(W);
     if (!window.__klMarketCenterClickBound) {
