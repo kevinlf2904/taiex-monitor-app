@@ -31,5 +31,12 @@ for (const width of [390, 1280]) test(`瀏覽器推播 ${width}`, async () => {
   assert.ok(await noHOverflow(p));
   await p.click('#lx [data-sy="wpoff"]'); await p.waitForSelector('#lx [data-sy="wpon"]');
   assert.equal(await p.evaluate(() => __unsub), 1, "關閉時也取消這台的訂閱"); assert.ok(ops.some(x => x.op === "wpoff"));
+  // 還沒開啟推播、瀏覽器已封鎖通知：要有常駐提示（Antigravity 驗證、Codex 審查 #374 P2）
+  // 無頭瀏覽器的 Notification.permission 預設就是 denied，所以兩種狀態都明確設定
+  const withPerm = v => p.evaluate(v => { const d = Object.getOwnPropertyDescriptor(Notification, "permission"); Object.defineProperty(Notification, "permission", { get: () => v, configurable: true });
+    try { return syncHtml(); } finally { if (d) Object.defineProperty(Notification, "permission", d); } }, v);
+  const denied = await withPerm("denied"), dflt = await withPerm("default");
+  assert.match(denied, /class="note warn"[^>]*>⚠︎ 瀏覽器已經封鎖了這個網站的通知/); assert.match(denied, /data-sy="wpon"/);
+  assert.doesNotMatch(dflt, /瀏覽器已經封鎖了這個網站的通知/, "沒封鎖時不顯示"); assert.match(dflt, /data-sy="wpon"/);
   await ctx.close(); assert.deepEqual(errs, []);
 });

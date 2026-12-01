@@ -546,6 +546,8 @@ test("瀏覽器推播：wpsub／wptest／wpoff 與推播清單", async () => {
     assert.equal((await call({ op: "push", data })).data.wp, true);
     assert.deepEqual((await call({ op: "wptest" })).data, { ok: true });
     pushStatus = 410; r = await call({ op: "wptest" }); assert.equal(r.data.gone, true); assert.equal(await kv("GET", `wp:${h}`), null, "失效的訂閱刪掉"); assert.ok(!sets.get("alerts").has(h));
+    // 剛綁定、確認推播就回報失效：刪掉訂閱、移出推播清單，請使用者重新開啟（Codex 審查 #374 P2）
+    pushStatus = 410; r = await call({ op: "wpsub", sub }); assert.deepEqual([r.data.ok, r.data.gone], [false, true]); assert.equal(await kv("GET", `wp:${h}`), null); assert.ok(!sets.get("alerts").has(h));
     pushStatus = 201; await call({ op: "wpsub", sub }); assert.ok(sets.get("alerts").has(h));
     assert.deepEqual((await call({ op: "wpoff" })).data, { ok: true }); assert.equal(await kv("GET", `wp:${h}`), null); assert.equal(await kv("GET", `alert:${h}`), null); assert.ok(!sets.get("alerts").has(h));
     delete process.env.VAPID_PUBLIC_KEY; assert.equal((await call({ op: "wptest" })).data.reason, "wp_not_configured");

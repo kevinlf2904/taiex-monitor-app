@@ -362,7 +362,7 @@ function toolsBody(v) {
       <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
       ${evaHtml()}
       <h4>最近的提醒紀錄</h4><ul class="tlist">${(W.irLog ||= store.get("watch:irlog", []) || []).slice(0, 20).map(x => `<li><span class="note">${x.d} ${x.t}</span> ${esc(nameOf(x.code))} ${x.code}：${esc(x.msg)}</li>`).join("") || "<li class='note'>沒有</li>"}</ul></section>`;
-    note = "技術指標提醒與價格提醒都在這裡管理；綁定 Telegram（備份同步）後，收盤後也會推播。";
+    note = "技術指標提醒與價格提醒都在這裡管理；在「備份同步」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。";
   } else if (v === "paper") {
     paperFill(); const A = PA(), E = paEquity(); paSave(); if (A.orders.length) paStart();
     const pos = Object.entries(A.pos).map(([c, p]) => { const px = paPx(c) ?? p.cost / p.sh; return { c, ...p, px, mv: px * p.sh, us: paUS(c) }; }), m = (v, us) => (us ? "$" + (+v.toFixed(2)).toLocaleString() : Math.round(v).toLocaleString());
@@ -1013,7 +1013,7 @@ function syncHtml() {
   else if (!S.id) h += `<p class="note">先建立同步碼，提醒條件才會存到雲端讓排程檢查。</p>`;
   else if (ios) h += `<p class="note">iPhone、iPad 要先用 Safari 的「分享 → 加入主畫面」，從主畫面打開網站（iOS 16.4 以上），才能開啟推播。</p>`;
   else if (!wpCan) h += `<p class="note">這個瀏覽器不支援推播通知。</p>`;
-  else if (!S.wp) h += `<p class="note">開啟後，收盤提醒（和上面 Telegram 同一份內容）與勾了「盤中警示」的警示會推到這台裝置。每台裝置要各自開啟；最後開啟的那台會收到。</p><div class="irform"><button class="btn sm primary" data-sy="wpon">開啟推播</button></div>`;
+  else if (!S.wp) h += `${Notification.permission === "denied" ? `<p class="note warn" role="status">⚠︎ 瀏覽器已經封鎖了這個網站的通知，要先到瀏覽器（或手機系統）設定裡允許通知，才能開啟推播。</p>` : ""}<p class="note">開啟後，收盤提醒（和上面 Telegram 同一份內容）與勾了「盤中警示」的警示會推到這台裝置。每台裝置要各自開啟；最後開啟的那台會收到。</p><div class="irform"><button class="btn sm primary" data-sy="wpon">開啟推播</button></div>`;
   else h += `<p class="note">✓ 這個同步碼的推播送到${S.wpHere ? "這台裝置" : "另一台裝置"}。${Notification.permission === "denied" ? "⚠︎ 瀏覽器封鎖了這個網站的通知，請到瀏覽器設定允許。" : ""}</p><div class="irform">${S.wpHere ? "" : `<button class="btn sm" data-sy="wpon">改送到這台</button>`}<button class="btn sm" data-sy="wptest">傳測試推播</button><button class="linkbtn" data-sy="wpoff">關閉推播</button></div>`;
   return h + `</section>`;
 }

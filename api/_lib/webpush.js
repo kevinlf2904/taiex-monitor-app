@@ -45,17 +45,28 @@ export async function sendPush(sub0, msg, { fetchImpl = fetch, ttl = 86400 } = {
   const sub = cleanSub(sub0); if (!sub) return { ok: false, gone: true, status: 0 };
   if (!wpOn()) return { ok: false, gone: false, status: 0, error: "沒有設定 VAPID 金鑰" };
   const payload = JSON.stringify({ title: String(msg.title || "K線看盤").slice(0, 80), body: String(msg.body || "").slice(0, 1500), url: msg.url || "./", tag: msg.tag || undefined });
-  const r = await fetchImpl(sub.endpoint, { method: "POST", headers: { Authorization: vapidAuth(sub.endpoint), TTL: String(ttl), Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }, body: encrypt(payload, sub), signal: AbortSignal.timeout(15000) });
+  // redirect: "manual"：推播服務回 30x 時不跟著轉，避免被帶到沒經過白名單驗證的網址（Codex 審查 #374 P2）；3xx 當成失敗
+  const r = await fetchImpl(sub.endpoint, { method: "POST", redirect: "manual", headers: { Authorization: vapidAuth(sub.endpoint), TTL: String(ttl), Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }, body: encrypt(payload, sub), signal: AbortSignal.timeout(15000) });
   return { ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410, status: r.status };
 }
 // 給排程用：同一則訊息送到這個人綁的 Telegram 與瀏覽器推播；至少一個成功就算成功，都失敗才丟出錯誤（呼叫的人照舊重試）。失效的推播訂閱順便刪掉
+// 推播訂閱失效（404／410）：刪掉訂閱，並同步更新提醒索引（alert:<h> 的 wp 旗標；也沒有 Telegram 就整個移出 alerts 清單）（Codex 審查 #374 P2）
+export async function dropPush(kv, h, hasTg) {
+  await kv("DEL", `wp:${h}`).catch(() => {});
+  try {
+    if (!hasTg) { await kv("DEL", `alert:${h}`); await kv("SREM", "alerts", h); return; }
+    const d = JSON.parse((await kv("GET", `alert:${h}`)) || "null"); if (d && d.wp) { d.wp = false; await kv("SET", `alert:${h}`, JSON.stringify(d)); }
+  } catch {}
+}
 export async function deliver({ h, chat, text, title, url, tg, kv, push = sendPush }) {
-  let ok = 0; const errs = [];
+  let ok = 0, gone = false; const errs = [];
   if (chat && tg) { try { await tg("sendMessage", { chat_id: chat, text }); ok++; } catch (e) { errs.push(e); } }
   if (kv && wpOn()) {
     let sub = null; try { sub = JSON.parse((await kv("GET", `wp:${h}`)) || "null"); } catch {}
-    if (sub) { try { const r = await push(sub, { title, body: text, url }); if (r.ok) ok++; else if (r.gone) await kv("DEL", `wp:${h}`).catch(() => {}); else errs.push(new Error(`推播 HTTP ${r.status}`)); } catch (e) { errs.push(e); } }
+    if (sub) { try { const r = await push(sub, { title, body: text, url }); if (r.ok) ok++; else if (r.gone) { gone = true; await dropPush(kv, h, !!(chat && tg)); } else errs.push(new Error(`推播 HTTP ${r.status}`)); } catch (e) { errs.push(e); } }
   }
   if (!ok && errs.length) throw errs[0];
+  // 唯一的通道是失效的推播：不能回 0 讓呼叫的人以為送出了（Codex 審查 #374 P2）；訂閱與提醒索引已清掉，之後不會再排到這個人
+  if (!ok && gone) throw Object.assign(new Error("推播訂閱已失效，沒有可用的通知管道"), { gone: true });
   return ok;
 }

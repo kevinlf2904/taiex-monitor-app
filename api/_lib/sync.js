@@ -293,6 +293,8 @@ export default async function handler(req, res) {
       if (!(await kv("GET", key))) return res.status(200).json({ ok: false, error: "雲端還沒有這個同步碼的資料，先上傳一次" });
       await kv("SET", `wp:${h}`, JSON.stringify(sub), "EX", KEEP); await refreshDoc(h, key);
       const r = await sendPush(sub, { title: "K線看盤", body: "✅ 瀏覽器推播已開啟。收盤提醒、盤中警示會像這樣送到這台裝置。" }).catch(() => null);
+      // 剛綁定就回報失效：刪掉這個訂閱、更新提醒索引，請使用者重新開啟（Codex 審查 #374 P2）
+      if (r?.gone) { await kv("DEL", `wp:${h}`); await refreshDoc(h, key); return res.status(200).json({ ok: false, gone: true, error: "這個推播訂閱已經失效，請重新開啟推播" }); }
       return res.status(200).json({ ok: true, sent: !!r?.ok });
     }
     if (op === "wptest") {

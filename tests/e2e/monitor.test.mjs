@@ -114,3 +114,68 @@ test("網址 #monitor 打開盤中監控；自訂過分頁順序（沒有盤中�
   assert.deepEqual(await f.evaluate(() => store.get("watch:tabcfg")), { order: ["money", "today", "earn"], hide: [] });
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("盤中監控：同時段量能異常（近 20 日 5 分 K 當平常量），只記錄不推播 390", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
+  const hist = [];
+  await ctx.route("**/api/quote**", r => { const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, source: "t", today: TODAY, quotes: codes.map(c => ({ code: c, name: "股" + c, price: 101, prev: 100, chg: 1, chgPct: 1, vol: c === "2330" ? 2000 : 100, date: TODAY, time: "09:20:00" })) }) }); });
+  await ctx.route("**/api/intraday**", r => { const u = new URL(r.request().url()), c = u.searchParams.get("code"); hist.push([c, u.searchParams.get("tf"), u.searchParams.get("before"), u.searchParams.get("src")]);
+    const bars = []; for (let k = 1; k <= 20; k++) { const d = `2026-09-${String(k).padStart(2, "0")}`; for (const [t, v] of [["09:00", 100], ["09:05", 100], ["09:10", 100], ["09:15", 100]]) bars.push({ d, t, o: 1, h: 1, l: 1, c: 1, v }); }
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, bars }) }); });
+  await setup(p, `${TODAY}T09:20:30+08:00`);
+  await p.evaluate(() => { W.groups[0].list = ["9999"]; });
+  await p.evaluate(() => monTick());
+  assert.ok(hist.length <= 4 && hist.every(([, tf, b, src]) => tf === "5" && b === "2026-10-26" && src === "fugle"), `每輪最多 4 檔、5 分 K、今天以前、富果（含集合競價，#376）：${JSON.stringify(hist)}`);
+  const E = await p.evaluate(() => monE("2026-10-26"));
+  const v = E["2026-10-26:VOL:2330:up"]; assert.ok(v, JSON.stringify(Object.keys(E)));
+  assert.deepEqual([v.level, v.sev, v.ratio], [2, "watch", 5], "2000 ÷ 平常量 400 ＝ 5 倍"); assert.equal(E["2026-10-26:VOL:9999:up"], undefined, "100 張不到平常量");
+  assert.deepEqual(await p.evaluate(() => __notes), [], "量能事件不推播");
+  await p.evaluate(() => monTick()); assert.equal(hist.length, 2, "平常量一天只抓一次");
+  await p.evaluate(() => setLt("mon")); await p.waitForSelector("#lx .mon-ev");
+  assert.match(await p.textContent("#lx .mon-list"), /庫存 股2330 量能異常：同時段 5\.0 倍/);
+});
+for (const width of [390, 1280]) test(`盤中監控：近 20 天與盤後驗證（用日 K 收盤） ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 }); await quotes(ctx);
+  const kreq = [];
+  await ctx.route("**/api/kline**", r => { const c = new URL(r.request().url()).searchParams.get("code"); kreq.push(c);
+    const bars = c === "2330" ? [["2026-10-23", 100], ["2026-10-26", 109]] : c === "9999" ? [["2026-10-23", 100], ["2026-10-26", 101]] : [["2026-10-23", 100]];
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: bars.map(([d, c]) => ({ d, o: c, h: c, l: c, c, v: 1 })) }) }); });
+  await setup(p, `${TODAY}T14:00:00+08:00`);
+  const before = await p.evaluate(() => {
+    const ev = (id, type, code, dir, px, pct, sev) => ({ id, type, code, dir, level: 1, sev, title: `${code} 事件`, msg: "m", px, pct, first: Date.parse("2026-10-26T10:00:00+08:00"), last: Date.parse("2026-10-26T10:00:00+08:00"), state: "open", snaps: [{ at: 0, px, pct }], notified: [] });
+    store.set("watch:mon:v1:2026-10-26", { v: 1, ev: { a: ev("a", "SYM", "2330", "up", 108, 8, "alert"), b: ev("b", "SYM", "9999", "dn", 93, -7, "alert"), c: { ...ev("c", "RULE", "1101", "", null, null, "watch"), snaps: [] } } });
+    store.set("watch:mon:v1:2026-10-23", { v: 1, ev: {} });
+    W.monE = null; W.monView = "hist"; setLt("mon"); return localStorage.getItem("kline:watch:mon:v1:2026-10-23"); });
+  await p.waitForFunction(() => /已驗證 2/.test(document.querySelector("#lx")?.innerText || ""), null, { timeout: 15000 });
+  const t = await p.textContent("#lx");
+  assert.match(t, /盤後：延續 \+9\.00%/, "2330 漲 8% 觸發，收 109（比觸發價高）"); assert.match(t, /盤後：反轉 \+1\.00%/, "9999 跌 7% 觸發，收在昨收之上");
+  assert.match(t, /10\/23[\s\S]*0 件/); assert.ok(!kreq.includes("1101"), "提醒事件不抓日 K");
+  const E = await p.evaluate(() => store.get("watch:mon:v1:2026-10-26").ev);
+  assert.equal(E.a.verify.res, "cont"); assert.equal(E.b.verify.res, "rev"); assert.equal(E.c.verify, undefined, "提醒不驗證");
+  assert.equal(await p.evaluate(() => localStorage.getItem("kline:watch:mon:v1:2026-10-23")), before, "沒事件的日子不改");
+  // 點事件看詳情：有盤後驗證段落
+  await p.click('#lx [data-mon-d="2026-10-26"]'); await p.waitForSelector("#sheet:not([hidden])");
+  assert.match(await p.textContent("#sheet"), /盤後驗證[\s\S]*收盤 109/);
+  // 切回今天
+  await p.evaluate(() => closeSheet?.()); await p.click('#lx [data-monv="today"]'); assert.ok(await p.$("#lx .mon-list .mon-v"), "今天的列表也標出驗證結果");
+  assert.ok(await noHOverflow(p)); await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("盤後驗證（Codex 審查 #369 P2）：第一次日 K 還沒有那天，按「重新驗證」會重抓，抓到就驗證 1280", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 }); await quotes(ctx);
+  let ready = false, n = 0;
+  await ctx.route("**/api/kline**", r => { n++; const bars = ready ? [["2026-10-23", 100], ["2026-10-26", 109]] : [["2026-10-23", 100]];
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: bars.map(([d, c]) => ({ d, o: c, h: c, l: c, c, v: 1 })) }) }); });
+  await setup(p, `${TODAY}T14:00:00+08:00`);
+  await p.evaluate(() => {
+    const e = { id: "a", type: "SYM", code: "2330", dir: "up", level: 1, sev: "alert", title: "2330 事件", msg: "m", px: 108, pct: 8, first: Date.parse("2026-10-26T10:00:00+08:00"), last: Date.parse("2026-10-26T10:00:00+08:00"), state: "open", snaps: [{ at: 0, px: 108, pct: 8 }], notified: [] };
+    store.set("watch:mon:v1:2026-10-26", { v: 1, ev: { a: e } }); W.monE = null; W.monK = null; W.monV = null; W.monView = "hist"; setLt("mon"); });
+  await p.waitForFunction(() => W.monV && !W.monV.busy, null, { timeout: 15000 }).catch(async e => { throw new Error(e.message + " | " + JSON.stringify(await p.evaluate(() => ({ V: W.monV, lt: W.lt, view: W.monView, txt: $("#lx").innerText.slice(0, 200) })))); });
+  assert.equal(await p.evaluate(() => store.get("watch:mon:v1:2026-10-26").ev.a.verify), undefined, "日 K 還沒有那天：先不驗證");
+  const n1 = n; ready = true;
+  await p.evaluate(() => document.querySelector("#lx [data-monvr]").click());
+  await p.waitForFunction(() => store.get("watch:mon:v1:2026-10-26").ev.a.verify, null, { timeout: 15000 });
+  assert.ok(n > n1, "重新驗證有重抓日 K"); assert.equal(await p.evaluate(() => store.get("watch:mon:v1:2026-10-26").ev.a.verify.res), "cont");
+  await ctx.close(); assert.deepEqual(errs, []);
+});

@@ -131,6 +131,62 @@ test("漲跌家數排程：只拿到上市（上櫃還沒出來）時不算完�
   tw.set("6488", { market: "上櫃", pct: 2 });
   assert.equal(full(countDay(tw)), true, "上市、上櫃都有：完整");
 });
+test("明日觀察清單：下一交易日行事曆＞盤中警示＞大漲跌＞事件；只列自選與庫存；跳過休市日", () => {
+  const E = engine(), { tdNextTrade } = E.B, tdTomorrow = o => JSON.parse(JSON.stringify(E.B.tdTomorrow(o))); // vm 裡的陣列換成這邊的，deepEqual 才比得了
+  const L = tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: ["2330", "2317"], mine: ["2454", "3008"],
+    pct: c => ({ 2330: 1, 2317: -6, 2454: 3.2, 3008: 0.5, 9999: 9 })[c],
+    cal: { rows: [{ code: "3008", date: "2026-10-27", kind: "除息" }, { code: "9999", date: "2026-10-27" }, { code: "2454", date: "2026-10-28" }], conf: [{ code: "2330", date: "2026-10-27" }] },
+    mon: [{ type: "SYM", code: "2317", sev: "alert", title: "庫存 股2317 跌超過 7%", verify: { res: "rev" } }, { type: "IDX", code: "T00", sev: "watch", title: "加權" }],
+    ev: [{ code: "2454", kind: "rev" }, { code: "2330", kind: "etf" }] });
+  // 照畫面寫的順序：行事曆（2330 法說會、3008 除息）＞盤中警示（2317）＞其他（2454）；分數加總不會越級（Codex 審查 #370 P2）
+  assert.deepEqual(L.map(r => r.code), ["2330", "3008", "2317", "2454"], "9999 不在自選庫存；3008 只有自選");
+  assert.deepEqual(L[2].why, ["盤中跌超過 7%，收盤反轉", "今天 -6.0%"]); assert.deepEqual(L[0].why, ["10/27 法說會"]); assert.equal(L[0].hold, true);
+  // 同分時也照類型：只有行事曆的 9910 排在只有盤中警示的 1101 前面（以前同為 3 分，會照代號排成 1101 在前）
+  assert.deepEqual(tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: [], mine: ["1101", "9910"], pct: () => 0, cal: { rows: [{ code: "9910", date: "2026-10-27", kind: "除息" }] }, mon: [{ type: "SYM", code: "1101", sev: "alert", title: "自選 1101 漲超過 7%" }] }).map(r => r.code), ["9910", "1101"]);
+  assert.deepEqual(L[3].why, ["今天 +3.2%", "月營收公布"], "後天的事件不算、ETF 換股不算");
+  assert.deepEqual(tdTomorrow({ today: "2026-10-26", t1: "2026-10-27", hold: [], mine: ["2330"], pct: () => 1 }), []);
+  assert.equal(tdNextTrade("2026-10-23"), "2026-10-26", "週五的下一交易日是週一");
+  // 開盤前報價還是上一個交易日的收盤：寫成「11/27 +5.2%」，不寫「今天」（Antigravity 驗證 #370 P2）
+  assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-27" }) })[0].why, ["11/27 +5.2%"]);
+  assert.deepEqual(tdTomorrow({ today: "2026-11-30", t1: "2026-12-01", hold: ["1235"], mine: [], pct: () => ({ v: 5.2, d: "2026-11-30" }) })[0].why, ["今天 +5.2%"]);
+});
+test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少不算區間", () => {
+  const { adrPrem, adrPremHist } = engine().B;
+  assert.ok(Math.abs(adrPrem(190, 31.2, 1000) - 0.1856) < 1e-9); assert.equal(adrPrem(190, 0, 1000), null); assert.equal(adrPrem(null, 31.2, 1000), null);
+  const ds = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10)), K = f => ds.map((d, i) => ({ d, c: f(i) }));
+  // 匯率只有偶數日：奇數日沿用前一天的匯率；第一天之前沒有匯率的不算
+  const fx = K(i => 30 + i).filter((_, i) => i % 2 === 0), R = adrPremHist(K(() => 100), fx, K(() => 600));
+  assert.equal(R.n, 70); assert.ok(Math.abs(R.last[1] - (100 * (30 + 68) / 5 / 600 - 1)) < 1e-9, "最後一天（奇數）用前一天的匯率");
+  assert.ok(R.lo <= R.med && R.med <= R.hi); assert.equal(R.pct, 1, "沒給目前值就用最後一天");
+  assert.ok(adrPremHist(K(() => 100), K(() => 30), K(() => 600).slice(0, 40)).short, "少於 60 天不算區間");
+  assert.equal(adrPremHist(K(() => 100), K(() => 30), K(() => 600), -1).pct, 0, "目前值比整年都低");
+  // 匯率斷更（Codex 審查 #368 P2）：匯率只有前 10 天，之後最多沿用 7 個日曆天，再之後的日子不算
+  const Rs = adrPremHist(K(() => 100), K(() => 30).slice(0, 10), K(() => 600));
+  assert.equal(Rs.short, true); assert.equal(Rs.n, 17, "第 1～10 天＋沿用 7 天"); assert.equal(Rs.fxStale, 53, "其餘 53 天匯率太舊，不算");
+});
+test("證交稅依賣出日期（#356）：債券 ETF 停徵期間內 0、期間外 0.1%；股票、ETF 不看日期；舊的數字稅率不變", () => {
+  const E = engine(), F = E.TAX_BOND_FREE;
+  assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0.001, 0.001, 0.001, 0], "期間內、期間後、期間前、分 K 帶時間、沒給日期");
+  assert.deepEqual([E.taxOf("0050", "2027-01-04"), E.taxOf("2330", "2027-01-04")], [0.001, undefined]);
+  assert.deepEqual([E.taxAt("2330")("2027-01-04"), E.taxAt("00679B")("2026-06-01"), E.taxAt(undefined)("2026-06-01")], [0.003, 0, 0.003]);
+  // 回測的 K 棒缺日期／日期格式不對：不當成停徵，保守照 0.1%（Codex 審查 #366 P2）
+  assert.deepEqual([E.taxAt("00679B")(undefined), E.taxAt("00679B")(""), E.taxAt("00679B")("bad"), E.taxAt("0050")(undefined), E.taxAt("2330")(undefined)], [0.001, 0.001, 0.001, 0.001, 0.003]);
+  // 不存在的日期、13 月、尾巴有垃圾字元也不當成停徵；真的日期（可帶時間）、閏年 2/29 照常（Codex 複審 #366 P2）
+  assert.deepEqual(["2026-02-31", "2026-02-29", "2026-13-01", "2026-06-01xyz", "2026-06-01 09:05", "2026-06-01T09:05:00", "2026-06-01T01:05:00.000Z", "2024-02-29"].map(d => E.taxAt("00679B")(d)), [0.001, 0.001, 0.001, 0.001, 0, 0, 0, 0]);
+  // 同一段走勢、同一組訊號：賣在 2026 年底前不課稅，賣在 2027 年起課 0.1%（買進持有的期末賣出也一樣）
+  const bars = ds => ds.map(d => ({ d, o: 100, h: 101, l: 99, c: 100, v: 1 })), S = [{ i: 0, side: "buy" }, { i: 1, side: "sell" }];
+  const D0 = bars(["2026-12-28", "2026-12-29", "2026-12-30"]), D1 = bars(["2026-12-30", "2026-12-31", "2027-01-04"]);
+  const r0 = E.backtest(D0, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") }), r1 = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") });
+  assert.equal(r0.trades[0].xi, 2); assert.equal(r1.trades[0].xi, 2, "隔日開盤成交：賣在第 3 根");
+  const sh = r1.trades[0].sh, fee = Math.max(20, Math.floor(sh * 100 * 0.001425));
+  assert.equal(r0.costs, 2 * fee, "2026-12-30 賣出：只有手續費");
+  assert.equal(r1.costs, 2 * fee + Math.floor(sh * 100 * 0.001), "2027-01-04 賣出：加 0.1% 證交稅");
+  assert.equal(r0.bhEnd - r1.bhEnd, Math.floor(r1.bhShares * 100 * 0.001), "買進持有的期末賣出也依日期");
+  // 數字稅率照舊（含 0），不給就是 0.3%
+  const n = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: 0 }), d = E.backtest(D1, S, { capital: 1e6, lot: 1000 }), f = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: () => 0.003 });
+  assert.equal(n.costs, 2 * fee); assert.equal(d.costs, f.costs); assert.equal(d.costs, 2 * fee + Math.floor(sh * 100 * 0.003));
+  assert.ok(F.from < F.until);
+});
 test("所有策略回測合理性", () => {
   const E = engine(), ids = Object.keys(E.STRAT_DEFS); let n = 0;
   assert.ok(ids.length > 20);
@@ -337,6 +393,24 @@ test("期交所報價日期：夜盤 05:00 前算隔天，週末打開時近全�
   const n = taifexWhen("20261016", "045957", "night"), d = taifexWhen("20261016", "134459", "day");
   assert.deepEqual([n.date, n.sdate], ["2026-10-17", "2026-10-16"]); assert.equal(taifexWhen("20261016", "230000", "night").date, "2026-10-16");
   assert.equal(pickCurrent({ ...d, session: "day" }, { ...n, session: "night" }, "closed").session, "night", "週五夜盤（週六清晨收）比週五日盤新");
+});
+
+test("#393 FIN-03 近全：夜盤還沒開盤的佔位（沒有價格）不能蓋掉有價格的日盤；沒成交時漲跌不回 0", async () => {
+  const { pickCurrent, parseTaifexList } = await import("../api/_lib/futures.js");
+  const day = { session: "day", price: 2564.1, date: "2026-11-30", at: Date.parse("2026-11-30T13:44:59+08:00") };
+  const ph = { session: "night", price: null, chg: null, date: "2026-12-01", at: Date.parse("2026-12-01T00:00:00+08:00") };
+  assert.equal(pickCurrent(day, ph, "closed"), day, "收盤後空檔：用日盤");
+  assert.equal(pickCurrent(day, ph, "night"), day, "夜盤剛開、還沒成交：先用日盤");
+  const live = { ...ph, price: 2570, at: Date.parse("2026-11-30T15:00:05+08:00"), date: "2026-11-30" };
+  assert.equal(pickCurrent(day, live, "night"), live, "夜盤有成交就用夜盤");
+  assert.equal(pickCurrent(day, live, "closed"), live, "都收盤時取時間比較晚、有價格的那一盤");
+  assert.equal(pickCurrent({ ...day, price: null }, live, "day"), live, "日盤沒價格時用有價格的夜盤");
+  assert.equal(pickCurrent(null, ph, "closed"), ph, "只有佔位時照舊回傳（畫面顯示沒有報價）");
+  const L = n => ({ RtData: { QuoteList: [{ SymbolID: "EXFL6-M", CLastPrice: n, CRefPrice: "2564.1", CDiff: "0", CDiffRate: "0", CDate: "20261130", CTime: "150000", CTotalVolume: "0" }] } });
+  const q = parseTaifexList(L(""), "EXFL6", "night", "EXF");
+  assert.deepEqual([q.price, q.chg, q.chgPct], [null, null, null], "沒成交時漲跌是 null，不是 0");
+  const q2 = parseTaifexList(L("2570"), "EXFL6", "night", "EXF");
+  assert.deepEqual([q2.price, q2.chg], [2570, 5.9]);
 });
 
 test("台指期 1 分 K 存檔：依盤別分組（夜盤跨午夜算同一盤）", async () => {
@@ -1956,6 +2030,54 @@ function m2World({ users: U, hol = M2_HOL, px: P } = {}) {
   return W;
 }
 
+test("盤中監控 同時段量能：近 20 日同時間累積量中位數、09:15 前與冷門股不判斷、3 倍注意 5 倍升級、不推播", () => {
+  const { monVolBase, monVolRatio, monScan, monShouldNotify } = engine().M, J = x => JSON.parse(JSON.stringify(x));
+  // 22 天，每天 09:00、09:05、09:10、09:15 四根 5 分 K，量 100／50／50／k×10（k＝天數序號）；最後一天少了 09:00 那根（不算）
+  const bars = []; for (let k = 1; k <= 22; k++) { const d = `2026-10-${String(k).padStart(2, "0")}`; [["09:00", 100], ["09:05", 50], ["09:10", 50], ["09:15", k * 10]].forEach(([t, v], i) => { if (!(k === 22 && i === 0)) bars.push({ d, t, v }); }); }
+  const B = monVolBase(bars); assert.equal(B.n, 20, "先排除開盤沒資料的第 22 天，再取最近 20 個有效交易日（第 2～21 天；Codex 審查 #373 P2）");
+  assert.deepEqual(J(B.S), { "09:05": 100, "09:10": 150, "09:15": 200, "09:20": 315 }, "09:20 的累積量＝200 ＋ k×10，第 2～21 天（20 天）的中位數是第 11、12 天的平均 → 315");
+  assert.equal(monVolRatio(B, 900, "09:14:59"), null, "09:15 以前不判斷");
+  assert.deepEqual(J(monVolRatio(B, 600, "09:17:30")), { ratio: 3, base: 200, at: "09:15", n: 20 });
+  assert.equal(monVolRatio({ n: 20, S: { "09:15": 150 } }, 900, "09:20"), null, "平常量不到 200 張不判斷");
+  assert.equal(monVolBase(bars.slice(0, 12)), null, "不到 5 天不算");
+  // 有盤前 08:55 但缺 09:00 的日子不是有效開盤日，不佔 20 天的名額（Codex 複審 #373 P2）
+  const pre = bars.map(b => (b.d === "2026-10-21" && b.t === "09:00" ? { ...b, t: "08:55" } : b)), P = monVolBase(pre);
+  assert.equal(P.n, 20, "排除第 21 天後往前補第 1 天"); assert.deepEqual([P.N["09:05"], P.N["09:20"]], [20, 20]);
+  // 缺中間的 5 分 K（Codex 審查 #373 P2）：第 21 天只剩 09:00、09:15，這天只列入 09:05 的平常量，09:10 以後不列入（不當成 0 量）
+  const gap = bars.filter(b => !(b.d === "2026-10-21" && (b.t === "09:05" || b.t === "09:10"))), G = monVolBase(gap);
+  // #376：09:00 那根量是 0（Yahoo 不含開盤集合競價）的日子不列入，往前補一天；量是 null（缺量）當成缺 K 棒，不當 0 量
+  const z0 = monVolBase(bars.map(b => (b.d === "2026-10-21" && b.t === "09:00" ? { ...b, v: 0 } : b)));
+  assert.equal(z0.n, 20, "09:00 量 0 的第 21 天不算，往前補第 1 天"); assert.deepEqual([z0.N["09:05"], z0.S["09:05"]], [20, 100]);
+  const nv = monVolBase(bars.map(b => (b.d === "2026-10-21" && b.t === "09:05" ? { ...b, v: null } : b)));
+  assert.deepEqual([nv.N["09:05"], nv.N["09:10"]], [20, 19], "09:05 缺量的那天只列入 09:05（09:00 那根）的平常量");
+  assert.equal(G.n, 20); assert.equal(G.S["09:05"], 100); assert.deepEqual([G.N["09:05"], G.N["09:20"]], [20, 19], "每個時間點實際用了幾天"); assert.equal(G.S["09:20"], 310, "09:20 只用第 2～20 天（19 天）→ 中位數第 11 天 310，不被缺漏那天（只剩 09:00、09:15 的 k=21）拉低");
+  const today = "2026-10-26", now = Date.parse("2026-10-26T09:20:30+08:00"), q = (code, vol) => ({ code, price: 101, prev: 100, chgPct: 1, vol, date: today, time: "09:20:00" });
+  const Q = new Map([["T00", { ...q("T00"), price: 100, chgPct: 0 }], ["2330", q("2330", 1000)], ["2317", q("2317", 1800)], ["1101", q("1101", 300)]]);
+  const ev = monScan(Q, { today, now, codes: [{ c: "2330", hold: true }, { c: "2317", hold: false }, { c: "1101", hold: false }], vb: { 2330: B, 2317: B } });
+  const by = Object.fromEntries(ev.map(e => [e.id, e]));
+  assert.deepEqual(Object.keys(by).sort(), ["2026-10-26:VOL:2317:up", "2026-10-26:VOL:2330:up"], "1101 沒有平常量不判斷");
+  assert.deepEqual([by["2026-10-26:VOL:2330:up"].level, by["2026-10-26:VOL:2330:up"].sev, by["2026-10-26:VOL:2317:up"].level, by["2026-10-26:VOL:2317:up"].sev], [1, "info", 2, "watch"], "1000÷315≈3.2 倍、1800÷315≈5.7 倍");
+  assert.match(by["2026-10-26:VOL:2330:up"].msg, /到 09:20 累積 1,000 張，近 20 日同時段中位數 315 張/);
+  assert.equal(monShouldNotify(by["2026-10-26:VOL:2317:up"], {}, now), false, "量能事件只記錄、不推播");
+  assert.equal(monScan(Q, { today, now, codes: [{ c: "2330", hold: true }] }).length, 0, "沒有平常量（伺服器巡檢）就不判斷量能");
+});
+test("盤中監控 盤後驗證：延續、回吐、反轉；關鍵價位守住、收回；提醒不驗證；統計樣本太少不算比例", () => {
+  const { monVerify, monVerifyDay, monStats } = engine().M;
+  // 個股漲 8% 觸發（觸發價 108、昨收 100）
+  const up = { type: "SYM", code: "2330", dir: "up", snaps: [{ px: 108, pct: 8 }] }, dn = { type: "IDX", code: "T00", dir: "dn", snaps: [{ px: 98, pct: -2 }] };
+  assert.deepEqual([110, 108, 103, 99].map(c => monVerify(up, c).res), ["cont", "cont", "fade", "rev"]);
+  assert.equal(monVerify(up, 103).pct, 3, "收盤漲跌幅用換算的昨收");
+  assert.deepEqual([97, 98, 99, 101].map(c => monVerify(dn, c).res), ["cont", "cont", "fade", "rev"]);
+  const lv = { type: "LEVEL", code: "T00", dir: "dn", lv: 23000, title: "加權跌破支撐（推估價位 23,000）" }, old = { ...lv, lv: undefined };
+  assert.deepEqual([monVerify(lv, 22950).res, monVerify(lv, 23050).res, monVerify(old, 22950).res], ["hold", "fail", "hold"], "舊事件沒有 lv：從標題讀價位");
+  assert.equal(monVerify({ type: "RULE", code: "2330" }, 100), null); assert.equal(monVerify(up, 0), null); assert.equal(monVerify({ type: "SYM", dir: "up", snaps: [] }, 100), null);
+  const E = { a: { ...up, id: "a" }, b: { ...dn, id: "b" }, c: { type: "RULE", code: "2330", id: "c" } };
+  assert.equal(monVerifyDay(E, { 2330: 99 }, 1), 1, "沒有收盤的不驗證"); assert.equal(E.a.verify.res, "rev"); assert.equal(E.b.verify, undefined);
+  assert.equal(monVerifyDay(E, { 2330: 120, T00: 97 }, 2), 1, "已驗證的不重算"); assert.equal(E.a.verify.res, "rev");
+  const S = monStats([{ d: "2026-10-26", E }]); assert.equal(S.n, 3); assert.equal(S.T.SYM.rev, 1); assert.equal(S.revRate.SYM, null, "少於 5 件不算比例");
+  const many = Object.fromEntries([99, 99, 110, 103, 110].map((c, i) => [i, { ...up, verify: monVerify(up, c) }]));
+  assert.equal(monStats([{ E: many }]).revRate.SYM, 0.4);
+});
 test("盤中監控 M2：推播範圍、重跑不重複、升級、只通知持有的人、Telegram 失敗後重試、來源失敗、公開資料不含使用者", async () => {
   const t0 = at8("2026-10-26T10:00:30");
   // 推播清單：盤中警示的範圍是庫存台股＋自選台股（範例庫存、美股不算）；沒勾就沒有
@@ -2308,6 +2430,57 @@ test("P1-02 flows.js：法人缺值的股票金額是 null，板塊加總只算�
   const S = g("flowStocks")(M); assert.equal(S.find(x => x.code === "2317").mult, null);
   assert.equal(g("flowFmt")(null), "—"); assert.equal(g("flowFmt")(NaN), "—"); assert.equal(g("flowFmt")(0), "+0.0億");
   assert.ok(Number.isFinite(g("flowMood")(M).net), "情緒的淨買超不會變 NaN");
+});
+
+test("#393 SEC-01 Podcast POST act=sum 整集音檔：要有上傳時的憑證；檔案網址由伺服器組、只刪驗證過的那個檔（mock fetch，不呼叫 Gemini）", async () => {
+  const P = await import("../api/_lib/podcast.js");
+  const save = process.env.GEMINI_API_KEY, realFetch = globalThis.fetch, calls = [];
+  process.env.GEMINI_API_KEY = "test-only-fake-key";
+  globalThis.fetch = async (url, o = {}) => { url = String(url); calls.push([o.method || "GET", url, String(o.body || "")]); if (!url.startsWith("https://generativelanguage.googleapis.com/")) throw new Error("不該連其他網站：" + url);
+    if (url.includes(":generateContent")) return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ tldr: "重點", points: ["一", "二"], topics: [], calls: [] }) }] } }] }) };
+    if ((o.method || "GET") === "GET" && /\/v1beta\/files\/[a-z0-9]+$/.test(url)) return meta === "down" ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ name: "files/abc123", mimeType: meta }) };
+    return { ok: true, status: 200, json: async () => ({}) }; };
+  let meta = "audio/mp4";
+  const call = async body => { let code = 200, out; await P.default({ method: "POST", query: {}, body: { title: "t", show: "s", desc: "", ...body, act: "sum" }, headers: { "x-real-ip": "198.51.100.30" } }, { status: c => ((code = c), { json: b => (out = b) }), setHeader() {} }); return { code, body: out }; };
+  try {
+    const now = Date.now(), exp = now + P.FILE_TTL, tok = P.fileTok("files/abc123", exp, "test-only-fake-key"), G = "https://generativelanguage.googleapis.com/v1beta/files/";
+    const bad = [
+      [{ uri: G + "victim9", file: "files/victim9", mime: "audio/mpeg" }, "沒有憑證（以前會讀了再刪別人的檔）"],
+      [{ uri: G + "victim9", file: "files/victim9", exp: String(exp), tok }, "拿自己檔案的憑證整理別人的檔案"],
+      [{ uri: G + "abc123", file: "files/abc123", exp: String(exp), tok: tok.slice(0, -2) + "xx" }, "憑證錯"],
+      [{ uri: G + "abc123", file: "files/abc123", exp: String(exp + 1000), tok }, "改到期時間"],
+      [{ uri: G + "abc123", file: "files/abc123", exp: String(now - 1000), tok: P.fileTok("files/abc123", now - 1000, "test-only-fake-key") }, "過期"],
+      [{ uri: G + "abc123" }, "只給 uri"],
+      [{ file: "files/../x", exp: String(exp), tok }, "非法檔名"],
+    ];
+    for (const [b, why] of bad) { const r = await call(b); assert.deepEqual([r.code, r.body.ok], [403, false], why); }
+    assert.equal(calls.length, 0, "沒有權限的請求不會打到 Gemini，也不會刪任何檔");
+    const ok = await call({ uri: G + "victim9", file: "files/abc123", exp: String(exp), tok, mime: "audio/mpeg" });
+    assert.deepEqual([ok.code, ok.body.ok, ok.body.mode, ok.body.tldr], [200, true, "audio", "重點"]);
+    const gen = calls.find(c => c[1].includes(":generateContent")), del = calls.filter(c => c[0] === "DELETE");
+    assert.ok(gen[2].includes(G + "abc123") && !gen[2].includes("victim9"), "整理用的是憑證對應的檔案，不是前端傳的 uri");
+    assert.deepEqual(del.map(c => c[1]), [G + "abc123"], "只刪驗證過的那個檔");
+    assert.ok(gen[2].includes('"mimeType":"audio/mp4"') && !gen[2].includes("text/html"), "MIME 用 Gemini 上傳時記下的類型，不用前端傳的");
+    // MIME（Codex 審查 #394 P2）：前端傳的值不採用；Gemini 說不是音檔就拒絕；查不到檔案資料時只接受清單裡的音檔類型
+    calls.length = 0; const r1 = await call({ file: "files/abc123", exp: String(exp), tok, mime: "text/html" });
+    assert.equal(r1.code, 200); assert.ok(calls.find(c => c[1].includes(":generateContent"))[2].includes('"mimeType":"audio/mp4"'), "前端亂傳 MIME 也照上傳時的類型");
+    meta = "application/pdf"; calls.length = 0; const r2 = await call({ file: "files/abc123", exp: String(exp), tok });
+    assert.deepEqual([r2.code, r2.body.ok, calls.some(c => c[1].includes(":generateContent") || c[0] === "DELETE")], [400, false, false], "不是音檔就不整理、不刪檔");
+    // 查不到 Gemini 檔案資料：停下來，不退回前端傳的 MIME（Codex 重審 #394 P2）
+    meta = "down";
+    for (const mime of ["audio/x-m4a", "text/html", undefined]) {
+      calls.length = 0; const r = await call({ file: "files/abc123", exp: String(exp), tok, mime });
+      assert.deepEqual([r.code, r.body.ok, /讀不到/.test(r.body.error)], [200, false, true], "查不到檔案資料就不整理：" + mime);
+      assert.ok(!calls.some(c => c[1].includes(":generateContent") || c[0] === "DELETE"), "不呼叫 AI、不刪檔：" + mime);
+    }
+    meta = "audio/mp4";
+    delete process.env.GEMINI_API_KEY; calls.length = 0;
+    const nk = await call({ file: "files/abc123", exp: String(exp), tok });
+    assert.deepEqual([nk.body.ok, /GEMINI_API_KEY/.test(nk.body.error), calls.length], [false, true, 0], "沒有金鑰時照舊提示，不打 Gemini");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (save === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = save;
+  }
 });
 
 test("P2-01 Podcast GET act=file：要有上傳時的憑證、檔名驗證、限流、404 與服務暫停（mock fetch，不呼叫 Gemini）", async () => {

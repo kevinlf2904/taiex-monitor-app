@@ -48,12 +48,34 @@ test("sendPush：標頭、成功、訂閱失效（404／410）；deliver：Teleg
   assert.deepEqual(r, { ok: true, gone: false, status: 201 });
   const [u, o] = calls[0]; assert.equal(u, SUB.endpoint); assert.equal(o.headers["Content-Encoding"], "aes128gcm"); assert.equal(o.headers.TTL, "86400"); assert.match(o.headers.Authorization, /^vapid t=/);
   assert.deepEqual(JSON.parse(decrypt(o.body).text), { title: "標題", body: "內容", url: "./" });
+  assert.equal(o.redirect, "manual", "推播服務回 30x 不跟著轉（Codex 審查 #374 P2）");
+  assert.deepEqual(await sendPush(SUB, {}, { fetchImpl: f(302) }), { ok: false, gone: false, status: 302 }, "3xx 當成失敗，不是失效");
   assert.equal((await sendPush(SUB, {}, { fetchImpl: f(410) })).gone, true); assert.equal((await sendPush({ endpoint: "https://evil.example.com/" }, {}, { fetchImpl: f(201) })).gone, true, "不合格的訂閱不送");
-  const store = { "wp:h1": JSON.stringify(SUB) }, kv = async (cmd, k) => (cmd === "GET" ? store[k] ?? null : cmd === "DEL" ? (delete store[k], 1) : null);
+  const store = { "wp:h1": JSON.stringify(SUB) }, kv = async (cmd, k, v) => (cmd === "GET" ? store[k] ?? null : cmd === "DEL" ? (delete store[k], 1) : cmd === "SET" ? ((store[k] = v), "OK") : cmd === "SREM" ? (store.alerts?.delete(v), 1) : null);
   const tgOk = async () => ({}), tgBad = async () => { throw new Error("tg down"); };
   assert.equal(await deliver({ h: "h1", chat: "1", text: "x", tg: tgOk, kv, push: async () => ({ ok: true }) }), 2);
   assert.equal(await deliver({ h: "h1", chat: "1", text: "x", tg: tgBad, kv, push: async () => ({ ok: true }) }), 1, "Telegram 壞了、推播成功也算成功");
   await assert.rejects(deliver({ h: "h1", chat: "1", text: "x", tg: tgBad, kv, push: async () => ({ ok: false, status: 500 }) }), /tg down/, "都失敗才丟錯");
-  assert.equal(await deliver({ h: "h1", chat: null, text: "x", tg: tgOk, kv, push: async () => ({ ok: false, gone: true }) }), 0); assert.equal(store["wp:h1"], undefined, "失效的訂閱刪掉");
+  // 唯一的通道是失效的推播：丟出錯誤（不能回 0 被當成已送出），並刪掉訂閱與提醒索引（Codex 審查 #374 P2）
+  store["alert:h1"] = JSON.stringify({ wp: true }); store.alerts = new Set(["h1"]);
+  await assert.rejects(deliver({ h: "h1", chat: null, text: "x", tg: tgOk, kv, push: async () => ({ ok: false, gone: true }) }), /推播訂閱已失效/);
+  assert.equal(store["wp:h1"], undefined, "失效的訂閱刪掉"); assert.equal(store["alert:h1"], undefined, "沒有 Telegram：提醒設定一起移除"); assert.equal(store.alerts.has("h1"), false, "移出 alerts 清單");
+  // 還綁著 Telegram：Telegram 照送，提醒設定保留但 wp 改成 false
+  store["wp:h3"] = JSON.stringify(SUB); store["alert:h3"] = JSON.stringify({ wp: true, chat: "1" }); store.alerts.add("h3");
+  assert.equal(await deliver({ h: "h3", chat: "1", text: "x", tg: tgOk, kv, push: async () => ({ ok: false, gone: true }) }), 1);
+  assert.equal(store["wp:h3"], undefined); assert.deepEqual(JSON.parse(store["alert:h3"]), { wp: false, chat: "1" }); assert.equal(store.alerts.has("h3"), true);
   assert.equal(await deliver({ h: "h2", chat: null, text: "x", tg: tgOk, kv, push: async () => assert.fail("沒訂閱不送") }), 0);
+});
+
+test("sw.js：推播與通知的網址只開本站（解析後比對 origin），外站與省略協定的網址回首頁（Codex 審查 #374 P2）", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../learner/sw.js", import.meta.url), "utf8"), m = src.match(/const siteUrl = [^\n]+;/);
+  assert.ok(m, "sw.js 要有 siteUrl");
+  const self = { registration: { scope: "https://kline.example.test/learner/" }, location: { origin: "https://kline.example.test" } };
+  const siteUrl = new Function("self", `${m[0]}; return siteUrl;`)(self);
+  assert.equal(siteUrl("./watch.html#monitor"), "https://kline.example.test/learner/watch.html#monitor");
+  assert.equal(siteUrl("/learner/watch.html"), "https://kline.example.test/learner/watch.html");
+  for (const bad of ["//evil.example.com/x", "https://evil.example.com/", "javascript:alert(1)", "data:text/html,x", "http://kline.example.test/", "", null, 42]) assert.equal(siteUrl(bad), "./", String(bad));
+  assert.match(src, /addEventListener\("push"[\s\S]*?siteUrl\(m\.url\)/, "push 事件用 siteUrl");
+  assert.match(src, /addEventListener\("notificationclick"[\s\S]*?siteUrl\(raw\)/, "點通知時再驗一次");
 });
