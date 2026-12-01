@@ -71,7 +71,7 @@ export function txoSummary(rows, n = 2, span = 15) {
 }
 const twD = d => new Date(Date.parse(d + "T00:00:00Z")).toISOString().slice(0, 10).replace(/-/g, "/");
 async function txoFetch(today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)) {
-  for (let i = 0; i < 6; i++) { // 今天還沒公布（或假日）就往前找，最多 6 天
+  for (let i = 0; i < 12; i++) { // 今天還沒公布（或假日）就往前找，最多 12 天（春節連假也找得到上一個交易日；ChatGPT 審查 #372 P3）
     const d = new Date(Date.parse(today + "T00:00:00Z") - i * 864e5).toISOString().slice(0, 10); if ([0, 6].includes(new Date(d + "T00:00:00Z").getUTCDay())) continue;
     const body = new URLSearchParams({ down_type: "1", commodity_id: "TXO", commodity_id2: "", queryStartDate: twD(d), queryEndDate: twD(d) });
     const r = await fetch("https://www.taifex.com.tw/cht/3/optDataDown", { method: "POST", headers: { ...UA, Accept: "text/csv,*/*", "Content-Type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(30000) });
@@ -83,8 +83,9 @@ async function txoFetch(today = new Date(Date.now() + 8 * 3600e3).toISOString().
   return null;
 }
 
-export async function main() {
-  let old = {}; try { old = JSON.parse(await readFile(OUT, "utf8")); } catch {}
+// out、txoFn 給測試換掉（不寫正式檔、不連期交所）
+export async function main({ out = OUT, txoFn = txoFetch } = {}) {
+  let old = {}; try { old = JSON.parse(await readFile(out, "utf8")); } catch {}
   const lend = {}, dt = {}, notes = [], used = []; let date = null;
   for (const [mk, base, sw] of SRC) {
     let S = null; try { S = await get(sw); } catch (e) { notes.push(`${mk} swagger：${e.message}`); continue; }
@@ -119,13 +120,14 @@ export async function main() {
   catch (e) { notes.push(`期交所：${e.message}`); }
   pcr = pcr.sort((a, b) => a[0].localeCompare(b[0])).slice(-120);
   // 臺指選擇權未平倉分佈：拿不到就沿用上一次的（畫面會顯示資料日）
-  let txo = old.txo || null;
-  try { const T = await txoFetch(); if (T?.exps?.length) { txo = T; used.push(`期交所 TXO 未平倉（${T.date}）`); } else notes.push("期交所 TXO：最近 6 天沒有資料"); }
+  let txo = old.txo || null, freshTxo = false;
+  try { const T = await txoFn(); if (T?.exps?.length) { txo = T; freshTxo = T.date !== old.txo?.date; used.push(`期交所 TXO 未平倉（${T.date}）`); } else notes.push("期交所 TXO：最近 12 天沒有資料"); }
   catch (e) { notes.push(`期交所 TXO：${e.message}`); }
   if (DUMP) { console.log("整理：借券", Object.keys(lend).length, "當沖", Object.keys(dt).length, "PCR", pcr.slice(-3), "TXO", JSON.stringify(txo?.exps?.map(x => [x.exp, x.mp, x.cOI, x.pOI])), "日期", date, notes); return; }
-  if (!Object.keys(lend).length && !Object.keys(dt).length && !(old.pcr || []).length && !pcr.length) { console.log("::warning::什麼都沒讀到，保留原本的資料：" + notes.join("；")); return; }
-  if (!Object.keys(lend).length && !Object.keys(dt).length && pcr.length === (old.pcr || []).length && old.date) { console.log("::warning::借券、當沖都沒讀到（可能是假日），保留原本的資料：" + notes.join("；")); return; }
-  await writeFile(OUT, JSON.stringify({ updated: new Date().toISOString(), date, sets: used, notes, lend: Object.keys(lend).length ? lend : old.lend || {}, dt: Object.keys(dt).length ? dt : old.dt || {}, pcr, txo }));
+  // 有新的 TXO 就照樣寫檔：借券、當沖、Put/Call 這次都沒讀到時，新的選擇權未平倉不能跟著被丟掉（ChatGPT 審查 #372 P2）
+  if (!freshTxo && !Object.keys(lend).length && !Object.keys(dt).length && !(old.pcr || []).length && !pcr.length) { console.log("::warning::什麼都沒讀到，保留原本的資料：" + notes.join("；")); return; }
+  if (!freshTxo && !Object.keys(lend).length && !Object.keys(dt).length && pcr.length === (old.pcr || []).length && old.date) { console.log("::warning::借券、當沖都沒讀到（可能是假日），保留原本的資料：" + notes.join("；")); return; }
+  await writeFile(out, JSON.stringify({ updated: new Date().toISOString(), date: date || old.date || null, sets: used, notes, lend: Object.keys(lend).length ? lend : old.lend || {}, dt: Object.keys(dt).length ? dt : old.dt || {}, pcr, txo }));
   console.log("完成", used.join("、"), notes.join("；"));
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main().catch(e => { console.error(e); process.exit(1); });
