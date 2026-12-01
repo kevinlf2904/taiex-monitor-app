@@ -9,6 +9,8 @@
 // 每一塊各自抓，失敗的那塊回 null，不影響其他。
 import { getJSON, num } from "./_tw.js";
 import { pickTable } from "./daily.js";
+import { session } from "./quote.js";
+import { holWarm } from "./calendar.js";
 
 const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
 const tpNow = () => new Date(Date.now() + 8 * 3600e3);
@@ -123,16 +125,15 @@ async function futures() {
   } catch { return null; }
 }
 
+// 資料狀態：委買委賣（isOrd）盤中是今天＝live、不是今天＝delayed；其他（融資融券、期貨未平倉）是今天＝confirmed、不是今天＝pending（盤後才公布）
+export const mktDataStatus = (date, { today, open, isOrd = false }) => (date === today ? (isOrd && open ? "live" : "confirmed") : (isOrd && open ? "delayed" : "pending"));
 export default async function handler(req, res) {
   const fetchedAt = new Date().toISOString();
   const today = tpNow().toISOString().slice(0, 10);
-  const h = tpNow().getUTCHours() * 60 + tpNow().getUTCMinutes(), open = tpNow().getUTCDay() % 6 && h >= 540 && h <= 815;
+  holWarm(); // 休市日表：盤中判斷和 /api/quote 的 session() 共用，平日國定假日不算盤中（以前只看星期與時間）
+  const open = session() === "open";
   const [o, m, f] = await Promise.allSettled([orders(), margin(), futures()]);
-  const tag = (v, isOrd = false) => {
-    if (!v) return null;
-    const dataStatus = v.date === today ? (isOrd && open ? "live" : "confirmed") : (isOrd && open ? "delayed" : "pending");
-    return { ...v, fetchedAt, dataStatus };
-  };
+  const tag = (v, isOrd = false) => (v ? { ...v, fetchedAt, dataStatus: mktDataStatus(v.date, { today, open, isOrd }) } : null);
   const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(f.value, false) };
   if (!out.orders && !out.margin && !out.futures) return res.status(200).json({ ok: false, error: "暫時拿不到證交所、期交所的統計資料" });
   res.setHeader("Cache-Control", open ? "s-maxage=60, stale-while-revalidate=120" : "s-maxage=600, stale-while-revalidate=1800");
