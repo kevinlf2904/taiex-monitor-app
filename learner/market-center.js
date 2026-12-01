@@ -21,10 +21,35 @@
     catch { return null; }
   };
 
+  // 休市日清單：W.cal.hol 有資料就用；空陣列（行事曆還沒載入或載入失敗）時退回 TWHOL。
+  // 空陣列在 JS 是 truthy，以前用「W.cal.hol || TWHOL」會選到空陣列，假日被當成交易日（Codex 審查 #388 P2）
+  const holidaysOf = W => {
+    const cal = W?.cal?.hol;
+    if (Array.isArray(cal) && cal.length) return cal;
+    return typeof TWHOL !== "undefined" && TWHOL.set?.size ? [...TWHOL.set].map(date => ({ date })) : [];
+  };
+
+  // 依時段變化的預設分頁（#210 第 2 項）：盤前看全球（美股、期貨）、盤中看總覽（走勢、廣度、族群資金）、
+  // 收盤後到 15:00 看技術攻防（隔日推估）、15:00 以後看資金籌碼（法人資料這時才陸續出來）、休市看全球。
+  // 只在這次打開頁面第一次建立狀態時套用；使用者點了其他分頁就照使用者的（state.auto 變 false），不自動跳走。
+  const PHASE_WS = { pre: ["global", "盤前"], live: ["overview", "盤中"], post: ["technical", "收盤後"], postChips: ["capital", "收盤後"], closed: ["global", "休市"] };
+  function autoWorkspace(W, now = Date.now()) {
+    let sess = null;
+    try {
+      const holidays = holidaysOf(W);
+      sess = typeof sessionStatus === "function" ? sessionStatus(now, { holidays, lastTradeDate: getQuote(W, "T00")?.date }) : null;
+    } catch {}
+    const ph = sess?.session, hm = new Date(now + 8 * 3600e3).toISOString().slice(11, 16);
+    const key = ph === "post" && hm >= "15:00" ? "postChips" : ph;
+    const hit = PHASE_WS[key];
+    return hit ? { workspace: hit[0], phase: hit[1] } : { workspace: "overview", phase: null };
+  }
+
   function ensureState(W) {
     if (!W || typeof W !== "object") return null;
     if (!W.marketCenter || typeof W.marketCenter !== "object") {
-      W.marketCenter = { workspace: "overview", selectedSector: null, selectedStock: null, analysisDate: null };
+      const a = autoWorkspace(W);
+      W.marketCenter = { workspace: a.workspace, auto: !!a.phase, autoPhase: a.phase, selectedSector: null, selectedStock: null, analysisDate: null };
     }
     W.marketCenter.workspace = normalizeWorkspace(W.marketCenter.workspace);
     return W.marketCenter;
@@ -408,7 +433,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
   function readTechnicalLevels(W) {
     try {
       const today = typeof twDay === "function" ? twDay() : todayTW();
-      const holidays = W?.cal?.hol || (typeof TWHOL !== "undefined" && TWHOL.set ? [...TWHOL.set].map(date => ({ date })) : []);
+      const holidays = holidaysOf(W);
       const quote = getQuote(W, "T00");
       const session = typeof sessionStatus === "function"
         ? sessionStatus(Date.now(), { holidays, lastTradeDate: quote?.date })
@@ -602,18 +627,29 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     const title = page.querySelector("[data-mc-title]");
     const description = page.querySelector("[data-mc-description]");
     if (title) title.textContent = active.title;
-    if (description) description.textContent = active.description;
+    if (description) description.textContent = active.description + (state.auto && state.autoPhase ? "（現在是" + state.autoPhase + "，自動先顯示這一頁；點其他分頁就會停留在那裡）" : "");
   }
 
   function activateWorkspace(button) {
     const currentPage = button.closest(".td-page");
     if (!currentPage || !stateRef) return false;
     const workspace = normalizeWorkspace(button.dataset.mcTab);
+    stateRef.auto = false; // 使用者自己選了：之後不再依時段自動切換
     applyWorkspace(currentPage, stateRef, workspace);
     syncGlobalRefreshTimer(runtimeRef, workspace === "global");
     if (workspace === "global") refreshGlobalIfNeeded(runtimeRef);
     button.scrollIntoView?.({ block: "nearest", inline: "nearest", container: "nearest" });
     return true;
+  }
+
+  // 手機分頁列可橫向捲動：預設選到後面的分頁時，只捲分頁列讓它露出來（不捲整頁）
+  function revealSelectedTab(page) {
+    const button = page.querySelector('[data-mc-tab][aria-selected="true"]');
+    const bar = button && button.parentElement;
+    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+    const b = button.getBoundingClientRect(), r = bar.getBoundingClientRect();
+    if (b.left < r.left) bar.scrollLeft -= r.left - b.left;
+    else if (b.right > r.right) bar.scrollLeft += b.right - r.right;
   }
 
   let stateRef = null;
@@ -738,6 +774,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     });
 
     applyWorkspace(page, state, state.workspace);
+    revealSelectedTab(page);
     syncGlobalRefreshTimer(W, state.workspace === "global");
     refreshGlobalIfNeeded(W);
     if (!window.__klMarketCenterClickBound) {
@@ -795,7 +832,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
   // 預期交易日：盤前看前一交易日收盤是正常的（不算過期）；盤中、收盤後要是今天；休市看最近交易日
   function researchInput(W) {
     const today = typeof twDay === "function" ? twDay() : todayTW();
-    const holidays = W?.cal?.hol || (typeof TWHOL !== "undefined" && TWHOL.set ? [...TWHOL.set].map(date => ({ date })) : []);
+    const holidays = holidaysOf(W);
     const tq = getQuote(W, "T00");
     let sess = null; try { sess = typeof sessionStatus === "function" ? sessionStatus(Date.now(), { holidays, lastTradeDate: tq?.date }) : null; } catch {}
     const prev = typeof findLastTradeDate === "function" ? findLastTradeDate(today, holidays) : null, ph = sess?.session || "unknown";
@@ -819,6 +856,8 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
 
   window.KLMarketCenter = Object.freeze({
     researchInput,
+    technicalLevels: readTechnicalLevels, // 看盤頁加權 K 線畫壓力、分水嶺、支撐（#210 第 3 項）
+    autoWorkspace,
     workspaces: WORKSPACES,
     normalizeWorkspace,
     ensureState,

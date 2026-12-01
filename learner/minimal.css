@@ -309,6 +309,21 @@ img.logo { display: block; width: 34px; height: 34px; border-radius: 8px; object
 :root :is(.mc-tab, .deep-tabs button) { background: transparent; border-color: transparent; box-shadow: none; }
 :root :is(.mc-tab[aria-selected="true"], .deep-tabs button[aria-selected="true"], .cx-yr[aria-pressed="true"], .tw-sums > [aria-pressed="true"]) { background: transparent; color: var(--ink); border-color: transparent !important; box-shadow: inset 0 -1.5px 0 var(--gold); font-weight: 500; }
 :root .mc-tab[aria-selected="true"]::after { display: none; }
+/* 庫存區、投資組合、匯入（#308 項目二）：卡片、統計格、說明區塊沒有底色和框線，靠留白分段；
+   各元件的原始樣式在 ledger-ui.js（#pfcss）、pf-stress.js（#stcss）、core.css、watch.html，這裡集中覆蓋（前面加 :root 才蓋得過執行時插入的 <style>） */
+:root :is(.pfcard, .pftile, .lgintro, .lgprev, .lgform, .lgcur, .hdemo, .hdq, .howto, .attrs, .qx-aitxt, .jrules, .yh-det) { background: transparent; border-color: transparent; box-shadow: none; }
+:root .pfcard { padding-left: 0; padding-right: 0; } :root .pftile { padding: 4px 0; }
+/* 健檢清單：拿掉底色，左邊的狀態色條（紅／綠／黃）保留 */
+:root .stlist li { background: transparent; padding-left: 10px; }
+/* 小徽章與標籤（估算、自己填的、已公告／預估、除權息）：不畫外框，用淡底色區分（和 .tag 同一套）；
+   亮色主題 ledger-ui.js 另有 :root[data-theme="light"] #lx :is(…, .pfbadge, .hm-high .linkbtn) 的棕色框（:is 取最重的參數，權重 1,4,0），這裡要更高才蓋得過（Antigravity 驗證 #379） */
+:root:root:root:root #lx :is(.pfbadge, .dvk, .thk), :root :is(.pfbadge, .dvk, .thk) { border-color: transparent; background: var(--surface-2); }
+/* 匯入核對畫面的提示區塊：沒有框線，淡底色保留（是提示，不是卡片） */
+:root .lgimp-banner { border-color: transparent; }
+/* 按鍵維持無框：壓力測試情境鈕、匯入視窗關閉鈕用淡底色區分；選中用金色細底線 */
+:root #lx .stpre .btn { background: var(--surface-2); border-color: transparent; box-shadow: none; }
+:root #lx .stpre .btn[aria-pressed="true"] { border: 1px solid transparent; background: transparent; color: var(--ink); box-shadow: inset 0 -1.5px 0 var(--gold); }
+:root #impSheet .hg-x, :root #impSheet .hg-x:hover { border-color: transparent; }
 
 /* 線條都細一點（全部風格）：圖表、課程示意圖、走勢小圖的折線 */
 svg polyline:not([stroke-width=".8"]) { stroke-width: 1.2px; }
