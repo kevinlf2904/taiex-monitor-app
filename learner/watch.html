@@ -151,7 +151,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .d-kv b { font-family: var(--font-num); font-weight: 500; font-size: 14px; }
 .d-hold { font-family: var(--font-num); font-size: 13.5px; padding: 6px 10px; border-radius: 4px; background: var(--surface-2); }
 .d-act { display: flex; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 480px) { .d-act { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .d-act .btn { min-width: 0; padding: 6px 4px; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } /* 手機：四個按鈕平分一排，「判讀」不會被切掉 */
+@media (max-width: 480px) { .d-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .d-act .btn { min-width: 0; padding: 6px 4px; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } /* 手機：按鈕分 3 欄排（5 個按鈕擠 4 欄時，390px「★ 已在自選」「AI 診斷」會被切掉，tests/e2e/layout-sweep.test.mjs） */
 .back, .dwbtn { display: none; }
 .dtabs { position: sticky; top: 60px; z-index: 5; }
 :root[data-embed="1"] .dtabs { position: static; }
