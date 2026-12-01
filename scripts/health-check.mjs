@@ -57,6 +57,11 @@ export function checkHealth({ now, closed = new Set(), holKnown = true, r }) {
   return P;
 }
 
+// 休市日表能不能用：有今年的資料；或現在是 12 月、證交所已經換成明年的表（2026-12 實測如此）——12 月沒有平日國定假日，只要明年的表就夠
+export function holUsable(hol, now) {
+  const y = +tpDate(now).slice(0, 4), m = +tpDate(now).slice(5, 7), years = new Set((hol || []).map(x => +String(x?.date).slice(0, 4)));
+  return years.has(y) || (m === 12 && years.has(y + 1));
+}
 const SITE = (process.env.SITE_URL || "https://kline-school.vercel.app").replace(/\/$/, "");
 async function get(path) {
   try { const r = await fetch(SITE + path, { headers: { "Cache-Control": "no-cache", "User-Agent": "kline-health-check" }, signal: AbortSignal.timeout(30000) });
@@ -64,7 +69,7 @@ async function get(path) {
 }
 export async function main({ now = new Date(), fetcher = get, log = console.log } = {}) {
   const [cal, mktstats, quote, futures, market] = await Promise.all(["/api/calendar?hol=1", "/api/mktstats", "/api/quote?codes=2330", "/api/futures", "/api/market"].map(p => fetcher(p)));
-  const hol = Array.isArray(cal?.hol) ? cal.hol : [], holKnown = !!cal?.holOk;
+  const hol = Array.isArray(cal?.hol) ? cal.hol : [], holKnown = holUsable(hol, now);
   const closed = new Set(hol.filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`)).map(x => x.date));
   const P = checkHealth({ now, closed, holKnown, r: { mktstats, quote, futures, market } });
   log(`健檢 ${SITE}｜台北 ${tp(now).toISOString().slice(0, 16).replace("T", " ")}｜休市日表${holKnown ? `已取得（${closed.size} 天）` : `沒拿到（跳過日期落後檢查；${cal?.fetchError || `holOk=${cal?.holOk}、${hol.length} 筆、年份 ${[...new Set(hol.map(x => String(x?.date).slice(0, 4)))].join("/")}`}）`}`);

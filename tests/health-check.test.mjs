@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkHealth, expectDate, lastTradeDay, main } from "../scripts/health-check.mjs";
+import { checkHealth, expectDate, lastTradeDay, main, holUsable } from "../scripts/health-check.mjs";
 
 const at = s => new Date(s + "+08:00"); // 台北時間
 const rowsOk = [{ who: "外資", tx: -110584, mtx: 6151 }, { who: "投信", tx: 106311, mtx: -25 }, { who: "自營商", tx: -3889, mtx: -1471 }];
@@ -72,4 +72,12 @@ test("health-check.yml：只讀權限、固定 SHA 的 action、有排程，且�
   for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/);
   const s = readFileSync(new URL("../.github/workflows/sched-alert.yml", import.meta.url), "utf8");
   assert.ok(s.match(/workflows: \[(.*)\]/)[1].split(/,\s*/).includes("health-check"));
+});
+
+test("holUsable：今年的表可用；12 月時證交所換成明年的表也可用；其他月份只有別年的表不可用", () => {
+  const h26 = [{ date: "2026-10-09" }], h27 = [{ date: "2027-01-01" }];
+  assert.equal(holUsable(h26, at("2026-06-01T10:00:00")), true);
+  assert.equal(holUsable(h27, at("2026-12-02T01:00:00")), true, "2026-12 實測：證交所回 2027 的表");
+  assert.equal(holUsable(h27, at("2026-11-30T10:00:00")), false);
+  assert.equal(holUsable([], at("2026-12-02T01:00:00")), false);
 });
