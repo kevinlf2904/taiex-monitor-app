@@ -56,7 +56,13 @@ export function holLoad(hol, now = Date.now()) {
 }
 export function holWarm(now = Date.now()) {
   if (HOL.p || (HOL.set && now - HOL.at < 12 * 3600e3 && HOL.year === new Date(now + 8 * 3600e3).toISOString().slice(0, 4)) || now - HOL.failAt < 600e3) return HOL.p;
-  return (HOL.p = getJSON(HOL_URL, 8000).then(parseHoliday).then(h => { if (!holLoad(h)) HOL.failAt = Date.now(); }).catch(() => { HOL.failAt = Date.now(); }).finally(() => { HOL.p = null; }));
+  return (HOL.p = getJSON(HOL_URL, 8000).then(parseHoliday).then(h => { if (!holLoad(h, now)) HOL.failAt = Date.now(); }).catch(() => { HOL.failAt = Date.now(); }).finally(() => { HOL.p = null; }));
+}
+// 判斷盤別前先等休市日表（最多 ms 毫秒）：只呼叫 holWarm() 不等的話，冷啟動第一次請求時表還沒回來，
+// 平日國定假日會被當成開盤（ChatGPT 審查 #406 P1）。逾時就照舊只看星期與時間，不讓 API 卡住。
+export async function holReady(ms = 1500, now = Date.now()) {
+  const p = holWarm(now); if (!p) return;
+  let t; await Promise.race([p, new Promise(r => { t = setTimeout(r, ms); })]); clearTimeout(t);
 }
 // "closed"：證交所公布休市；"trade"：清單裡沒有今天；"unknown"：還沒拿到清單（週末另外判斷）
 export const holState = iso => (!HOL.set || !String(iso).startsWith(HOL.year) ? "unknown" : HOL.set.has(iso) ? "closed" : "trade");
