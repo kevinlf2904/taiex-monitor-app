@@ -172,7 +172,7 @@ export function inferSplits(rawRows, yRows) {
     else if (Math.abs(q[i][1] / base - 1) < 0.03 || holds(i)) base = q[i][1]; } // 小幅、持續的變動（例如 Yahoo 把配股記成分割）跟著更新基準
   return out;
 }
-async function adjOf(sym, data, splitAdjusted, code, tw) {
+export async function adjOf(sym, data, splitAdjusted, code, tw) { // 也給 scripts/signal-study.mjs 算 0050 還原價（#377）
   const p1 = Math.floor(Date.parse(data[0].d + "T00:00:00Z") / 1000) - 7 * 86400, p2 = Math.floor(Date.parse(data[data.length - 1].d + "T00:00:00Z") / 1000) + 3 * 86400;
   const useOfficial = !splitAdjusted && !!tw;
   const [yj, refs] = await Promise.all([getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?period1=${p1}&period2=${p2}&interval=1d&events=div%2Csplit`).catch(() => null),

@@ -20,6 +20,14 @@ function sigForwardDetail(D, i, n, cost = SIG_COST) {
   }
   return { value: x.c / e.o - 1 - cost };
 }
+// 外部基準（#377）：X＝{ 日期: [開, 收] }。和訊號用同一組日期：第 i+1 根那天的開盤進、第 i+n 根那天的收盤出（只用訊號股的日期對齊，不偷看未來）。
+// TAIEX 是價格指數（不含息、不能直接買，不扣成本）；0050 用還原價（含息），扣 ETF 來回成本（手續費 × 2 ＋ 證交稅 0.1%）。進出場任何一天缺值就不算（不補值）。
+const SIG_ETF_COST = 0.001425 * 2 + 0.001;
+function sigExtRet(X, D, i, n, cost = 0) {
+  if (!X || i + n >= D.length) return null;
+  const a = X[D[i + 1]?.d], b = X[D[i + n]?.d];
+  return sigPos(a?.[0]) && sigPos(b?.[1]) ? b[1] / a[0] - 1 - cost : null;
+}
 function sigForward(D, i, n, cost = SIG_COST) {
   const r = sigForwardDetail(D, i, n, cost); return r.value ?? null;
 }
@@ -76,8 +84,11 @@ function sigStat(A) {
   return { n: A.length, avg: sigR4(A.reduce((x, y) => x + y, 0) / A.length), med: sigR4(q(0.5)), p25: sigR4(q(0.25)), p75: sigR4(q(0.75)), win: sigR4(A.filter(x => x > 1e-9).length / A.length) }; // 1e-9：浮點誤差不算贏
 }
 // stocks: [{ c, n, bars }]、defs: [{ id, group, side, name, desc, hit }] → 每個條件的統計
-function sigStudy(stocks, defs, ind, { ns = SIG_NS, cost = SIG_COST, warm = SIG_WARM, gap = SIG_GAP, minLots = SIG_MIN_LOTS, includeEvents = true } = {}) {
+// ext：{ taiex, etf }（見 sigExtRet；沒給或某個是 null 時那個基準不算，stats[n].ext 對應的是 null）
+function sigStudy(stocks, defs, ind, { ns = SIG_NS, cost = SIG_COST, warm = SIG_WARM, gap = SIG_GAP, minLots = SIG_MIN_LOTS, includeEvents = true, ext = null } = {}) {
+  const XK = ext ? ["taiex", "etf"].filter(k => ext[k]) : [];
   const M = sigMarket(stocks.map(s => s.bars)), T = Object.fromEntries(defs.map(f => [f.id, {
+    xt: Object.fromEntries(XK.map(k => [k, Object.fromEntries(ns.map(n => [n, []]))])),
     r: Object.fromEntries(ns.map(n => [n, []])), pairedR: Object.fromEntries(ns.map(n => [n, []])),
     pairedB: Object.fromEntries(ns.map(n => [n, []])), x: Object.fromEntries(ns.map(n => [n, []])), list: [],
     signal: Object.fromEntries(ns.map(n => [n, { triggered: 0, pending: 0, lock: 0, noExitOrPath: 0, jumpExcl: 0, done: 0 }])),
@@ -98,6 +109,7 @@ function sigStudy(stocks, defs, ind, { ns = SIG_NS, cost = SIG_COST, warm = SIG_
           continue;
         }
         sc.done++; t.r[n].push(fr.value);
+        for (const k of XK) { const v = sigExtRet(ext[k], D, i, n, k === "etf" ? SIG_ETF_COST : 0); if (v != null) t.xt[k][n].push(fr.value - v); }
         const bm = sigBenchDetail(M, D, i, n, minLots, cost), bc = t.bench[n];
         if (!bm) continue;
         bc.events++;
@@ -121,7 +133,7 @@ function sigStudy(stocks, defs, ind, { ns = SIG_NS, cost = SIG_COST, warm = SIG_
         const benchCov = { ...b, covEvents: b.covN, covAvg: b.covN ? sigR4(b.covSum / b.covN) : null, covMin: b.covMin == null ? null : sigR4(b.covMin), covOverall: b.entry ? sigR4(b.done / b.entry) : null };
         delete benchCov.covSum; delete benchCov.covN;
         return [n, q.triggered ? { ...(a || { n: 0, avg: null, med: null, p25: null, p75: null, win: null }), exN: t.x[n].length, pairedAvg: pr?.avg ?? null, benchAvg: pb?.avg ?? null, ex: x?.avg ?? null, exWin: x?.win ?? null,
-          signalAudit: { ...q }, benchCov } : null];
+          signalAudit: { ...q }, benchCov, ...(ext ? { ext: Object.fromEntries(["taiex", "etf"].map(k => { const z = XK.includes(k) ? sigStat(t.xt[k][n]) : null; return [k, z ? { n: z.n, avg: z.avg, win: z.win } : null]; })) } : {}) } : null];
       })),
       hist: [...bins, Infinity].map((b, k) => t.r[nL].filter(v => v < b && (k === 0 || v >= bins[k - 1])).length),
       recent: t.list.sort((a, b) => b[2].localeCompare(a[2])).slice(0, 30) };
@@ -157,8 +169,9 @@ function sgHtml() {
       ${L.map(x => { const s = x.stats?.[n], ok = sgEnough(J, s);
         return `<tr data-sgid="${esc(x.id)}"${x.id === id ? ' class="on"' : ""}><td><button class="linkbtn" data-sgid="${esc(x.id)}">${esc(x.name)}</button>${x.group === "kline" ? ` <small class="note sgside">${x.side === "bear" ? "看空" : "看多"}</small>` : ""}</td><td>${s?.n ?? 0}</td>${ok ? `<td class="${cls(s.avg)}">${qP(s.avg)}</td><td>${sgWin(s.win)}</td><td class="${cls(s.ex)}">${qP(s.ex)}</td><td>${sgWin(s.exWin)}</td>` : `<td colspan="4"><span class="note">樣本不足</span></td>`}</tr>`; }).join("")}</tbody></table></div>
     ${T ? `<section class="mk sgdetail"><h3>${esc(T.name)}<span class="note">${T.group === "kline" ? (T.side === "bear" ? "K 線組合・看空型態（反向解讀）" : "K 線組合・看多") : "技術條件"}</span></h3>${T.desc ? `<p class="note">${esc(T.desc)}</p>` : ""}
-      <div class="ctbl"><table class="evtbl"><thead><tr><th>持有</th><th>樣本</th><th>平均報酬</th><th>中位數</th><th>上漲機率</th><th>超額（同池）</th><th>贏同池機率</th></tr></thead><tbody>
-        ${N.map(k => { const s = T.stats?.[k]; return `<tr><td>${k} 天</td><td>${s?.n ?? 0}${s?.exN != null ? `（配對 ${s.exN}）` : ""}</td><td class="${cls(s?.avg)}">${qP(s?.avg)}</td><td class="${cls(s?.med)}">${qP(s?.med)}</td><td>${sgWin(s?.win)}</td><td class="${cls(s?.ex)}">${qP(s?.ex)}</td><td>${sgWin(s?.exWin)}</td></tr>`; }).join("")}</tbody></table></div>
+      <div class="ctbl"><table class="evtbl"><thead><tr><th>持有</th><th>樣本</th><th>平均報酬</th><th>中位數</th><th>上漲機率</th><th>超額（同池）</th><th>贏同池機率</th>${J.ext ? "<th>超額（TAIEX）</th><th>超額（0050）</th>" : ""}</tr></thead><tbody>
+        ${N.map(k => { const s = T.stats?.[k], xt = s?.ext, xc = v => (v?.n ? `<td class="${cls(v.avg)}">${qP(v.avg)}<small class="note">（贏 ${sgWin(v.win)}・${v.n} 筆）</small></td>` : "<td>—</td>"); return `<tr><td>${k} 天</td><td>${s?.n ?? 0}${s?.exN != null ? `（配對 ${s.exN}）` : ""}</td><td class="${cls(s?.avg)}">${qP(s?.avg)}</td><td class="${cls(s?.med)}">${qP(s?.med)}</td><td>${sgWin(s?.win)}</td><td class="${cls(s?.ex)}">${qP(s?.ex)}</td><td>${sgWin(s?.exWin)}</td>${J.ext ? xc(xt?.taiex) + xc(xt?.etf) : ""}</tr>`; }).join("")}</tbody></table></div>
+      ${J.ext ? `<p class="note">外部基準（和訊號同一個進出場日期，任一天缺值就不算）：${[["taiex", "TAIEX"], ["etf", "0050"]].map(([k, nm]) => { const e = J.ext[k]; return e?.ok ? esc(e.basis) : `${nm}：這次沒有抓到資料${e?.err ? `（${esc(e.err)}）` : ""}`; }).join("；")}。TAIEX 只含上市股票，訊號含上市櫃；TAIEX 不能直接買，0050 是可以直接買的被動選擇。</p>` : ""}
       ${sgEnough(J, T.stats?.[last]) ? "" : `<p class="note">樣本少於 ${J.minN || SIG_MIN_N} 筆，結果容易被少數股票左右，只能當參考。</p>`}
       ${N.map(k => { const s = T.stats?.[k], v = s?.benchCov, q = s?.signalAudit; if (!v && !q) return "";
         const parts = [];
