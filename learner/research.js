@@ -31,7 +31,8 @@
   function twQuoteStatus(q, expected, session) {
     if (!q || !isNum(q.price)) return "unavailable";
     if (q.estimated) return "estimated";
-    if (expected && day(q.date) && day(q.date) < expected) return "stale";
+    // 沒有日期或日期讀不出來：無法確認是今天的報價，一律當過期（#393 AI-01；以前會被當成即時或收盤）
+    if (expected && (!/^\d{4}-\d{2}-\d{2}$/.test(day(q.date) || "") || day(q.date) < expected)) return "stale";
     if (session === "open") return q.isFallback || q.updateMode === "scheduled" || !/富果|MIS|證交所|twse|fugle/i.test(String(q.source || "")) ? "delayed" : "realtime";
     return "after_hours";
   }
@@ -157,7 +158,7 @@
   // 不可一律排除四位數：成交量 2330 張、指數上漲 2330 點仍須對照資料。
   const SAFE = new Set([20, 60, 120, 240]);
   const STOCK_CODE_PAIRS = [["台積電", "2330"], ["聯發科", "2454"], ["台泥", "1101"], ["鴻海", "2317"], ["廣達", "2382"], ["長榮", "2603"], ["陽明", "2609"], ["元大台灣50", "0050"], ["台灣50", "0050"]];
-  function numbersIn(text) {
+  function numberTokens(text) {
     const t = String(text || "")
       .replace(/\d{4}[-/]\d{1,2}[-/]\d{1,2}/g, " ")
       .replace(/\b\d{1,2}[/]\d{1,2}\b/g, " ")
@@ -170,11 +171,15 @@
       .replace(/[A-Za-z][\w.^=]*\d[\w.^=]*/g, " ");
     let masked = t;
     for (const [name, code] of STOCK_CODE_PAIRS) masked = masked.replace(new RegExp(name + "\\s*[（(]?\\s*" + code + "\\s*[）)]?", "g"), " ");
-    return (masked.match(/-?\d[\d,]*(\.\d+)?/g) || []).map(s => +s.replace(/,/g, "")).filter(n => Number.isFinite(n));
+    return [...masked.matchAll(/-?\d[\d,]*(\.\d+)?/g)].map(m => ({ n: +m[0].replace(/,/g, ""), before: masked.slice(Math.max(0, m.index - 2), m.index), after: masked.slice(m.index + m[0].length, m.index + m[0].length + 4) })).filter(x => Number.isFinite(x.n));
   }
-  function numberOk(n, vals) {
-    const a = Math.abs(n);
-    if ((Number.isInteger(n) && n >= 0 && n <= 10) || SAFE.has(n)) return true;
+  function numbersIn(text) { return numberTokens(text).map(x => x.n); }
+  // 小整數（0～10）與常見週期（20／60／120／240）不用對資料：只在明確是「幾天、幾檔、第幾名」這類計數時才放行（#393 AI-01）。
+  // 以前一律放行，「上漲 5%」「跌 3 點」這種沒有資料依據的數字也會通過。
+  const COUNT_AFTER = /^\s*(?:個?交易日|日|天|週|周|個月|月|年|季|期|個|檔|支|項|根|次|名|大|條|家|位|筆|類|種|段|點鐘)/, COUNT_BEFORE = /(?:第|前|後|近|連)\s*$/;
+  function numberOk(n, vals, ctx) {
+    const a = Math.abs(n), count = !!ctx && (COUNT_AFTER.test(ctx.after || "") || COUNT_BEFORE.test(ctx.before || ""));
+    if (count && ((Number.isInteger(n) && n >= 0 && n <= 10) || SAFE.has(n))) return true;
     return vals.some(v => { const b = Math.abs(v); return Math.abs(a - b) <= Math.max(0.051, b * 0.0005) || Math.abs(a - Math.round(b)) < 1e-9 || Math.abs(a - +b.toFixed(1)) < 1e-9; });
   }
 
@@ -212,7 +217,7 @@
       const txt = [o.text, o.trigger, o.watch, o.invalidation].filter(Boolean).map(String).join(" ");
       const refs = (Array.isArray(o.refs) ? o.refs : []).map(String), bad = refs.filter(r => !ids.has(r)), good = refs.filter(r => ids.has(r));
       if (bad.length) issues.push({ type: "ref", where, refs: bad });
-      const nums = numbersIn(txt).filter(n => !numberOk(n, vals)); if (nums.length) issues.push({ type: "number", where, nums });
+      const nums = numberTokens(txt).filter(x => !numberOk(x.n, vals, x)).map(x => x.n); if (nums.length) issues.push({ type: "number", where, nums });
       const badDirection = directionIssues(txt, good, snap);
       if (badDirection.length) issues.push({ type: "direction", where, conflicts: badDirection });
       return { ...o, refs: good, unverified: !!(nums.length || badDirection.length || (!good.length && where !== "unknowns")), badRefs: bad, badNums: nums, badDirection };
