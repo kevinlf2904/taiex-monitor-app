@@ -110,6 +110,7 @@ function createHarness({ now = null } = {}) {
     arrow: v => (v > 0 ? "▲" : v < 0 ? "▼" : ""),
     esc: s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
     fmtP: p => (p != null ? Number(p).toFixed(1) : "—"),
+    fmtPx: p => c.fmtP(p), // 看盤頁帶代號的價格格式（#399）；這裡只測狀態標籤，交給 fmtP 即可
     nameOf: code => (c.isIdx(code) ? { T00: "加權指數", O00: "櫃買指數", TXF: "台指期近月" }[code] : W.quotes.get(code)?.name || W.names[code] || code),
     curList: () => [],
     mktOf: () => "tw",

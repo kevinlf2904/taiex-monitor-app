@@ -71,15 +71,17 @@ export const STOCK_SETS = [
 // 財報總表：欄位名稱上市是中文、上櫃有些是英文，用關鍵字找
 const kOf = (r, re) => Object.keys(r || {}).find(k => re.test(k)), nOf = v => { const n = parseFloat(String(v ?? "").replace(/[,\s%]/g, "")); return Number.isFinite(n) ? n : null; };
 const r1 = v => (v == null ? null : Math.round(v * 10) / 10), r2 = v => (v == null ? null : Math.round(v * 100) / 100);
+// 換單位（千元→億元）：缺值保持 null（#393 FIN-04；以前 null / 1e5 會變成 0，缺漏的營收、淨利顯示成 0）
+const per = (v, d) => (v == null ? null : v / d);
 export function earnRows({ revL = [], revO = [], epsL = [], epsO = [], pmL = [], pmO = [] }) {
   const M = new Map(), get = (c, n, m) => { if (!M.has(c)) M.set(c, [c, n, "", m, null, null, null, null, null, null, null, null, null, null]); return M.get(c); };
   let ym = "", yq = "";
   for (const [rows, m] of [[revL, "上市"], [revO, "上櫃"]]) { const r0 = rows[0]; if (!r0) continue; const k = { c: kOf(r0, /公司代號|SecuritiesCompanyCode/), n: kOf(r0, /公司名稱|CompanyName/), i: kOf(r0, /產業別|Industry/), ym: kOf(r0, /資料年月/),
       cur: kOf(r0, /當月營收$/), mom: kOf(r0, /上月比較增減/), yoy: kOf(r0, /去年同月增減/), cum: kOf(r0, /前期比較增減/) };
     for (const r of rows) { const c = String(r[k.c] ?? "").trim(); if (!/^\d{4}[A-Z]?$/.test(c)) continue; const x = get(c, String(r[k.n] ?? "").trim(), m); x[2] = String(r[k.i] ?? "").trim();
-      x[4] = r2(nOf(r[k.cur]) / 1e5); x[5] = r1(nOf(r[k.mom])); x[6] = r1(nOf(r[k.yoy])); x[7] = r1(nOf(r[k.cum])); ym = ym || String(r[k.ym] ?? ""); } }
+      x[4] = r2(per(nOf(r[k.cur]), 1e5)); x[5] = r1(nOf(r[k.mom])); x[6] = r1(nOf(r[k.yoy])); x[7] = r1(nOf(r[k.cum])); ym = ym || String(r[k.ym] ?? ""); } }
   for (const rows of [epsL, epsO]) { const r0 = rows[0]; if (!r0) continue; const k = { c: kOf(r0, /公司代號|SecuritiesCompanyCode/), e: kOf(r0, /基本每股盈餘/), rev: kOf(r0, /^營業收入$/), ni: kOf(r0, /稅後淨利/), y: kOf(r0, /^年度$|^Year$/), q: kOf(r0, /季別/), i: kOf(r0, /產業別/) };
-    for (const r of rows) { const x = M.get(String(r[k.c] ?? "").trim()); if (!x) continue; x[8] = r2(nOf(r[k.e])); x[9] = r2(nOf(r[k.rev]) / 1e5); x[10] = r2(nOf(r[k.ni]) / 1e5); if (!x[2] && k.i) x[2] = String(r[k.i] ?? "").trim(); yq = yq || `${r[k.y]}Q${r[k.q]}`; } }
+    for (const r of rows) { const x = M.get(String(r[k.c] ?? "").trim()); if (!x) continue; x[8] = r2(nOf(r[k.e])); x[9] = r2(per(nOf(r[k.rev]), 1e5)); x[10] = r2(per(nOf(r[k.ni]), 1e5)); if (!x[2] && k.i) x[2] = String(r[k.i] ?? "").trim(); yq = yq || `${r[k.y]}Q${r[k.q]}`; } }
   for (const rows of [pmL, pmO]) { const r0 = rows[0]; if (!r0) continue; const k = { c: kOf(r0, /公司代號|SecuritiesCompanyCode/), g: kOf(r0, /^毛利率/), o: kOf(r0, /^營業利益率/), n: kOf(r0, /^稅後純益率/) };
     for (const r of rows) { const x = M.get(String(r[k.c] ?? "").trim()); if (!x) continue; x[11] = r1(nOf(r[k.g])); x[12] = r1(nOf(r[k.o])); x[13] = r1(nOf(r[k.n])); } }
   return { ym, yq, rows: [...M.values()] };
