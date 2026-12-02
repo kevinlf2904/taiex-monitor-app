@@ -345,6 +345,10 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### AI 研究過期判斷與存股頁圖示（#424 #425）（2026.12.03-288）
+- - AI 研究報告（#424、#393 AI-01）：匯率／原物料 fetchedAt 缺少、空白或無法解析時一律判為過期並降為低信心，不再因 Date.parse 回傳 NaN 而誤當有效資料。
+- 存股模擬（#425、#393 UI-02）：learner/savings.html 補上 favicon（logo.svg、watch-icon-192.png）與主畫面圖示，消除獨立開啟時的 /favicon.ico 404。
+
 ### AI 研究報告數字檢查、每日行情日期核對、大盤暫缺與貢獻度（2026.12.02-287）
 - #393 後續第二批：#418 沒有日期的報價當過期、小整數只在計數時免核對；#423 證交所回的日期和查的不同就不採用；#420 類股指數、新高新低缺一塊列為暫缺，貢獻度改用同一天的加權昨收
 
