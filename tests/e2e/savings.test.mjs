@@ -8,6 +8,17 @@ test.after(async () => { await B.close(); S.close(); });
 
 test("股息計算機", async () => {
   const { ctx, p, errs } = await open(B, S.url, "savings.html", { width: 390 });
+  const bad = [];
+  p.on("response", r => { if (r.url().startsWith(S.url) && r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
+  const icons = await p.evaluate(async () => {
+    const els = [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')];
+    return Promise.all(els.map(async e => {
+      const r = await fetch(e.href);
+      return { rel: e.getAttribute("rel"), status: r.status, type: r.headers.get("content-type") || "" };
+    }));
+  });
+  assert.ok(icons.some(x => /\bicon\b/i.test(x.rel || "")), "savings.html 應有 icon link");
+  for (const x of icons) { assert.equal(x.status, 200, `${x.rel} 載入成功`); assert.match(x.type, /^image\//, `${x.rel} MIME 為圖片`); }
   const r = await p.evaluate(() => { const o = { init: 1e6, mon: 0, yrs: 1, y: 0.05, g: 0, freq: 1, nhi: true }, L = { ...o, yrs: 20, g: 0.03, mon: 10000, freq: 4, nhi: false };
     return { div: dcSim(o, "re").divSum, irr: dcSim(o, "re").irr, px: dcSim(L, "px").irr, re: dcSim(L, "re").irr, out: dcSim(L, "out").irr }; });
   assert.equal(Math.round(r.div), 48945); assert.ok(Math.abs(r.irr - 0.048945) < 1e-6);
@@ -15,6 +26,7 @@ test("股息計算機", async () => {
   await p.click('[data-sxg="div"]'); assert.equal(await p.isVisible("#sec-sum"), false, "選單一次只看一個功能"); assert.equal(await p.isVisible("#console"), false, "股息計算機不用左邊控制台");
   await p.fill("#dc-y", "6"); await p.click('[data-dm="px"]'); assert.match(await p.evaluate(() => document.getElementById("dc-kpis").innerText), /不含息[\s\S]*3\.00%/);
   assert.ok(await noHOverflow(p));
+  assert.deepEqual(bad, [], "頁面內資源無同源 404/錯誤");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
