@@ -1301,7 +1301,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.02-285</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.02-286</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -2267,7 +2267,7 @@ function renderList0() {
     const H = W.hot["rank:" + W.rankType], chipRank = W.rankType === "foreign" || W.rankType === "trust";
     $("#lTools").innerHTML = rankHub() + `<div class="seg" role="group" aria-label="排行" id="rankSeg">${RANKS.map(([k, t]) => `<button data-rank="${k}" aria-pressed="${W.rankType === k}">${t}</button>`).join("")}</div>`;
     $("#wl").innerHTML = H?.rows?.length ? (H.live && !chipRank ? liveRank(H.rows, W.rankType) : H.rows).map((r, i) => rowHtml(r.code, chipRank ? { name: r.name, ...(W.quotes.get(r.code) || {}) } : { ...r, ...(W.quotes.get(r.code) || {}) }, { rank: i + 1, star: true,
-      metric: chipRank ? `${W.rankType === "foreign" ? "外資" : "投信"}買超 ${r[W.rankType].toLocaleString()} 張` : W.rankType === "value" ? `成交值 ${r.value?.toFixed(1)} 億` : W.rankType === "volume" ? `成交量 ${fmtVol(r.vol)} 張` : `${r.live ? "現價" : "收盤"} ${fmtP(r.price)}・${r.chgPct > 0 ? "+" : ""}${(+r.chgPct).toFixed(2)}%` })).join("") : `<li class="empty note">${H?.err ? "⚠︎ " + esc(H.err) : W.off ? "需要部署到網站才有排行。" : "載入中…"}</li>`;
+      metric: chipRank ? `${W.rankType === "foreign" ? "外資" : "投信"}買超 ${r[W.rankType].toLocaleString()} 張` : W.rankType === "value" ? `成交值 ${r.value?.toFixed(1)} 億` : W.rankType === "volume" ? `成交量 ${fmtVol(r.vol)} 張` : `${r.live ? "現價" : "收盤"} ${fmtPx(r.price, r.code)}・${r.chgPct > 0 ? "+" : ""}${(+r.chgPct).toFixed(2)}%` })).join("") : `<li class="empty note">${H?.err ? "⚠︎ " + esc(H.err) : W.off ? "需要部署到網站才有排行。" : "載入中…"}</li>`;
     const hotHealthy = isHotHealthy(H);
     note = getHotNoteText(H);
   }
@@ -2939,9 +2939,9 @@ function liveQuote(r) {
 const extTag = x => (x?.ext?.price != null ? `<small class="mext ${cls(x.ext.chg)}" title="${esc(`${x.ext.label} ${x.ext.time || ""}（美東）・跟正規盤收盤比`)}">${esc(x.ext.label)} ${sgn(x.ext.chgPct ?? 0, 2)}%</small>` : "");
 const mtile = raw => {
   const r = liveQuote(raw);
-  return `<button class="mtile ${cls(r.chgPct ?? r.chg)}" data-sel="${r.code}"><span>${esc(r.name || nameOf(r.code))}</span><b>${fmtP(r.price)}</b><small>${r.chgPct != null ? `${arrow(r.chgPct)}${Math.abs(r.chgPct).toFixed(2)}%` : ""}</small>${extTag(r.ext ? r : raw)}</button>`;
+  return `<button class="mtile ${cls(r.chgPct ?? r.chg)}" data-sel="${r.code}"><span>${esc(r.name || nameOf(r.code))}</span><b>${fmtPx(r.price, r.code)}</b><small>${r.chgPct != null ? `${arrow(r.chgPct)}${Math.abs(r.chgPct).toFixed(2)}%` : ""}</small>${extTag(r.ext ? r : raw)}</button>`;
 };
-const scrRow = (r, i) => `<li><button data-sel="${r.code}"><span class="rk">${i + 1}</span><span class="nm">${esc(r.name || nameOf(r.code))}<small>${r.code}${r.note || r.why ? "・" + esc(r.note || r.why) : ""}</small></span><b class="${cls(r.chgPct)}">${fmtP(r.price)}<small>${r.chgPct != null ? (r.chgPct > 0 ? "+" : "") + r.chgPct + "%" : ""}</small></b></button></li>`;
+const scrRow = (r, i) => `<li><button data-sel="${r.code}"><span class="rk">${i + 1}</span><span class="nm">${esc(r.name || nameOf(r.code))}<small>${r.code}${r.note || r.why ? "・" + esc(r.note || r.why) : ""}</small></span><b class="${cls(r.chgPct)}">${fmtPx(r.price, r.code)}<small>${r.chgPct != null ? (r.chgPct > 0 ? "+" : "") + r.chgPct + "%" : ""}</small></b></button></li>`;
 // 沒有 group 的舊格式清單依 id 歸類
 const scrGroup = L => L.group || { chips: "chips", trust3: "chips", yield: "fund", lowpe: "fund" }[L.id] || "hot";
 // 某一組的所有清單（伺服器的或客戶端掃描的），統一成 { id, title, desc, side, rows }
@@ -2965,7 +2965,7 @@ function renderScreen() {
     const L = [...(W.kdata || new Map())].map(([c, D]) => ({ c, S: stockScore(c, D) })).filter(x => x.S).sort((a, b) => (W.scoreDir === "weak" ? a.S.total - b.S.total : b.S.total - a.S.total)).slice(0, 40);
     h += `<div class="seg scrseg" role="group" aria-label="排序"><button data-sdir="strong" aria-pressed="${W.scoreDir !== "weak"}">強勢排行</button><button data-sdir="weak" aria-pressed="${W.scoreDir === "weak"}">弱勢排行</button></div>`
       + `<p class="note gnote">規則計分（不是 AI 預測）：技術 30%、籌碼 30%、題材 20%、基本 20%，範圍是自選、庫存與熱門股。${W.cscan?.running ? `掃描中 ${W.cscan.done}/${W.cscan.total}…` : ""}${W.mf.loading ? "　籌碼與題材資料載入中…" : !W.mf.days.length ? "　籌碼、題材分數要等「資金」資料載入。" : ""}</p>`
-      + (L.length ? L.map((x, i) => { const q = W.quotes.get(x.c), S = x.S; return `<section class="scard scc"><button class="scrow" data-sel="${x.c}"><span class="srk${i < 3 && W.scoreDir !== "weak" ? " top" : ""}">${i + 1}</span><span class="nm">${x.c} ${esc(nameOf(x.c))}<small class="${cls(q?.chg)}">${q?.price != null ? `${fmtP(q.price)} ${q.chgPct >= 0 ? "+" : ""}${q.chgPct}%` : ""}</small></span><b class="stot" style="color:${S.total >= 60 ? "var(--up)" : S.total <= 40 ? "var(--down)" : "var(--ink)"}">${S.total}</b></button>${scoreBars(S)}</section>`; }).join("") : `<p class="note gnote">${W.cscan?.running || !W.cscan ? "掃描中…" : "沒有可以計分的股票"}</p>`);
+      + (L.length ? L.map((x, i) => { const q = W.quotes.get(x.c), S = x.S; return `<section class="scard scc"><button class="scrow" data-sel="${x.c}"><span class="srk${i < 3 && W.scoreDir !== "weak" ? " top" : ""}">${i + 1}</span><span class="nm">${x.c} ${esc(nameOf(x.c))}<small class="${cls(q?.chg)}">${q?.price != null ? `${fmtPx(q.price, x.c)} ${q.chgPct >= 0 ? "+" : ""}${q.chgPct}%` : ""}</small></span><b class="stot" style="color:${S.total >= 60 ? "var(--up)" : S.total <= 40 ? "var(--down)" : "var(--ink)"}">${S.total}</b></button>${scoreBars(S)}</section>`; }).join("") : `<p class="note gnote">${W.cscan?.running || !W.cscan ? "掃描中…" : "沒有可以計分的股票"}</p>`);
     $("#lx").innerHTML = h; return;
   }
   if (g === "smart") { // 總覽：幾張重點清單的前三名＋技術選股的捷徑
@@ -3084,7 +3084,7 @@ function newsAiRender() {
   const N = W.news, c = W.sel, box = $("#newsAI"); if (!box) return;
   if (!N?.items?.length || N.code !== c) { box.innerHTML = ""; return; }
   const ak = "news:" + c;
-  QAI[ak] = { done: newsAiRender, ctx: (D = W.daily?.code === c ? W.daily.data : null, St = D?.length > 72 ? marketState(D) : null) => `${nameOf(c)} ${c} 最新收盤 ${fmtP(D?.at(-1)?.c)}（${String(D?.at(-1)?.d || "").slice(0, 10)}）。\n${St ? stateText(St, "日線") + "\n" : ""}最近新聞標題：\n${N.items.slice(0, 20).map((x, i) => `${i + 1}. ${x.title}（${x.source || "未知來源"}，${x.at ? new Date(x.at + 8 * 3600e3).toISOString().slice(0, 10) : "日期不明"}）`).join("\n")}`,
+  QAI[ak] = { done: newsAiRender, ctx: (D = W.daily?.code === c ? W.daily.data : null, St = D?.length > 72 ? marketState(D) : null) => `${nameOf(c)} ${c} 最新收盤 ${fmtPx(D?.at(-1)?.c, c)}（${String(D?.at(-1)?.d || "").slice(0, 10)}）。\n${St ? stateText(St, "日線") + "\n" : ""}最近新聞標題：\n${N.items.slice(0, 20).map((x, i) => `${i + 1}. ${x.title}（${x.source || "未知來源"}，${x.at ? new Date(x.at + 8 * 3600e3).toISOString().slice(0, 10) : "日期不明"}）`).join("\n")}`,
     q: "請只根據上面的新聞標題與數字分析：1) 短期與長期可能的影響 2) 可能的價格波動區間（用 ATR 與支撐壓力推估，說明是推估）3) 市場可能已經反映、還沒反映的因素（對照近期的趨勢與量能）4) 可以考慮的部位方向，以及什麼情況代表這個判斷失效。每點引用（第 N 則）新聞；標題沒提到的不要猜，不要給明確的買賣建議。用繁體中文、條列。" };
   box.innerHTML = qAiBlock({ key: ak, R: W.qai[ak] }, `${ico("ai")}AI：這些消息可能的影響`); postHeight();
 }
@@ -4491,7 +4491,7 @@ function indCoRows(T, list) {
   const R = indRoleMap(T); indChipLoad(list.map(x => x[0]));
   return `<ul class="slist">${list.map(([c, nm]) => { const q = W.quotes.get(c), ok = indQuotable(c), pos = R.get(c) || [], tags = chipTags(c);
     const role = pos.length ? `${pos[0][0]}・${pos[0][1]}${pos.length > 1 ? `（另跨 ${pos.length - 1} 個環節）` : ""}` : T.name;
-    return `<li>${ok ? `<button data-sel="${c}">` : `<div class="inq">`}<span class="nm">${esc(nm)}<small>${c}・${esc(role)}</small>${tags.length ? `<span class="ctags">${tags.map(([t, k]) => `<i class="ctg ${k}">${esc(t)}</i>`).join("")}</span>` : ""}</span><b class="${cls(q?.chg)}">${ok ? fmtP(q?.price) : "—"}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ok ? "" : "暫無報價"}</small></b>${ok ? "</button>" : "</div>"}</li>`; }).join("")}</ul>`;
+    return `<li>${ok ? `<button data-sel="${c}">` : `<div class="inq">`}<span class="nm">${esc(nm)}<small>${c}・${esc(role)}</small>${tags.length ? `<span class="ctags">${tags.map(([t, k]) => `<i class="ctg ${k}">${esc(t)}</i>`).join("")}</span>` : ""}</span><b class="${cls(q?.chg)}">${ok ? fmtPx(q?.price, c) : "—"}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ok ? "" : "暫無報價"}</small></b>${ok ? "</button>" : "</div>"}</li>`; }).join("")}</ul>`;
 }
 function indChain(T) {
   const S = W.indS, X = (S.exp ||= {}), CH = indChainData(T); let n = 0;
@@ -4618,7 +4618,7 @@ function renderInd0() {
     if (!fv) h += `<div class="seg scrseg" role="group" aria-label="市場">${Object.entries(MK_NAME).map(([k, t]) => `<button data-imk="${k}" aria-pressed="${S.mk === k}">${t}</button>`).join("")}</div>
       <div class="seg scrseg" role="group" aria-label="類型"><button data-isub="chain" aria-pressed="${S.sub === "chain"}">產業鏈</button><button data-isub="etf" aria-pressed="${S.sub === "etf"}">ETF</button></div>`;
     if (!fv && S.sub === "etf") { const E = IND.etfs[S.mk] || [];
-      h += E.length ? `<ul class="slist" style="margin:8px 12px">${E.map(([c, nm, d], i) => { const q = W.quotes.get(c); return `<li><button data-sel="${c}"><span class="rk">${i + 1}</span><span class="nm">${esc(nm)}<small>${c}・${esc(d)}</small></span><b class="${cls(q?.chg)}">${fmtP(q?.price)}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ""}</small></b></button></li>`; }).join("")}</ul>` : `<p class="note gnote">${MK_NAME[S.mk]}股的 ETF 暫時沒有即時報價來源。</p>`;
+      h += E.length ? `<ul class="slist" style="margin:8px 12px">${E.map(([c, nm, d], i) => { const q = W.quotes.get(c); return `<li><button data-sel="${c}"><span class="rk">${i + 1}</span><span class="nm">${esc(nm)}<small>${c}・${esc(d)}</small></span><b class="${cls(q?.chg)}">${fmtPx(q?.price, c)}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ""}</small></b></button></li>`; }).join("")}</ul>` : `<p class="note gnote">${MK_NAME[S.mk]}股的 ETF 暫時沒有即時報價來源。</p>`;
       loadIndQuotes(E.map(x => x[0]));
     } else {
       const L = IND.themes.filter(t => (fv ? fav.has(t.id) : t.mk === S.mk));
@@ -6730,7 +6730,7 @@ SHARE.supply = () => { const T = W.indS.open && INDT.get(W.indS.open); if (!T) r
   return { name: "supply-" + T.id, title: T.name, sub: `${T.cat}・供應鏈題材地圖`, text: T.desc,
     sections: (T.segs || []).slice(0, 3).map(g => ({ h: g.n, max: 5, rows: g.c.slice(0, 5).map(([c, n, role]) => [`${n} ${c}`, q(c) != null ? `${q(c) >= 0 ? "+" : ""}${(+q(c)).toFixed(2)}%` : "", scUd(q(c)), role || ""]) })) }; };
 SHARE.state = () => { const c = W.sel, D = sxD(), Sd = marketState(D); if (!Sd) return null; const L = W.stLong?.code === c && W.stLong.D?.length > D.length ? W.stLong.D : D, Sw = marketState(agg(L, weekKey), { fast: 10, slow: 30, ppy: 52 }), S = isTW(c) ? sxSignals() : null;
-  return { name: "state-" + c, title: `${nameOf(c)} ${c}・指標與狀態`, sub: `收盤 ${fmtP(Sd.c)}（${String(Sd.d).slice(0, 10)}）・程式依 K 線計算，不是預測`,
+  return { name: "state-" + c, title: `${nameOf(c)} ${c}・指標與狀態`, sub: `收盤 ${fmtPx(Sd.c, c)}（${String(Sd.d).slice(0, 10)}）・程式依 K 線計算，不是預測`,
     stats: [["日線趨勢", REG_NAME[Sd.trend], Sd.trend === "bull" ? "up" : Sd.trend === "bear" ? "down" : ""], ["週線趨勢", Sw ? REG_NAME[Sw.trend] : "—", Sw?.trend === "bull" ? "up" : Sw?.trend === "bear" ? "down" : ""], ["ADX", Sd.adx == null ? "—" : Sd.adx.toFixed(0)], ...(S ? [["指標分數", `${S.score > 0 ? "+" : ""}${S.score}`, scUd(S.score)]] : [])],
     sections: S ? [{ h: "指標強弱（每項 +1／0／−1）", rows: S.out.map(x => [x.k, x.v > 0 ? "偏強" : x.v < 0 ? "偏弱" : "中性", x.v > 0 ? "up" : x.v < 0 ? "down" : "muted", x.t]) }] : [] }; };
 SHARE.bt = () => { const L = W.btLast; if (!L) return null; const M = btMetrics(L.bt, L.Dw);
