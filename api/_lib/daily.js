@@ -233,7 +233,11 @@ export default async function handler(req, res) {
     getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${d}&selectType=ALLBUT0999&response=json`, 15000),
     tpexDay(d),
   ]);
-  const quotes = q.status === "fulfilled" ? parseQuotes(q.value) : new Map(), inst = i.status === "fulfilled" ? parseInst(i.value) : new Map();
+  // 來源日期檢查（#393 FIN-09）：證交所查不到那天時可能回別天的資料；回應帶的日期和查的不同就當作還沒有，不把別天的法人或行情併進來
+  //（回應沒有日期、讀不出來時無法檢查，照舊使用）
+  const sameDay = v => { const r = extractTwseRwdDate(v); return !r || r.replace(/-/g, "") === d; };
+  const qOk = q.status === "fulfilled" && sameDay(q.value), iOk = i.status === "fulfilled" && sameDay(i.value);
+  const quotes = qOk ? parseQuotes(q.value) : new Map(), inst = iOk ? parseInst(i.value) : new Map();
   const iso = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, past = d < today;
   if (!quotes.size || !inst.size) {
     // 證交所連不上時不要被當成假日快取起來
