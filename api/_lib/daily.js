@@ -233,19 +233,26 @@ export default async function handler(req, res) {
     getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${d}&selectType=ALLBUT0999&response=json`, 15000),
     tpexDay(d),
   ]);
-  const quotes = q.status === "fulfilled" ? parseQuotes(q.value) : new Map(), inst = i.status === "fulfilled" ? parseInst(i.value) : new Map();
+  // 來源日期檢查（#393 FIN-09）：證交所查不到那天時可能回別天的資料；回應帶的日期和查的不同就當作還沒有，不把別天的法人或行情併進來
+  //（回應沒有日期、讀不出來時無法檢查，照舊使用）
+  // 讀不到日期（例如休市時「沒有符合條件」的回應本來就沒有日期）照舊使用，但記在 dateUnverified，有資料時也不快取 30 天（ChatGPT 審查 #423 P2）
+  const dateOf = v => extractTwseRwdDate(v)?.replace(/-/g, "") || null, sameDay = v => { const r = dateOf(v); return !r || r === d; };
+  const qOk = q.status === "fulfilled" && sameDay(q.value), iOk = i.status === "fulfilled" && sameDay(i.value);
+  const dateUnverified = [["quotes", q], ["inst", i]].filter(([, r]) => r.status === "fulfilled" && !dateOf(r.value)).map(([k]) => k);
+  const quotes = qOk ? parseQuotes(q.value) : new Map(), inst = iOk ? parseInst(i.value) : new Map();
   const iso = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, past = d < today;
   if (!quotes.size || !inst.size) {
     // 證交所連不上時不要被當成假日快取起來
     if (q.status === "rejected" || i.status === "rejected") return res.status(200).json({ ok: false, error: `證交所資料暫時拿不到（${errText(q.reason || i.reason)}）` });
     // 證交所明確說「沒有符合條件的資料」才是休市，可以快取 30 天；其他空回應（維護中、只回一半）只快取 10 分鐘
-    const holiday = /沒有符合條件/.test(String(q.value?.stat || "")) && /沒有符合條件/.test(String(i.value?.stat || ""));
+    // 任一邊回的是別天的資料就不算休市（ChatGPT 審查 #423 P1：日期不符不能快取 30 天）
+    const holiday = qOk && iOk && /沒有符合條件/.test(String(q.value?.stat || "")) && /沒有符合條件/.test(String(i.value?.stat || ""));
     res.setHeader("Cache-Control", past && holiday ? "s-maxage=2592000" : "s-maxage=600");
     // 有行情、法人還沒公布（今天收盤後到下午公布前）：不是休市，標 pending，前端之後會再問
     return res.status(200).json({ ok: true, date: iso, empty: true, ...(quotes.size && !holiday ? { pending: "inst" } : {}) });
   }
   const tp = o.status === "fulfilled" ? o.value : [];
   // 上櫃抓不到：只快取 10 分鐘（原本過去的日子一律 30 天，少了上櫃的結果會留一個月）
-  res.setHeader("Cache-Control", past && tp.length ? "s-maxage=2592000, stale-while-revalidate=86400" : "s-maxage=600, stale-while-revalidate=1200");
-  return res.status(200).json({ ok: true, date: iso, rows: [...mergeDay(quotes, inst), ...tp], tpex: tp.length > 0, ...(tp.length ? {} : { partial: ["tpex"] }), source: tp.length ? "證交所、櫃買中心" : "證交所（上櫃暫時拿不到）" });
+  res.setHeader("Cache-Control", past && tp.length && !dateUnverified.length ? "s-maxage=2592000, stale-while-revalidate=86400" : "s-maxage=600, stale-while-revalidate=1200");
+  return res.status(200).json({ ok: true, date: iso, rows: [...mergeDay(quotes, inst), ...tp], tpex: tp.length > 0, ...(tp.length ? {} : { partial: ["tpex"] }), ...(dateUnverified.length ? { dateUnverified } : {}), source: tp.length ? "證交所、櫃買中心" : "證交所（上櫃暫時拿不到）" });
 }

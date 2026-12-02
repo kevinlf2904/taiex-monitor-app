@@ -45,10 +45,14 @@ export const parseHoliday = j => (Array.isArray(j) ? j : []).map(r => ({ date: t
 // 證交所的休市日表也列了「開始交易日」「最後交易日」這種**有開盤**的日子，判斷休市要排除（learner/core.js 的 twHolSet 同一條規則）
 export const closedHol = hol => (hol || []).filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`));
 // 表裡有今年的日期才算拿到（抓失敗、格式變了都會是空的，不能當成「今年沒有假日」）。
-// 例外：證交所 12 月就把表換成明年的（2026-12 實測，#405），12 月沒有平日國定假日，所以 12 月時「只有明年的表」也算拿到——
-// 今年 12 月的日期查不到＝交易日。month 不給就只看今年（舊行為）。和 learner/core.js 的 twHolSet 同一條規則
+// 例外：證交所 12 月就把表換成明年的（2026-12 實測，#405），所以 12 月時「只有明年的表」也算拿到，
+// 但今年 12 月的假日要自己補：12/25 行憲紀念日（2025 年起恢復放假，2026-12-25 證交所休市；ChatGPT 審查 #413 P1），見 decHol。
+// month 不給就只看今年（舊行為）。和 learner/core.js 的 twHolSet 同一條規則
 export const holOk = (hol, year, month = 0) => { const ys = new Set((Array.isArray(hol) ? hol : []).filter(x => typeof x?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x => x.date.slice(0, 4)));
   return ys.has(String(year)) || (+month === 12 && ys.has(String(+year + 1))); };
+// 12 月只拿到明年的表時，補上今年 12 月的國定假日：12/25 行憲紀念日；逢週六在前一個上班日（12/24）補假、逢週日在後一個上班日（12/26）補假
+// （紀念日及節日實施條例的補假規則）。和 learner/core.js 的 twDecHol 同一條規則
+export const decHol = year => { const wd = new Date(Date.UTC(+year, 11, 25)).getUTCDay(); return [`${year}-12-25`, ...(wd === 6 ? [`${year}-12-24`] : wd === 0 ? [`${year}-12-26`] : [])]; };
 const tpYm = (now = Date.now()) => { const t = new Date(+now + 8 * 3600e3); return [String(t.getUTCFullYear()), t.getUTCMonth() + 1]; };
 const HOL_URL = "https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule";
 // 伺服器端的休市日快取（給 quote.js 的 session() 用）：12 小時更新一次，失敗 10 分鐘後再試；沒拿到就是「不知道」，session() 維持原本只看週末與時間的判斷
@@ -56,7 +60,8 @@ const HOL = { set: null, year: "", at: 0, failAt: 0, p: null };
 export function holLoad(hol, now = Date.now()) {
   const [year, month] = tpYm(now);
   if (!holOk(hol, year, month)) return false;
-  Object.assign(HOL, { set: new Set(closedHol(hol).map(x => x.date)), year, at: now }); return true;
+  const hasYear = hol.some(x => String(x?.date || "").startsWith(year)); // 沒有今年的日期＝12 月只拿到明年的表：補今年 12 月的假日
+  Object.assign(HOL, { set: new Set([...closedHol(hol).map(x => x.date), ...(hasYear ? [] : decHol(year))]), year, at: now }); return true;
 }
 export function holWarm(now = Date.now()) {
   if (HOL.p || (HOL.set && now - HOL.at < 12 * 3600e3 && HOL.year === new Date(now + 8 * 3600e3).toISOString().slice(0, 4)) || now - HOL.failAt < 600e3) return HOL.p;

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { ONLY_EVENT } from "../scripts/sched-alert.mjs";
-import { checkHealth, expectDate, lastTradeDay, main, holUsable } from "../scripts/health-check.mjs";
+import { checkHealth, expectDate, lastTradeDay, main, holUsable, closedSet } from "../scripts/health-check.mjs";
 
 const at = s => new Date(s + "+08:00"); // 台北時間
 const rowsOk = [{ who: "外資", tx: -110584, mtx: 6151 }, { who: "投信", tx: 106311, mtx: -25 }, { who: "自營商", tx: -3889, mtx: -1471 }];
@@ -94,4 +94,11 @@ test("main：休市日表連不上、回 ok:false、或沒有今年的資料 →
     const P = await main({ now: at("2026-11-30T10:07:00"), fetcher, log: () => {} });
     assert.deepEqual(P.map(x => x.k), ["calendar"], JSON.stringify(cal));
   }
+});
+
+test("closedSet：12 月只拿到明年的表時補今年 12/25 行憲紀念日（ChatGPT 審查 #413 P1），有今年的表就照表", () => {
+  const h27 = [{ date: "2027-01-01", name: "開國紀念日" }, { date: "2027-01-04", name: "國曆新年開始交易日" }];
+  const c = closedSet(h27, at("2026-12-02T10:00:00")); assert.ok(c.has("2026-12-25")); assert.ok(c.has("2027-01-01")); assert.ok(!c.has("2027-01-04"), "開始交易日有開盤");
+  assert.equal(expectDate(at("2026-12-25T10:00:00"), c, 14 * 60 + 45), "2026-12-24", "12/25 休市，資料日期應是 12/24");
+  assert.ok(!closedSet([{ date: "2026-01-01", name: "開國紀念日" }], at("2026-12-02T10:00:00")).has("2026-12-25"), "今年的表沒列就照表");
 });

@@ -4,6 +4,7 @@
 // 只讀網站 API（不直接打證交所／期交所、不呼叫付費 AI、不寫任何資料）。
 // 用法：node scripts/health-check.mjs [--json]；SITE_URL 可換成預覽網址。
 import { pathToFileURL } from "node:url";
+import { decHol } from "../api/_lib/calendar.js";
 
 const tp = now => new Date(now.getTime() + 8 * 3600e3);
 export const tpDate = now => tp(now).toISOString().slice(0, 10);
@@ -57,10 +58,15 @@ export function checkHealth({ now, closed = new Set(), holKnown = true, r }) {
   return P;
 }
 
-// 休市日表能不能用：有今年的資料；或現在是 12 月、證交所已經換成明年的表（2026-12 實測如此）——12 月沒有平日國定假日，只要明年的表就夠
+// 休市日表能不能用：有今年的資料；或現在是 12 月、證交所已經換成明年的表（2026-12 實測如此）。後者要另外補今年 12/25 行憲紀念日（closedSet）
 export function holUsable(hol, now) {
   const y = +tpDate(now).slice(0, 4), m = +tpDate(now).slice(5, 7), years = new Set((hol || []).map(x => +String(x?.date).slice(0, 4)));
   return years.has(y) || (m === 12 && years.has(y + 1));
+}
+// 平日休市日：表裡的休市日；表裡沒有今年的資料（12 月只拿到明年的表）時，補上今年 12/25 行憲紀念日與補假（和 api/_lib/calendar.js 的 decHol 同一條規則，ChatGPT 審查 #413 P1）
+export function closedSet(hol, now) {
+  const y = tpDate(now).slice(0, 4), L = (hol || []).filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`)).map(x => x.date);
+  return new Set([...L, ...((hol || []).some(x => String(x?.date).startsWith(y)) ? [] : decHol(y))]);
 }
 const SITE = (process.env.SITE_URL || "https://kline-school.vercel.app").replace(/\/$/, "");
 async function get(path) {
@@ -71,7 +77,7 @@ export async function main({ now = new Date(), fetcher = get, log = console.log 
   const [cal, mktstats, quote, futures, market] = await Promise.all(["/api/calendar?hol=1", "/api/mktstats", "/api/quote?codes=2330", "/api/futures", "/api/market"].map(p => fetcher(p)));
   const hol = Array.isArray(cal?.hol) ? cal.hol : [], holKnown = holUsable(hol, now);
   // 休市日表本身拿不到也要報（ChatGPT 審查 #404 P1-2）：以前只是跳過日期檢查，健檢仍可能顯示全部正常
-  const closed = new Set(hol.filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`)).map(x => x.date));
+  const closed = closedSet(hol, now);
   const P = checkHealth({ now, closed, holKnown, r: { mktstats, quote, futures, market } });
   if (cal?.fetchError || cal?.ok === false) P.unshift({ k: "calendar", msg: `/api/calendar?hol=1 拿不到休市日表：${cal.fetchError || cal.error || "ok:false"}（日期落後檢查已跳過）` });
   else if (!holKnown) P.unshift({ k: "calendar", msg: `休市日表沒有今年的資料（holOk=${cal?.holOk}、${hol.length} 筆；日期落後檢查已跳過）` });

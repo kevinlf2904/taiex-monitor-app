@@ -107,7 +107,23 @@ test("10 AI 輸出數字驗證：日期、時間、股票代號排除；行情�
   assert.equal(R.numberOk(-500, []), false, "無資料依據的負數不可豁免");
   assert.equal(R.numberOk(-2, []), false, "負的小整數不可套用正數 1～10 豁免");
   assert.equal(R.numberOk(-20, []), false, "負數不可套用常見週期豁免");
-  assert.equal(R.numberOk(3, []), true, "正的小整數維持豁免");
+  assert.equal(R.twQuoteStatus({ price: 100, source: "富果" }, "2026-11-03", "open"), "stale", "沒有日期的報價當過期（#393 AI-01）");
+  assert.equal(R.twQuoteStatus({ price: 100, source: "富果", date: "壞掉的日期" }, "2026-11-03", "open"), "stale", "日期讀不出來也當過期");
+  assert.equal(R.twQuoteStatus({ price: 100, source: "富果", date: "2026-11-03" }, "2026-11-03", "open"), "realtime");
+  assert.equal(R.numberOk(3, []), false, "沒有上下文的小整數不再一律放行（#393 AI-01）");
+  assert.equal(R.numberOk(3, [], { before: "近 ", after: " 天量" }), true, "計數（幾天、幾檔、第幾名）的小整數放行");
+  assert.equal(R.numberOk(20, [], { before: "", after: " 日均線" }), true, "常見週期加單位放行");
+  // 整段檢查：「上漲 5%」「跌 3 點」沒有資料依據 → 未驗證；「近 3 天」「前 5 名」「第 2 檔」照樣通過
+  const toks = t => R.numbersIn(t).length;
+  assert.equal(toks("近 3 天上漲 5%"), 2);
+  const snapE = R.buildSnapshot({ at: "2026-11-03T10:00:00+08:00" });
+  const p2 = R.parseReport(JSON.stringify({ status: "ok", summary: "近 3 天、前 5 名、第 2 檔", bull: [{ text: "大盤上漲 5%，再跌 3 點也不怕", refs: [] }] }), snapE);
+  assert.deepEqual([...p2.report.summary.badNums], [], "計數不算行情數字");
+  assert.deepEqual([...p2.report.bull[0].badNums], [5, 3], "沒有資料依據的小整數標未驗證");
+  // ChatGPT 審查 #418：只有前面的「近／前／第」不能放行；「個百分點」不算計數
+  for (const [t, bad] of [["近 5% 的漲幅", [5]], ["前 5 點的高點", [5]], ["多了 5 個百分點", [5]], ["連 3 天收紅", []], ["前 5 名", []], ["第 2 檔", []], ["5 個交易日", []]]) {
+    const r = R.parseReport(JSON.stringify({ status: "ok", summary: t }), snapE); assert.deepEqual([...r.report.summary.badNums], bad, t);
+  }
   assert.deepEqual([...R.numbersIn("2026-11-03 11:30 費半 ^SOX 下跌 3.4%")], [3.4], "日期、時間、代號不算數字");
   assert.deepEqual([...R.numbersIn("台積電 2330、台積電(2330)、聯發科（2454）、ETF 0050、台泥 1101、2330.TW、代號 2454、2026 年")], [], "股票代號及年份不算行情數字");
   assert.deepEqual([...R.numbersIn("成交量 2330 張、指數上漲 2330 點、外資賣超 2330 億")], [2330, 2330, 2330], "四位數行情數字仍須核對");
