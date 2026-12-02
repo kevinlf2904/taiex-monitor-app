@@ -2545,3 +2545,12 @@ test("P2-01 Podcast GET act=file：要有上傳時的憑證、檔名驗證、限
     for (const [k, v] of [["GEMINI_API_KEY", save.g], ["KV_REST_API_URL", save.u], ["KV_REST_API_TOKEN", save.t]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
+
+test("日期用台北時間（#393 FIN-07、UI-03）：已讀日期、財報年份、存股預設起始不用瀏覽器時區或 UTC 的今天", async () => {
+  const { readFileSync } = await import("node:fs"), rd = f => readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8");
+  assert.doesNotMatch(rd("congx.js"), /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/, "congx.js 的今天要用 twIso()");
+  for (const f of ["finrep.js", "savings-x.js"]) assert.doesNotMatch(rd(f), /new Date\(\)\.getFullYear\(\)/, `${f} 的年份要用台北時間`);
+  // twIso：UTC 2026-12-31 17:30 ＝ 台北 2027-01-01 01:30
+  const src = readFileSync(new URL("../learner/core.js", import.meta.url), "utf8"), m = src.match(/const twIso = [^;]+;/);
+  const twIso = new Function(m[0] + " return twIso;")(); assert.equal(twIso(new Date("2026-12-31T17:30:00Z")), "2027-01-01");
+});

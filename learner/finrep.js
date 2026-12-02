@@ -74,7 +74,7 @@ function frView(A, c, us) {
 function frLinks(c, us) {
   if (us) { const cik = W.usi?.code === c ? W.usi.cik : FR.us[c]?.cik;
     return `<a class="btn sm" target="_blank" rel="noopener" href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&${cik ? `CIK=${encodeURIComponent(cik)}` : `ticker=${encodeURIComponent(c)}`}&type=10-&dateb=&owner=include&count=40">SEC 申報（10-Q／10-K）↗</a>`; }
-  const y = new Date().getFullYear() - 1911;
+  const y = new Date(Date.now() + 8 * 3600e3).getUTCFullYear() - 1911; // 台北的年份（#393 FIN-07：用瀏覽器時區，海外使用者跨年那幾小時會差一年）
   return `<a class="btn sm" target="_blank" rel="noopener" href="https://doc.twse.com.tw/server-java/t57sb01?step=1&colorchg=1&co_id=${encodeURIComponent(c)}&year=${y}&mtype=A">官方財報 PDF ↗</a><a class="btn sm" target="_blank" rel="noopener" href="https://doc.twse.com.tw/server-java/t57sb01?step=1&colorchg=1&co_id=${encodeURIComponent(c)}&year=${y - 1}&mtype=A">去年 ↗</a>`;
 }
 // CSV：一個檔案分段放各張表，數字不加千分位，Excel 打開就能算
