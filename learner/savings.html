@@ -877,11 +877,11 @@ if(_added){try{$("g-asset").value=G.main}catch(e){}save();try{history.replaceSta
 (() => {
   if (document.documentElement.dataset.embed !== "1" || parent === window) return;
   let last = 0;
-  const wrap = document.querySelector(".wrap"), send = () => { const h = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY); if (h !== last) { last = h; parent.postMessage({ type: "savings-height", h }, "*"); } };
+  const wrap = document.querySelector(".wrap"), send = () => { const h = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY); if (h !== last) { last = h; parent.postMessage({ type: "savings-height", h }, location.origin); } };
   new ResizeObserver(send).observe(wrap); addEventListener("load", send); send();
-  addEventListener("message", e => { if (e.source === parent && e.data && e.data.type === "kline-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.dataset.theme = e.data.theme; renderAll(); } });
+  addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.type === "kline-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.dataset.theme = e.data.theme; renderAll(); } });
   // 外層（情報局）按字型鈕：跟著換黑體／宋體（圖表文字也重畫）
-  addEventListener("message", e => { if (e.source === parent && e.data && e.data.type === "kline-font" && (e.data.font === "song" || e.data.font === "sans")) { if (e.data.font === "song") document.documentElement.dataset.font = "song"; else delete document.documentElement.dataset.font; renderAll(); } });
+  addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.type === "kline-font" && (e.data.font === "song" || e.data.font === "sans")) { if (e.data.font === "song") document.documentElement.dataset.font = "song"; else delete document.documentElement.dataset.font; renderAll(); } });
 })();
 </script>
 <script>
