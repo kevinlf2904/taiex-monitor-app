@@ -120,6 +120,10 @@ test("10 AI 輸出數字驗證：日期、時間、股票代號排除；行情�
   const p2 = R.parseReport(JSON.stringify({ status: "ok", summary: "近 3 天、前 5 名、第 2 檔", bull: [{ text: "大盤上漲 5%，再跌 3 點也不怕", refs: [] }] }), snapE);
   assert.deepEqual([...p2.report.summary.badNums], [], "計數不算行情數字");
   assert.deepEqual([...p2.report.bull[0].badNums], [5, 3], "沒有資料依據的小整數標未驗證");
+  // ChatGPT 審查 #418：只有前面的「近／前／第」不能放行；「個百分點」不算計數
+  for (const [t, bad] of [["近 5% 的漲幅", [5]], ["前 5 點的高點", [5]], ["多了 5 個百分點", [5]], ["連 3 天收紅", []], ["前 5 名", []], ["第 2 檔", []], ["5 個交易日", []]]) {
+    const r = R.parseReport(JSON.stringify({ status: "ok", summary: t }), snapE); assert.deepEqual([...r.report.summary.badNums], bad, t);
+  }
   assert.deepEqual([...R.numbersIn("2026-11-03 11:30 費半 ^SOX 下跌 3.4%")], [3.4], "日期、時間、代號不算數字");
   assert.deepEqual([...R.numbersIn("台積電 2330、台積電(2330)、聯發科（2454）、ETF 0050、台泥 1101、2330.TW、代號 2454、2026 年")], [], "股票代號及年份不算行情數字");
   assert.deepEqual([...R.numbersIn("成交量 2330 張、指數上漲 2330 點、外資賣超 2330 億")], [2330, 2330, 2330], "四位數行情數字仍須核對");

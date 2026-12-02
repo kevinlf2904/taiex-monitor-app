@@ -171,14 +171,15 @@
       .replace(/[A-Za-z][\w.^=]*\d[\w.^=]*/g, " ");
     let masked = t;
     for (const [name, code] of STOCK_CODE_PAIRS) masked = masked.replace(new RegExp(name + "\\s*[（(]?\\s*" + code + "\\s*[）)]?", "g"), " ");
-    return [...masked.matchAll(/-?\d[\d,]*(\.\d+)?/g)].map(m => ({ n: +m[0].replace(/,/g, ""), before: masked.slice(Math.max(0, m.index - 2), m.index), after: masked.slice(m.index + m[0].length, m.index + m[0].length + 4) })).filter(x => Number.isFinite(x.n));
+    return [...masked.matchAll(/-?\d[\d,]*(\.\d+)?/g)].map(m => ({ n: +m[0].replace(/,/g, ""), before: masked.slice(Math.max(0, m.index - 2), m.index), after: masked.slice(m.index + m[0].length, m.index + m[0].length + 8) })).filter(x => Number.isFinite(x.n));
   }
   function numbersIn(text) { return numberTokens(text).map(x => x.n); }
   // 小整數（0～10）與常見週期（20／60／120／240）不用對資料：只在明確是「幾天、幾檔、第幾名」這類計數時才放行（#393 AI-01）。
   // 以前一律放行，「上漲 5%」「跌 3 點」這種沒有資料依據的數字也會通過。
-  const COUNT_AFTER = /^\s*(?:個?交易日|日|天|週|周|個月|月|年|季|期|個|檔|支|項|根|次|名|大|條|家|位|筆|類|種|段|點鐘)/, COUNT_BEFORE = /(?:第|前|後|近|連)\s*$/;
+  // 只看數字後面是不是明確的計數單位（ChatGPT 審查 #418：前面是「近／前／第」不能單獨放行，「近 5%」「前 5 點」仍要對資料；「5 個百分點」不算計數）
+  const COUNT_AFTER = /^\s*(?:個?交易日|日|天|週|周|個月|月|年|季|期|個(?!百分點)|檔|支|項|根|次|名|大|條|家|位|筆|類|種|段)/;
   function numberOk(n, vals, ctx) {
-    const a = Math.abs(n), count = !!ctx && (COUNT_AFTER.test(ctx.after || "") || COUNT_BEFORE.test(ctx.before || ""));
+    const a = Math.abs(n), count = !!ctx && COUNT_AFTER.test(ctx.after || "");
     if (count && ((Number.isInteger(n) && n >= 0 && n <= 10) || SAFE.has(n))) return true;
     return vals.some(v => { const b = Math.abs(v); return Math.abs(a - b) <= Math.max(0.051, b * 0.0005) || Math.abs(a - Math.round(b)) < 1e-9 || Math.abs(a - +b.toFixed(1)) < 1e-9; });
   }
