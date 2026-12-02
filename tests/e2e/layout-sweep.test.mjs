@@ -3,7 +3,7 @@
 //   1. 沒有水平溢出（_harness 的 hOverflow，#249）
 //   2. 沒有 pageerror
 //   3. 可點的元素（按鈕、連結、分頁）捲到畫面中間（直向、橫向都是）後，中心點仍被別的元素蓋住 → 失敗
-//      （捲動中途暫時擋到不算：會滑走的浮動返回鈕 #navBack、橫向分頁列右端固定的「▾ 全部」.segall）
+//      （捲動中途暫時擋到不算：橫向分頁列右端固定的「▾ 全部」.segall）
 //   4. 按鈕、分頁的文字被裁切（scrollWidth > clientWidth，含 ellipsis）→ 失敗；一般文字的刻意省略不檢查
 // 全部用 _harness 的離線假資料。
 import test from "node:test";
