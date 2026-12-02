@@ -50,6 +50,15 @@ export function sectors(rows, info) {
   return [...by.values()].filter(s => s.n >= 3).map(s => ({ name: s.name, n: s.n, pct: s.cap ? +((s.chgCap / s.cap) * 100).toFixed(2) : null, value: +s.value.toFixed(1), share: total ? +((s.value / total) * 100).toFixed(2) : null }))
     .sort((a, b) => (b.pct ?? -99) - (a.pct ?? -99));
 }
+// 貢獻度要用「個股報價那一天」的加權昨收（#393 FIN-05：不同日的資料不能直接合算）：
+// 指數和個股同一天 → 收盤減漲跌；指數是前一個交易日（盤中、收盤後到公布前）→ 它的收盤就是今天的昨收；
+// 指數比個股新、或舊超過 4 天（連假以外不該發生，可能是資料卡住）→ 不算
+export function indexPrev(taiex, mktDate) {
+  if (!taiex || taiex.close == null || !taiex.date || !mktDate) return null;
+  if (taiex.date === mktDate) return taiex.close - (taiex.chg || 0);
+  const gap = (Date.parse(mktDate) - Date.parse(taiex.date)) / 864e5;
+  return gap > 0 && gap <= 4 ? taiex.close : null;
+}
 export function contributions(twse, info, taiexPrev) {
   const L = twse.filter(r => /^\d{4}$/.test(r.code) && info.get(r.code)?.shares && r.price != null && r.chg != null).map(r => ({ ...r, sh: info.get(r.code).shares }));
   const S = L.reduce((s, r) => s + (r.price - r.chg) * r.sh, 0); if (!S || !taiexPrev) return null;
@@ -301,6 +310,12 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
   const updateMode = L?.live ? "live" : L?.updateMode || "after_close";
   // 附帶的資料（新高新低、產業、法人、美股、世界指數）抓失敗或是空的：列在 failed（前端註明暫缺），快取縮短，不讓缺一塊的結果留 5 分鐘
   const failed = [["hilo", b, v => v], ["sectors", info, v => v?.size], ["inst", inst, v => v], ["us", us, v => v?.length], ["world", world, v => v?.length]].filter(([, r, has]) => r.status === "rejected" || !has(r.value)).map(([k]) => k);
+  // 部分資料暫缺也要說（#393 FIN-05）：新高新低檔案有拿到但天數不夠算不出來、類股指數拿不到或缺重要指數，都列進 failed（前端註明暫缺、快取縮短）。
+  // 類股指數日期比個股舊（盤中、收盤後到證交所公布前本來就是前一天的）不算暫缺：照舊由 indicesVerified 與來源的「日期未驗證或不符」註明
+  const newHL = all.length ? newHiLo(all, b.value, mktDate) : null;
+  if (all.length && !newHL && !failed.includes("hilo")) failed.push("hilo");
+  if (all.length && (!M?.length || M.missing?.length)) failed.push("indices");
+  const taiexPrev = indexPrev(taiex, mktDate);
   res.setHeader("Cache-Control", failed.length && !L?.live ? "s-maxage=30, stale-while-revalidate=60" : liveCache(L?.live, 10));
   return res.status(200).json({
     ok: true,
@@ -329,14 +344,14 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
     indicesVerified: M?.dateVerified ?? null,
     indicesComplete: M?.isComplete ?? null,
     indicesSource: M?.source || "證交所 MI_INDEX",
-    newHL: newHiLo(all, b.value, mktDate),
+    newHL,
     sectors: I.size ? sectors(stocks, I) : null,
     // 上市、上櫃分開看（看盤頁可以切換）
     breadthBy: { twse: breadth(twse), tpex: breadth(tpex) },
     totalsBy: Object.fromEntries([["twse", twse], ["tpex", tpex], ["all", all]].map(([k, R]) => [k, { value: +R.reduce((t, r) => t + (r.value || 0), 0).toFixed(1), vol: R.reduce((t, r) => t + (r.vol || 0), 0) }])),
     sectorsBy: I.size ? { twse: sectors(twse.filter(r => /^\d{4}$/.test(r.code)), I), tpex: sectors(tpex.filter(r => /^\d{4}$/.test(r.code)), I) } : null,
     world: world.value || [],
-    contrib: I.size && taiex ? contributions(twse, I, taiex.close - (taiex.chg || 0)) : null,
+    contrib: I.size && taiexPrev ? contributions(twse, I, taiexPrev) : null,
     inst: inst.value || null,
     indices: pickIdx,
     us: us.value || [],

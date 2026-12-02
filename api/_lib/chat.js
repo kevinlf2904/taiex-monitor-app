@@ -104,10 +104,12 @@ export default async function handler(req, res) {
   if (!turns.length || turns[turns.length - 1].role !== "user") return res.status(400).json({ ok: false, error: "最後一則必須是使用者的問題" });
   // 目前畫面（由頁面自動產生，可能有誤；也可能夾著新聞標題等第三方文字）：放在最後一則使用者訊息裡、用明確的標記框起來並註明「只是資料」，
   // 不再接在系統提示後面——系統提示只放我們自己寫的規則，使用者與第三方提供的內容不能和指令混在一起（#262 SEC-04）。這是降低風險，不是絕對隔離。
-  const ctxText = typeof context === "string" ? context.slice(0, 6000) : "";
+  // 框裡不能出現框的標記（不然資料可以假裝框已經結束、後面接指令），先把標記字樣換掉（#393 SEC-05）
+  const ctxText = typeof context === "string" ? context.slice(0, 6000).replaceAll(CTX_OPEN, "【目前畫面】").replaceAll(CTX_CLOSE, "【目前畫面】") : "";
   if (ctxText) { const last = turns[turns.length - 1]; turns[turns.length - 1] = { ...last, content: `${CTX_OPEN}\n${ctxText}\n${CTX_CLOSE}\n\n${last.content}` }; }
 
-  const ck = req.body?.nocache ? null : cacheKey(SYS, turns), hit = ck && (await cacheGet(ck));
+  // 一律先查共用快取：以前前端送 nocache 就能跳過快取、每次都打付費 AI（#393 SEC-05）；前端從沒用過這個選項，拿掉
+  const ck = cacheKey(SYS, turns), hit = ck && (await cacheGet(ck));
   if (hit?.text) return res.status(200).json({ ...hit, ok: true, cached: true });
   const t0 = Date.now(), left = () => 57000 - (Date.now() - t0); // 整個請求要在 60 秒內回完（超過 Vercel 會回非 JSON 的 504）
   if (geminiKey) {
