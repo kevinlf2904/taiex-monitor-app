@@ -1,15 +1,21 @@
 // 存股模擬：股息計算機（含息再投入、含息領出、不含息）
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, serve, open, noHOverflow } from "./_harness.mjs";
+import { chromium, serve, open, mock, noHOverflow } from "./_harness.mjs";
 
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
 
-test("股息計算機", async () => {
-  const { ctx, p, errs } = await open(B, S.url, "savings.html", { width: 390 });
-  const bad = [];
+test("存股頁初始載入：宣告 favicon 與主畫面圖示、圖檔回傳圖片 200，初始導覽無同源 404 或失敗請求（#393 UI-02）", async () => {
+  const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, serviceWorkers: "block" });
+  await mock(ctx);
+  const p = await ctx.newPage(), errs = [], bad = [];
+  // 在初始導覽前先掛 listener，確保能捕捉載入階段的任何同源 4xx/5xx（含 /favicon.ico）與失敗請求（ChatGPT 審查 #425 P2）
+  p.on("pageerror", e => errs.push(e.message));
   p.on("response", r => { if (r.url().startsWith(S.url) && r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
+  p.on("requestfailed", req => { if (req.url().startsWith(S.url)) bad.push(`FAILED ${req.url()} (${req.failure()?.errorText || "unknown"})`); });
+  await p.goto(`${S.url}/learner/savings.html`);
+  await p.waitForTimeout(400);
   const icons = await p.evaluate(async () => {
     const els = [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')];
     return Promise.all(els.map(async e => {
@@ -17,8 +23,15 @@ test("股息計算機", async () => {
       return { rel: e.getAttribute("rel"), status: r.status, type: r.headers.get("content-type") || "" };
     }));
   });
-  assert.ok(icons.some(x => /\bicon\b/i.test(x.rel || "")), "savings.html 應有 icon link");
+  assert.ok(icons.some(x => /\bicon\b/i.test(x.rel || "")), "savings.html 應宣告 rel=icon");
+  assert.ok(icons.some(x => /^apple-touch-icon$/i.test(x.rel || "")), "savings.html 應宣告 apple-touch-icon");
   for (const x of icons) { assert.equal(x.status, 200, `${x.rel} 載入成功`); assert.match(x.type, /^image\//, `${x.rel} MIME 為圖片`); }
+  assert.deepEqual(bad, [], "初始載入無同源 4xx/5xx（含 /favicon.ico）或失敗請求");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("股息計算機", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "savings.html", { width: 390 });
   const r = await p.evaluate(() => { const o = { init: 1e6, mon: 0, yrs: 1, y: 0.05, g: 0, freq: 1, nhi: true }, L = { ...o, yrs: 20, g: 0.03, mon: 10000, freq: 4, nhi: false };
     return { div: dcSim(o, "re").divSum, irr: dcSim(o, "re").irr, px: dcSim(L, "px").irr, re: dcSim(L, "re").irr, out: dcSim(L, "out").irr }; });
   assert.equal(Math.round(r.div), 48945); assert.ok(Math.abs(r.irr - 0.048945) < 1e-6);
@@ -26,7 +39,6 @@ test("股息計算機", async () => {
   await p.click('[data-sxg="div"]'); assert.equal(await p.isVisible("#sec-sum"), false, "選單一次只看一個功能"); assert.equal(await p.isVisible("#console"), false, "股息計算機不用左邊控制台");
   await p.fill("#dc-y", "6"); await p.click('[data-dm="px"]'); assert.match(await p.evaluate(() => document.getElementById("dc-kpis").innerText), /不含息[\s\S]*3\.00%/);
   assert.ok(await noHOverflow(p));
-  assert.deepEqual(bad, [], "頁面內資源無同源 404/錯誤");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
