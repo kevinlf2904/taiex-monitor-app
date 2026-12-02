@@ -1481,7 +1481,7 @@ function noteErr(where, e) {
 addEventListener("error", e => noteErr(`程式 ${(e.filename || "").split("/").pop()}:${e.lineno || ""}`, e.message));
 addEventListener("unhandledrejection", e => noteErr("程式（非同步）", e.reason));
 // 大盤附帶的資料抓失敗時（/api/market 的 failed），註明哪幾塊暫缺，不讓空白看起來像「沒有資料」
-const MKT_FAILED = { hilo: "新高新低", sectors: "產業", inst: "法人", us: "美股指數", world: "世界指數" };
+const MKT_FAILED = { hilo: "新高新低", sectors: "產業", inst: "法人", us: "美股指數", world: "世界指數", indices: "類股指數" };
 const mktFailedNote = J => { const L = (J?.failed || []).map(k => MKT_FAILED[k]).filter(Boolean); return L.length ? `${L.join("、")}暫時拿不到，稍後自動重試。` : ""; };
 // 拿到資料的時間：離線快取（sw.js）回的舊資料帶 swCachedAt（當時存起來的時間），用它才會被判成過期；其他就是現在
 const gotAt = j => (j?.swCachedAt != null ? Math.max(1, +j.swCachedAt || 0) : Date.now());

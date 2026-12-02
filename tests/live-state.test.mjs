@@ -1295,7 +1295,23 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: "2026-10-28" }], date: "2026-10-28", live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
     const m = mockRes(); await marketMod.default({ query: {}, headers: {} }, m, { marketFetcher: fake });
     assert.equal(m.body.ok, true);
-    assert.deepEqual([...m.body.failed].sort(), ["hilo", "inst", "sectors", "us", "world"].sort(), "抓失敗的附帶資料都要列出來");
+    assert.deepEqual([...m.body.failed].sort(), ["hilo", "indices", "inst", "sectors", "us", "world"].sort(), "抓失敗的附帶資料都要列出來（類股指數也算，#393 FIN-05）");
+    assert.equal(m.body.contrib, null, "沒有加權指數就不算貢獻度");
+    // 加權昨收：同一天用收盤減漲跌；前一交易日用它的收盤；比個股新或舊太多不算
+    const { indexPrev } = marketMod;
+    assert.equal(indexPrev({ date: "2026-10-28", close: 20000, chg: 100 }, "2026-10-28"), 19900);
+    assert.equal(indexPrev({ date: "2026-10-27", close: 20000, chg: 100 }, "2026-10-28"), 20000, "盤中：昨天的收盤就是今天的昨收");
+    assert.equal(indexPrev({ date: "2026-10-23", close: 20000, chg: 100 }, "2026-10-26"), 20000, "跨週末");
+    assert.equal(indexPrev({ date: "2026-10-20", close: 20000, chg: 100 }, "2026-10-28"), null, "舊太多不合算");
+    assert.equal(indexPrev({ date: "2026-10-29", close: 20000, chg: 100 }, "2026-10-28"), null, "指數比個股新不合算");
+
+    // 類股指數齊全 → 不列 indices（日期比個股舊是正常的落後，不算暫缺）；缺重要指數 → 列 indices（#393 FIN-05）
+    const ALL = ["發行量加權股價指數", "電子工業類指數", "半導體類指數", "金融保險類指數", "航運類指數", "臺灣50指數"];
+    for (const [roc, IDX, want] of [["1151028", ALL, false], ["1151027", ALL, false], ["1151028", ALL.slice(0, 3), true]]) {
+      globalThis.fetch = async u => { if (String(u).includes("openapi.twse.com.tw/v1/exchangeReport/MI_INDEX")) return { ok: true, status: 200, json: async () => IDX.map(n => ({ 日期: roc, 指數: n, 收盤指數: "20000", 漲跌: "+", 漲跌點數: "100", 漲跌百分比: "0.5" })) }; throw new Error("測試不連外部網站"); };
+      const mi = mockRes(); await marketMod.default({ query: {}, headers: {} }, mi, { marketFetcher: fake });
+      assert.equal(mi.body.failed.includes("indices"), want, `指數 ${roc}／${IDX.length} 個：${mi.body.failed}`);
+    }
     assert.match(m.headers["Cache-Control"], /s-maxage=30\b/, "缺資料時收盤後只快取 30 秒（原本 300 秒）");
 
     // /api/daily：證交所行情與法人有、上櫃抓不到（過去的日子）
