@@ -1303,6 +1303,9 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     assert.equal(indexPrev({ date: "2026-10-27", close: 20000, chg: 100 }, "2026-10-28"), 20000, "盤中：昨天的收盤就是今天的昨收");
     assert.equal(indexPrev({ date: "2026-10-23", close: 20000, chg: 100 }, "2026-10-26"), 20000, "跨週末");
     assert.equal(indexPrev({ date: "2026-10-20", close: 20000, chg: 100 }, "2026-10-28"), null, "舊太多不合算");
+    // 門檻邊界（ChatGPT 審查 #420）：週末加一天國定假日 = 4 天，照常用；5 天就不算
+    assert.equal(indexPrev({ date: "2026-10-08", close: 20000, chg: 100 }, "2026-10-12"), 20000, "差 4 天（連假）照常用前一交易日收盤");
+    assert.equal(indexPrev({ date: "2026-10-07", close: 20000, chg: 100 }, "2026-10-12"), null, "差 5 天不合算");
     assert.equal(indexPrev({ date: "2026-10-29", close: 20000, chg: 100 }, "2026-10-28"), null, "指數比個股新不合算");
 
     // 類股指數齊全 → 不列 indices（日期比個股舊是正常的落後，不算暫缺）；缺重要指數 → 列 indices（#393 FIN-05）
