@@ -166,14 +166,13 @@ export function waitlistEntry(email, plan, now = Date.now()) {
 }
 // 取消通知要證明是當初登記的人（#393 SEC-04）：登記時發一組隨機取消憑證給那個瀏覽器，名單裡只存它的雜湊；
 // 取消時要帶憑證，雜湊對得上才刪。只知道別人的 Email 不能取消對方的登記。
+export const WL_NO_CANCEL = "沒有找到可以取消的登記：取消要在當初登記的瀏覽器操作；換了裝置、清過瀏覽器資料或更早以前登記的，請用頁面上的意見回饋聯絡我們刪除。";
 export const wlTokHash = tok => createHash("sha256").update("klinelab:wl-cancel:v1:" + String(tok)).digest("hex");
 export function wlTokOk(doc, tok) {
   let th; try { th = JSON.parse(doc || "null")?.th; } catch { return false; }
   if (typeof th !== "string" || typeof tok !== "string" || !/^[0-9a-f]{32}$/.test(tok)) return false;
   const a = Buffer.from(th, "hex"), b = Buffer.from(wlTokHash(tok), "hex"); return a.length === b.length && timingSafeEqual(a, b);
 }
-// 名單裡已經有這個 Email、而且有取消憑證時，不覆蓋（不然別人用同一個 Email 重登記就能換掉憑證、再取消）
-export function wlHasTok(doc) { try { return typeof JSON.parse(doc || "null")?.th === "string"; } catch { return false; } }
 // Telegram 或瀏覽器推播有一個還綁著，就照雲端資料重建收盤後／盤中的推播設定；都沒了就從清單移除
 async function refreshDoc(h, key) {
   const chat = await kv("GET", `tg:${h}`), wp = !!(await kv("GET", `wp:${h}`)); let data = null;
@@ -206,17 +205,21 @@ export default async function handler(req, res) {
     try { const rk = `wl:ip:${hashId(ipOf(req)).slice(0, 16)}`, n = await incrTtl(rk, 3600);
       if (n > 5) return res.status(429).json({ ok: false, error: "太多次了，請一小時後再試" });
       const cur = await kv("HGET", "waitlist", w.email);
-      // remove：取消通知。要帶登記時拿到的取消憑證；名單裡本來就沒有也回成功（之前取消過、或已過保存期限）
+      // remove：取消通知，要帶登記時拿到的取消憑證，雜湊對得上才刪。
+      // 名單裡沒有這個 Email、憑證不對、舊版登記沒有憑證，一律回同樣的 403（ChatGPT 審查 #416 P2：狀態碼不能拿來試探名單裡有誰）
       if (b.remove) {
-        if (!cur) return res.status(200).json({ ok: true, removed: true });
-        if (!wlTokOk(cur, b.tok)) return res.status(403).json({ ok: false, error: "取消要在當初登記的瀏覽器操作；換了裝置或清過瀏覽器資料，請用頁面上的意見回饋聯絡我們刪除。" });
-        await kv("HDEL", "waitlist", w.email); return res.status(200).json({ ok: true, removed: true });
+        if (cur && wlTokOk(cur, b.tok)) { await kv("HDEL", "waitlist", w.email); return res.status(200).json({ ok: true, removed: true }); }
+        return res.status(403).json({ ok: false, error: WL_NO_CANCEL });
       }
-      // 已登記且有取消憑證（還在保存期限內）：不覆蓋、不發新憑證（回成功，不透露更多）。
-      // 舊版登記的資料沒有憑證，重新登記時補發一組（舊資料最多留 1 年，之後就全部是有憑證的）
-      if (wlHasTok(cur) && !waitlistExpired({ [w.email]: cur }).length) return res.status(200).json({ ok: true });
+      // 登記：一律回一組取消憑證，外面分不出這個 Email 原本有沒有登記（ChatGPT 審查 #416 P2）。
+      // 名單裡已經有、還在保存期限內（包含舊版沒有憑證的登記）：不覆蓋、不補發，回的是沒有存起來的憑證，不能拿來取消
+      //（ChatGPT 審查 #416 P1：舊資料補發憑證等於讓知道 Email 的人接管別人的登記）
+      const decoy = () => res.status(200).json({ ok: true, tok: randomBytes(16).toString("hex") });
+      if (cur && !waitlistExpired({ [w.email]: cur }).length) return decoy();
+      if (cur) await kv("HDEL", "waitlist", w.email); // 過了保存期限：刪掉舊的再登記
       const tok = randomBytes(16).toString("hex");
-      await kv("HSET", "waitlist", w.email, JSON.stringify({ ...JSON.parse(w.doc), th: wlTokHash(tok) }));
+      // HSETNX：名單裡沒有才寫，兩個請求同時登記時不會互相蓋掉憑證（ChatGPT 審查 #416 P2）；沒寫進去就跟已登記一樣處理
+      if (!(await kv("HSETNX", "waitlist", w.email, JSON.stringify({ ...JSON.parse(w.doc), th: wlTokHash(tok) })))) return decoy();
       // 大約每 20 次登記清一次過期資料（名單很小，HGETALL 一次就好）
       if (Math.random() < 0.05) { try { const old = waitlistExpired(await kv("HGETALL", "waitlist")); if (old.length) await kv("HDEL", "waitlist", ...old); } catch {} }
       return res.status(200).json({ ok: true, tok }); }
