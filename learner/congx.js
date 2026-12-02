@@ -12,7 +12,7 @@ const cxFol = () => (W.fol ||= { cong: {}, f13: {}, tw: {}, ins: {}, ...(store.g
 const cxSeen = () => (W.folSeen ||= store.get("watch:folSeen", {}));
 const cxHas = (k, id) => !!cxFol()[k]?.[id];
 function cxToggle(k, id, name) {
-  const F = cxFol(); F[k] ||= {}; if (F[k][id]) delete F[k][id]; else { F[k][id] = name || id; cxSeen()[`${k}:${id}`] = new Date().toISOString().slice(0, 10); store.set("watch:folSeen", cxSeen()); }
+  const F = cxFol(); F[k] ||= {}; if (F[k][id]) delete F[k][id]; else { F[k][id] = name || id; cxSeen()[`${k}:${id}`] = twIso(); store.set("watch:folSeen", cxSeen()); }
   store.set("watch:follow", F); toast(F[k][id] ? `已追蹤 ${name || id}${typeof syncGet === "function" && syncGet().tg ? "，有新申報會用 Telegram 通知" : ""}` : "已取消追蹤");
 }
 const cxFolBtn = (k, id, name) => `<button type="button" class="btn sm" data-cxfol="${k}:${esc(id)}" data-cxname="${esc(name || id)}" aria-pressed="${cxHas(k, id)}">${cxHas(k, id) ? "★ 追蹤中" : "☆ 追蹤"}</button>`;
@@ -178,7 +178,7 @@ function cxDecor(v, arg) {
   else if (v === "f13" && arg) { k = "f13"; name = W.f13?.funds?.find(f => f.cik === arg)?.who || arg; }
   else if (v === "tw" && arg?.startsWith("p:")) { k = "tw"; id = arg.slice(2); name = W.two?.decl ? twoPeople().find(p => p.pid === id)?.name || id : id; }
   if (!k) return;
-  const S = cxSeen(), key = `${k}:${id}`, today = new Date().toISOString().slice(0, 10); if (cxHas(k, id) && S[key] !== today) { S[key] = today; store.set("watch:folSeen", S); }
+  const S = cxSeen(), key = `${k}:${id}`, today = twIso(); if (cxHas(k, id) && S[key] !== today) { S[key] = today; store.set("watch:folSeen", S); }
   let extra = "";
   if (k === "cong") { const L = (W.cong?.trades || []).filter(t => t.pid === id).map(t => congDays(t.traded, t.filed)).filter(d => d >= 0).sort((a, b) => a - b);
     extra = (L.length ? `<p class="note cxlag">申報延遲：中位數 ${L[L.length >> 1]} 天、最久 ${L[L.length - 1]} 天${L.some(d => d > 45) ? `，有 ${L.filter(d => d > 45).length} 筆超過 45 天期限` : ""}。</p>` : "") + cxWinHtml(id); }
@@ -187,7 +187,7 @@ function cxDecor(v, arg) {
 }
 document.addEventListener("click", e => {
   const f = e.target.closest("[data-cxfol]"); if (f) { const [k, id] = f.dataset.cxfol.split(/:(.*)/s); cxToggle(k, id, f.dataset.cxname); if (k === "ins") return renderList(); f.setAttribute("aria-pressed", cxHas(k, id)); f.textContent = cxHas(k, id) ? "★ 追蹤中" : "☆ 追蹤"; return; }
-  const r = e.target.closest("[data-cxread]"); if (r) { const S = cxSeen(); S[r.dataset.cxread] = new Date().toISOString().slice(0, 10); store.set("watch:folSeen", S); }
+  const r = e.target.closest("[data-cxread]"); if (r) { const S = cxSeen(); S[r.dataset.cxread] = twIso(); store.set("watch:folSeen", S); }
 });
 { const css = document.createElement("style"); css.textContent = `.cxbar { display: grid; gap: 6px; margin: 8px 0; } .cxbar > .btn { justify-self: start; } .cxwin h4 { margin: 8px 0 4px; } .cxwin td b { display: block; font-weight: 500; } .cxwin td small { display: block; font-size: 11px; white-space: nowrap; }
 .cx-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; min-width: 0; } .cx-lab { flex: none; width: 2.6em; font-size: 12.5px; color: var(--muted); }
@@ -218,7 +218,7 @@ const CX_PER = [["30", "近 30 天"], ["90", "近 90 天"], ["180", "半年"], [
 const CX_WKEY = { cong: "cw", ins: "insW", tw: "twoW", cons: "consW", fol: "folW" }, CX_WDEF = { cong: 30, ins: 30, tw: 0, cons: 90, fol: 30 };
 const cxW = k => { const v = W[CX_WKEY[k]]; return v != null && v !== "" && CX_PER.some(p => +p[0] === +v) ? +v : CX_WDEF[k]; };
 // 目前期間換成日期區間 { from, to }（空的代表不限）
-const cxPer = k => { const w = cxW(k); return w === -1 ? cxRng(k) : w > 0 ? { from: new Date(Date.now() - w * 864e5).toISOString().slice(0, 10) } : {}; };
+const cxPer = k => { const w = cxW(k); return w === -1 ? cxRng(k) : w > 0 ? { from: twIso(new Date(Date.now() - w * 864e5)) } : {}; };
 const cxWTxt = k => { const w = cxW(k); return w === -1 ? cxRngTxt(cxRng(k)) : w ? CX_PER.find(p => +p[0] === w)[1] : "全部期間"; };
 const cxRow = (lab, body) => (body ? `<div class="cx-row"><span class="cx-lab">${lab}</span><div class="cx-body">${body}</div></div>` : "");
 // 期間列：k 是 cong／ins／tw／cons／fol；13F 傳 per（季度選單）。國會、內部人期間比主檔早時，後面接「更早的資料」（cxMoreHtml）
@@ -466,7 +466,7 @@ function cxTwStock(id) {
   if (!sh && !W.tdccShardBusy && typeof tdccShard === "function") { W.tdccShardBusy = true; tdccShard(k2).finally(() => { W.tdccShardBusy = false; if (W.lt === "cong" && W.cv === "tw:s:" + id) renderList(); }); }
   const insAll = (W.ins?.rows || []).filter(r => r.code === id), nm = nameOf(id) !== id ? nameOf(id) : insAll[0]?.name || "";
   // 千張大戶：期間比排程累積的資料早，就向集保網站補（網站只留最近一年）
-  const H = cxTdHist(id), w = cxTdW(), from = w ? new Date(Date.now() - w * 7 * 864e5).toISOString().slice(0, 10) : "", HS = from ? H.filter(r => r[0] >= from) : H, X = W.tdccX?.[id], loc0 = sh?.[id]?.[0]?.[0];
+  const H = cxTdHist(id), w = cxTdW(), from = w ? twIso(new Date(Date.now() - w * 7 * 864e5)) : "", HS = from ? H.filter(r => r[0] >= from) : H, X = W.tdccX?.[id], loc0 = sh?.[id]?.[0]?.[0];
   if (sh && !X && (!loc0 || !from || from < loc0)) cxTdMore(id, loc0 ? new Date(Date.parse(loc0) - 864e5).toISOString().slice(0, 10) : "");
   const cur = H.at(-1), prev = H.at(-2), d1 = cur && prev ? +(cur[1] - prev[1]).toFixed(2) : null, dP = HS.length >= 2 ? +(HS.at(-1)[1] - HS[0][1]).toFixed(2) : null;
   const tdState = X?.busy ? "向集保網站補抓更早的週資料…" : X?.err ? `集保網站這次查不到更早的週資料（${esc(X.err)}），先顯示排程累積的` : X?.rows?.length ? `已向集保網站補 ${X.rows.length} 週（網站只保留最近一年；更早的靠排程每週累積）` : "";

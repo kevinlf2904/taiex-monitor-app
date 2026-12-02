@@ -1327,6 +1327,24 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     const d1 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, d1);
     assert.equal(d1.body.rows.length, 1); assert.equal(d1.body.tpex, false); assert.deepEqual(d1.body.partial, ["tpex"]);
     assert.doesNotMatch(d1.headers["Cache-Control"], /2592000/, "少了上櫃的結果不能快取 30 天");
+    // 來源日期檢查（#393 FIN-09）：證交所回的法人是別天的 → 當作還沒公布（pending），不併進這天的行情；行情是別天的也一樣
+    globalThis.fetch = route([["MI_INDEX", { ...MI, date: "20261005" }], ["T86", { ...T86, date: "20261002" }]]);
+    const f2 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f2);
+    assert.equal(f2.body.empty, true); assert.equal(f2.body.pending, "inst", "別天的法人不算"); assert.doesNotMatch(f2.headers["Cache-Control"], /2592000/);
+    globalThis.fetch = route([["MI_INDEX", { ...MI, date: "20261002" }], ["T86", { ...T86, date: "20261005" }]]);
+    const f3 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f3);
+    assert.equal(f3.body.empty, true, "別天的行情不算"); assert.equal(f3.body.rows, undefined);
+    globalThis.fetch = route([["MI_INDEX", { ...MI, date: "20261005" }], ["T86", { ...T86, date: "20261005" }]]);
+    const f4 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f4); assert.equal(f4.body.rows.length, 1, "同一天照常合併");
+    assert.equal(f4.body.dateUnverified, undefined, "兩邊日期都核對過");
+    // ChatGPT 審查 #423 P1：兩邊都是別天、而且都說「沒有符合條件」→ 不能當休市快取 30 天
+    globalThis.fetch = route([["MI_INDEX", { ...NONE, date: "20261002" }], ["T86", { ...NONE, date: "20261002" }]]);
+    const f5 = mockRes(); await dailyMod.default({ query: { date: "20261004" } }, f5);
+    assert.equal(f5.body.empty, true); assert.doesNotMatch(f5.headers["Cache-Control"], /2592000/, "日期不符不算休市");
+    // P2：讀不到日期 → 照常合併，但標 dateUnverified、不快取 30 天
+    globalThis.fetch = route([["MI_INDEX", MI], ["T86", { ...T86, date: "20261005" }]]);
+    const f6 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f6);
+    assert.equal(f6.body.rows.length, 1); assert.deepEqual(f6.body.dateUnverified, ["quotes"]); assert.doesNotMatch(f6.headers["Cache-Control"], /2592000/);
     // 行情有、法人還沒公布：不是休市，標 pending
     globalThis.fetch = route([["MI_INDEX", MI], ["T86", NONE]]);
     const d2 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, d2);
