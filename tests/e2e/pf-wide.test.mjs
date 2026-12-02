@@ -1,5 +1,5 @@
 // 最終驗收 DEF-02、DEF-04：桌面上投資組合（庫存 → 交易紀錄）用全寬版面，點持股打開右側抽屜；即時損益等清單型分頁維持雙欄；手機不受影響。
-// 「‹ 返回」浮動按鈕出現時，捲到最下面內容不會被它蓋住。固定假資料
+// 「‹ 返回」放在頂端固定的標題列（#393 UI-01），不浮在內容上；捲到哪裡都看得到、不蓋住內容。固定假資料
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium, serve, open } from "./_harness.mjs";
@@ -30,29 +30,19 @@ test("手機 390：不用全寬（本來就是單欄）", async () => {
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-for (const [width, touch] of [[390, true], [768, true], [1280, false]]) test(`「‹ 返回」按鈕不蓋住內容 ${width}`, async () => {
+for (const [width, touch] of [[390, true], [768, true], [1280, false]]) test(`「‹ 返回」在標題列、不蓋住內容 ${width}`, async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch });
   await go(p, "tx", "alloc"); await p.waitForSelector("#lx .alcard", { timeout: 30000 });
   await p.evaluate(() => { history.replaceState({ ...(history.state || {}), d: 1 }, ""); navBackUi(); });
-  assert.equal(await p.evaluate(() => document.body.classList.contains("navback-on") && !$("#navBack").hidden), true);
-  // 手機：空間只留在整頁最底部（頁尾後面），清單欄、主內容不另外留（不然內容和頁尾之間會多一大段空白）
-  if (width < 900) assert.ok(await p.evaluate(() => parseFloat(getComputedStyle($(".w-list")).paddingBottom) < 40 && parseFloat(getComputedStyle($(".w-main")).paddingBottom) < 40), "清單欄、主內容沒有另外多留空間");
-  // 捲動中途：往下捲按鈕先藏起來，往上捲再出現（整頁或桌面清單欄，看哪一層在捲）
-  const sc = (f) => p.evaluate(f => { const l = $(".w-list"), own = l && l.scrollHeight > l.clientHeight + 4 && getComputedStyle(l).overflowY !== "visible"; const el = own ? l : document.scrollingElement; const max = el.scrollHeight - el.clientHeight; el.scrollTop = Math.round(max * f); return max; }, f);
-  const max = await sc(0.2); await p.waitForTimeout(150);
-  if (width === 390) assert.ok(max > 200, "前提：手機上頁面夠長，才測得到捲動中途"); if (max > 200) {
-    await sc(0.5); await p.waitForFunction(() => $("#navBack").classList.contains("nb-away"), null, { timeout: 5000 });
-    assert.equal(await p.evaluate(() => getComputedStyle($("#navBack")).pointerEvents), "none", "藏起來時不會擋住點擊");
-    await sc(0.3); await p.waitForFunction(() => !$("#navBack").classList.contains("nb-away"), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => !$("#navBack").hidden && !!$("#navBack").closest(".w-top") && getComputedStyle($("#navBack")).position !== "fixed"), true, "返回在標題列裡，不是浮動按鈕");
+  assert.ok(await p.evaluate(w => document.documentElement.scrollWidth <= w + 1 && $(".w-top").scrollWidth <= $(".w-top").clientWidth + 1, width), "標題列放得下，沒有橫向溢出");
+  // 捲到中間、捲到最下面（整頁和清單欄都捲），按鈕都在畫面頂端的標題列裡、按得到
+  for (const f of [0.5, 1]) {
+    await p.evaluate(f => { scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * f); const l = $(".w-list"); if (l) l.scrollTop = (l.scrollHeight - l.clientHeight) * f; }, f); await p.waitForTimeout(200);
+    const r = await p.evaluate(() => { const b = $("#navBack").getBoundingClientRect(), t = $(".w-top").getBoundingClientRect(), c = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { top: b.top, tb: t.bottom, hit: c === $("#navBack") || $("#navBack").contains(c) }; });
+    assert.ok(r.top >= 0 && r.top < r.tb, `捲到 ${f}：按鈕在頂端標題列（${Math.round(r.top)}）`); assert.equal(r.hit, true, `捲到 ${f}：按鈕上面沒有別的東西蓋住`);
   }
-  // 捲到最下面（整頁和清單欄都捲到底），最後一段內容（含頁尾的版本號）要在按鈕上面
-  await p.evaluate(() => { scrollTo(0, document.documentElement.scrollHeight); const l = $(".w-list"); if (l) l.scrollTop = l.scrollHeight; }); await p.waitForTimeout(300);
-  assert.equal(await p.evaluate(() => $("#navBack").classList.contains("nb-away")), false, "捲到底時按鈕出現");
-  const r = await p.evaluate(() => { const b = $("#navBack").getBoundingClientRect(); let bottom = 0;
-    for (const e of document.body.querySelectorAll("*")) { if (e.closest("#navBack, .qbar, #toast, #toTop, .sheet, [hidden]") || getComputedStyle(e).position === "fixed") continue; if (!e.offsetParent || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue; const q = e.getBoundingClientRect(); if (q.right > b.left && q.left < b.right && q.bottom > bottom && q.top < innerHeight) bottom = q.bottom; }
-    return { lastBottom: bottom, btnTop: b.top }; });
-  assert.ok(r.lastBottom <= r.btnTop + 1, `最後一行（底 ${Math.round(r.lastBottom)}）在按鈕（頂 ${Math.round(r.btnTop)}）上面`);
   await p.evaluate(() => { history.replaceState({ ...(history.state || {}), d: 0 }, ""); navBackUi(); });
-  assert.equal(await p.evaluate(() => document.body.classList.contains("navback-on")), false, "按鈕收起來就不留空間");
+  assert.equal(await p.evaluate(() => $("#navBack").hidden && !$(".w-top").classList.contains("navback-on")), true, "回到第一頁就收起來");
   await ctx.close(); assert.deepEqual(errs, []);
 });

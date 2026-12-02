@@ -66,11 +66,13 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 }
 .brand h1 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 21px; letter-spacing: 0.04em; line-height: 1.1; }
 .brand p { margin: 0; font-size: 12px; color: var(--muted); letter-spacing: 0.05em; }
-#navBackFab { position: fixed; left: 14px; bottom: 24px; z-index: 30; height: 38px; padding: 0 16px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
-@media (max-width: 640px) { #navBackFab { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
-/* 手機上往下捲時浮動按鈕（返回、回到最上面、問問題）先淡出，不蓋住正在看的報價、圖表；停下來或往上捲就回來 */
-:is(#navBackFab, #toTop, .chat-fab) { transition: opacity .2s, transform .2s; }
-@media (max-width: 640px) { html.fab-quiet :is(#navBackFab, #toTop, .chat-fab) { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
+/* 「‹ 返回」放在標題列最左邊（#393 UI-01）：以前浮在左下角，停著不捲時會蓋住存股的「恢復預設」等按鈕與列表。
+   手機、平板的標題列不固定，捲下去時按鈕跟著捲走，往上捲或點狀態列回到頂端就看得到；桌面標題列固定在頂端。 */
+#navBackFab { flex: none; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+@media (max-width: 640px) { .top-inner.navback-on .brand .bl-t { display: none; } }
+/* 手機上往下捲時浮動按鈕（回到最上面、問問題）先淡出，不蓋住正在看的報價、圖表；停下來或往上捲就回來 */
+:is(#toTop, .chat-fab) { transition: opacity .2s, transform .2s; }
+@media (max-width: 640px) { html.fab-quiet :is(#toTop, .chat-fab) { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
 .tabs { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px; overflow-x: auto; max-width: 100%; }
 .tabs button {
   border: 0; background: transparent; padding: 5px 14px; border-radius: 3px; cursor: pointer;
@@ -4963,8 +4965,10 @@ function pnavFlush() { clearTimeout(PNAV.yt); PNAV.yt = 0; const st = history.st
 function pnavBackUi() {
   // 看盤、情報局裡面自己有「← 返回」（個股頁標題旁、各子頁上方），外層不再疊一顆浮動的返回
   const on = (history.state?.d || 0) > 0 && CUR_TAB !== "watch" && CUR_TAB !== "intel";
-  let b = $("#navBackFab"); if (!b && on) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.textContent = "‹ 返回"; b.setAttribute("aria-label", "回上一頁"); b.addEventListener("click", () => history.back()); document.body.appendChild(b); }
+  const top = $(".top-inner"); let b = $("#navBackFab");
+  if (!b && on && top) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.textContent = "‹ 返回"; b.setAttribute("aria-label", "回上一頁"); b.addEventListener("click", () => history.back()); top.prepend(b); }
   if (b) b.hidden = !on;
+  top?.classList.toggle("navback-on", on); // 手機：返回出現時品牌文字收起來讓位（見 CSS）
 }
 const goTab = t => {
   const same = history.state?.tab === t; if (!same && PNAV.ready) pnavFlush(); switchTab(t); t = CUR_TAB === "intel" ? INTEL_ROUTE || "intel" : CUR_TAB;
