@@ -2554,3 +2554,17 @@ test("日期用台北時間（#393 FIN-07、UI-03）：已讀日期、財報年�
   const src = readFileSync(new URL("../learner/core.js", import.meta.url), "utf8"), m = src.match(/const twIso = [^;]+;/);
   const twIso = new Function(m[0] + " return twIso;")(); assert.equal(twIso(new Date("2026-12-31T17:30:00Z")), "2027-01-01");
 });
+
+test("公開頁面都宣告 favicon 與主畫面圖示，且對應圖檔存在（#393 UI-02）", async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  for (const page of ["index.html", "watch.html", "savings.html", "pro.html"]) {
+    const html = readFileSync(new URL(`../learner/${page}`, import.meta.url), "utf8");
+    const icons = [...html.matchAll(/<link\b[^>]*\brel="(?:icon|alternate icon|apple-touch-icon)"[^>]*\bhref="([^"]+)"/gi)].map(m => m[1]);
+    assert.ok(icons.length >= 2, `${page} 應宣告 icon 與 apple-touch-icon`);
+    assert.match(html, /<link\b[^>]*\brel="icon"[^>]*>/i, `${page} 必須宣告 rel="icon"，避免瀏覽器請求 /favicon.ico 出現 404`);
+    for (const href of icons) {
+      const asset = href.split("?")[0];
+      assert.equal(existsSync(new URL(`../learner/${asset}`, import.meta.url)), true, `${page} 參照的圖示不存在：${asset}`);
+    }
+  }
+});
