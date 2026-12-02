@@ -565,8 +565,10 @@ test("候補名單取消要帶登記時的取消憑證（#393 SEC-04、ChatGPT �
     if (cmd === "HSETNX") { if (H.has(a[1])) return ok(0); H.set(a[1], a[2]); return ok(1); }
     if (cmd === "HDEL") { a.slice(1).forEach(k => H.delete(k)); return ok(1); }
     if (cmd === "HGETALL") return ok([...H].flat());
+    if (cmd === "EVAL") { beforeEval?.(); beforeEval = null; const [, , , field, needle] = a, v = H.get(field); if (v && v.includes(needle)) { H.delete(field); return ok(1); } return ok(0); } // 比對後刪除（WL_DEL_LUA）
     return ok(1);
   };
+  let beforeEval = null; // 模擬「取消讀完之後、刪除之前」有人過期重登記
   const call = async body => { const m = mockHttp({ body: { op: "waitlist", ...body }, headers: { "x-real-ip": `198.51.100.${ip++}` } }); await handler(m.req, m.res); return m; };
   const TOK = /^[0-9a-f]{32}$/;
   try {
@@ -588,5 +590,12 @@ test("候補名單取消要帶登記時的取消憑證（#393 SEC-04、ChatGPT �
     // 過了保存期限：刪掉舊的、重新登記，拿到的憑證可以取消
     H.set("exp@example.com", JSON.stringify({ at: Date.now() - 400 * 86400e3, plan: "beta", th: "ab".repeat(32) }));
     const r5 = await call({ email: "exp@example.com" }); assert.equal((await call({ email: "exp@example.com", remove: true, tok: r5.data.tok })).data.removed, true);
+    // ChatGPT 重審 #416：登記時帶著仍有效的憑證 → 回同一組；帶錯的 → 回不能用的
+    const r6 = await call({ email: "keep@example.com" }); assert.equal((await call({ email: "keep@example.com", tok: r6.data.tok })).data.tok, r6.data.tok, "原本那組仍有效就回同一組");
+    assert.notEqual((await call({ email: "keep@example.com", tok: "1".repeat(32) })).data.tok, "1".repeat(32));
+    // 比對後刪除要原子：取消讀到舊登記後、刪除前，舊的被換成新的登記 → 不能刪到新的
+    const r7 = await call({ email: "race@example.com" });
+    beforeEval = () => H.set("race@example.com", JSON.stringify({ at: Date.now(), plan: "beta", th: "cd".repeat(32) }));
+    assert.equal((await call({ email: "race@example.com", remove: true, tok: r7.data.tok })).status, 403); assert.ok(H.has("race@example.com"), "新的登記還在");
   } finally { globalThis.fetch = orig; }
 });

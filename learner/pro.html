@@ -89,23 +89,26 @@ $("#disc").textContent = DISCLAIMER;
 $("#fbLink").href = CONTACT_URL;
 $("#wlForm").addEventListener("submit", async e => {
   e.preventDefault(); const msg = $("#wlMsg"), btn = e.target.querySelector("button"); btn.disabled = true; msg.textContent = "送出中…";
-  try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, plan: $("#wlPlan").value }) });
+  try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, plan: $("#wlPlan").value, ...wlTok($("#wlEmail").value) }) });
     const j = await r.json().catch(() => null); if (!j?.ok) throw new Error(j?.error || (r.status === 404 ? "需要部署到網站才能登記" : `伺服器回應 ${r.status}`));
-    // tok：取消通知用的憑證，只存在這個瀏覽器（#393 SEC-04）。這個瀏覽器原本就存了同一個 Email 的憑證時沿用原本的
-    //（已登記的 Email 再登記，伺服器回的是不能用的憑證，外面才分不出名單裡有沒有這個 Email）
-    const em = $("#wlEmail").value.trim().toLowerCase(), old = store.get("proWait");
-    store.set("proWait", { at: Date.now(), plan: $("#wlPlan").value, email: em, tok: (old?.email === em && old.tok) || j.tok || null });
+    // tok：取消通知用的憑證，只存在這個瀏覽器（#393 SEC-04），每個 Email 各存一組（ChatGPT 重審 #416：登記第二個 Email 不會蓋掉第一個的）。
+    // 登記時帶著原本的憑證：還有效伺服器就回同一組；回的不一樣表示原本那組已失效（過期或已取消），改存新的
+    const em = $("#wlEmail").value.trim().toLowerCase(); wlSave(em, j.tok || null, $("#wlPlan").value);
     msg.textContent = "已登記，有重要更新時會通知你。要取消請在這個瀏覽器操作。"; e.target.reset(); }
   catch (err) { msg.textContent = "⚠︎ " + err.message; }
   btn.disabled = false;
 });
 // 取消通知：刪掉這個 Email（名單裡本來沒有也一樣回成功）。要帶登記時存在這個瀏覽器的取消憑證，只知道 Email 不能取消別人的登記
-const wlTok = em => { const w = store.get("proWait"); return w?.tok && w.email === String(em).trim().toLowerCase() ? { tok: w.tok } : {}; };
+// proWait.toks：{ email: 憑證 }；舊版只存一組（email、tok）的照樣讀得到
+const wlToks = () => { const w = store.get("proWait") || {}; return { ...(w.email && w.tok ? { [w.email]: w.tok } : {}), ...(w.toks || {}) }; };
+const wlTok = em => { const t = wlToks()[String(em).trim().toLowerCase()]; return t ? { tok: t } : {}; };
+const wlSave = (em, tok, plan) => { const w = store.get("proWait") || {}, T = wlToks(); if (tok) T[em] = tok; else delete T[em];
+  store.set("proWait", Object.keys(T).length ? { at: Date.now(), plan: plan || w.plan || null, toks: T } : null); };
 $("#wlDel").addEventListener("click", async e => {
   const f = $("#wlForm"), msg = $("#wlMsg"), btn = e.currentTarget; if (!f.reportValidity()) return; btn.disabled = true; msg.textContent = "處理中…";
   try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, remove: true, ...wlTok($("#wlEmail").value) }) });
     const j = await r.json().catch(() => null); if (!j?.ok) throw new Error(j?.error || (r.status === 404 ? "需要部署到網站才能取消" : `伺服器回應 ${r.status}`));
-    msg.textContent = "已取消，這個 Email 不會再收到通知。"; store.set("proWait", null); f.reset(); }
+    msg.textContent = "已取消，這個 Email 不會再收到通知。"; wlSave($("#wlEmail").value.trim().toLowerCase(), null); f.reset(); }
   catch (err) { msg.textContent = "⚠︎ " + err.message; }
   btn.disabled = false;
 });

@@ -71,5 +71,9 @@ test("更新通知：有個人資料告知（目的、保存期限、取消方�
   assert.deepEqual(body, { op: "waitlist", email: "A@b.co", remove: true, tok: "f".repeat(32) });
   await p.fill("#wlEmail", "x@b.co"); await p.click("#wlDel"); await p.waitForFunction(() => /已取消/.test(document.getElementById("wlMsg").textContent));
   assert.deepEqual(body, { op: "waitlist", email: "x@b.co", remove: true });
+  // 每個 Email 各存一組（ChatGPT 重審 #416）：登記 B 不會蓋掉 A 的憑證
+  await p.evaluate(() => store.set("proWait", { toks: { "a@b.co": "a".repeat(32), "b@b.co": "b".repeat(32) } }));
+  await p.fill("#wlEmail", "b@b.co"); await p.click("#wlDel"); await p.waitForFunction(() => /已取消/.test(document.getElementById("wlMsg").textContent) && !document.getElementById("wlEmail").value);
+  assert.equal(body.tok, "b".repeat(32)); assert.deepEqual(await p.evaluate(() => store.get("proWait").toks), { "a@b.co": "a".repeat(32) }, "取消 B 後 A 的憑證還在");
   await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
 });

@@ -167,6 +167,8 @@ export function waitlistEntry(email, plan, now = Date.now()) {
 // 取消通知要證明是當初登記的人（#393 SEC-04）：登記時發一組隨機取消憑證給那個瀏覽器，名單裡只存它的雜湊；
 // 取消時要帶憑證，雜湊對得上才刪。只知道別人的 Email 不能取消對方的登記。
 export const WL_NO_CANCEL = "沒有找到可以取消的登記：取消要在當初登記的瀏覽器操作；換了裝置、清過瀏覽器資料或更早以前登記的，請用頁面上的意見回饋聯絡我們刪除。";
+// 原子的「比對後刪除」：欄位內容含有這組憑證的雜湊才 HDEL（Upstash REST 支援 EVAL）
+export const WL_DEL_LUA = "local v = redis.call('HGET', KEYS[1], ARGV[1]) if v and string.find(v, ARGV[2], 1, true) then return redis.call('HDEL', KEYS[1], ARGV[1]) end return 0";
 export const wlTokHash = tok => createHash("sha256").update("klinelab:wl-cancel:v1:" + String(tok)).digest("hex");
 export function wlTokOk(doc, tok) {
   let th; try { th = JSON.parse(doc || "null")?.th; } catch { return false; }
@@ -208,14 +210,16 @@ export default async function handler(req, res) {
       // remove：取消通知，要帶登記時拿到的取消憑證，雜湊對得上才刪。
       // 名單裡沒有這個 Email、憑證不對、舊版登記沒有憑證，一律回同樣的 403（ChatGPT 審查 #416 P2：狀態碼不能拿來試探名單裡有誰）
       if (b.remove) {
-        if (cur && wlTokOk(cur, b.tok)) { await kv("HDEL", "waitlist", w.email); return res.status(200).json({ ok: true, removed: true }); }
+        // 比對與刪除要一起做（ChatGPT 重審 #416 P2）：只在欄位裡的雜湊仍是這組憑證時才刪，中間有人過期重登記就不會刪到新的登記
+        if (cur && wlTokOk(cur, b.tok) && +(await kv("EVAL", WL_DEL_LUA, "1", "waitlist", w.email, `"th":"${wlTokHash(b.tok)}"`)) === 1) return res.status(200).json({ ok: true, removed: true });
         return res.status(403).json({ ok: false, error: WL_NO_CANCEL });
       }
       // 登記：一律回一組取消憑證，外面分不出這個 Email 原本有沒有登記（ChatGPT 審查 #416 P2）。
       // 名單裡已經有、還在保存期限內（包含舊版沒有憑證的登記）：不覆蓋、不補發，回的是沒有存起來的憑證，不能拿來取消
       //（ChatGPT 審查 #416 P1：舊資料補發憑證等於讓知道 Email 的人接管別人的登記）
       const decoy = () => res.status(200).json({ ok: true, tok: randomBytes(16).toString("hex") });
-      if (cur && !waitlistExpired({ [w.email]: cur }).length) return decoy();
+      // 這個瀏覽器帶著同一個 Email 原本的憑證、而且還有效：回同一組（瀏覽器才知道原本那組仍可用，不會被換成不能用的）
+      if (cur && !waitlistExpired({ [w.email]: cur }).length) return wlTokOk(cur, b.tok) ? res.status(200).json({ ok: true, tok: b.tok }) : decoy();
       if (cur) await kv("HDEL", "waitlist", w.email); // 過了保存期限：刪掉舊的再登記
       const tok = randomBytes(16).toString("hex");
       // HSETNX：名單裡沒有才寫，兩個請求同時登記時不會互相蓋掉憑證（ChatGPT 審查 #416 P2）；沒寫進去就跟已登記一樣處理

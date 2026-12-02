@@ -42,7 +42,7 @@ test("公開測試版 (Beta) 頁：沒有價格方案、收更新通知、免責
   await p.fill("#wlEmail", "me@example.com"); await p.click("#wlForm button[type=submit]");
   await p.waitForFunction(() => /已登記/.test($("#wlMsg").textContent));
   assert.deepEqual(sent, { op: "waitlist", email: "me@example.com", plan: "beta" });
-  assert.deepEqual(await p.evaluate(() => [store.get("proWait").email, store.get("proWait").tok]), ["me@example.com", "a".repeat(32)], "取消憑證存在這個瀏覽器");
+  assert.deepEqual(await p.evaluate(() => store.get("proWait").toks), { "me@example.com": "a".repeat(32) }, "取消憑證存在這個瀏覽器（每個 Email 一組）");
   assert.match(await p.evaluate(() => $("#disc").textContent), new RegExp(DISC));
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);
