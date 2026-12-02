@@ -168,6 +168,10 @@ export function waitlistEntry(email, plan, now = Date.now()) {
 // 取消時要帶憑證，雜湊對得上才刪。只知道別人的 Email 不能取消對方的登記。
 export const WL_NO_CANCEL = "沒有找到可以取消的登記：取消要在當初登記的瀏覽器操作；換了裝置、清過瀏覽器資料或更早以前登記的，請用頁面上的意見回饋聯絡我們刪除。";
 // 原子的「比對後刪除」：欄位內容含有這組憑證的雜湊才 HDEL（Upstash REST 支援 EVAL）
+// 原子的「值沒變才刪」：欄位內容和先前讀到的完全相同才 HDEL（過期清除用，ChatGPT 重審 #416：讀完到刪除之間有人重登記就不刪）
+export const WL_DEL_EQ_LUA = "if redis.call('HGET', KEYS[1], ARGV[1]) == ARGV[2] then return redis.call('HDEL', KEYS[1], ARGV[1]) end return 0";
+const wlDelIfSame = (email, old) => kv("EVAL", WL_DEL_EQ_LUA, "1", "waitlist", email, old);
+export async function waitlistCleanup() { const all = hashObj(await kv("HGETALL", "waitlist")); for (const e of waitlistExpired(all)) await wlDelIfSame(e, all[e]); }
 export const WL_DEL_LUA = "local v = redis.call('HGET', KEYS[1], ARGV[1]) if v and string.find(v, ARGV[2], 1, true) then return redis.call('HDEL', KEYS[1], ARGV[1]) end return 0";
 export const wlTokHash = tok => createHash("sha256").update("klinelab:wl-cancel:v1:" + String(tok)).digest("hex");
 export function wlTokOk(doc, tok) {
@@ -220,12 +224,13 @@ export default async function handler(req, res) {
       const decoy = () => res.status(200).json({ ok: true, tok: randomBytes(16).toString("hex") });
       // 這個瀏覽器帶著同一個 Email 原本的憑證、而且還有效：回同一組（瀏覽器才知道原本那組仍可用，不會被換成不能用的）
       if (cur && !waitlistExpired({ [w.email]: cur }).length) return wlTokOk(cur, b.tok) ? res.status(200).json({ ok: true, tok: b.tok }) : decoy();
-      if (cur) await kv("HDEL", "waitlist", w.email); // 過了保存期限：刪掉舊的再登記
+      if (cur) await wlDelIfSame(w.email, cur); // 過了保存期限：刪掉剛讀到的那筆舊資料再登記（已被別人換成新的就不刪，下面 HSETNX 會失敗、照已登記處理）
       const tok = randomBytes(16).toString("hex");
       // HSETNX：名單裡沒有才寫，兩個請求同時登記時不會互相蓋掉憑證（ChatGPT 審查 #416 P2）；沒寫進去就跟已登記一樣處理
       if (!(await kv("HSETNX", "waitlist", w.email, JSON.stringify({ ...JSON.parse(w.doc), th: wlTokHash(tok) })))) return decoy();
       // 大約每 20 次登記清一次過期資料（名單很小，HGETALL 一次就好）
-      if (Math.random() < 0.05) { try { const old = waitlistExpired(await kv("HGETALL", "waitlist")); if (old.length) await kv("HDEL", "waitlist", ...old); } catch {} }
+      // 逐筆「值沒變才刪」：讀完清單到刪除之間剛好有人重登記，新的登記不會被清掉
+      if (Math.random() < 0.05) { try { await waitlistCleanup(); } catch {} }
       return res.status(200).json({ ok: true, tok }); }
     catch (e) { return res.status(200).json({ ok: false, error: userMsg(e, "雲端儲存暫時連不到，請稍後再試", "sync") }); }
   }

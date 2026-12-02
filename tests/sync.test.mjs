@@ -1,7 +1,7 @@
 // 雲端同步與 Telegram API 深度測試 (Phase 3 P1/P2: 授權、頻率限制、暴力破解防護、過期資料與機密安全)
 import test from "node:test";
 import assert from "node:assert/strict";
-import handler, { tg, hashId, bindTok, okId, ipOf, sanitizeTelegramError, redactTelegramSecrets, incrTtl } from "../api/_lib/sync.js";
+import handler, { tg, hashId, bindTok, okId, ipOf, sanitizeTelegramError, redactTelegramSecrets, incrTtl, waitlistCleanup } from "../api/_lib/sync.js";
 
 // 建立模擬的 HTTP Request 與 Response 物件
 function mockHttp({ method = "POST", body = {}, query = {}, headers = {} } = {}) {
@@ -565,7 +565,7 @@ test("候補名單取消要帶登記時的取消憑證（#393 SEC-04、ChatGPT �
     if (cmd === "HSETNX") { if (H.has(a[1])) return ok(0); H.set(a[1], a[2]); return ok(1); }
     if (cmd === "HDEL") { a.slice(1).forEach(k => H.delete(k)); return ok(1); }
     if (cmd === "HGETALL") return ok([...H].flat());
-    if (cmd === "EVAL") { beforeEval?.(); beforeEval = null; const [, , , field, needle] = a, v = H.get(field); if (v && v.includes(needle)) { H.delete(field); return ok(1); } return ok(0); } // 比對後刪除（WL_DEL_LUA）
+    if (cmd === "EVAL") { beforeEval?.(); beforeEval = null; const [script, , , field, arg] = a, v = H.get(field), hit = script.includes("== ARGV[2]") ? v === arg : !!v && v.includes(arg); if (hit) { H.delete(field); return ok(1); } return ok(0); } // 值沒變才刪（WL_DEL_EQ_LUA）／比對後刪除（WL_DEL_LUA）
     return ok(1);
   };
   let beforeEval = null; // 模擬「取消讀完之後、刪除之前」有人過期重登記
@@ -597,5 +597,13 @@ test("候補名單取消要帶登記時的取消憑證（#393 SEC-04、ChatGPT �
     const r7 = await call({ email: "race@example.com" });
     beforeEval = () => H.set("race@example.com", JSON.stringify({ at: Date.now(), plan: "beta", th: "cd".repeat(32) }));
     assert.equal((await call({ email: "race@example.com", remove: true, tok: r7.data.tok })).status, 403); assert.ok(H.has("race@example.com"), "新的登記還在");
+    // ChatGPT 重審 #416：過期替換——讀到過期資料後、刪除前，已被別人換成新登記 → 不刪新登記，這次照已登記處理
+    const stale = JSON.stringify({ at: Date.now() - 400 * 86400e3, plan: "beta", th: "ab".repeat(32) }), fresh = JSON.stringify({ at: Date.now(), plan: "team", th: "ef".repeat(32) });
+    H.set("re@example.com", stale); beforeEval = () => H.set("re@example.com", fresh);
+    const r8 = await call({ email: "re@example.com" }); assert.match(r8.data.tok, TOK); assert.equal(H.get("re@example.com"), fresh, "別人剛寫入的新登記沒被刪也沒被蓋");
+    // 定期清理：讀完清單後、刪除前有人重登記 → 新登記保留；其他過期的照樣清掉
+    H.set("c1@example.com", stale); H.set("c2@example.com", stale);
+    beforeEval = () => H.set("c1@example.com", fresh); await waitlistCleanup();
+    assert.equal(H.get("c1@example.com"), fresh, "清理不會刪掉剛重登記的"); assert.ok(!H.has("c2@example.com"), "真正過期的有清掉");
   } finally { globalThis.fetch = orig; }
 });
