@@ -52,6 +52,25 @@ test("3 過期行情：加權日期比應有的交易日舊 → stale，資料�
   assert.ok(s.gaps.some(g => /加權指數：資料過期（2026-10-30）/.test(g)));
 });
 
+test("3A 匯率原物料過期判斷（#393 AI-01）：缺少、無效或超過 6 小時的 fetchedAt 一律標 stale 且不計入可用資料", () => {
+  const onlyGlobal = fetchedAt => base({
+    breadth: null, flow: null, levels: null, us: {},
+    global: { rows: [{ code: "TWD=X", name: "美元／台幣", price: 32.6, chgPct: 0.5 }], fetchedAt }
+  });
+  for (const bad of [null, undefined, "", "   ", "壞掉的時間", "2026-99-99", {}, NaN, new Date(NOW - 6 * 3600e3 - 1).toISOString()]) {
+    const s = R.buildSnapshot(onlyGlobal(bad)), r = get(s, "gl.TWD=X.price");
+    assert.equal(r.dataStatus, "stale", `fetchedAt=${JSON.stringify(bad)} 應判為 stale`);
+    assert.equal(r.confidence, "low", `fetchedAt=${JSON.stringify(bad)} 信心應降為 low`);
+    assert.equal(R.gate(s).ok, false, `僅有加權＋無效 global（${JSON.stringify(bad)}）不可通過 gate`);
+    assert.ok(s.gaps.some(g => /美元／台幣：資料過期/.test(g)), `應列入過期缺漏：${JSON.stringify(bad)}`);
+  }
+  const fresh = R.buildSnapshot(onlyGlobal(new Date(NOW - 6 * 3600e3).toISOString()));
+  assert.equal(get(fresh, "gl.TWD=X.price").dataStatus, "delayed");
+  assert.equal(get(fresh, "gl.TWD=X.price").confidence, "medium");
+  const freshUsAndGl = R.buildSnapshot(base({ breadth: null, flow: null, levels: null, global: { rows: [{ code: "TWD=X", name: "美元／台幣", price: 32.6, chgPct: 0.5 }], fetchedAt: new Date(NOW - 300e3).toISOString() } }));
+  assert.equal(R.gate(freshUsAndGl).ok, true);
+});
+
 test("4 不同交易日：市場廣度和加權不同日標 stale；法人資料日不同會寫出日期，不說成同一天", () => {
   const s = R.buildSnapshot(base({ breadth: { date: "2026-11-02", live: false, breadth: { up: 900, down: 700, flat: 100 } } }));
   assert.equal(get(s, "tw.breadth.up").dataStatus, "stale"); assert.match(get(s, "tw.breadth.up").note, /不同日/);
