@@ -1,7 +1,7 @@
 // 雲端同步與 Telegram API 深度測試 (Phase 3 P1/P2: 授權、頻率限制、暴力破解防護、過期資料與機密安全)
 import test from "node:test";
 import assert from "node:assert/strict";
-import handler, { tg, hashId, bindTok, okId, ipOf, sanitizeTelegramError, redactTelegramSecrets, incrTtl } from "../api/_lib/sync.js";
+import handler, { tg, hashId, bindTok, okId, ipOf, sanitizeTelegramError, redactTelegramSecrets, incrTtl, waitlistCleanup } from "../api/_lib/sync.js";
 
 // 建立模擬的 HTTP Request 與 Response 物件
 function mockHttp({ method = "POST", body = {}, query = {}, headers = {} } = {}) {
@@ -552,4 +552,58 @@ test("瀏覽器推播：wpsub／wptest／wpoff 與推播清單", async () => {
     assert.deepEqual((await call({ op: "wpoff" })).data, { ok: true }); assert.equal(await kv("GET", `wp:${h}`), null); assert.equal(await kv("GET", `alert:${h}`), null); assert.ok(!sets.get("alerts").has(h));
     delete process.env.VAPID_PUBLIC_KEY; assert.equal((await call({ op: "wptest" })).data.reason, "wp_not_configured");
   } finally { globalThis.fetch = orig; delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY; }
+});
+
+test("候補名單取消要帶登記時的取消憑證（#393 SEC-04、ChatGPT 審查 #416）：只知道 Email 不能取消別人、不能接管舊登記、狀態碼不洩漏名單", async () => {
+  Object.assign(process.env, { KV_REST_API_URL: "https://mock-kv.upstash.io", KV_REST_API_TOKEN: "mock_token" });
+  const H = new Map(), C = new Map(), orig = globalThis.fetch; let ip = 1;
+  globalThis.fetch = async (url, o) => {
+    const [cmd, ...a] = JSON.parse(o.body), ok = result => ({ ok: true, status: 200, json: async () => ({ result }) });
+    if (cmd === "INCR") { C.set(a[0], (C.get(a[0]) || 0) + 1); return ok(C.get(a[0])); }
+    if (cmd === "HGET") return ok(H.get(a[1]) ?? null);
+    if (cmd === "HSET") { H.set(a[1], a[2]); return ok(1); }
+    if (cmd === "HSETNX") { if (H.has(a[1])) return ok(0); H.set(a[1], a[2]); return ok(1); }
+    if (cmd === "HDEL") { a.slice(1).forEach(k => H.delete(k)); return ok(1); }
+    if (cmd === "HGETALL") return ok([...H].flat());
+    if (cmd === "EVAL") { beforeEval?.(); beforeEval = null; const [script, , , field, arg] = a, v = H.get(field), hit = script.includes("== ARGV[2]") ? v === arg : !!v && v.includes(arg); if (hit) { H.delete(field); return ok(1); } return ok(0); } // 值沒變才刪（WL_DEL_EQ_LUA）／比對後刪除（WL_DEL_LUA）
+    return ok(1);
+  };
+  let beforeEval = null; // 模擬「取消讀完之後、刪除之前」有人過期重登記
+  const call = async body => { const m = mockHttp({ body: { op: "waitlist", ...body }, headers: { "x-real-ip": `198.51.100.${ip++}` } }); await handler(m.req, m.res); return m; };
+  const TOK = /^[0-9a-f]{32}$/;
+  try {
+    const r1 = await call({ email: "Me@Example.com" }); assert.equal(r1.data.ok, true); assert.match(r1.data.tok, TOK, "登記拿到取消憑證");
+    assert.doesNotMatch(H.get("me@example.com"), new RegExp(r1.data.tok), "名單裡只存雜湊，不存憑證本身");
+    // 取消：沒帶、帶錯、名單裡沒有 → 同一個 403 與訊息（不能用狀態碼試探名單）
+    const bad = [await call({ email: "me@example.com", remove: true }), await call({ email: "me@example.com", remove: true, tok: "0".repeat(32) }), await call({ email: "nobody@example.com", remove: true, tok: "0".repeat(32) }), await call({ email: "nobody@example.com", remove: true })];
+    for (const m of bad) { assert.equal(m.status, 403); assert.equal(m.data.error, bad[0].data.error); }
+    assert.ok(H.has("me@example.com"), "還在名單裡");
+    // 重登記：一樣回一組憑證（外面分不出原本有沒有登記），但那組不能取消，也不覆蓋原本的登記
+    const r2 = await call({ email: "me@example.com", plan: "team" }); assert.match(r2.data.tok, TOK); assert.notEqual(r2.data.tok, r1.data.tok);
+    assert.equal(JSON.parse(H.get("me@example.com")).plan, "beta", "不會蓋掉原本的登記");
+    assert.equal((await call({ email: "me@example.com", remove: true, tok: r2.data.tok })).status, 403, "重登記拿到的憑證不能取消");
+    const r3 = await call({ email: "me@example.com", remove: true, tok: r1.data.tok }); assert.deepEqual(r3.data, { ok: true, removed: true }); assert.ok(!H.has("me@example.com"), "憑證對了才刪");
+    // 舊版登記（沒有憑證）：重登記不補發、不覆蓋，拿到的憑證不能取消（P1：不能接管別人的舊登記）
+    const legacy = JSON.stringify({ at: Date.now(), plan: "beta" }); H.set("old@example.com", legacy);
+    const r4 = await call({ email: "old@example.com" }); assert.match(r4.data.tok, TOK); assert.equal(H.get("old@example.com"), legacy, "舊登記原封不動");
+    assert.equal((await call({ email: "old@example.com", remove: true, tok: r4.data.tok })).status, 403); assert.ok(H.has("old@example.com"));
+    // 過了保存期限：刪掉舊的、重新登記，拿到的憑證可以取消
+    H.set("exp@example.com", JSON.stringify({ at: Date.now() - 400 * 86400e3, plan: "beta", th: "ab".repeat(32) }));
+    const r5 = await call({ email: "exp@example.com" }); assert.equal((await call({ email: "exp@example.com", remove: true, tok: r5.data.tok })).data.removed, true);
+    // ChatGPT 重審 #416：登記時帶著仍有效的憑證 → 回同一組；帶錯的 → 回不能用的
+    const r6 = await call({ email: "keep@example.com" }); assert.equal((await call({ email: "keep@example.com", tok: r6.data.tok })).data.tok, r6.data.tok, "原本那組仍有效就回同一組");
+    assert.notEqual((await call({ email: "keep@example.com", tok: "1".repeat(32) })).data.tok, "1".repeat(32));
+    // 比對後刪除要原子：取消讀到舊登記後、刪除前，舊的被換成新的登記 → 不能刪到新的
+    const r7 = await call({ email: "race@example.com" });
+    beforeEval = () => H.set("race@example.com", JSON.stringify({ at: Date.now(), plan: "beta", th: "cd".repeat(32) }));
+    assert.equal((await call({ email: "race@example.com", remove: true, tok: r7.data.tok })).status, 403); assert.ok(H.has("race@example.com"), "新的登記還在");
+    // ChatGPT 重審 #416：過期替換——讀到過期資料後、刪除前，已被別人換成新登記 → 不刪新登記，這次照已登記處理
+    const stale = JSON.stringify({ at: Date.now() - 400 * 86400e3, plan: "beta", th: "ab".repeat(32) }), fresh = JSON.stringify({ at: Date.now(), plan: "team", th: "ef".repeat(32) });
+    H.set("re@example.com", stale); beforeEval = () => H.set("re@example.com", fresh);
+    const r8 = await call({ email: "re@example.com" }); assert.match(r8.data.tok, TOK); assert.equal(H.get("re@example.com"), fresh, "別人剛寫入的新登記沒被刪也沒被蓋");
+    // 定期清理：讀完清單後、刪除前有人重登記 → 新登記保留；其他過期的照樣清掉
+    H.set("c1@example.com", stale); H.set("c2@example.com", stale);
+    beforeEval = () => H.set("c1@example.com", fresh); await waitlistCleanup();
+    assert.equal(H.get("c1@example.com"), fresh, "清理不會刪掉剛重登記的"); assert.ok(!H.has("c2@example.com"), "真正過期的有清掉");
+  } finally { globalThis.fetch = orig; }
 });
