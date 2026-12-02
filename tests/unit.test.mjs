@@ -318,6 +318,11 @@ test("財報總表：上市中文欄位、上櫃英文欄位合成一列（營�
   assert.equal(E.ym, "11509"); assert.equal(E.yq, "115Q2");
   assert.deepEqual(E.rows[0], ["1101", "台泥", "水泥工業", "上市", 143.22, 6, 7.6, 3.3, 0.38, 712.9, 45.7, 18.2, 7.3, 6.4]);
   assert.deepEqual(E.rows[1].slice(0, 4), ["1240", "茂生農經", "農業科技", "上櫃"]); assert.equal(E.rows[1][8], 2.85); assert.equal(E.rows[1][11], 15.2);
+  // 缺值不變成 0（#393 FIN-04）：營收、營業收入、稅後淨利空白或「-」時是 null，不是 0
+  const M = earnRows({ revL: [{ 資料年月: "11509", 公司代號: "2330", 公司名稱: "台積電", "營業收入-當月營收": "", "營業收入-去年同月增減(%)": "-" }],
+    epsL: [{ 年度: "115", 季別: "2", 公司代號: "2330", "基本每股盈餘(元)": "", 營業收入: "-", 稅後淨利: "" }] });
+  assert.deepEqual([M.rows[0][4], M.rows[0][6], M.rows[0][8], M.rows[0][9], M.rows[0][10]], [null, null, null, null, null]);
+  const Z = earnRows({ revL: [{ 公司代號: "2330", 公司名稱: "台積電", "營業收入-當月營收": "0" }] }); assert.equal(Z.rows[0][4], 0, "真的是 0 就是 0");
 });
 test("證交所、櫃買開放資料：只連固定網域、代號欄位、個股篩選、資料集清單", async () => {
   const { default: h, codeKey, filterRows, STOCK_SETS } = await import("../api/_lib/oapi.js"), { readFileSync } = await import("node:fs");
