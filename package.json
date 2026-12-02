@@ -6,6 +6,6 @@
     "dev": "node scripts/dev.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.131.0"
+    "@anthropic-ai/sdk": "^1.14.0"
   }
 }
