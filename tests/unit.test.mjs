@@ -318,6 +318,11 @@ test("財報總表：上市中文欄位、上櫃英文欄位合成一列（營�
   assert.equal(E.ym, "11509"); assert.equal(E.yq, "115Q2");
   assert.deepEqual(E.rows[0], ["1101", "台泥", "水泥工業", "上市", 143.22, 6, 7.6, 3.3, 0.38, 712.9, 45.7, 18.2, 7.3, 6.4]);
   assert.deepEqual(E.rows[1].slice(0, 4), ["1240", "茂生農經", "農業科技", "上櫃"]); assert.equal(E.rows[1][8], 2.85); assert.equal(E.rows[1][11], 15.2);
+  // 缺值不變成 0（#393 FIN-04）：營收、營業收入、稅後淨利空白或「-」時是 null，不是 0
+  const M = earnRows({ revL: [{ 資料年月: "11509", 公司代號: "2330", 公司名稱: "台積電", "營業收入-當月營收": "", "營業收入-去年同月增減(%)": "-" }],
+    epsL: [{ 年度: "115", 季別: "2", 公司代號: "2330", "基本每股盈餘(元)": "", 營業收入: "-", 稅後淨利: "" }] });
+  assert.deepEqual([M.rows[0][4], M.rows[0][6], M.rows[0][8], M.rows[0][9], M.rows[0][10]], [null, null, null, null, null]);
+  const Z = earnRows({ revL: [{ 公司代號: "2330", 公司名稱: "台積電", "營業收入-當月營收": "0" }] }); assert.equal(Z.rows[0][4], 0, "真的是 0 就是 0");
 });
 test("證交所、櫃買開放資料：只連固定網域、代號欄位、個股篩選、資料集清單", async () => {
   const { default: h, codeKey, filterRows, STOCK_SETS } = await import("../api/_lib/oapi.js"), { readFileSync } = await import("node:fs");
@@ -2539,4 +2544,13 @@ test("P2-01 Podcast GET act=file：要有上傳時的憑證、檔名驗證、限
     globalThis.fetch = realFetch; L.mem.clear();
     for (const [k, v] of [["GEMINI_API_KEY", save.g], ["KV_REST_API_URL", save.u], ["KV_REST_API_TOKEN", save.t]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
+});
+
+test("日期用台北時間（#393 FIN-07、UI-03）：已讀日期、財報年份、存股預設起始不用瀏覽器時區或 UTC 的今天", async () => {
+  const { readFileSync } = await import("node:fs"), rd = f => readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8");
+  assert.doesNotMatch(rd("congx.js"), /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/, "congx.js 的今天要用 twIso()");
+  for (const f of ["finrep.js", "savings-x.js"]) assert.doesNotMatch(rd(f), /new Date\(\)\.getFullYear\(\)/, `${f} 的年份要用台北時間`);
+  // twIso：UTC 2026-12-31 17:30 ＝ 台北 2027-01-01 01:30
+  const src = readFileSync(new URL("../learner/core.js", import.meta.url), "utf8"), m = src.match(/const twIso = [^;]+;/);
+  const twIso = new Function(m[0] + " return twIso;")(); assert.equal(twIso(new Date("2026-12-31T17:30:00Z")), "2027-01-01");
 });

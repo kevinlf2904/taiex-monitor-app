@@ -2250,8 +2250,8 @@ if (typeof window !== "undefined" && window.top === window && /^https?:$/.test(l
 function applyBig(on, from = null) {
   on = !!on; const d = document.documentElement; if ((d.dataset.big === "1") === on) return; // 狀態一樣就停，訊息不會在頁面之間來回傳
   if (on) d.dataset.big = "1"; else delete d.dataset.big; store.set("big", on);
-  for (const f of document.querySelectorAll("iframe")) if (f.contentWindow && f.contentWindow !== from) try { f.contentWindow.postMessage({ type: "kline-big", on }, "*"); } catch {}
-  if (window.top !== window && from !== parent) try { parent.postMessage({ type: "kline-big", on }, "*"); } catch {}
+  for (const f of document.querySelectorAll("iframe")) if (f.contentWindow && f.contentWindow !== from) try { f.contentWindow.postMessage({ type: "kline-big", on }, location.origin); } catch {}
+  if (window.top !== window && from !== parent) try { parent.postMessage({ type: "kline-big", on }, location.origin); } catch {}
   try { Chart.all.forEach(c => c.draw()); } catch {}
 }
 if (typeof window !== "undefined") addEventListener("message", e => { if (e.data?.type === "kline-big" && e.origin === location.origin) applyBig(e.data.on, e.source); });
