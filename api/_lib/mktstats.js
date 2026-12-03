@@ -7,7 +7,7 @@
 //   futures  期貨三大法人淨未平倉（期交所，收盤後公布）＋散戶（＝法人反向，用小台估）
 //            { date, rows: [{ who, tx, txChg, mtx, mtxChg }], retail: { mtx, mtxChg } }
 // 每一塊各自抓，失敗的那塊回 null，不影響其他。
-import { getJSON, num } from "./_tw.js";
+import { getJSON, num, UA } from "./_tw.js";
 import { pickTable } from "./daily.js";
 import { session } from "./quote.js";
 import { holReady } from "./calendar.js";
@@ -64,7 +64,9 @@ const margin = () => recent(async d => parseMargin(await getJSON(`https://www.tw
 export function parseFutRows(rows) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const keys = Object.keys(rows[0]), k = re => keys.find(x => re.test(x.replace(/\s/g, "")));
-  const kD = k(/日期|Date/i), kP = k(/商品名稱|ContractName|Product/i), kW = k(/身份別|Identity|Item/i), kN = k(/未平倉口數淨額|NetOpenInterest.*Volume|OpenInterest.*Net.*Volume/i);
+  // 期交所 OpenAPI 實際欄位（2026-12-01 probe-live futoi 擷取）：Date、ContractCode（值是中文商品名）、Item、OpenInterest(Net)、ContractValueofOpenInterest(Net)(Thousands)…
+  // 以前只認 ContractName／…Net…Volume，OpenAPI 永遠解析失敗；淨額欄要排除「契約金額」那欄
+  const kD = k(/日期|Date/i), kP = k(/商品名稱|ContractName|ContractCode|Product/i), kW = k(/身份別|Identity|Item/i), kN = keys.find(x => { const y = x.replace(/\s/g, ""); return /未平倉口數淨額|NetOpenInterest|OpenInterest.*Net/i.test(y) && !/金額|Amount|Value/i.test(y); });
   if (!kP || !kW || !kN) return null;
   // 期交所盤後還沒結算完成時，當天的列會先出現、未平倉欄位全部是 0（佔位）。這種日子不是有效資料：
   // 以前會被當成最新一天，算出「外資 0、增減 +10 萬口」的假訊號，還被標成收盤確認（#393 FIN-01）。
@@ -111,18 +113,40 @@ export function csvRows(text) {
   const head = lines[0].split(",").map(s => s.trim());
   return lines.slice(1).map(l => Object.fromEntries(l.split(",").map((v, i) => [head[i], v.trim()])));
 }
-async function futures() {
-  try { // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
-    const j = await getJSON("https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate", 12000);
-    const a = parseFutRows(j);
-    // 2. 再用 CSV 下載近幾天，補上「增減」
-    try {
-      const t = tpNow(), end = t.toISOString().slice(0, 10).replace(/-/g, "/"), start = new Date(t.getTime() - 10 * 864e5).toISOString().slice(0, 10).replace(/-/g, "/");
-      const r = await fetch("https://www.taifex.com.tw/cht/3/futContractsDateDown", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
-      if (r.ok) { const b = parseFutRows(csvRows(new TextDecoder("big5").decode(await r.arrayBuffer()))); if (b && (!a || b.date >= a.date)) return b; }
-    } catch {}
-    return a;
-  } catch { return null; }
+// 兩個來源各自抓、互不牽連：以前 OpenAPI 一失敗（逾時、被擋）就直接回 null，連 CSV 都不試，
+// 大盤頁整塊「期貨淨未平倉」消失（#393 FIN-01 正式站驗證，2026-12-01 盤中 futures: null）。
+// CSV 有近幾天、能算增減，同一天以上時優先用 CSV；兩邊都沒有效資料才回 null，並把各自的原因放進 errors 方便除錯。
+// 同一個 OpenAPI 網址有時回 JSON（英文欄位）、有時回 CSV（中文欄位，2026-12-01 probe-live futoi 實測），兩種都要能讀
+export function oapiRows(text) {
+  const t = String(text).replace(/^\uFEFF/, "").trim();
+  if (t.startsWith("[") || t.startsWith("{")) { const j = JSON.parse(t); return Array.isArray(j) ? j : []; }
+  return csvRows(t);
+}
+export const FUT_OAPI = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate";
+export const FUT_CSV = "https://www.taifex.com.tw/cht/3/futContractsDateDown";
+export async function futures(now = tpNow()) {
+  const fmt = d => d.toISOString().slice(0, 10).replace(/-/g, "/"), start = fmt(new Date(now.getTime() - 10 * 864e5));
+  const [oa, cv] = await Promise.allSettled([
+    fetch(FUT_OAPI, { headers: UA, signal: AbortSignal.timeout(12000) }).then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return parseFutRows(oapiRows(await r.text())); }), // 1. 期交所 OpenAPI（只有最新一天，沒有增減）
+    (async () => { // 2. CSV 下載近幾天，補上「增減」
+      // 結束日超過期交所已公布的最後一天（例：盤中查今天）會回 HTML「DateTime error」而不是 CSV（2026-12-01 probe-live 實測），
+      // 所以結束日從今天開始、拿到的不是 CSV 就往前退一天，最多試 3 次
+      for (let k = 0; k < 3; k++) {
+        const end = fmt(new Date(now.getTime() - k * 864e5));
+        const r = await fetch(FUT_CSV, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0" }, body: `queryStartDate=${encodeURIComponent(start)}&queryEndDate=${encodeURIComponent(end)}`, signal: AbortSignal.timeout(12000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const t = new TextDecoder("big5").decode(await r.arrayBuffer());
+        if (/^\s*</.test(t)) continue; // HTML 錯誤頁
+        return parseFutRows(csvRows(t));
+      }
+      throw new Error("期交所回錯誤頁（日期）");
+    })(),
+  ]);
+  const a = oa.value || null, b = cv.value || null;
+  if (b && (!a || b.date >= a.date)) return b;
+  if (a) return a;
+  const why = s => s.status === "rejected" ? String(s.reason?.message || s.reason).slice(0, 80) : "沒有有效資料";
+  return { error: `期交所 OpenAPI：${why(oa)}；CSV：${why(cv)}` };
 }
 
 // 資料狀態：委買委賣（isOrd）盤中是今天＝live、不是今天＝delayed；其他（融資融券、期貨未平倉）是今天＝confirmed、不是今天＝pending（盤後才公布）
@@ -134,7 +158,8 @@ export default async function handler(req, res) {
   const open = session() === "open";
   const [o, m, f] = await Promise.allSettled([orders(), margin(), futures()]);
   const tag = (v, isOrd = false) => (v ? { ...v, fetchedAt, dataStatus: mktDataStatus(v.date, { today, open, isOrd }) } : null);
-  const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(f.value, false) };
+  const fut = f.value?.error ? null : f.value;
+  const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(fut, false), ...(f.value?.error ? { futuresError: f.value.error } : {}) };
   if (!out.orders && !out.margin && !out.futures) return res.status(200).json({ ok: false, error: "暫時拿不到證交所、期交所的統計資料" });
   res.setHeader("Cache-Control", open ? "s-maxage=60, stale-while-revalidate=120" : "s-maxage=600, stale-while-revalidate=1800");
   return res.status(200).json(out);

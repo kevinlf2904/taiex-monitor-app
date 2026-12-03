@@ -88,10 +88,11 @@ for (const width of [390, 1280]) test(`技術指標：一鍵組合、其餘收�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("外層浮動返回：看盤、情報局不疊，學堂裡照常 390", async () => {
+test("外層返回：看盤、情報局不疊，學堂裡照常 390", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html", { width: 390, touch: true });
   await p.evaluate(() => goTab("learn")); await p.evaluate(() => goTab("quiz")); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => !!$("#navBackFab") && !$("#navBackFab").hidden), true, "學堂裡往下一頁，有返回");
+  assert.equal(await p.evaluate(() => !!$("#navBackFab").closest(".top-inner") && getComputedStyle($("#navBackFab").closest(".top")).display !== "none" && document.documentElement.scrollWidth <= 391), true, "返回放在標題列（不浮在內容上，#393 UI-01），沒有橫向溢出");
   await p.evaluate(() => goTab("watch")); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => !$("#navBackFab") || $("#navBackFab").hidden), true, "看盤裡面自己有返回，外層不疊");
   // 往下捲時浮動按鈕淡出，停下 0.7 秒就回來（「回到最上面」才按得到）

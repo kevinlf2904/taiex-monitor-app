@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>存股與槓桿模擬器｜KLineLab</title>
+<link rel="icon" href="logo.svg?v=4" type="image/svg+xml">
+<link rel="alternate icon" href="watch-icon-192.png">
+<link rel="apple-touch-icon" href="watch-icon-180.png?v=4">
 <!-- 存股與槓桿模擬器：可以單獨開啟，也嵌在 K線學堂的「存股模擬」分頁（?embed=1）。
      主題跟著 K線學堂（localStorage 的 kline:theme，或父頁面用 postMessage 通知）。 -->
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
@@ -877,11 +880,11 @@ if(_added){try{$("g-asset").value=G.main}catch(e){}save();try{history.replaceSta
 (() => {
   if (document.documentElement.dataset.embed !== "1" || parent === window) return;
   let last = 0;
-  const wrap = document.querySelector(".wrap"), send = () => { const h = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY); if (h !== last) { last = h; parent.postMessage({ type: "savings-height", h }, "*"); } };
+  const wrap = document.querySelector(".wrap"), send = () => { const h = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY); if (h !== last) { last = h; parent.postMessage({ type: "savings-height", h }, location.origin); } };
   new ResizeObserver(send).observe(wrap); addEventListener("load", send); send();
-  addEventListener("message", e => { if (e.source === parent && e.data && e.data.type === "kline-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.dataset.theme = e.data.theme; renderAll(); } });
+  addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.type === "kline-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.dataset.theme = e.data.theme; renderAll(); } });
   // 外層（情報局）按字型鈕：跟著換黑體／宋體（圖表文字也重畫）
-  addEventListener("message", e => { if (e.source === parent && e.data && e.data.type === "kline-font" && (e.data.font === "song" || e.data.font === "sans")) { if (e.data.font === "song") document.documentElement.dataset.font = "song"; else delete document.documentElement.dataset.font; renderAll(); } });
+  addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.type === "kline-font" && (e.data.font === "song" || e.data.font === "sans")) { if (e.data.font === "song") document.documentElement.dataset.font = "song"; else delete document.documentElement.dataset.font; renderAll(); } });
 })();
 </script>
 <script>
