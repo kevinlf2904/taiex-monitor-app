@@ -15,7 +15,10 @@ function tickOf(p) { return p < 10 ? 0.01 : p < 50 ? 0.05 : p < 100 ? 0.1 : p < 
 function roundTick(p) { const t = tickOf(p); return +(Math.round(p / t) * t).toFixed(2); }
 // 漲跌停價：昨收 ×1.1（×0.9）再往內取到升降單位（ETF 的升降單位不同）；和 api/_lib/market.js 的 limits 同一套
 function twLimits(prev, etf = false) { const t = p => (etf ? (p < 50 ? 0.01 : 0.05) : tickOf(p)), u = prev * 1.1, d = prev * 0.9; return [+(Math.floor(u / t(u) + 1e-9) * t(u)).toFixed(2), +(Math.ceil(d / t(d) - 1e-9) * t(d)).toFixed(2)]; }
-function fmtP(p) { if (p == null) return "—"; const t = tickOf(p); return p.toFixed(t < 0.1 ? 2 : t < 1 ? 1 : 0); }
+// 台股 ETF（00 開頭）50 元以上升降單位是 0.05，美股保留 2 位；不帶 code 時維持台股一般個股升降單位（#399）
+const isTwEtfCode = c => typeof c === "string" && /^00\d{2,4}[A-Z]?$/.test(c);
+const isUsCode = c => typeof c === "string" && (typeof isUS === "function" ? isUS(c) : /^[A-Z][A-Z0-9.-]*$/.test(c) && !/^(T00|O00|TX|MTX)$/.test(c));
+function fmtP(p, code) { if (p == null) return "—"; const n = +p; if (code && (isUsCode(code) || (isTwEtfCode(code) && n >= 50))) return n.toFixed(2); const t = tickOf(n); return n.toFixed(t < 0.1 ? 2 : t < 1 ? 1 : 0); }
 function fmtPct(x, d = 2) { return (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%"; }
 function fmtN(x, d = 1) { return x == null ? "—" : x.toFixed(d); }
 // 成交量（億／萬）：網頁和排程引擎（scripts/_engine.mjs，tools.js 的「爆量」「成交量至少」條件文字）共用，放在這裡排程才不必去讀 watch.html（#292）
@@ -1799,10 +1802,11 @@ class Chart {
     const vpTags = [];
     if (VP) [[VP.pre, "#f0883e"], [VP.avg, "#8b8f98"], [VP.sup, "#3b82f6"]].filter(([v]) => v != null).map(([v, c]) => [v, c, Y(v)]).sort((a, b) => a[2] - b[2])
       .forEach(([v, c, y]) => { if (y < top0 + 6 || y > top0 + mainH - 6) return; const pv = vpTags.at(-1); if (pv && y < pv.y + 17) y = pv.y + 17; vpTags.push({ v, c, y }); });
+    const fp = v => fmtP(v, o.code);
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
       const y = Y(v); ctx.strokeStyle = col.line; ctx.lineWidth = 1; ctx.globalAlpha = 0.6;
       ctx.beginPath(); ctx.moveTo(L, Math.round(y) + 0.5); ctx.lineTo(L + pw, Math.round(y) + 0.5); ctx.stroke(); ctx.globalAlpha = 1;
-      if (!vpTags.some(t => Math.abs(t.y - y) < 13)) { ctx.fillStyle = col.muted; ctx.fillText(fmtP(v), L + pw + 6, y); }
+      if (!vpTags.some(t => Math.abs(t.y - y) < 13)) { ctx.fillStyle = col.muted; ctx.fillText(fp(v), L + pw + 6, y); }
     }
     if (VP) {
       const mx = Math.max(...VP.w), maxW = vpW, bh = Math.max(1, Math.abs(Y(VP.mids[0]) - Y(VP.mids[0] + VP.step)));
@@ -1818,7 +1822,7 @@ class Chart {
       ctx.restore();
       // 右側價格軸上的標籤（橘＝壓力、灰＝平均成本、藍＝支撐）
       ctx.font = `500 10.5px ${cssVar("--font-num")}`; ctx.textAlign = "left";
-      vpTags.forEach(({ v, c, y }) => { const t = fmtP(v), tw = ctx.measureText(t).width + 8; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(L + pw + 2, y - 8, tw, 16, 3) : ctx.rect(L + pw + 2, y - 8, tw, 16); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(t, L + pw + 6, y); });
+      vpTags.forEach(({ v, c, y }) => { const t = fp(v), tw = ctx.measureText(t).width + 8; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(L + pw + 2, y - 8, tw, 16, 3) : ctx.rect(L + pw + 2, y - 8, tw, 16); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(t, L + pw + 6, y); });
       ctx.font = `11px ${cssVar("--font-num")}`;
     }
     // 布林
@@ -1850,7 +1854,7 @@ class Chart {
       const y = Y(h.price); if (y < top0 - 1 || y > top0 + mainH + 1) return; const c = h.color ? col[h.color] || h.color : h.kind === "壓力" ? col.down : col.up;
       // h.soft：推估用的參考線（今日市場位階），線和標籤都半透明，不擋 K 棒（#378 後續）
       ctx.strokeStyle = c; ctx.globalAlpha = h.soft ? 0.45 : 1; ctx.setLineDash([6, 4]); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(Math.max(L, X(h.i ?? 0)), y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-      hlab.push({ y, c, t: h.label || `${h.kind} ${fmtP(h.price)}`, soft: !!h.soft });
+      hlab.push({ y, c, t: h.label || `${h.kind} ${fp(h.price)}`, soft: !!h.soft });
     });
     this.hlabY = hlabLayout(hlab.map(l => l.y - 19), top0 + 1, top0 + mainH - 15); // 標籤框的上緣（測試用）
     // 區塊（訂單塊、公平價值缺口）：畫在 K 棒後面，只畫到目前可見的範圍
@@ -2061,7 +2065,7 @@ class Chart {
           const v2 = C.lines2.flatMap(win).filter(v => v != null); let lo2 = Math.min(...v2), hi2 = Math.max(...v2); if (!v2.length) { lo2 = 0; hi2 = 1; } if (hi2 === lo2) { hi2 += 1; lo2 -= 1; }
           const sy2 = Z(v => subTop + 4 + (hi2 - v) / (hi2 - lo2) * (subH - 8), C.lines2);
           C.lines2.forEach((a, k) => this.line(a, vis, X, sy2, [col.s2, col.accent][k % 2], 1.5));
-          ctx.fillStyle = col.muted; ctx.textAlign = "left"; const f2 = C.fmt || fmtN; ctx.fillText(f2(hi2), L + pw + 4, subTop + 10); ctx.fillText(f2(lo2), L + pw + 4, subTop + subH - 2);
+          ctx.fillStyle = col.muted; ctx.textAlign = "left"; const f2 = C.fmt === fmtP ? fp : (C.fmt || fmtN); ctx.fillText(f2(hi2), L + pw + 4, subTop + 10); ctx.fillText(f2(lo2), L + pw + 4, subTop + subH - 2);
         }
         this.subY = sy;
       } else if (sub === "macd") {
@@ -2075,7 +2079,7 @@ class Chart {
         this.line(dif, vis, X, sy, this.lc("macd", 0, "s1", col), 1.5); this.line(sig, vis, X, sy, this.lc("macd", 1, "s3", col), 1.5);
       }
       const subY = this.subY || (v => subTop + (100 - v) / 100 * subH);
-      { const a0 = subY(0), a1 = subY(1); if (a1 !== a0 && isFinite(a0) && isFinite(a1)) this.paneInv.push({ top: subTop, bot: subTop + subH, inv: y => (y - a0) / (a1 - a0), fmt: C0?.fmt || (v => fmtN(v, Math.abs(v) < 10 ? 2 : 1)) }); }
+      { const a0 = subY(0), a1 = subY(1); if (a1 !== a0 && isFinite(a0) && isFinite(a1)) this.paneInv.push({ top: subTop, bot: subTop + subH, inv: y => (y - a0) / (a1 - a0), fmt: C0?.fmt === fmtP ? fp : C0?.fmt || (v => fmtN(v, Math.abs(v) < 10 ? 2 : 1)) }); }
       ctx.save(); ctx.beginPath(); ctx.rect(L, subTop, pe, subH); ctx.clip();
       // 鈍化區間：副圖底色淡淡塗上（高檔紅、低檔綠），寬度夠時標字
       if (Chart.sigShow("dull")) { const src = dullOf(S, I); if (src) dullSpans(src.a, src.hi, src.lo, 3, vis).forEach(sp => {
@@ -2124,10 +2128,10 @@ class Chart {
       const yLine = inMain ? hy : sp ? null : Y(D[hi_].c), px = inMain ? itf(thi - (hy - top0) / mainH * (thi - tlo)) : D[hi_].c;
       const tag = (y, txt) => { ctx.font = `500 10.5px ${cssVar("--font-num")}`; const w = Math.max(R - 4, ctx.measureText(txt).width + 8); ctx.fillStyle = this.pinned ? col.accent : col.ink; ctx.fillRect(Math.min(L + pw + 2, W - w - 1), y - 9, w, 18); ctx.fillStyle = col.surface; ctx.textAlign = "left"; ctx.fillText(txt, Math.min(L + pw + 6, W - w + 3), y); ctx.font = `11px ${cssVar("--font-num")}`; };
       const hline = y => { ctx.strokeStyle = this.pinned ? col.accent : col.muted; ctx.globalAlpha = 0.7; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(L, Math.round(y) + 0.5); ctx.lineTo(L + pw, Math.round(y) + 0.5); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; };
-      if (yLine != null) { hline(yLine); tag(yLine, fmtP(px)); }
+      if (yLine != null) { hline(yLine); tag(yLine, fp(px)); }
       if (sp) { hline(hy); const v = sp.inv(hy); if (isFinite(v)) tag(hy, sp.fmt(v)); }
     }
-    this.canvas.setAttribute("aria-label", `${this.o.ariaName ? this.o.ariaName + " " : ""}K線圖，共 ${vis} 個交易日，最後收盤 ${fmtP(D[vis - 1].c)}${D[vis - 1].d ? `（${D[vis - 1].d}）` : ""}`); // ariaName：讀螢幕時先念出是哪一檔
+    this.canvas.setAttribute("aria-label", `${this.o.ariaName ? this.o.ariaName + " " : ""}K線圖，共 ${vis} 個交易日，最後收盤 ${fp(D[vis - 1].c)}${D[vis - 1].d ? `（${D[vis - 1].d}）` : ""}`); // ariaName：讀螢幕時先念出是哪一檔
     this.renderLegend(hi_ ?? vis - 1, mas);
     if (this.onHover) this.onHover(hi_ ?? vis - 1);
     if (this.onRange) this.onRange(this.range, this);
@@ -2164,20 +2168,20 @@ class Chart {
     ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.restore();
   }
   renderLegend(i, mas) {
-    const { D, I, o } = this, k = D[i], prev = D[i - 1], ch = prev ? (k.c - prev.c) / prev.c : 0, cls = ch > 0 ? "up" : ch < 0 ? "down" : "";
+    const { D, I, o } = this, fp = v => fmtP(v, o.code), k = D[i], prev = D[i - 1], ch = prev ? (k.c - prev.c) / prev.c : 0, cls = ch > 0 ? "up" : ch < 0 ? "down" : "";
     const parts = [
       `<span><b>${k.sim ? `${k.d}（模擬，不是真實走勢）` : k.d.replace(/-/g, "/")}</b></span>`,
-      `<span><b>開</b>${fmtP(k.o)}</span>`, `<span><b>高</b>${fmtP(k.h)}</span>`, `<span><b>低</b>${fmtP(k.l)}</span>`,
-      `<span class="${cls}"><b>收</b>${fmtP(k.c)} ${prev ? fmtPct(ch) : ""}</span>`,
+      `<span><b>開</b>${fp(k.o)}</span>`, `<span><b>高</b>${fp(k.h)}</span>`, `<span><b>低</b>${fp(k.l)}</span>`,
+      `<span class="${cls}"><b>收</b>${fp(k.c)} ${prev ? fmtPct(ch) : ""}</span>`,
       ];
     // o.volFmt：量的顯示格式（例如指數的成交金額「1,050.8 億」）；o.volName：「量」或「金額」；來源沒給量（null／vNa）顯示 —
     if (!o.noVol) parts.push(`<span><b>${o.volName || "量"}</b>${k.v == null || k.vNa ? "—" : o.volFmt ? o.volFmt(k.v) : o.volLabel ? Math.round(k.v) : k.v.toLocaleString()}</span>`);
-    mas.forEach(m => parts.push(`<span style="color:${m.c}"><b style="color:inherit">MA${m.n}</b>${fmtP(m.a[i])}</span>`));
+    mas.forEach(m => parts.push(`<span style="color:${m.c}"><b style="color:inherit">MA${m.n}</b>${fp(m.a[i])}</span>`));
     (this.sigs || []).filter(g => g.i === i).forEach(g => parts.push(`<span class="${g.side === "buy" ? "up" : "down"}"><b style="color:inherit">${g.side === "buy" ? "○ 偏多" : "○ 偏空"}</b>${g.label}</span>`));
-    if (o.vwap) parts.push(`<span style="color:${this.lcss("vwap", 0, "vwap")}"><b style="color:inherit">VWAP</b>${fmtP(I.vwap[i])}</span>`);
-    if (o.vp && this.vpData) { const V = this.vpData; parts.push(`<span><b>籌碼</b>獲利 ${(V.profit * 100).toFixed(1)}%</span><span style="color:#f0883e"><b style="color:inherit">壓力</b>${fmtP(V.pre)}</span><span style="color:var(--muted)"><b style="color:inherit">均成本</b>${fmtP(V.avg)}</span><span style="color:#3b82f6"><b style="color:inherit">支撐</b>${fmtP(V.sup)}</span>`); }
-    if (o.boll) parts.push(`<span style="color:${this.lcss("boll", 0, "accent")}"><b style="color:inherit">布林</b>${fmtP(I.boll.up[i])} / ${fmtP(I.boll.lo[i])}</span>`);
-    for (const id of o.mainX || []) mainXCalc(id, D, I, this.cfgOn !== false).vals.forEach(([n, a, c, slot]) => a[i] != null && parts.push(`<span style="color:${c === "sar" ? `var(${mainXCalc(id, D, I, this.cfgOn !== false).dots[i]?.up ? "--up" : "--down"})` : slot != null ? this.lcss(id, slot, c) : `var(--${c})`}"><b style="color:inherit">${n}</b>${fmtP(a[i])}</span>`));
+    if (o.vwap) parts.push(`<span style="color:${this.lcss("vwap", 0, "vwap")}"><b style="color:inherit">VWAP</b>${fp(I.vwap[i])}</span>`);
+    if (o.vp && this.vpData) { const V = this.vpData; parts.push(`<span><b>籌碼</b>獲利 ${(V.profit * 100).toFixed(1)}%</span><span style="color:#f0883e"><b style="color:inherit">壓力</b>${fp(V.pre)}</span><span style="color:var(--muted)"><b style="color:inherit">均成本</b>${fp(V.avg)}</span><span style="color:#3b82f6"><b style="color:inherit">支撐</b>${fp(V.sup)}</span>`); }
+    if (o.boll) parts.push(`<span style="color:${this.lcss("boll", 0, "accent")}"><b style="color:inherit">布林</b>${fp(I.boll.up[i])} / ${fp(I.boll.lo[i])}</span>`);
+    for (const id of o.mainX || []) mainXCalc(id, D, I, this.cfgOn !== false).vals.forEach(([n, a, c, slot]) => a[i] != null && parts.push(`<span style="color:${c === "sar" ? `var(${mainXCalc(id, D, I, this.cfgOn !== false).dots[i]?.up ? "--up" : "--down"})` : slot != null ? this.lcss(id, slot, c) : `var(--${c})`}"><b style="color:inherit">${n}</b>${fp(a[i])}</span>`));
     (this.subsN || []).forEach(S => {
       const sub = typeof S === "string" ? S : "custom", C0 = typeof S === "string" ? null : S.custom;
       const xs = id => indExtras(id, this.cfgOn).map((e, j) => `<span style="color:${e.c || EXTRA_PAL[j % 6]}"><b style="color:inherit">${id === "wr" ? "%R" : "RSI"}${e.n}</b>${fmtN(extraSeries(id, D, I, e.n)[i])}</span>`).join("");
@@ -2187,8 +2191,8 @@ class Chart {
       if (sub === "kd") parts.push(`<span style="color:${this.lcss("kd", 0, "s1")}"><b style="color:inherit">K</b>${fmtN(I.kd.K[i])}</span><span style="color:${this.lcss("kd", 1, "s3")}"><b style="color:inherit">D</b>${fmtN(I.kd.D[i])}</span>`);
       if (sub === "macd") parts.push(`<span style="color:${this.lcss("macd", 0, "s1")}"><b style="color:inherit">DIF</b>${fmtN(I.macd.dif[i], 2)}</span><span style="color:${this.lcss("macd", 1, "s3")}"><b style="color:inherit">MACD</b>${fmtN(I.macd.sig[i], 2)}</span><span><b>OSC</b>${fmtN(I.macd.osc[i], 2)}</span>`);
       if (sub === "custom") {
-        const f = C0.fmt || fmtN;
-        if (C0.tower && C0.tower[i]) { const x = C0.tower[i]; parts.push(`<span class="${x.up ? "up" : "down"}"><b style="color:inherit">寶塔${x.up ? "紅" : "綠"}</b>${fmtP(x.b)}～${fmtP(x.t)}</span>`); }
+        const f = C0.fmt === fmtP ? fp : (C0.fmt || fmtN);
+        if (C0.tower && C0.tower[i]) { const x = C0.tower[i]; parts.push(`<span class="${x.up ? "up" : "down"}"><b style="color:inherit">寶塔${x.up ? "紅" : "綠"}</b>${fp(x.b)}～${fp(x.t)}</span>`); }
         if (C0.bars && C0.barName) parts.push(`<span><b>${C0.barName}</b>${f(C0.bars[i])}</span>`);
         C0.lines.forEach((a, n) => parts.push(`<span style="color:${this.subColor(S, n, null, true)}"><b style="color:inherit">${C0.names[n]}</b>${f(a[i])}</span>`));
         (C0.lines2 || []).forEach((a, n) => parts.push(`<span style="color:var(${["--s2", "--accent"][n % 2]})"><b style="color:inherit">${C0.names2[n]}</b>${f(a[i])}</span>`));

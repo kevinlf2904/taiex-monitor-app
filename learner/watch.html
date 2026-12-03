@@ -5423,7 +5423,7 @@ async function congChart(T) {
   if (!Array.isArray(D) || !D.length) { el.innerHTML = `<p class="note" style="padding:12px">股價走勢暫時拿不到${D?.err ? "（" + esc(D.err) + "）" : ""}</p>`; return; }
   el.innerHTML = ""; const ch = new Chart(el);
   const mk = (W.cong.trades || []).filter(t => t.ticker === T && t.k !== "exchange").map(t => { const i = D.findIndex(x => String(x.d).slice(0, 10) >= t.traded); return i < 0 ? null : { i, side: t.k === "buy" ? "buy" : "sell", label: pName(t.pid).split(" ").pop() }; }).filter(Boolean);
-  ch.set(D, { noCfg: true, ma: [20], markers: mk, subSignals: false });
+  ch.set(D, { code: T, noCfg: true, ma: [20], markers: mk, subSignals: false });
 }
 // 問 AI：把這檔股票或這個人的交易整理成文字當「畫面資料」一起送出，AI 只根據這些公開申報回答；答案顯示在頁面上
 W.congAI = {};
@@ -6128,7 +6128,7 @@ function fmtKD(s) {
   return /^\d{4}-/.test(s) ? s.slice(5).replace("-", "/") : s;
 }
 // 疊加的標記只畫在圖上，不算進策略回測
-const overlays = (D, I) => overlayBuild(D, I, id => dBar.has(id), { subs: subsFrom(dBar) });
+const overlays = (D, I) => overlayBuild(D, I, id => dBar.has(id), { subs: subsFrom(dBar), code: W.sel });
 // 法人、融資副圖：只有台股日 K 有；沒資料時也畫一個只有說明的副圖，點了才看得出有反應
 function chipSubs(D) {
   const j = W.info, out = [];
@@ -6228,7 +6228,7 @@ function drawK(fresh = false, shift = 0) {
   const old = kChart.view;
   if (shift && old && !fresh) kChart.shiftBy(shift); // 前面多了 shift 根：畫之前先把位置（含正在拖曳的手勢）一起移過去
   Chart.keepView = !fresh;
-  try { kChart.set(D, { I, ariaName: `${nameOf(W.sel) || ""} ${W.sel && W.sel !== nameOf(W.sel) ? W.sel : ""}`.trim(), ...mainOpts(dBar), subs: [...subsFrom(dBar), ...chipSubs(D)], ...kVolOpts(D, minute), fmtD: fmtKD, markers: [...sigs, ...exitMk, ...ex.markers], compare: compareOpt(), shapes: ex.shapes, zones: ex.zones, hlines: [...ex.hlines, ...ixLevelLines()] }); }
+  try { kChart.set(D, { I, code: W.sel, ariaName: `${nameOf(W.sel) || ""} ${W.sel && W.sel !== nameOf(W.sel) ? W.sel : ""}`.trim(), ...mainOpts(dBar), subs: [...subsFrom(dBar), ...chipSubs(D)], ...kVolOpts(D, minute), fmtD: fmtKD, markers: [...sigs, ...exitMk, ...ex.markers], compare: compareOpt(), shapes: ex.shapes, zones: ex.zones, hlines: [...ex.hlines, ...ixLevelLines()] }); }
   finally { Chart.keepView = false; }
   const want = W.k === "M" ? (isMobile() ? 36 : 48) : isMobile() ? 60 : 100, N = D.length, w = Math.min(N, want);
   if (fresh || (shift && !old)) kChart.view = N > w ? kChart.clampView(N - w, w) : null;
@@ -6423,7 +6423,7 @@ function renderAna() {
     olderMinute(c, +k).catch(() => { M.end = true; }).finally(() => { M.busy = false; if (W.sel === c) renderAna(); });
   }
   if (!D || D.length < 30) { $("#anaScore").innerHTML = `<span class="note">${D ? (W.mk[+k]?.busy ? "載入更早的分 K…" : "資料太少（至少要 30 根）") : "載入中…"}</span>`; $("#anaRo").innerHTML = ""; $("#anaGrid").innerHTML = ""; return; }
-  const I = indicators(D), items = readout(D, I, D.length - 1), bull = items.filter(x => x.b > 0).length, bear = items.filter(x => x.b < 0).length;
+  const I = indicators(D), items = readout(D, I, D.length - 1, W.sel), bull = items.filter(x => x.b > 0).length, bear = items.filter(x => x.b < 0).length;
   // 只列指標讀數的方向統計，不給「偏多／偏空」的綜合結論（避免看起來像買賣建議）
   const kn = { 1: "1 分 K", 5: "5 分 K", 15: "15 分 K", 60: "60 分 K", D: "日 K", W: "週 K", M: "月 K" }[k];
   $("#anaMtf").innerHTML = "DWM".includes(k) ? mtfHtml() : "";
@@ -6508,7 +6508,7 @@ function renderInfo() {
     $("#chipsSum").innerHTML = items.length ? items.map(x => `<li><strong>${x.k}</strong>：${x.t}</li>`).join("") : `<li class="note">沒有籌碼資料。</li>`;
     $("#chipsNote").textContent = `單位：張・${j.source || ""}`;
     const DD = D.slice(-90), subs = [...(j.inst?.length ? [{ custom: instSub(alignByDate(DD, j.inst)) }] : []), ...(j.margin?.length ? [{ custom: marginSub(alignByDate(DD, j.margin)) }] : []), ...(j.short?.length ? [{ custom: shortSub(alignByDate(DD, j.short)) }] : [])];
-    chipsChart.host.hidden = !subs.length; if (subs.length) chipsChart.set(DD, { ma: [20], subs, volLabel: "量（張）" });
+    chipsChart.host.hidden = !subs.length; if (subs.length) chipsChart.set(DD, { code: W.sel, ma: [20], subs, volLabel: "量（張）" });
     const mg = new Map((j.margin || []).map((r, i, a) => [r.d, { bal: r.marginBal, chg: i ? r.marginBal - a[i - 1].marginBal : null, short: r.shortBal }]));
     const rows = (j.inst || []).slice(-15).reverse();
     const ss = shortStats(D, j.short), lots = v => (v == null ? "—" : Math.round(v).toLocaleString());
