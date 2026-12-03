@@ -43,7 +43,7 @@ const ROUTES = {
 };
 export const ROUTE_NAMES = Object.keys(ROUTES);
 // GET 各服務實際會讀的查詢參數（SEC-03）。網址多帶其他參數（例如亂數）時 CDN 快取對不到，每次都會真的去打外部服務、耗掉額度：
-// 轉回只留這些參數的標準網址（308）。處理程式新讀一個參數時，要一起加進這裡（tests/unit.test.mjs 會比對）。
+// 轉回只留這些參數的標準網址（308）。處理程式新讀一個參數時，要一起加進這裡；讀參數只能寫 req.query.x、req.query?.x 或 const q = req.query 之後的 q.x（tests/unit.test.mjs 會比對，其他寫法會被測試擋下）。
 export const GET_PARAMS = {
   allk: ["s"], annual: ["code", "rows"], broker: ["code", "days"], calendar: ["hol"], "chart-read": [], chat: [],
   company: ["code"], confai: ["code"], daily: ["date", "meta"], etf: ["code"], flow: ["code"],
@@ -54,7 +54,7 @@ export const GET_PARAMS = {
   podcast: ["act", "exp", "feed", "n", "name", "q", "tok", "yt", "yts"], poly: [], stocks: [], symbol: ["q"],
   tdcc: ["code", "from", "to"], usearn: [], usinfo: ["code"], usmarket: [], warn: [], yield: ["code", "codes", "hist"],
 };
-// 有多餘參數就回標準網址（保留原本的參數順序與重複值），沒有就回 null
+// 有多餘參數就回標準網址，沒有就回 null：只留允許的參數與同一參數的每個值（照 req.query 物件的 key 順序重建；重複 key 已被合併成陣列，不保證和原網址的交錯順序相同，處理程式也只看物件取值，不影響結果）
 export function canonUrl(name, query) {
   const ok = GET_PARAMS[name]; if (!ok) return null;
   const keys = Object.keys(query || {}); if (keys.every(k => ok.includes(k))) return null;
