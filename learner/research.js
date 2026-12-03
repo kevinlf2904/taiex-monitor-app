@@ -96,9 +96,11 @@
     if (us.length) us.forEach(x => push({ id: "us." + x.code + ".chg", label: (x.name || x.code) + " 漲跌幅", value: isNum(x.chgPct) ? +x.chgPct.toFixed(2) : null, unit: "%", symbol: x.code, market: "US", source: U.source || "Yahoo Finance", tradeDate: U.dataDate, updatedAt: U.sourceTime ? (U.dataDate || "") + " " + U.sourceTime + "（美東）" : null, tz: "America/New_York", dataStatus: US_STATUS[U.dataStatus] || "partial", confidence: U.dataStatus === "confirmed" ? "high" : "medium" }));
     else push({ id: "us.^GSPC.chg", label: "美股主要指數", value: null, market: "US" });
 
-    // 匯率、原物料、VIX：抓取時間超過 6 小時算過期
-    const G = I.global || {}, gAge = G.fetchedAt ? now - Date.parse(G.fetchedAt) : Infinity;
-    (Array.isArray(G.rows) ? G.rows : []).forEach(x => push({ id: "gl." + x.code + ".price", label: x.name || x.code, value: isNum(x.price) ? x.price : null, unit: "", symbol: x.code, market: "GLOBAL", source: G.source || "Yahoo Finance", updatedAt: G.fetchedAt || null, tz: "UTC", dataStatus: gAge > 6 * 3600e3 ? "stale" : "delayed", confidence: "medium", note: isNum(x.chgPct) ? "漲跌 " + x.chgPct.toFixed(2) + "%" : "" }));
+    // 匯率、原物料、VIX：抓取時間超過 6 小時、沒有時間或時間讀不出來都算過期（#393 AI-01：Date.parse 失敗回 NaN 時，NaN > 6h 會是 false）
+    const G = I.global || {}, gAt = isNum(G.fetchedAt) ? G.fetchedAt : G.fetchedAt instanceof Date ? G.fetchedAt.getTime() : typeof G.fetchedAt === "string" && G.fetchedAt.trim() ? Date.parse(G.fetchedAt) : NaN;
+    const gStale = !Number.isFinite(gAt) || (now - gAt) > 6 * 3600e3;
+    const gUpdatedAt = Number.isFinite(gAt) ? (typeof G.fetchedAt === "string" ? G.fetchedAt : new Date(gAt).toISOString()) : null;
+    (Array.isArray(G.rows) ? G.rows : []).forEach(x => push({ id: "gl." + x.code + ".price", label: x.name || x.code, value: isNum(x.price) ? x.price : null, unit: "", symbol: x.code, market: "GLOBAL", source: G.source || "Yahoo Finance", updatedAt: gUpdatedAt, tz: "UTC", dataStatus: gStale ? "stale" : "delayed", confidence: gStale ? "low" : "medium", note: isNum(x.chgPct) ? "漲跌 " + x.chgPct.toFixed(2) + "%" : "" }));
 
     // 新聞摘要：是文字不是行情，只當參考來源（可以引用，但不能當數字依據）
     const N = I.news;
