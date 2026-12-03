@@ -2,7 +2,7 @@
 # 每週一次（掃 main）或手動執行；不跑在每個 PR 上（省 Actions 分鐘數）。
 # 不用 on: push：排程用 App token 寫回資料時會觸發 push workflow（tests/data-push-token.test.mjs 規定只有 ci.yml 可以有 on: push）。
 # 權限：讀程式碼、寫 security-events（上傳掃描結果）；不用任何密鑰。
-# codeql-action 用版本 tag（這個開發環境讀不到 github/codeql-action 取 SHA），由 Dependabot 的 github-actions 更新追蹤；之後可改成固定 SHA。
+# 第三方 Action 一律固定 commit SHA（後面註明版本），由 Dependabot 的 github-actions 更新。
 name: codeql
 on:
   schedule:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@v4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: javascript-typescript
           build-mode: none
@@ -30,6 +30,6 @@ jobs:
             paths-ignore:
               - learner/data
               - node_modules
-      - uses: github/codeql-action/analyze@v4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:javascript-typescript"

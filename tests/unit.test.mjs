@@ -719,6 +719,32 @@ test("API 稽核修正：比較快取鍵含內容、錯誤訊息不帶外部原�
   await status({ query: { x: "123" } }, res); assert.equal(res.code, 308); assert.equal(res.h.Location, "/api/status", "多帶亂數參數就轉回標準網址（CDN 快取才對得到）");
   const { limitPrice } = await import("../api/_lib/screen.js"); assert.deepEqual([limitPrice(2420), limitPrice(2420, false), limitPrice(9.5)], [2660, 2180, 10.45]);
 });
+test("SEC-03：GET 多帶參數轉回標準網址，參數清單涵蓋各處理程式實際讀的參數", async () => {
+  const { readFileSync } = await import("node:fs"), R = await import("../api/[route].js"), { GET_PARAMS, canonUrl, ROUTE_NAMES } = R;
+  assert.deepEqual(Object.keys(GET_PARAMS).sort(), [...ROUTE_NAMES].sort(), "每個服務都有參數清單");
+  for (const name of ROUTE_NAMES) {
+    const src = readFileSync(new URL(`../api/_lib/${name}.js`, import.meta.url), "utf8"), used = new Set();
+    // 下面只認得 req.query.x 與 const q = req.query 之後的 q.x：其他讀法（解構、別的別名、動態索引、把 req 或 req.query 傳給別的函式）直接擋下，免得漏列參數被 308 拿掉（Codex 審查 #437 P3）
+    for (const [re, what] of [[/\{[^}]*\}\s*=\s*req\.query\b/, "解構 req.query"], [/req\.query\??\.?\[/, "req.query[...] 動態索引"], [/(?<!const q = |Object\.keys\()\breq\.query\b(?!\??\.[a-z])/, "req.query 整個拿去用（只允許 const q = req.query、Object.keys(req.query)）"]]) {
+      const m = src.match(re); assert.ok(!m, `api/_lib/${name}.js:${m ? src.slice(0, m.index).split("\n").length : 0} ${what}：改成 req.query.x 或 const q = req.query，並把參數加進 GET_PARAMS`);
+    }
+    // 把 req 傳給別的函式（函式自己的參數宣告 function x(req…)、async (req…) 不算；限流的 aiLimit、ipOf 只讀 IP 標頭，下面另外檢查共用模組不讀 query）
+    for (const m of src.matchAll(/(function\s*[\w$]*\s*|async\s*)?([\w$.]*)\(\s*req\s*[,)]/g)) if (!m[1] && !["aiLimit", "ipOf"].includes(m[2])) assert.fail(`api/_lib/${name}.js:${src.slice(0, m.index).split("\n").length} 把 req 傳給 ${m[2] || "函式"}：參數要在這個檔案裡直接讀，並加進 GET_PARAMS`);
+    for (const m of src.matchAll(/req\.query\??\.([a-z]+)/g)) used.add(m[1]);
+    // 少數處理程式先寫 const q = req.query：只看 handler 之後的 q.xxx
+    const at = src.search(/const q = req\.query/); if (at >= 0) for (const m of src.slice(at).matchAll(/\bq\.([a-z]+)/g)) used.add(m[1]);
+    for (const k of used) assert.ok(GET_PARAMS[name].includes(k), `/api/${name} 讀了 ${k}，要加進 GET_PARAMS`);
+  }
+  const { readdirSync } = await import("node:fs");
+  for (const f of readdirSync(new URL("../api/_lib/", import.meta.url)).filter(f => f.startsWith("_") && f.endsWith(".js"))) assert.doesNotMatch(readFileSync(new URL(`../api/_lib/${f}`, import.meta.url), "utf8"), /\.query\b/, `api/_lib/${f} 是共用模組，不能讀查詢參數`);
+  assert.equal(canonUrl("quote", { codes: "2330,2317", src: "tw" }), null, "只帶認得的參數不轉");
+  assert.equal(canonUrl("quote", { codes: "2330", x: "1" }), "/api/quote?codes=2330");
+  assert.equal(canonUrl("market", { _: "123" }), "/api/market");
+  assert.equal(canonUrl("kline", { code: "2330", before: ["a", "b"], z: "9" }), "/api/kline?code=2330&before=a&before=b", "重複值保留");
+  const res = () => ({ h: {}, setHeader(k, v) { this.h[k] = v; }, status(n) { this.code = n; return this; }, end() { return this; }, json(j) { this.j = j; return this; } });
+  const r1 = res(); await R.default({ method: "GET", query: { route: "market", t: "1" } }, r1); assert.equal(r1.code, 308); assert.equal(r1.h.Location, "/api/market");
+  const r2 = res(); await R.default({ method: "GET", query: { route: "nope" } }, r2); assert.equal(r2.code, 404, "沒有的服務仍回 404");
+});
 test("節目匯入：擋內網位址與跳轉到內網", async () => {
   for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1"]) assert.equal(privIp(ip), true, ip);
   for (const ip of ["8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:4860::8888"]) assert.equal(privIp(ip), false, ip);
