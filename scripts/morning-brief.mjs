@@ -46,5 +46,5 @@ export async function main(dep = {}) {
   console.log("送出早報", sent, "則");
 }
 // 單一使用者送失敗只印 warning（不影響其他人）；整支程式中途出錯則讓排程失敗，才會被排程失敗提醒看到
-export const cli = run => run().catch(e => { console.log("::error::早報這次沒有送出：" + e.message); process.exitCode = 1; });
+export const cli = run => run().catch(e => { console.log("::error::早報這次沒有送出：" + (e?.message || e)); process.exitCode = 1; });
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) cli(main);

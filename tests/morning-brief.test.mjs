@@ -37,6 +37,10 @@ test("cli：主流程成功 → 不改 exitCode；主流程出錯 → 印 ::erro
   const bad = await capture(() => cli(async () => { throw new Error("模擬中途出錯"); }));
   assert.equal(bad.exitCode, 1);
   assert.ok(bad.logs.some(l => l.startsWith("::error::") && l.includes("模擬中途出錯")));
+  // 丟出的不是 Error（字串）也要印出原因，不是 undefined
+  const str = await capture(() => cli(async () => { throw "字串錯誤"; }));
+  assert.equal(str.exitCode, 1);
+  assert.ok(str.logs.some(l => l.startsWith("::error::") && l.includes("字串錯誤") && !l.includes("undefined")));
 });
 
 test("沒設定 KV／Telegram：印 warning 略過，不算失敗", async () => {
