@@ -32,13 +32,16 @@ const scan = (hold = false) => {
   return [...hits].map(([k, n]) => `${k} ×${n}`);
 };
 
+const TODAY_WORKSPACES = ["overview", "capital", "global", "research", "technical"];
+
 const views = async (p, file) => {
   const out = [];
   const add = async name => { await p.waitForTimeout(500); for (const x of await p.evaluate(scan)) out.push(`${file}:${name} ${x}`); };
   if (file === "index.html") {
     for (const t of ["learn", "intel", "quiz", "lab"]) { await p.evaluate(t => goTab(t), t).catch(() => {}); await add(t); }
   } else {
-    for (const lt of ["today", "mkt", "tw", "us", "rank", "screen", "ind", "money", "earn", "etf", "after", "tools", "cong", "pod", "watch"]) { await p.evaluate(lt => { if (lt === "today") W.marketCenter = { workspace: "overview", auto: false }; setLt(lt); }, lt).catch(() => {}); await add(lt); } // 今日市場固定掃總覽（第一次打開會依時段自動選分頁，#210 第 2 項；其他分頁的框線另案）
+    for (const ws of TODAY_WORKSPACES) { await p.evaluate(ws => { W.marketCenter = { workspace: ws, auto: false }; setLt("today"); }, ws).catch(() => {}); await add("today/" + ws); } // 今日市場 5 個分頁全掃（#387）
+    for (const lt of ["mkt", "tw", "us", "rank", "screen", "ind", "money", "earn", "etf", "after", "tools", "cong", "pod", "watch"]) { await p.evaluate(lt => setLt(lt), lt).catch(() => {}); await add(lt); }
     await p.evaluate(() => select("2330")).catch(() => {});
     for (const t of ["ovw", "tech", "chips", "fin", "trend", "news"]) { await p.evaluate(t => setDtab(t), t).catch(() => {}); await add("2330/" + t); }
   }
@@ -56,6 +59,73 @@ for (const file of ["index.html", "watch.html"]) {
     assert.deepEqual([...bad], [], "還有框的元件：\n" + [...bad].join("\n"));
   });
 }
+
+// 今日市場其他分頁（#387）：固定盤後平日時間確保所有分頁元件都渲染，檢查亮／暗主題、小標籤無框、單邊色條保留
+test("無框：今日市場 5 個分頁（亮／暗主題，390／1280）無四邊框且保留單邊色條", async () => {
+  const bad = new Set();
+  for (const width of [390, 1280]) {
+    const { ctx, p } = await open(B, S.url, "watch.html", { width, touch: width < 500, lazy: true, time: new Date("2026-12-01T15:30:00+08:00") });
+    for (const theme of ["light", "dark"]) {
+      await p.evaluate(t => document.documentElement.setAttribute("data-theme", t), theme);
+      for (const ws of TODAY_WORKSPACES) {
+        await p.evaluate(ws => { W.marketCenter = { workspace: ws, auto: false }; setLt("today"); }, ws);
+        await p.waitForTimeout(300);
+        for (const x of await p.evaluate(scan)) bad.add(`${width}/${theme}/today:${ws} ${x}`);
+      }
+      // 小徽章、標籤、執行鈕與提示列：亮、暗主題都不能有框線
+      const pills = await p.evaluate(() => {
+        const box = document.createElement("div");
+        box.innerHTML = '<span class="mc-status-chip">正常</span><span class="mc-model-tag">模型推估</span><button class="mc-ai-run">執行</button><span class="dh-lvl">壓力</span><span class="dh-lvl piv">分水嶺</span><button class="dh-sec-pill">半導體</button><div class="dh-note-bar">備註</div><button class="td-jump">資金</button>';
+        document.body.append(box);
+        const r = [...box.children].map(e => {
+          const s = getComputedStyle(e);
+          const sides = ["Top", "Right", "Bottom", "Left"].filter(k => parseFloat(s[`border${k}Width`]) >= 0.5 && s[`border${k}Style`] !== "none" && !/rgba\([^)]*, 0\)$/.test(s[`border${k}Color`])).length;
+          return [e.className, sides];
+        });
+        box.remove();
+        return r;
+      });
+      for (const [k, n] of pills) assert.equal(n, 0, `${width}/${theme}：${k} 不能有框線`);
+
+      // 單邊色條／細線保留：.mc-level-row 留頂部 3px、.dh-card.act 與 .sc-card 留左側 3px、.rs-sc-c 留左側 2px、.mc-global-card 留底線，且皆透明底
+      const accents = await p.evaluate(() => {
+        const box = document.createElement("div");
+        box.innerHTML = '<div class="mc-level-row pressure">a</div><div class="mc-level-row pivot">b</div><div class="mc-level-row support">c</div><div class="dh-card act">d</div><div class="sc-card bull">e</div><div class="sc-card bear">f</div><article class="mc-global-card">g</article><div class="rs-sc-c">h</div>';
+        document.body.append(box);
+        const sideVis = (s, k) => parseFloat(s[`border${k}Width`]) >= 0.5 && s[`border${k}Style`] !== "none" && !/rgba\([^)]*, 0\)$/.test(s[`border${k}Color`]);
+        const r = [...box.children].map(e => {
+          const s = getComputedStyle(e);
+          return [e.className, s.backgroundColor, {
+            top: sideVis(s, "Top") ? parseFloat(s.borderTopWidth) : 0,
+            right: sideVis(s, "Right") ? parseFloat(s.borderRightWidth) : 0,
+            bottom: sideVis(s, "Bottom") ? parseFloat(s.borderBottomWidth) : 0,
+            left: sideVis(s, "Left") ? parseFloat(s.borderLeftWidth) : 0,
+          }];
+        });
+        box.remove();
+        return r;
+      });
+      for (const [k, bg, b] of accents) {
+        assert.equal(bg, "rgba(0, 0, 0, 0)", `${width}/${theme}：${k} 必須為透明底`);
+        if (k.startsWith("mc-level-row")) {
+          assert.ok(b.top >= 2.5, `${width}/${theme}：${k} 須保留頂部 3px 色條`);
+          assert.deepEqual([b.right, b.bottom, b.left], [0, 0, 0], `${width}/${theme}：${k} 右下左不能有框線`);
+        } else if (k === "mc-global-card") {
+          assert.ok(b.bottom >= 0.5, `${width}/${theme}：${k} 須保留底線`);
+          assert.deepEqual([b.top, b.right, b.left], [0, 0, 0], `${width}/${theme}：${k} 上右左不能有框線`);
+        } else if (k === "rs-sc-c") {
+          assert.ok(b.left >= 1.5, `${width}/${theme}：${k} 須保留左側 2px 分隔線`);
+          assert.deepEqual([b.top, b.right, b.bottom], [0, 0, 0], `${width}/${theme}：${k} 上右下不能有框線`);
+        } else {
+          assert.ok(b.left >= 2.5, `${width}/${theme}：${k} 須保留左側 3px 色條`);
+          assert.deepEqual([b.top, b.right, b.bottom], [0, 0, 0], `${width}/${theme}：${k} 上右下不能有框線`);
+        }
+      }
+    }
+    await ctx.close();
+  }
+  assert.deepEqual([...bad], [], "今日市場還有框的元件：\n" + [...bad].join("\n"));
+});
 
 // 庫存區（#308 項目二）：有交易紀錄與舊庫存的固定假資料，逐頁掃；另外打開匯入視窗掃裡面的卡片
 const OLD = { 2330: { sh: 1000, cost: 500, d: "2025-01-02" } };
