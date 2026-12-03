@@ -57,6 +57,15 @@ test("App token：寫回 main 的排程，外部 action 都固定到完整 commi
   }
 });
 
+test("所有 workflow 的外部 action 都固定到完整 commit SHA（CICD-01）", () => {
+  const files = readdirSync(wfDir).filter(f => f.endsWith(".yml"));
+  assert.ok(files.includes("codeql.yml"));
+  for (const f of files) for (const m of readFileSync(new URL(f, wfDir), "utf8").matchAll(/uses:\s*(\S+)/g)) {
+    if (m[1].startsWith("./")) continue;
+    assert.match(m[1], /@[0-9a-f]{40}$/, `${f}：${m[1]} 要固定到 commit SHA`);
+  }
+});
+
 test("App token：除了 ci.yml，沒有 workflow 會被推到 main 觸發（App token 的推送會觸發 on: push）", () => {
   for (const f of readdirSync(wfDir).filter(f => f.endsWith(".yml"))) {
     const on = readFileSync(new URL(f, wfDir), "utf8").split(/\njobs:/)[0];
