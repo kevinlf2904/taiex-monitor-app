@@ -15,10 +15,11 @@ function tickOf(p) { return p < 10 ? 0.01 : p < 50 ? 0.05 : p < 100 ? 0.1 : p < 
 function roundTick(p) { const t = tickOf(p); return +(Math.round(p / t) * t).toFixed(2); }
 // 漲跌停價：昨收 ×1.1（×0.9）再往內取到升降單位（ETF 的升降單位不同）；和 api/_lib/market.js 的 limits 同一套
 function twLimits(prev, etf = false) { const t = p => (etf ? (p < 50 ? 0.01 : 0.05) : tickOf(p)), u = prev * 1.1, d = prev * 0.9; return [+(Math.floor(u / t(u) + 1e-9) * t(u)).toFixed(2), +(Math.ceil(d / t(d) - 1e-9) * t(d)).toFixed(2)]; }
-// 台股 ETF（00 開頭）50 元以上升降單位是 0.05，美股保留 2 位；不帶 code 時維持台股一般個股升降單位（#399）
+// 台股 ETF（00 開頭）50 元以上升降單位是 0.05，美股低於 1000 保留 2 位（1000 以上如 ^DJI／BTC-USD 沿用 tickOf 整數，避免 390px 右側價格軸裁切）；
+// 僅在已定義 isUS 的看盤頁辨識美股／非台股；不帶 code 時維持台股一般個股升降單位（#399）
 const isTwEtfCode = c => typeof c === "string" && /^00\d{2,4}[A-Z]?$/.test(c);
-const isUsCode = c => typeof c === "string" && (typeof isUS === "function" ? isUS(c) : /^[A-Z][A-Z0-9.-]*$/.test(c) && !/^(T00|O00|TX|MTX)$/.test(c));
-function fmtP(p, code) { if (p == null) return "—"; const n = +p; if (code && (isUsCode(code) || (isTwEtfCode(code) && n >= 50))) return n.toFixed(2); const t = tickOf(n); return n.toFixed(t < 0.1 ? 2 : t < 1 ? 1 : 0); }
+const isUsCode = c => typeof c === "string" && typeof isUS === "function" && isUS(c);
+function fmtP(p, code) { if (p == null) return "—"; const n = +p; if (code && ((isUsCode(code) && Math.abs(n) < 1000) || (isTwEtfCode(code) && n >= 50))) return n.toFixed(2); const t = tickOf(n); return n.toFixed(t < 0.1 ? 2 : t < 1 ? 1 : 0); }
 function fmtPct(x, d = 2) { return (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%"; }
 function fmtN(x, d = 1) { return x == null ? "—" : x.toFixed(d); }
 // 成交量（億／萬）：網頁和排程引擎（scripts/_engine.mjs，tools.js 的「爆量」「成交量至少」條件文字）共用，放在這裡排程才不必去讀 watch.html（#292）
@@ -1727,7 +1728,7 @@ class Chart {
     if (this.canvas.width !== Math.round(W * dpr) || this.canvas.height !== Math.round(H * dpr)) { this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr); this.canvas.style.height = H + "px"; } // 尺寸沒變就不重設（重設畫布很慢，拖曳時會閃）
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const col = { ink: cssVar("--ink"), muted: cssVar("--muted"), line: cssVar("--line"), up: cssVar("--up"), down: cssVar("--down"), s1: cssVar("--s1"), s2: cssVar("--s2"), s3: cssVar("--s3"), accent: cssVar("--accent"), band: cssVar("--band"), shade: cssVar("--shade"), surface: cssVar("--surface"), vwap: cssVar("--vwap") || "#f472b6", ma10: cssVar("--ma10") || "#5b9bff" };
-    const n = D.length, vis = this.visible, L = 8, R = narrow ? 48 : 58, pw = W - L - R;
+    const n = D.length, vis = this.visible, L = 8, R = narrow ? 52 : 58, pw = W - L - R; // 窄版 52（可用 46px）讓 6 字元兩位小數（如 110.00、225.00）在各系統等寬字型也不被切字
     // 開籌碼分佈時，K 棒右邊留一段空白給分佈長條，最新的 K 棒才不會被蓋住
     const vpW = o.vp ? pw * (narrow ? 0.24 : 0.18) : 0, padR = vpW ? vpW + 6 : 0; // 分佈長條自己一條，不和 K 棒重疊
     const { a: va, b: vb } = this.range, { fa, w: vwid } = this.vw, bw = (pw - padR) / vwid, inV = i => i >= va - 1 && i <= vb + 1;
