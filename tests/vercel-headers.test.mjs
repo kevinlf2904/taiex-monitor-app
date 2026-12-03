@@ -1,6 +1,6 @@
 // #393 SEC-02：全站安全標頭（vercel.json headers）。只放不影響功能的標頭：
 // 防點擊劫持（只允許同源嵌入，站內 iframe 照常）、禁止 MIME 嗅探、跨站只送來源網域。
-// 限制 script 的完整 CSP 需要先在 Preview 用 report-only 觀察，這裡刻意不加，避免擋掉頁面裡的 inline script。
+// 限制 script 的完整 CSP 先用 report-only 觀察（不擋任何東西），確認要放行的來源後才改成正式 CSP。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,6 +15,22 @@ test("vercel.json：全站套用安全標頭", () => {
   assert.equal(H["x-frame-options"], "SAMEORIGIN");
   assert.equal(H["content-security-policy"], "frame-ancestors 'self'", "CSP 只限制誰能嵌入，不限制 script／style（避免擋掉 inline script）");
   assert.equal(H["referrer-policy"], "strict-origin-when-cross-origin");
+});
+
+// #429 SEC-02 完整 CSP 第一步：report-only 只在瀏覽器 console 回報違規、不擋任何東西，先在 Preview 觀察要放行哪些來源
+test("vercel.json：CSP report-only 只觀察，不加回報網址、不取代正式 CSP", () => {
+  const all = (V.headers || []).find(h => h.source === "/(.*)");
+  const H = Object.fromEntries(all.headers.map(h => [h.key.toLowerCase(), h.value]));
+  const ro = H["content-security-policy-report-only"];
+  assert.ok(ro, "要有 Content-Security-Policy-Report-Only");
+  const D = Object.fromEntries(ro.split(";").map(x => x.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  assert.deepEqual(D["default-src"], ["'self'"]);
+  assert.deepEqual(D["object-src"], ["'none'"]);
+  assert.ok(D["script-src"].includes("'self'"));
+  assert.ok(D["connect-src"].includes("https://raw.githubusercontent.com"), "learner/datasrc.js 從 raw.githubusercontent.com 讀資料");
+  assert.ok(D["style-src"].includes("https://fonts.googleapis.com") && D["font-src"].includes("https://fonts.gstatic.com"), "Google Fonts");
+  assert.ok(!("report-uri" in D) && !("report-to" in D), "不把違規回報送到任何網址（不收集使用者資料）");
+  assert.equal(H["content-security-policy"], "frame-ancestors 'self'", "正式 CSP 維持原樣");
 });
 
 test("vercel.json：原本的設定不變", () => {
