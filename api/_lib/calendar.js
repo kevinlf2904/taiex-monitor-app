@@ -44,15 +44,28 @@ export function parseConf(html, market) {
 export const parseHoliday = j => (Array.isArray(j) ? j : []).map(r => ({ date: toIso(r.Date), name: String(r.Name ?? "").trim(), note: String(r.Description ?? "").trim() })).filter(x => x.date);
 // 證交所的休市日表也列了「開始交易日」「最後交易日」這種**有開盤**的日子，判斷休市要排除（learner/core.js 的 twHolSet 同一條規則）
 export const closedHol = hol => (hol || []).filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`));
-// 表裡有今年的日期才算拿到（抓失敗、格式變了都會是空的，不能當成「今年沒有假日」）
-export const holOk = (hol, year) => (Array.isArray(hol) ? hol : []).some(x => typeof x?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.date.startsWith(year)); // 和 learner/core.js 的 twHolSet 同一條規則
+// 表裡有今年的日期才算拿到（抓失敗、格式變了都會是空的，不能當成「今年沒有假日」）。
+// 例外：證交所 12 月就把表換成明年的（2026-12 實測，#405），所以 12 月時「只有明年的表」也算拿到，
+// 但今年 12 月的假日要自己補：12/25 行憲紀念日（2025 年起恢復放假，2026-12-25 證交所休市；ChatGPT 審查 #413 P1），見 decHol。
+// month 不給就只看今年（舊行為）。和 learner/core.js 的 twHolSet 同一條規則
+export const holOk = (hol, year, month = 0) => { const ys = new Set((Array.isArray(hol) ? hol : []).filter(x => typeof x?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x => x.date.slice(0, 4)));
+  return ys.has(String(year)) || (+month === 12 && ys.has(String(+year + 1))); };
+// 12 月只拿到明年的表時，補上今年 12 月的國定假日：12/25 行憲紀念日；逢週六在前一個上班日（12/24）補假、逢週日在後一個上班日（12/26）補假
+// （紀念日及節日實施條例的補假規則）。和 learner/core.js 的 twDecHol 同一條規則
+export const decHol = year => { const wd = new Date(Date.UTC(+year, 11, 25)).getUTCDay(); return [`${year}-12-25`, ...(wd === 6 ? [`${year}-12-24`] : wd === 0 ? [`${year}-12-26`] : [])]; };
+const tpYm = (now = Date.now()) => { const t = new Date(+now + 8 * 3600e3); return [String(t.getUTCFullYear()), t.getUTCMonth() + 1]; };
+// 回給前端的 hol 也要補（看盤頁的「休市（行憲紀念日）」、今日市場的盤別都直接讀 W.cal.hol，只補伺服器的 HOL 不夠；Antigravity 驗證 #413）。
+// 表裡有今年的日期就照表、不補
+export const holFill = (hol, now = Date.now()) => { const [year, month] = tpYm(now), L = Array.isArray(hol) ? hol : [];
+  if (!holOk(L, year, month) || L.some(x => String(x?.date || "").startsWith(year))) return L;
+  return [...decHol(year).map(date => ({ date, name: date.endsWith("-25") ? "行憲紀念日" : "行憲紀念日補假", note: "證交所已換成明年的表，依紀念日補假規則補上" })), ...L]; };
 const HOL_URL = "https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule";
 // 伺服器端的休市日快取（給 quote.js 的 session() 用）：12 小時更新一次，失敗 10 分鐘後再試；沒拿到就是「不知道」，session() 維持原本只看週末與時間的判斷
 const HOL = { set: null, year: "", at: 0, failAt: 0, p: null };
 export function holLoad(hol, now = Date.now()) {
-  const year = new Date(now + 8 * 3600e3).toISOString().slice(0, 4);
-  if (!holOk(hol, year)) return false;
-  Object.assign(HOL, { set: new Set(closedHol(hol).map(x => x.date)), year, at: now }); return true;
+  const [year, month] = tpYm(now);
+  if (!holOk(hol, year, month)) return false;
+  Object.assign(HOL, { set: new Set(closedHol(holFill(hol, now)).map(x => x.date)), year, at: now }); return true; // 12 月只拿到明年的表：holFill 補今年 12 月的假日
 }
 export function holWarm(now = Date.now()) {
   if (HOL.p || (HOL.set && now - HOL.at < 12 * 3600e3 && HOL.year === new Date(now + 8 * 3600e3).toISOString().slice(0, 4)) || now - HOL.failAt < 600e3) return HOL.p;
@@ -77,8 +90,8 @@ async function confList() {
 export default async function handler(req, res) {
   // ?hol=1：只要休市日（網頁一打開就要判斷今天有沒有開盤，不必等除權息、法說會）
   if (req.query?.hol) {
-    const year = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 4), hol = await getJSON(HOL_URL, 12000).then(parseHoliday).catch(() => []), ok = holOk(hol, year);
-    if (ok) holLoad(hol);
+    const [year, month] = tpYm(), raw = await getJSON(HOL_URL, 12000).then(parseHoliday).catch(() => []), ok = holOk(raw, year, month), hol = holFill(raw);
+    if (ok) holLoad(raw);
     res.setHeader("Cache-Control", ok ? "s-maxage=43200, stale-while-revalidate=86400" : "s-maxage=300");
     return res.status(200).json({ ok: true, hol, holOk: ok, source: "證交所" });
   }
@@ -95,6 +108,6 @@ export default async function handler(req, res) {
   if (!rows.length && !cf.length) return res.status(200).json({ ok: false, error: `拿不到除權息預告（${errors.join("；") || "沒有資料"}）` });
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
   res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=21600");
-  const year = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 4), hOk = holOk(hol, year); if (hOk) holLoad(hol);
-  return res.status(200).json({ ok: true, source: "證交所、櫃買中心除權除息預告；法說會：公開資訊觀測站；休市日：證交所", rows, conf: cf, hol, holOk: hOk, errors });
+  const [year, month] = tpYm(), hOk = holOk(hol, year, month); if (hOk) holLoad(hol);
+  return res.status(200).json({ ok: true, source: "證交所、櫃買中心除權除息預告；法說會：公開資訊觀測站；休市日：證交所", rows, conf: cf, hol: holFill(hol), holOk: hOk, errors });
 }

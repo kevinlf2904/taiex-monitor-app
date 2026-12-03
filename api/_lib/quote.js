@@ -10,7 +10,7 @@
 import { errText } from "./_err.js";
 import { isUS, yahooQuote, getJSON as yGet, quoteFromMeta } from "./_yahoo.js";
 import { finnhubQuote } from "./_finnhub.js";
-import { holState, holWarm } from "./calendar.js";
+import { holState, holReady } from "./calendar.js";
 import { withRetry, retryErr, errKind } from "./_retry.js";
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)", Accept: "application/json", "Accept-Language": "zh-TW" };
 const INDEX = { T00: { mis: "tse_t00.tw", fugle: "IX0001", name: "加權指數" }, O00: { mis: "otc_o00.tw", fugle: "IX0043", name: "櫃買指數" } };
@@ -145,7 +145,7 @@ async function fromFugle(codes, key) {
 }
 
 export default async function handler(req, res) {
-  holWarm(); // 休市日表（12 小時更新一次，不等它；第一次拿到之前 session() 照舊只看週末與時間）
+  await holReady(); // 休市日表（12 小時更新一次；冷啟動最多等 1.5 秒，逾時照舊只看週末與時間，#405、#406）
   const misOnly = req.query?.src === "mis", all = normCodes(req.query?.codes ?? req.query?.code, misOnly ? 40 : 10);
   if (!all.length) return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?codes=2330,t00（t00 是加權指數）。" });
   const us = all.filter(isUS), codes = all.filter(c => !isUS(c));

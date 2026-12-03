@@ -37,10 +37,15 @@ function mktSession(now = new Date()) {
    休市日表也列了「開始交易日」「最後交易日」這種有開盤的日子，要排除（和 api/_lib/calendar.js 的 closedHol 同一條規則）。 */
 const TWHOL = { set: null, year: "", at: 0, failAt: 0, p: null, mark: null };
 const twIso = (now = new Date()) => new Date(+now + 8 * 3600e3).toISOString().slice(0, 10);
+// 12 月只拿到明年的休市表時，今年 12 月的國定假日：12/25 行憲紀念日；逢週六在 12/24、逢週日在 12/26 補假（ChatGPT 審查 #413 P1）
+const twDecHol = year => { const wd = new Date(Date.UTC(+year, 11, 25)).getUTCDay(); return [`${year}-12-25`, ...(wd === 6 ? [`${year}-12-24`] : wd === 0 ? [`${year}-12-26`] : [])]; };
 function twHolSet(hol, now = new Date()) {
   const year = twIso(now).slice(0, 4), L = (Array.isArray(hol) ? hol : []).filter(x => typeof x?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date)); // 日期格式不對的列不算
-  if (!L.some(x => x.date.startsWith(year))) return false; // 表裡沒有今年的日期：當成沒拿到，不是「今年沒有假日」
-  Object.assign(TWHOL, { set: new Set(L.filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`)).map(x => x.date)), year, at: +now }); return true;
+  // 表裡沒有今年的日期：當成沒拿到，不是「今年沒有假日」。例外：證交所 12 月就換成明年的表（#405），12 月時只有明年的表也算拿到，
+  // 但今年 12 月的假日要自己補（twDecHol：12/25 行憲紀念日與補假）。和 api/_lib/calendar.js 的 holOk／decHol 同一條規則
+  const hasYear = L.some(x => x.date.startsWith(year)), nextOk = twIso(now).slice(5, 7) === "12" && L.some(x => x.date.startsWith(String(+year + 1)));
+  if (!hasYear && !nextOk) return false;
+  Object.assign(TWHOL, { set: new Set([...L.filter(x => x?.date && !/開始交易|最後交易/.test(`${x.name || ""}${x.note || ""}`)).map(x => x.date), ...(hasYear ? [] : twDecHol(year))]), year, at: +now }); return true;
 }
 // 報價佐證：加權指數的報價日期是今天＝有開盤；開盤後一段時間還停在前一天（颱風假這類臨時休市）＝沒開盤。只記今天這一筆
 const twDayMark = (iso, st) => { TWHOL.mark = { d: iso, st }; };
