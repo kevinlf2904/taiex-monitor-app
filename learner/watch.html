@@ -4745,6 +4745,10 @@ function mktPostStatsHtml(sec) {
     ${F.rows.map(r => `<tr><td>${r.who}</td><td>${sg(r.tx)}</td><td>${sg(r.txChg)}</td><td>${sg(r.mtx)}</td><td>${sg(r.mtxChg)}</td></tr>`).join("")}
     <tr><td>散戶</td><td></td><td></td><td>${sg(F.retail.mtx)}</td><td>${sg(F.retail.mtxChg)}</td></tr></tbody></table>
     <p class="note">淨未平倉＝多單減空單，正數偏多、負數偏空。散戶用「三大法人小台淨未平倉的相反數」估算；散戶大幅偏多常被當作反指標。</p>${dinfo}`, `口・${mktStatusTag(fuSt, { showDate: true })}`);
+  } else {
+    // 期交所 OpenAPI 與 CSV 都拿不到（/api/mktstats 回 futures: null）：以前整塊不顯示，使用者不知道是暫缺（#409）。
+    // 保留標題、說明原因（futuresError），不顯示假數字。
+    h += sec("期貨淨未平倉", `<p class="note fut-na">⚠︎ 暫時拿不到期交所的三大法人未平倉資料${S.futuresError ? `（${esc(S.futuresError)}）` : ""}，稍後會自動重新整理。</p>`, "口");
   }
   return h;
 }
