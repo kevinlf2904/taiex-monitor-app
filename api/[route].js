@@ -42,6 +42,26 @@ const ROUTES = {
   yield: () => import("./_lib/yield.js"),
 };
 export const ROUTE_NAMES = Object.keys(ROUTES);
+// GET 各服務實際會讀的查詢參數（SEC-03）。網址多帶其他參數（例如亂數）時 CDN 快取對不到，每次都會真的去打外部服務、耗掉額度：
+// 轉回只留這些參數的標準網址（308）。處理程式新讀一個參數時，要一起加進這裡（tests/unit.test.mjs 會比對）。
+export const GET_PARAMS = {
+  allk: ["s"], annual: ["code", "rows"], broker: ["code", "days"], calendar: ["hol"], "chart-read": [], chat: [],
+  company: ["code"], confai: ["code"], daily: ["date", "meta"], etf: ["code"], flow: ["code"],
+  futures: ["bars", "before", "cid", "daily", "months"], global: [], hot: ["codes", "market", "type"], mktstats: [], import: [],
+  intraday: ["before", "code", "spark", "src", "tf"], kline: ["adj", "before", "code", "months"], macro: [], market: [],
+  news: ["code", "q"], oapi: ["code", "earn", "limit", "official", "p", "q", "src", "stock"], quote: ["code", "codes", "src"],
+  screen: ["bw"], stockinfo: ["code"], status: ["bench", "key"], sync: ["date", "op"],
+  podcast: ["act", "exp", "feed", "n", "name", "q", "tok", "yt", "yts"], poly: [], stocks: [], symbol: ["q"],
+  tdcc: ["code", "from", "to"], usearn: [], usinfo: ["code"], usmarket: [], warn: [], yield: ["code", "codes", "hist"],
+};
+// 有多餘參數就回標準網址（保留原本的參數順序與重複值），沒有就回 null
+export function canonUrl(name, query) {
+  const ok = GET_PARAMS[name]; if (!ok) return null;
+  const keys = Object.keys(query || {}); if (keys.every(k => ok.includes(k))) return null;
+  const p = new URLSearchParams();
+  for (const k of keys) if (ok.includes(k)) for (const v of [].concat(query[k])) p.append(k, String(v));
+  const s = p.toString(); return `/api/${name}${s ? "?" + s : ""}`;
+}
 const AI_ROUTES = new Set(["chat", "chart-read", "import", "podcast", "confai"]);
 // 問 AI（對話、讀圖）可能要幾十秒；其他服務幾秒內就回應。
 // 只有這個入口檔的 config 會生效（api/_lib/ 裡的檔案不是 function，寫 config 沒有作用）；請求內容的上限是平台的 4.5MB，各處理程式自己再檢查大小
@@ -56,6 +76,7 @@ export default async function handler(req, res) {
   if (!load) return res.status(404).json({ ok: false, error: `沒有 /api/${name} 這個服務` });
   // 動態路由的參數（route）不要傳給各處理程式，避免和它們自己的查詢參數混在一起
   if (req.query) { const { route, ...rest } = req.query; req.query = rest; }
+  if (req.method === "GET" || req.method === "HEAD") { const to = canonUrl(name, req.query); if (to) { res.setHeader("Location", to); return res.status(308).end(); } }
   // 會花錢的 AI 服務（POST）先檢查次數上限
   if (req.method === "POST" && AI_ROUTES.has(name)) { const { aiLimit } = await import("./_lib/_limit.js"), why = await aiLimit(req, name); if (why) return res.status(429).json({ ok: false, error: why }); }
   const mod = await load();
