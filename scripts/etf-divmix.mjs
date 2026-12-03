@@ -45,7 +45,7 @@ export const keyOf = r => `${r.comp}-${r.date1}-${r.seq}`;
 export function parseDetail(html) {
   const t = String(html || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, "");
   const code = (t.match(/交易證券代號：([0-9A-Z]{4,6})/) || [])[1] || null;
-  const per = (m => (m ? +m[1] : null))(t.match(/實際配發金額為新臺幣([\d.]+)元/));
+  const per = (m => (m ? +m[1] : null))(t.match(/實際配發金額[^0-9元]{0,12}?新[臺台]幣([\d.]+)元/));
   const date = re => { const m = t.match(re); return m ? rocIso(`${m[1]}/${m[2]}/${m[3]}`) : null; };
   const ex = date(/除息交易日(\d{2,3})年(\d{1,2})月(\d{1,2})日/), pay = date(/收益分配發放日(\d{2,3})年(\d{1,2})月(\d{1,2})日/);
   const pct = label => { const m = t.match(new RegExp(`${label}占比(-?[\\d.]+)%`)); return m ? +m[1] : null; };

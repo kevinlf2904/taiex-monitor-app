@@ -30,6 +30,8 @@ test("排程解析：民國日期、公告清單、實際配發公告明細（�
   assert.equal(parseDetail(DETAIL.replace(/（八）[\s\S]*?<\/td>/, "</td>")).r, null, "沒有組成占比這段");
   assert.equal(parseDetail(DETAIL.replace("82.03", "182.03")).r, null, "占比不合理不收");
   assert.equal(parseDetail(DETAIL.replace("新臺幣1.72元", "美元0.5元")).per, null, "外幣計價不記金額");
+  assert.equal(parseDetail(DETAIL.replace("新臺幣1.72元", "新台幣0.6元")).per, 0.6, "「新台幣」寫法也認得");
+  assert.equal(parseDetail(DETAIL.replace("實際配發金額為新臺幣1.72元", "實際配發金額為每單位新台幣0.25元")).per, 0.25);
 });
 
 test("排程合併：新公告覆蓋同一次配息、超過保留天數刪掉、讀過的記下來不重抓", () => {
