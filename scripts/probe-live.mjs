@@ -261,6 +261,16 @@ if (process.argv[2] === "mops") {
       const i = t.indexOf("公司代號"); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${b.length} bytes\n${t.slice(0, 300)}\n…\n${t.slice(Math.max(0, i - 600), i + 2500).replace(/\s+/g, " ")}`); } catch (e) { console.log(u, "錯誤", e.message); } }
   process.exit(0);
 }
+if (process.argv[2] === "divmix") {
+  // FIN-07：ETF 收益分配組成（股利 54C／利息／收益平準金／資本利得）的官方公開來源長怎樣，給排程選資料源用（唯讀、每個網址只打一次）
+  const get = async (u, o = {}) => { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0", ...(o.headers || {}) }, method: o.method || "GET", body: o.body, signal: AbortSignal.timeout(30000) }); const b = Buffer.from(await r.arrayBuffer()); return { r, t: new TextDecoder(/big5/i.test(r.headers.get("content-type") || "") ? "big5" : "utf-8").decode(b), n: b.length }; };
+  const around = (t, k, w = 1500) => { const i = t.indexOf(k); return i < 0 ? "(沒有「" + k + "」)" : t.slice(Math.max(0, i - 300), i + w).replace(/\s+/g, " "); };
+  for (const u of ["https://openapi.twse.com.tw/v1/swagger.json", "https://www.tpex.org.tw/openapi/swagger.json"]) {
+    try { const { r, t } = await get(u); const j = JSON.parse(t); console.log(`\n### ${u} ${r.status}`); for (const [k, v] of Object.entries(j.paths || {})) { const d = JSON.stringify(v); if (/ETF|收益|分配|配息|除息|股利/i.test(k + d)) console.log(k, (d.match(/"summary":"([^"]+)"/) || [])[1] || ""); } } catch (e) { console.log(u, "錯誤", e.message); } await sleep(2000); }
+  for (const u of ["https://mopsov.twse.com.tw/mops/web/t108sb30", "https://mops.twse.com.tw/mops/web/t108sb30", "https://www.twse.com.tw/zh/ETFortune/index", "https://www.twse.com.tw/zh/ETFortune/dividendList"]) {
+    try { const { r, t, n } = await get(u); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${n} bytes\n${t.slice(0, 400).replace(/\s+/g, " ")}\n… 收益：${around(t, "收益")}\n… API：${[...new Set(t.match(/["'](\/[a-z]+\/[^"' ]*(?:api|rwd|ajax)[^"' ]*)["']/gi) || [])].slice(0, 30).join(" ")}`); } catch (e) { console.log(u, "錯誤", e.message); } await sleep(2000); }
+  process.exit(0);
+}
 if (process.argv[2] === "mispz") {
   // #380：MIS 快照的 z（最近成交價）是 "-" 時，pz 是什麼？每 3 秒抓 20 次，印出 z、pz、tv（這一筆量）、v（累積量）、t（時間）、a／b（五檔第一價）；另抓富果報價的 lastPrice 對照
   const codes = ["2330", "2317", "2454", "0050", "2603", "2881"], key = (process.env.FUGLE_API_KEY || "").trim();
