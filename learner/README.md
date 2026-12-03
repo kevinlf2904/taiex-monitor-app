@@ -345,6 +345,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### CSP report-only、早報排程暫停（2026.12.04-293）
+- #435 全站加 CSP report-only 標頭（只在 console 回報、不擋任何東西）；#436 早報排程先關閉，保留手動執行
+
 ### 績效加速、限流 IP 共用、早報失敗語意（2026.12.03-292）
 - #430 內部報酬率計算加速（大量資料約 1.4 秒→0.6 秒，結果不變）；#431 限流的 IP 擷取改用同一份程式；#432 早報排程中途出錯時明確失敗並補測試
 
