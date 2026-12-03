@@ -522,7 +522,8 @@ function lgFormHtml(F, S) {
 }
 // 現金股息的配息組成（選填，FIN-07）：照投信「收益分配通知書」填，報稅彙整會把 54C、5A 和免稅部分分開算；有公告比例時可以一鍵帶入（KLDivMix，learner/divmix.js）
 function lgMixHtml(v) {
-  const m = v.mix || {}, has = KLLedger.MIX_KEYS.some(k => m[k] != null);
+  // 儲存失敗重繪時 v 是表單攤平的 mix_* 欄位（Antigravity 驗證 #439 P2）：照原輸入帶回，不清空
+  const m = v.mix || Object.fromEntries(KLLedger.MIX_KEYS.map(k => [k, v["mix_" + k]]).filter(([, x]) => x != null && String(x).trim() !== "")), has = KLLedger.MIX_KEYS.some(k => m[k] != null);
   return `<details class="wide lgmix" ${has ? "open" : ""}><summary>配息組成（選填，ETF 配息看收益分配通知書）</summary>
     <div class="lgmix-grid">${KLLedger.MIX_KEYS.map(k => `<label>${KLLedger.MIX_LABEL[k]}<input name="mix_${k}" inputmode="decimal" value="${esc(m[k] ?? "")}"></label>`).join("")}</div>
     <p class="note"><button type="button" class="btn sm" data-lg="mixfill">依投信公告比例帶入</button> <span class="lgmix-msg" role="status"></span></p>

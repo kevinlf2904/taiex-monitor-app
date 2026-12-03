@@ -321,6 +321,9 @@ test("FIN-07：現金股息填配息組成、依投信公告比例帶入、存�
     await p.fill("#lgForm [name=mix_eq]", "9000"); await p.click("#lgForm button[type=submit]");
     await p.waitForFunction(() => /配息組成合計 39000 超過配息金額 30000/.test($("#lx")?.innerText || ""));
     assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:pf:v1")).transactions.find(x => x.type === "dividend").mix), { d54: 5391, cap: 24609 });
+    // 擋下後表單照原輸入帶回、不清空（Antigravity 驗證 #439 P2）
+    assert.deepEqual(await p.evaluate(() => ["d54", "eq", "cap"].map(k => document.querySelector(`#lgForm [name=mix_${k}]`)?.value)), ["5391", "9000", "24609"]);
+    assert.ok(await p.$("#lgForm .lgmix[open]"), "擋下後組成區塊維持展開");
     await ctx.close(); assert.deepEqual(errs, []);
   }
 });
