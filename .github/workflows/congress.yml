@@ -42,7 +42,9 @@ jobs:
             fi
           fi
       - if: ${{ !github.event.inputs.dump || github.event.inputs.dump == '0' }}
-        run: git pull -q origin ${{ github.ref_name }}
+        env:
+          REF: ${{ github.ref_name }}
+        run: git pull -q origin "refs/heads/$REF"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22

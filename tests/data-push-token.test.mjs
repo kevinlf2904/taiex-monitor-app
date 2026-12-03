@@ -66,6 +66,43 @@ test("所有 workflow 的外部 action 都固定到完整 commit SHA（CICD-01�
   }
 });
 
+test("workflow 的 run 指令不直接展開 github／inputs 等 context 值，一律經 env 再加引號（#440）", () => {
+  const bad = [];
+  for (const f of readdirSync(wfDir).filter(f => /\.ya?ml$/.test(f))) {
+    const L = readFileSync(new URL(f, wfDir), "utf8").split("\n"); let blk = -1;
+    L.forEach((l, i) => {
+      const m = l.match(/^(\s*)(- )?run:\s*(.*)$/), ind = l.search(/\S/);
+      let txt = null;
+      if (m) { txt = m[3]; blk = /^[|>]/.test(m[3]) ? m[1].length + (m[2] ? 2 : 0) : -1; }
+      else if (blk >= 0) { if (l.trim() && ind <= blk) blk = -1; else txt = l; }
+      // 只擋「整個 expression 就是一個 context 路徑」的直接展開；matrix／strategy 與只產生固定字串的條件式不算
+      for (const e of (txt || "").matchAll(/\$\{\{\s*([^}]*?)\s*\}\}/g))
+        if (/^(github|inputs|env|steps|needs|vars)\.[\w.-]+$/.test(e[1])) bad.push(`${f}:${i + 1} ${e[0]}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("workflow 的 git pull 一律寫成完整分支 refspec，分支名不會被 git 當成選項（#441 ChatGPT P2）", () => {
+  const files = readdirSync(wfDir).filter(f => /\.ya?ml$/.test(f)), lines = [];
+  for (const f of files) for (const m of readFileSync(new URL(f, wfDir), "utf8").matchAll(/^\s*(?:- )?run:\s*(git pull.*)$/gm)) lines.push([f, m[1]]);
+  assert.ok(lines.length >= 24, `找到 ${lines.length} 個 git pull`);
+  for (const [f, l] of lines) assert.equal(l, 'git pull -q origin "refs/heads/$REF"', f);
+  // 實際跑一次：完整 refspec 拉得到；以連字號開頭的名字變成 refs/heads/-x，被當成找不到的 ref，而不是 git 選項
+  const dir = mkdtempSync(join(tmpdir(), "wfref-"));
+  try {
+    const git = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const o = join(dir, "o.git"), a = join(dir, "a"), b = join(dir, "b");
+    git(dir, "init", "-q", "--bare", "-b", "main", o); git(dir, "clone", "-q", o, a); git(dir, "clone", "-q", o, b);
+    for (const r of [a, b]) { git(r, "config", "user.email", "t@example.com"); git(r, "config", "user.name", "t"); git(r, "checkout", "-q", "-b", "main"); }
+    writeFileSync(join(a, "x"), "1"); git(a, "add", "x"); git(a, "commit", "-qm", "1"); git(a, "push", "-q", "origin", "main");
+    const run = REF => execFileSync("bash", ["-c", 'git pull -q origin "refs/heads/$REF"'], { cwd: b, env: { ...process.env, REF }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    run("main"); assert.equal(readFileSync(join(b, "x"), "utf8"), "1");
+    let err = ""; try { run("-h"); } catch (e) { err = String(e.stderr); }
+    assert.match(err, /couldn't find remote ref refs\/heads\/-h/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("App token：除了 ci.yml，沒有 workflow 會被推到 main 觸發（App token 的推送會觸發 on: push）", () => {
   for (const f of readdirSync(wfDir).filter(f => f.endsWith(".yml"))) {
     const on = readFileSync(new URL(f, wfDir), "utf8").split(/\njobs:/)[0];
