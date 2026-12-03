@@ -29,7 +29,12 @@ test("vercel.json：CSP report-only 只觀察，不加回報網址、不取代�
   assert.ok(D["script-src"].includes("'self'"));
   assert.ok(D["connect-src"].includes("https://raw.githubusercontent.com"), "learner/datasrc.js 從 raw.githubusercontent.com 讀資料");
   assert.ok(D["style-src"].includes("https://fonts.googleapis.com") && D["font-src"].includes("https://fonts.gstatic.com"), "Google Fonts");
+  assert.deepEqual(D["frame-src"], ["'self'"], "站內 iframe（看盤、存股）");
+  assert.deepEqual(D["worker-src"], ["'self'"], "learner/sw.js");
+  assert.deepEqual(D["manifest-src"], ["'self'"], "app.webmanifest／watch.webmanifest");
+  for (const s of ["'self'", "data:", "blob:", "https:"]) assert.ok(D["img-src"].includes(s), `img-src 要有 ${s}`);
   assert.ok(!("report-uri" in D) && !("report-to" in D), "不把違規回報送到任何網址（不收集使用者資料）");
+  assert.ok(!("report-to" in H) && !("reporting-endpoints" in H), "也不設 Report-To／Reporting-Endpoints 標頭");
   assert.equal(H["content-security-policy"], "frame-ancestors 'self'", "正式 CSP 維持原樣");
 });
 
