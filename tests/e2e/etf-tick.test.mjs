@@ -21,3 +21,12 @@ for (const width of [390, 1280]) test(`ETF 價格級距與五檔 ${width}`, asyn
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("供應鏈 → ETF 子分頁：0050 這類 50 元以上的 ETF 價格留 2 位小數（#399）390", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
+  await p.evaluate(() => { showList(); setLt("ind"); W.indS.view = "themes"; W.indS.mk = "tw"; W.indS.sub = "etf"; W.indS.open = null; });
+  await p.evaluate(() => { const E = IND.etfs.tw || []; for (const [c] of E) W.quotes.set(c, { code: c, price: 96.9, chg: 0.1, chgPct: 0.1 }); renderInd(); });
+  const t = await p.evaluate(() => { const b = document.querySelector('#lx .slist button[data-sel="0050"] b'); return b && b.firstChild.textContent; });
+  assert.equal(t, "96.90", "不是 96.9");
+  await ctx.close(); assert.deepEqual(errs, []);
+});

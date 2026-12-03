@@ -1295,7 +1295,26 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: "2026-10-28" }], date: "2026-10-28", live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
     const m = mockRes(); await marketMod.default({ query: {}, headers: {} }, m, { marketFetcher: fake });
     assert.equal(m.body.ok, true);
-    assert.deepEqual([...m.body.failed].sort(), ["hilo", "inst", "sectors", "us", "world"].sort(), "抓失敗的附帶資料都要列出來");
+    assert.deepEqual([...m.body.failed].sort(), ["hilo", "indices", "inst", "sectors", "us", "world"].sort(), "抓失敗的附帶資料都要列出來（類股指數也算，#393 FIN-05）");
+    assert.equal(m.body.contrib, null, "沒有加權指數就不算貢獻度");
+    // 加權昨收：同一天用收盤減漲跌；前一交易日用它的收盤；比個股新或舊太多不算
+    const { indexPrev } = marketMod;
+    assert.equal(indexPrev({ date: "2026-10-28", close: 20000, chg: 100 }, "2026-10-28"), 19900);
+    assert.equal(indexPrev({ date: "2026-10-27", close: 20000, chg: 100 }, "2026-10-28"), 20000, "盤中：昨天的收盤就是今天的昨收");
+    assert.equal(indexPrev({ date: "2026-10-23", close: 20000, chg: 100 }, "2026-10-26"), 20000, "跨週末");
+    assert.equal(indexPrev({ date: "2026-10-20", close: 20000, chg: 100 }, "2026-10-28"), null, "舊太多不合算");
+    // 門檻邊界（ChatGPT 審查 #420）：週末加一天國定假日 = 4 天，照常用；5 天就不算
+    assert.equal(indexPrev({ date: "2026-10-08", close: 20000, chg: 100 }, "2026-10-12"), 20000, "差 4 天（連假）照常用前一交易日收盤");
+    assert.equal(indexPrev({ date: "2026-10-07", close: 20000, chg: 100 }, "2026-10-12"), null, "差 5 天不合算");
+    assert.equal(indexPrev({ date: "2026-10-29", close: 20000, chg: 100 }, "2026-10-28"), null, "指數比個股新不合算");
+
+    // 類股指數齊全 → 不列 indices（日期比個股舊是正常的落後，不算暫缺）；缺重要指數 → 列 indices（#393 FIN-05）
+    const ALL = ["發行量加權股價指數", "電子工業類指數", "半導體類指數", "金融保險類指數", "航運類指數", "臺灣50指數"];
+    for (const [roc, IDX, want] of [["1151028", ALL, false], ["1151027", ALL, false], ["1151028", ALL.slice(0, 3), true]]) {
+      globalThis.fetch = async u => { if (String(u).includes("openapi.twse.com.tw/v1/exchangeReport/MI_INDEX")) return { ok: true, status: 200, json: async () => IDX.map(n => ({ 日期: roc, 指數: n, 收盤指數: "20000", 漲跌: "+", 漲跌點數: "100", 漲跌百分比: "0.5" })) }; throw new Error("測試不連外部網站"); };
+      const mi = mockRes(); await marketMod.default({ query: {}, headers: {} }, mi, { marketFetcher: fake });
+      assert.equal(mi.body.failed.includes("indices"), want, `指數 ${roc}／${IDX.length} 個：${mi.body.failed}`);
+    }
     assert.match(m.headers["Cache-Control"], /s-maxage=30\b/, "缺資料時收盤後只快取 30 秒（原本 300 秒）");
 
     // /api/daily：證交所行情與法人有、上櫃抓不到（過去的日子）
@@ -1308,6 +1327,24 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     const d1 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, d1);
     assert.equal(d1.body.rows.length, 1); assert.equal(d1.body.tpex, false); assert.deepEqual(d1.body.partial, ["tpex"]);
     assert.doesNotMatch(d1.headers["Cache-Control"], /2592000/, "少了上櫃的結果不能快取 30 天");
+    // 來源日期檢查（#393 FIN-09）：證交所回的法人是別天的 → 當作還沒公布（pending），不併進這天的行情；行情是別天的也一樣
+    globalThis.fetch = route([["MI_INDEX", { ...MI, date: "20261005" }], ["T86", { ...T86, date: "20261002" }]]);
+    const f2 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f2);
+    assert.equal(f2.body.empty, true); assert.equal(f2.body.pending, "inst", "別天的法人不算"); assert.doesNotMatch(f2.headers["Cache-Control"], /2592000/);
+    globalThis.fetch = route([["MI_INDEX", { ...MI, date: "20261002" }], ["T86", { ...T86, date: "20261005" }]]);
+    const f3 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f3);
+    assert.equal(f3.body.empty, true, "別天的行情不算"); assert.equal(f3.body.rows, undefined);
+    globalThis.fetch = route([["MI_INDEX", { ...MI, date: "20261005" }], ["T86", { ...T86, date: "20261005" }]]);
+    const f4 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f4); assert.equal(f4.body.rows.length, 1, "同一天照常合併");
+    assert.equal(f4.body.dateUnverified, undefined, "兩邊日期都核對過");
+    // ChatGPT 審查 #423 P1：兩邊都是別天、而且都說「沒有符合條件」→ 不能當休市快取 30 天
+    globalThis.fetch = route([["MI_INDEX", { ...NONE, date: "20261002" }], ["T86", { ...NONE, date: "20261002" }]]);
+    const f5 = mockRes(); await dailyMod.default({ query: { date: "20261004" } }, f5);
+    assert.equal(f5.body.empty, true); assert.doesNotMatch(f5.headers["Cache-Control"], /2592000/, "日期不符不算休市");
+    // P2：讀不到日期 → 照常合併，但標 dateUnverified、不快取 30 天
+    globalThis.fetch = route([["MI_INDEX", MI], ["T86", { ...T86, date: "20261005" }]]);
+    const f6 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, f6);
+    assert.equal(f6.body.rows.length, 1); assert.deepEqual(f6.body.dateUnverified, ["quotes"]); assert.doesNotMatch(f6.headers["Cache-Control"], /2592000/);
     // 行情有、法人還沒公布：不是休市，標 pending
     globalThis.fetch = route([["MI_INDEX", MI], ["T86", NONE]]);
     const d2 = mockRes(); await dailyMod.default({ query: { date: "20261005" } }, d2);

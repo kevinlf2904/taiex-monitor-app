@@ -46,7 +46,7 @@
       ${field("tx-buy", "每月買進金額（算手續費）", 10000, 'type="number" min="0" step="1000" inputmode="numeric"')}
       ${field("tx-disc", "手續費折扣（2.8 折填 2.8）", 2.8, 'type="number" min="0.1" max="10" step="0.1" inputmode="decimal"')}</div><div class="kpis" id="tx-kpis"></div><p class="hint" id="tx-note"></p>`)
     + sec("sec-hist", "真實歷史回測", "用真實的月線，從你選的年月開始每月定期定額買到今天：「含息」是股息全部再投入（還原股價），「不含息」只看股價。", `<div class="dc-in">
-      ${field("hs-code", "代號", "0050", 'autocomplete="off"')}${field("hs-from", "開始年月", `${new Date().getFullYear() - 10}-01`, 'type="month"')}
+      ${field("hs-code", "代號", "0050", 'autocomplete="off"')}${field("hs-from", "開始年月", `${new Date(Date.now() + 8 * 3600e3).getUTCFullYear() - 10}-01`, 'type="month"')}
       ${field("hs-init", "起始本金", 0, 'type="number" min="0" step="10000" inputmode="numeric"')}${field("hs-mon", "每月投入", 10000, 'type="number" min="0" step="1000" inputmode="numeric"')}
       <div class="dc-f"><span class="lbl">&nbsp;</span><button type="button" class="btn" id="hs-go">開始回測</button></div></div><div id="hs-out"><p class="hint">填代號後按「開始回測」（台股、美股、ETF 都可以）。</p></div>`)
     + sec("sec-ret", "退休提領試算", "存到一筆錢之後每年領生活費，能撐多久？用隨機報酬跑 2,000 次（蒙地卡羅），也看「剛退休就遇到股災」的最壞情況。", `<div class="dc-in">
