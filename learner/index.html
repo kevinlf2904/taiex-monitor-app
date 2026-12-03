@@ -57,8 +57,11 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 :root[data-theme="dark"] .theme-btn .ic-moon, :root:not([data-theme="dark"]) .theme-btn .ic-sun { display: none; }
 .top-inner {
   max-width: 1180px; margin: 0 auto; padding: 10px 16px;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
 }
+.top-inner:has(#progChip:not([hidden])) .brand p { display: none; }
+.top-tools:has(.mkt-chip:not([hidden])) #progChip .pt { display: none; }
+@media (min-width: 901px) and (max-width: 1060px) { .brand .bl-t small { display: none; } }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .seal {
   width: 34px; height: 34px; border-radius: 4px; display: grid; place-items: center;
@@ -67,7 +70,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .brand h1 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 21px; letter-spacing: 0.04em; line-height: 1.1; }
 .brand p { margin: 0; font-size: 12px; color: var(--muted); letter-spacing: 0.05em; }
 /* 「‹ 返回」放在標題列最左邊（#393 UI-01）：以前浮在左下角，停著不捲時會蓋住存股的「恢復預設」等按鈕與列表。
-   手機、平板的標題列不固定，捲下去時按鈕跟著捲走，往上捲或點狀態列回到頂端就看得到；桌面標題列固定在頂端。 */
+   手機標題列不固定，捲下去時按鈕跟著捲走；平板與桌面標題列固定在頂端。 */
 #navBackFab { flex: none; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 @media (max-width: 640px) { .top-inner.navback-on .brand .bl-t { display: none; } }
 /* 手機上往下捲時浮動按鈕（回到最上面、問問題）先淡出，不蓋住正在看的報價、圖表；停下來或往上捲就回來 */
@@ -75,7 +78,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 @media (max-width: 640px) { html.fab-quiet :is(#toTop, .chat-fab) { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
 .tabs { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px; overflow-x: auto; max-width: 100%; }
 .tabs button {
-  border: 0; background: transparent; padding: 5px 14px; border-radius: 3px; cursor: pointer;
+  border: 0; background: transparent; padding: 5px 12px; border-radius: 3px; cursor: pointer;
   font-size: 14px; color: var(--muted); white-space: nowrap;
 }
 .tabs svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -86,7 +89,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .tabs svg { display: block; }
   .tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
-  .top { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); } /* 有 backdrop-filter 的祖先會讓底部選單的 fixed 定位失效 */
+  .top { position: static; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); } /* 手機頂部不固定（主選單已置底）；有 backdrop-filter 的祖先會讓底部選單的 fixed 定位失效 */
   .top-inner { padding: 8px 16px; }
   .seg { max-width: 100%; overflow-x: auto; }
   .seg button { white-space: nowrap; padding: 6px 10px; font-size: 13px; }
@@ -579,8 +582,52 @@ footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } foo
   .lesson-side { position: static; } .lesson-list { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; max-height: none; align-items: center; }
   .lesson-list button { grid-template-columns: auto auto auto; white-space: nowrap; }
   .lab { grid-template-columns: minmax(0, 1fr); }
-  .top { position: static; }
+  .brand p { display: none; }
+  .top-inner { padding: 8px 12px; gap: 8px 10px; }
 }
+@media (min-width: 641px) and (max-width: 900px) {
+  .top-inner { flex-wrap: nowrap; gap: 6px 8px; }
+  .brand .bl-t small { display: none; }
+  .tabs button { padding: 5px 8px; font-size: 13.5px; }
+  .top-tools { gap: 5px; }
+  #progChip .pt, #progChip .prog-bar { display: none; }
+  .top-inner.navback-on #progChip { display: none; }
+}
+@media (min-width: 641px) and (max-width: 720px) {
+  .top-inner { flex-wrap: wrap; }
+}
+/* 統一設定對話框（原生 <dialog>，支援 closedby="any" 輕點背景關閉與捲動隔離） */
+dialog.set-dlg { padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); width: min(440px, calc(100vw - 24px)); max-height: min(86dvh, 720px); overflow: auto; box-shadow: 0 18px 48px rgba(0, 0, 0, .38); margin: auto; }
+dialog.set-dlg:modal { overscroll-behavior: contain; }
+dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
+.set-in { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.set-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.set-head h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.set-sec { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.set-sec:first-of-type { border-top: 0; padding-top: 0; }
+.set-sec h3 { margin: 0; font-size: 12px; letter-spacing: .08em; color: var(--muted); font-weight: 500; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.set-row .set-lbl { font-size: 13.5px; color: var(--ink); }
+.set-row .seg button { min-height: 36px; }
+@media (pointer: coarse) { .set-row .seg button, .set-head .btn { min-height: 44px; min-width: 44px; } }
+.set-styles { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.set-styles button.sp { display: flex; align-items: center; gap: 12px; padding: 10px 4px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; min-height: 44px; }
+.set-styles button.sp:hover { background: var(--surface-2); }
+.set-styles .sp-sw { display: inline-flex; flex: none; }
+.set-styles .sp-sw i { display: block; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); margin-left: -4px; }
+.set-styles .sp-sw i:first-child { margin-left: 0; }
+.set-styles .sp-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.set-styles .sp b { font-weight: 500; font-size: 14px; }
+.set-styles .sp small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.set-styles .sp-ok { width: 18px; flex: none; color: var(--gold, var(--accent)); font-weight: 600; text-align: center; }
+.set-styles button.sp[aria-pressed="true"] b { color: var(--gold, var(--accent)); }
+.set-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.set-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; box-sizing: border-box; }
+.set-act:hover { border-color: var(--accent); }
+.set-act small { color: var(--muted); font-size: 12px; }
+.set-pwa { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--surface-2); font-size: 13px; }
+.set-pwa summary { cursor: pointer; font-weight: 500; min-height: 28px; display: flex; align-items: center; }
+.set-pwa p { margin: 8px 0 0; color: var(--muted); line-height: 1.65; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* 黑白灰分層漸層與宋體（和看盤頁一致） */
@@ -606,7 +653,7 @@ footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } foo
       <button role="tab" data-tab="savings" id="tab-btn-savings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16v-4M10 16V9M14 16v-6M18 16V6"/></svg><span>存股</span></button>
     </nav>
     <span class="social-btn" id="socialBtn" hidden></span>
-    <div class="top-tools"><button class="gs-top" id="gsTop" type="button" aria-label="搜尋台美股（按 / 鍵）" title="搜尋台美股（按 / 鍵）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>搜尋台美股</span><kbd>/</kbd></button><button class="chip mkt-chip" id="mktChip" type="button" hidden title="加權指數（證交所即時報價），點一下載入加權指數的 K 線"></button><span class="chip" id="progChip">已完成 0 / 19 課</span><button class="theme-btn" id="themeBtn" type="button" aria-label="切換深色 / 淺色" title="切換深色 / 淺色"><svg viewBox="0 0 24 24" aria-hidden="true" class="ic-moon"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" class="ic-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button class="theme-btn" id="styleBtn" type="button" aria-label="版面風格" title="版面風格"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.6-.7 1.6-1.5 0-.9-.8-1.3-.8-2.1 0-.9.7-1.6 1.6-1.6h1.9a4.2 4.2 0 0 0 4.2-4.2c0-4.3-3.8-7.6-8.5-7.6z"/><circle cx="7.6" cy="11" r="1"/><circle cx="10.4" cy="7.4" r="1"/><circle cx="14.8" cy="7.6" r="1"/></svg></button><button class="theme-btn" id="fontBtn" type="button" aria-label="切換字體：黑體／宋體" title="字體：黑體／宋體"><span aria-hidden="true" style="font-size:14px">Aa</span></button></div>
+    <div class="top-tools"><button class="gs-top" id="gsTop" type="button" aria-label="搜尋台美股（按 / 鍵）" title="搜尋台美股（按 / 鍵）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>搜尋台美股</span><kbd>/</kbd></button><button class="chip mkt-chip" id="mktChip" type="button" hidden title="加權指數（證交所即時報價），點一下看加權指數走勢與 K 線"></button><span class="chip" id="progChip">已完成 0 / 62 課</span><button class="theme-btn" id="settingsBtn" type="button" aria-label="統一設定" aria-haspopup="dialog" title="統一設定（深淺色、版面風格、大按鈕、字體、同步與推播）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
   </div>
 </header>
 
@@ -941,6 +988,9 @@ footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } foo
     <button class="btn primary" id="chatSend">送出</button><button type="button" class="btn" id="chatStop" hidden>停止</button>
   </form>
 </section>
+<dialog class="set-dlg" id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
+  <div class="set-in" id="settingsBody"></div>
+</dialog>
 <footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.04-296</span></footer>
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
@@ -4179,7 +4229,7 @@ function renderMktChip(q, j) {
   c.innerHTML = `<i class="${on ? "on" : ""}"></i><span class="mk-n">加權</span><b>${q.price != null ? q.price.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}</b><span class="${cls}">${q.chg > 0 ? "▲" : q.chg < 0 ? "▼" : ""}${q.chgPct != null ? Math.abs(q.chgPct).toFixed(2) + "%" : ""}</span>`;
   c.setAttribute("aria-label", `加權指數 ${q.price ?? "—"}，${q.chg >= 0 ? "上漲" : "下跌"} ${Math.abs(q.chg ?? 0)} 點（${q.chgPct ?? 0}%），${on ? "盤中即時" : "收盤"}${q.time ? "，" + q.time : ""}`);
 }
-$("#mktChip").addEventListener("click", () => { goTab("shot"); $("#realCode").value = "加權"; loadRealCode("加權", +$("#realMonths").value); });
+$("#mktChip").addEventListener("click", () => openWatch("T00"));
 // 把即時報價併進日 K：今天已經有 K 棒就更新，沒有就新增一根（試撮階段還沒有開盤價，只顯示不併入）
 function applyLive(q, j) {
   const R = REAL.cur; if (!R || q.price == null || !q.date || q.open == null) return;
@@ -4942,6 +4992,7 @@ function switchTab(t) {
   TABS.filter(x => x !== "intel").forEach(x => { $("#view-" + x).hidden = x !== view; });
   [["intel", t === "intel"], ["watch", t === "watch"], ["school", SCHOOL.includes(t)], ["savings", t === "savings"]].forEach(([k, on]) => $("#tab-btn-" + k).setAttribute("aria-selected", on));
   SCHOOL.forEach(x => $("#tab-btn-" + x).setAttribute("aria-selected", x === t)); $("#schoolNav").hidden = !SCHOOL.includes(t);
+  $("#progChip").hidden = !SCHOOL.includes(t); // 課堂進度只在 K線學堂顯示，不佔其他區塊頂部空間
   if (SCHOOL.includes(t)) store.set("schoolTab", t);
   if (view === "watch" && inited.watch) { try { $("#watchFrame").contentWindow.postMessage({ type: "watch-mode", mode: t === "intel" ? "intel" : "watch", route: INTEL_ROUTE }, location.origin); } catch {} }
   store.set("tab", t);
@@ -4952,7 +5003,7 @@ function switchTab(t) {
     if (t === "challenge") { chalScore(); chalNew(); }
     if (t === "quiz") quizStart();
     if (t === "draw") drNew();
-    if (view === "watch") $("#watchFrame").src = `watch.html?embed=1&mode=${t === "intel" ? "intel" : "watch"}&theme=` + (document.documentElement.dataset.theme || "dark") + (GS_PENDING ? "&gs=1" : "") + (WATCH_PENDING ? "#" + WATCH_PENDING : INTEL_ROUTE ? "#" + INTEL_ROUTE : ""); GS_PENDING = false;
+    if (view === "watch") { $("#watchFrame").src = `watch.html?embed=1&mode=${t === "intel" ? "intel" : "watch"}&theme=` + (document.documentElement.dataset.theme || "dark") + (GS_PENDING ? "&gs=1" : "") + (WATCH_PENDING ? "#" + WATCH_PENDING : INTEL_ROUTE ? "#" + INTEL_ROUTE : ""); GS_PENDING = false; WATCH_PENDING = null; }
     if (t === "savings") $("#savingsFrame").src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + (SAV_PENDING ? "&" + SAV_PENDING : "");
     if (t === "shot") makeSampleShot().then(s => { if (!shot.img && !REAL.cur) shotLoad(s.blob, s); }); // 已經載入真實個股（例如從看盤頁帶過來）就不蓋掉
   }
@@ -4994,15 +5045,24 @@ $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[da
 let WATCH_PENDING = null, GS_PENDING = false;
 // 全域搜尋：切到看盤（在情報局就留在情報局，兩個用同一個看盤頁）並打開個股搜尋
 function topSearch() {
+  if ($("#settingsDialog")?.open) $("#settingsDialog").close();
   if (CUR_TAB !== "watch" && CUR_TAB !== "intel") { if (!inited.watch) GS_PENDING = true; goTab("watch"); }
   if (inited.watch && !GS_PENDING) $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: "__search" }, location.origin);
 }
 $("#gsTop").addEventListener("click", topSearch);
-document.addEventListener("keydown", e => { if (e.key === "/" && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable) { e.preventDefault(); topSearch(); } });
+document.addEventListener("keydown", e => { if (e.key === "/" && !e.metaKey && !e.ctrlKey && !$("#settingsDialog")?.open && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable) { e.preventDefault(); topSearch(); } });
 function openWatch(code) {
-  const f = $("#watchFrame"), c = code && code !== "T00" ? (code === "加權" ? "T00" : code) : null;
-  if (!inited.watch) WATCH_PENDING = c; goTab("watch");
-  if (c && f.contentWindow && inited.watch) f.contentWindow.postMessage({ type: "watch-select", code: c }, location.origin);
+  const f = $("#watchFrame"), c = code ? (code === "加權" ? "T00" : code) : null, wasInit = inited.watch;
+  if (!wasInit) WATCH_PENDING = c;
+  goTab("watch");
+  if (c && wasInit && f.contentWindow) try { f.contentWindow.postMessage({ type: "watch-select", code: c }, location.origin); } catch {}
+}
+function openWatchTab(lt) {
+  const send = () => { try { $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: lt }, location.origin); } catch {} };
+  const wasInit = inited.watch;
+  if (!wasInit) $("#watchFrame").addEventListener("load", () => setTimeout(send, 80), { once: true });
+  goTab("watch");
+  if (wasInit) setTimeout(send, 40);
 }
 // 看盤分頁列的固定副本：看盤 iframe 傳來分頁與它在 iframe 裡的位置；捲過那個位置才顯示（只切換顯示、不跟著位移，捲動才順）
 const WT = { items: [], y: 0 };
@@ -5078,17 +5138,72 @@ if (heroEl) {
     setHeroOpen(false, true);
   });
 }
-$("#styleBtn").addEventListener("click", () => openStylePicker(t => { if (document.documentElement.dataset.theme !== t) $("#themeBtn").click(); }));
+function applyThemeState(t) {
+  if (t !== "dark" && t !== "light") return;
+  document.documentElement.dataset.theme = t; store.set("theme", t);
+  ["#savingsFrame", "#watchFrame"].forEach(id => { try { $(id)?.contentWindow?.postMessage({ type: "kline-theme", theme: t }, location.origin); } catch {} });
+  $('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#09090B" : "#FAFAFA");
+  if (INTRA.data) intraDraw();
+}
+function applyFontState(f) {
+  if (f !== "sans" && f !== "song") return;
+  if (f === "song") document.documentElement.dataset.font = "song"; else delete document.documentElement.dataset.font;
+  store.set("font", f);
+  ["#watchFrame", "#savingsFrame"].forEach(id => { try { $(id)?.contentWindow?.postMessage({ type: "kline-font", font: f }, location.origin); } catch {} });
+  redrawAll();
+}
+function renderSettings(focusSel = null) {
+  const dark = document.documentElement.dataset.theme === "dark", song = document.documentElement.dataset.font === "song", big = document.documentElement.dataset.big === "1", cur = klStyle();
+  const sw = ([bg, sf, acc, ink]) => `<span class="sp-sw" aria-hidden="true">${[bg, sf, acc, ink].map(c => `<i style="background:${c}"></i>`).join("")}</span>`;
+  $("#settingsBody").innerHTML = `<div class="set-head"><h2 id="settingsTitle">設定</h2><button class="btn sm" data-sp="x" type="button" autofocus>完成</button></div>
+    <p class="note" style="margin:0">即點即套用，學堂、看盤與存股一起換；偏好只記在這台裝置。</p>
+    <div class="set-sec"><h3>外觀與顯示</h3>
+      <div class="set-row"><span class="set-lbl">主題</span><div class="seg" role="group" aria-label="主題">${[["light", "淺色"], ["dark", "深色"]].map(([v, n]) => `<button type="button" data-spt="${v}" aria-pressed="${(v === "dark") === dark}">${n}</button>`).join("")}</div></div>
+      ${cur === "chalk" ? '<p class="note" style="margin:-4px 0 0">黑板風格固定為深色底。</p>' : ""}
+      <div class="set-row"><span class="set-lbl">字體</span><div class="seg" role="group" aria-label="字體">${[["sans", "黑體"], ["song", "宋體"]].map(([v, n]) => `<button type="button" data-spf="${v}" aria-pressed="${(v === "song") === song}">${n}</button>`).join("")}</div></div>
+      <div class="set-row"><span class="set-lbl">按鈕大小</span><div class="seg" role="group" aria-label="按鈕大小">${[["0", "一般"], ["1", "大按鈕"]].map(([v, n]) => `<button type="button" data-spb="${v}" aria-pressed="${(v === "1") === big}">${n}</button>`).join("")}</div></div>
+      <div class="set-styles">${KL_STYLES.map(([id, name, desc, pv]) => `<button type="button" class="sp" data-sps="${id}" aria-pressed="${cur === id}">${sw(dark ? pv.d : pv.l)}<span class="sp-t"><b>${name}</b><small>${desc}</small></span><span class="sp-ok" aria-hidden="true">${cur === id ? "✓" : ""}</span></button>`).join("")}</div>
+    </div>
+    <div class="set-sec"><h3>同步、推播與安裝</h3>
+      <div class="set-actions">
+        <button type="button" class="set-act" data-setgo="tools"><span><b>備份、雲端同步與推播</b><br><small>匯出備份檔、同步碼、Telegram 與瀏覽器推播（前往看盤工具）</small></span><span aria-hidden="true">›</span></button>
+        <a class="set-act" href="watch.html" target="_blank" rel="noopener"><span><b>獨立看盤終端</b><br><small>在新分頁開啟獨立 PWA 看盤介面</small></span><span aria-hidden="true">↗</span></a>
+      </div>
+      <details class="set-pwa"><summary>加入主畫面（安裝為 App）</summary><p>iPhone／iPad：以 Safari 分享按鈕選擇「加入主畫面」。Android：Chrome 右上角選單選擇「安裝應用程式」。從主畫面開啟可全螢幕顯示，亦支援瀏覽器推播通知。</p></details>
+    </div>`;
+  if (focusSel) $("#settingsBody").querySelector(focusSel)?.focus({ preventScroll: true });
+}
+function openSettings() {
+  if (!$("#chatPanel").hidden) chatOpen(false);
+  renderSettings();
+  const dlg = $("#settingsDialog");
+  if (!dlg.open) dlg.showModal();
+}
+$("#settingsBtn").addEventListener("click", openSettings);
+$("#settingsDialog").addEventListener("click", e => {
+  const dlg = $("#settingsDialog"), s = e.target.closest("[data-sps]"), t = e.target.closest("[data-spt]"), f = e.target.closest("[data-spf]"), b = e.target.closest("[data-spb]"), go = e.target.closest("[data-setgo]");
+  if (s) { applyStyle(s.dataset.sps); renderSettings(`[data-sps="${CSS.escape(s.dataset.sps)}"]`); }
+  else if (t) { applyThemeState(t.dataset.spt); renderSettings(`[data-spt="${CSS.escape(t.dataset.spt)}"]`); }
+  else if (f) { applyFontState(f.dataset.spf); renderSettings(`[data-spf="${CSS.escape(f.dataset.spf)}"]`); }
+  else if (b) { applyBig(b.dataset.spb === "1"); renderSettings(`[data-spb="${CSS.escape(b.dataset.spb)}"]`); }
+  else if (go) { dlg.close(); openWatchTab(go.dataset.setgo); }
+  else if (e.target.closest('[data-sp="x"]')) dlg.close();
+});
+// Safari 尚不支援 <dialog closedby="any"> 時的輕點背景關閉備援（必須按下與放開都在對話框外，避免選字拖曳誤關）
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const dlg = $("#settingsDialog");
+  const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let pressedOutside = false;
+  dlg.addEventListener("pointerdown", e => { pressedOutside = outside(e, dlg); });
+  dlg.addEventListener("pointerup", e => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
+}
 // 看盤 ETF「年化排行」按「存股試算」：切到存股模擬，帶入這一檔
 var SAV_PENDING = ""; // var：switchTab 在頁面一開始就會用到
 addEventListener("message", e => { if (e.data?.type !== "open-savings" || e.origin !== location.origin || e.source !== $("#watchFrame")?.contentWindow) return; const q = String(e.data.q || "").slice(0, 200);
   if (!/^add=/.test(q)) return; SAV_PENDING = q; const f = $("#savingsFrame"); if (f.src) f.src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + "&" + q; goTab("savings"); SAV_PENDING = ""; });
 addEventListener("klinestyle", e => { ["#watchFrame", "#savingsFrame"].forEach(id => { try { $(id)?.contentWindow?.postMessage({ type: "kline-style", style: e.detail }, location.origin); } catch {} }); redrawAll(); });
 addEventListener("message", e => { if (e.origin !== location.origin || ![$("#watchFrame")?.contentWindow, $("#savingsFrame")?.contentWindow].includes(e.source)) return; // 只聽自己嵌的頁面
-  if (e.data?.type === "kline-style" && e.data.style !== klStyle()) applyStyle(e.data.style); else if (e.data?.type === "watch-theme" && document.documentElement.dataset.theme !== e.data.theme) $("#themeBtn").click(); });
-$("#fontBtn").addEventListener("click", () => { const f = document.documentElement.dataset.font === "song" ? "sans" : "song"; if (f === "song") document.documentElement.dataset.font = "song"; else delete document.documentElement.dataset.font; store.set("font", f);
-  ["#watchFrame", "#savingsFrame"].forEach(id => { try { $(id)?.contentWindow?.postMessage({ type: "kline-font", font: f }, location.origin); } catch {} }); redrawAll(); });
-$("#themeBtn").addEventListener("click", () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("theme", t); $("#savingsFrame").contentWindow?.postMessage({ type: "kline-theme", theme: t }, location.origin); $("#watchFrame").contentWindow?.postMessage({ type: "kline-theme", theme: t }, location.origin); $('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#09090B" : "#FAFAFA"); if (INTRA.data) intraDraw(); });
+  if (e.data?.type === "kline-style" && e.data.style !== klStyle()) applyStyle(e.data.style); else if (e.data?.type === "watch-theme" && document.documentElement.dataset.theme !== e.data.theme) applyThemeState(e.data.theme); });
 // 主題切換時重畫圖表
 const redrawAll = () => { [lessonChart, labChart, chalChart, shotChart, drawChart].forEach(c => c.draw()); drawShot(); };
 try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawAll); } catch {}
