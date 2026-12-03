@@ -1,5 +1,5 @@
 // 排程改用 GitHub App token 推送（#312、docs/ruleset-setup.md 第二階段前置 3）：
-// main 開 ruleset 後，預設 GITHUB_TOKEN 不能加進 bypass，24 支寫回 main 的排程要改用排程專用 App 換發的 token。
+// main 開 ruleset 後，預設 GITHUB_TOKEN 不能加進 bypass，25 支寫回 main 的排程要改用排程專用 App 換發的 token。
 // 檢查：每個呼叫 commit-data.sh 的 step 前面都有換 token 的 step（token 只有 1 小時，所以緊接在 commit 前換）、
 // 外部 action 都固定到 commit SHA（G4）、commit-data.sh 會把 checkout 存的 token 換成 App token，沒設定 App 時維持原樣。
 import test from "node:test";
@@ -16,9 +16,9 @@ const dataWorkflows = () => readdirSync(wfDir).filter(f => f.endsWith(".yml"))
   .map(f => [f, readFileSync(new URL(f, wfDir), "utf8")]).filter(([, t]) => t.includes("commit-data.sh"));
 const stepsOf = t => t.split(/\n(?=      - )/).slice(1);
 
-test("App token：寫回 main 的排程有 24 支（含 earn-hist 的 workflow_run）", () => {
+test("App token：寫回 main 的排程有 25 支（含 earn-hist 的 workflow_run）", () => {
   const w = dataWorkflows().map(([f]) => f);
-  assert.equal(w.length, 24, w.join("、"));
+  assert.equal(w.length, 25, w.join("、"));
   assert.ok(w.includes("earn-hist.yml"));
 });
 
@@ -45,7 +45,7 @@ test("App token：每個 commit step 前一步都換 App token，並用 DATA_PUS
     const ids = [...t.matchAll(/\n {8}id: (datatoken\d*)/g)].map(m => m[1]);
     assert.equal(new Set(ids).size, ids.length, `${f}：換 token 的 step id 重複`);
   }
-  assert.equal(n, 27, "commit step 數量變了，請確認新加的寫回也有換 token");
+  assert.equal(n, 28, "commit step 數量變了，請確認新加的寫回也有換 token");
 });
 
 test("App token：寫回 main 的排程，外部 action 都固定到完整 commit SHA（G4）", () => {

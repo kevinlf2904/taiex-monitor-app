@@ -10,6 +10,9 @@
   const TYPES = ["buy", "sell", "dividend", "stock_dividend", "split", "fraction_cash", "transfer_in", "transfer_out", "deposit", "withdraw", "fee", "other"];
   const TYPE_LABEL = { buy: "買進", sell: "賣出", dividend: "現金股息", stock_dividend: "配股（除權）", split: "拆股／合股", fraction_cash: "零股現金結算", transfer_in: "股票轉入", transfer_out: "股票轉出", deposit: "入金", withdraw: "出金", fee: "費用", other: "其他公司行動", snapshot: "庫存快照" };
   const NEEDS_SYMBOL = new Set(["buy", "sell", "dividend", "stock_dividend", "split", "fraction_cash", "transfer_in", "transfer_out"]); // other：只有金額（例如現金補償）時可以不填代號
+  // 現金股息的配息組成（選填，FIN-07）：依投信「收益分配通知書」填各項金額；沒填的部分算「其他／未分類」。
+  // 股利所得（54C）要併入綜所稅、利息所得（5A）適用儲蓄投資特別扣除額，兩項各自單次滿 2 萬元扣二代健保補充保費；收益平準金、已實現資本利得免稅、不扣補充保費。
+  const MIX_KEYS = ["d54", "i5a", "eq", "cap"], MIX_LABEL = { d54: "股利所得（54C）", i5a: "利息所得（5A）", eq: "收益平準金", cap: "已實現資本利得" };
   const CORP_FIRST = new Set(["split", "stock_dividend", "other"]); // 同一天：公司行動（除權日開盤就生效）排在當天的買賣前面
   const CURRENCY = { tw: "TWD", us: "USD" };
   const METHODS = { avg: "加權平均成本", fifo: "先進先出（FIFO）" };
@@ -153,6 +156,15 @@
     if (type === "other" && isNum(shares) && !symbol) E("invalid_symbol", "有股數變動的公司行動要填股票代號");
     if (type === "stock_dividend" && raw.ratio != null && !(isNum(ratio) && ratio > 0)) E("invalid_ratio", "配股率要大於 0（每股配幾股，例如配 1 元股票股利＝0.1）");
     for (const [k, v] of [["fee", fee], ["tax", tax]]) if (Number.isNaN(v) || (isNum(v) && v < 0)) E("invalid_" + k, (k === "fee" ? "手續費" : "交易稅") + "不能是負數");
+    let mix = null;
+    if (type === "dividend" && raw.mix != null) {
+      if (typeof raw.mix !== "object" || Array.isArray(raw.mix)) E("invalid_mix", "配息組成格式不對");
+      else {
+        const m = {}; let sum = 0;
+        for (const k of MIX_KEYS) { const v = num(raw.mix[k]); if (v === null) continue; if (!(isNum(v) && v >= 0)) { E("invalid_mix", `${MIX_LABEL[k]}不能是負數`); continue; } m[k] = v; sum += v; }
+        if (Object.keys(m).length) { if (isNum(amount) && sum > amount + 0.5) E("mix_over", `配息組成合計 ${r2(sum)} 超過配息金額 ${amount}`); mix = m; }
+      }
+    }
     let feeEst = raw.feeEst === true, taxEst = raw.taxEst === true;
     const tx = { v: VERSION, id, date, type, symbol, market, currency, shares: isNum(shares) ? shares : null, price: isNum(price) ? price : null, amount: isNum(amount) ? amount : null, ratio: isNum(ratio) ? ratio : null,
       fee: isNum(fee) ? fee : null, tax: isNum(tax) ? tax : null, feeEstimated: false, feeEst: false, taxEst: false, assetType: ["etf", "stock", "bond_etf"].includes(raw.assetType) ? raw.assetType : null, dayTrade: !!raw.dayTrade,
@@ -167,6 +179,7 @@
       if (tx.tax === null) { tx.tax = est.tax; taxEst = true; }
       Wn("fee_estimated", "手續費或交易稅沒填，依費用規則估算");
     }
+    if (mix) tx.mix = mix; // 只有填了才有這個欄位，舊交易的資料形狀不變
     tx.feeEst = feeEst; tx.taxEst = taxEst;
     tx.feeEstimated = feeEst || taxEst || raw.feeEstimated === true;
     if (type === "dividend" && tx.tax === null) tx.tax = 0;
@@ -893,5 +906,5 @@
     };
   }
 
-  root.KLLedger = Object.freeze({ toCSV, checkBackup, VERSION, BOND_ETF_TAX_FREE, STORE_KEY, LEGACY_KEY, TYPES, TYPE_LABEL, METHODS, DEFAULT_RULES, estimateCosts, feeDiff, checkTx, buildLedger, buildReconciledLedger, previewAdd, deleteImpact, makeTx, previewMigration, validateStore, prepareHoldingsImport, prepareTradesImport });
+  root.KLLedger = Object.freeze({ MIX_KEYS, MIX_LABEL, toCSV, checkBackup, VERSION, BOND_ETF_TAX_FREE, STORE_KEY, LEGACY_KEY, TYPES, TYPE_LABEL, METHODS, DEFAULT_RULES, estimateCosts, feeDiff, checkTx, buildLedger, buildReconciledLedger, previewAdd, deleteImpact, makeTx, previewMigration, validateStore, prepareHoldingsImport, prepareTradesImport });
 })(typeof window !== "undefined" ? window : globalThis);
