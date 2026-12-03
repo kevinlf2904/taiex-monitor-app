@@ -20,7 +20,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export function rocIso(s) {
   const m = String(s ?? "").replace(/\s+/g, "").match(/^(\d{2,3})(?:[/年-])?(\d{1,2})(?:[/月-])?(\d{1,2})日?$/);
   if (!m) return null; const y = +m[1] + 1911, mo = +m[2], d = +m[3];
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const t = new Date(Date.UTC(y, mo - 1, d)); // 用 UTC 來回檢查，2 月 31 日、平年 2 月 29 日這種不存在的日子回 null
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
@@ -73,9 +74,15 @@ async function post(path, body) {
   return r.text();
 }
 
+// 讀既有資料檔：只有「檔案還不存在」（第一次跑）當成空資料；JSON 壞掉或讀檔出錯就丟錯停下，不能拿空資料覆寫掉舊的 400 天紀錄
+export async function readPrev(file = OUT) {
+  let txt; try { txt = await readFile(file, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  try { return JSON.parse(txt); } catch (e) { throw new Error(`${file} 不是正確的 JSON，停止寫檔以免覆寫舊資料：${e.message}`); }
+}
+
 export async function main({ dump = process.argv.includes("--dump") } = {}) {
   const today = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
-  let prev = null; try { prev = JSON.parse(await readFile(OUT, "utf8")); } catch {}
+  const prev = await readPrev();
   const list = parseList(await post("ajax_t108sb30", { encodeURIComponent: "1", step: "1", firstin: "1", off: "1", announcementType: "1", queryRange: "", commodityType: "" }));
   if (list.length < 100) throw new Error(`公告清單只有 ${list.length} 則，網頁格式可能改了`);
   const cut = new Date(Date.parse(today) - KEEP_DAYS * 864e5).toISOString().slice(0, 10), seen = prev?.seen || {};

@@ -2,9 +2,11 @@
 // 帳本選填欄位（learner/ledger.js）與報稅彙整的二代健保判斷（learner/taxrpt.js）。假資料照 2026-12 實際網頁的格式縮短，不連網。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import vm from "node:vm";
-import { rocIso, parseList, parseDetail, isActual, keyOf, merge, KEEP_DAYS } from "../scripts/etf-divmix.mjs";
+import { rocIso, readPrev, parseList, parseDetail, isActual, keyOf, merge, KEEP_DAYS } from "../scripts/etf-divmix.mjs";
 
 const ctx = {}; vm.createContext(ctx);
 for (const f of ["ledger.js", "taxrpt.js", "divmix.js"]) vm.runInContext(readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8"), ctx);
@@ -21,6 +23,8 @@ const DETAIL = `<html><body><script>var x="收益平準金占比99 %";</script><
 
 test("排程解析：民國日期、公告清單、實際配發公告明細（詞中間換行、script 裡的字不算）", () => {
   assert.deepEqual([rocIso("115/10/20"), rocIso("115年10月22日"), rocIso("1151022"), rocIso("115/13/01"), rocIso("abc")], ["2026-10-20", "2026-10-22", "2026-10-22", null, null]);
+  // 不存在的日子回 null；閏年 2/29、月底照常（民國 113 = 2024 閏年，114 = 2025 平年）
+  assert.deepEqual([rocIso("115/02/31"), rocIso("114/02/29"), rocIso("113/02/29"), rocIso("115/04/31"), rocIso("115/04/30"), rocIso("115/12/31"), rocIso("115/01/00")], [null, null, "2024-02-29", null, "2026-04-30", "2026-12-31", null]);
   const L = parseList(LIST);
   assert.equal(L.length, 2, "壞掉的列跳過");
   assert.deepEqual(J(L[1]), { ann: "2026-10-20", code: "0056", name: "高股息", subj: L[1].subj, comp: "A00005", date1: "20261020", seq: "2" });
@@ -88,4 +92,17 @@ test("報稅彙整：有填組成時 54C／5A 各自滿 2 萬才算補充保費�
   assert.match(T.toCSV(R), /股利所得 54C（有填組成的）,,,TWD,30391/);
   const R2 = T.build({ L: LG.buildLedger(TXS.slice(0, 3), { method: "avg" }), txs: TXS.slice(0, 3), year: 2025 });
   assert.deepEqual(J(R2.noMix), [], "都填了就不提醒");
+});
+
+test("FIN-07 資料檔：不存在當第一次跑，JSON 壞掉要丟錯、不能拿空資料覆寫", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "divmix-"));
+  try {
+    assert.equal(await readPrev(join(dir, "none.json")), null);
+    const ok = join(dir, "ok.json"); writeFileSync(ok, JSON.stringify({ v: 1, items: {}, seen: { a: 1 } }));
+    assert.deepEqual((await readPrev(ok)).seen, { a: 1 });
+    const bad = join(dir, "bad.json"); writeFileSync(bad, "{\"v\":1,\"items\":");
+    await assert.rejects(readPrev(bad), /不是正確的 JSON/);
+    assert.equal(readFileSync(bad, "utf8"), "{\"v\":1,\"items\":"); // 舊檔原封不動
+    await assert.rejects(readPrev(dir), e => e.code === "EISDIR"); // 其他讀檔錯誤也丟出
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
