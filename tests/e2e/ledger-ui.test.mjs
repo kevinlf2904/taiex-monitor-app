@@ -294,3 +294,33 @@ test("Issue #303：新增交易未填手續費依 watch:hdisc 折扣估算並快
 });
 
 
+
+test("FIN-07：現金股息填配息組成、依投信公告比例帶入、存進交易；手機與桌面不溢出", async () => {
+  for (const width of [390, 1280]) {
+    const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+    await ctx.route("**/data/etf-divmix.json", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, items: { "0056": [{ code: "0056", ann: "2026-10-20", ex: "2026-10-22", pay: "2026-11-11", per: 1.72, r: { d54: 17.97, i5a: 0, eq: 0, cap: 82.03, oth: 0 } }] } }) }));
+    await p.evaluate(() => { localStorage.removeItem("kline:pf:v1"); W.hold = { "0056": { sh: 20000, cost: 35, d: "2026-01-05" } }; store.set("watch:hold", W.hold); W.holdMkt = "tw"; W.holdView = "tx"; setLt("hold"); });
+    await p.waitForSelector("[data-lg=preview]", { timeout: 20000 }); await p.click("[data-lg=preview]"); await p.click("[data-lg=commit]"); await p.waitForSelector("[data-lg=add]");
+    await p.click("[data-lg=add]"); await p.selectOption("#lgType", "dividend");
+    await p.waitForSelector("#lgForm .lgmix");
+    await p.fill("#lgForm [name=symbol]", "0056"); await p.fill("#lgForm [name=date]", "2026-11-12");
+    await p.click("#lgForm .lgmix summary"); await p.click("[data-lg=mixfill]");
+    await p.waitForFunction(() => /先填代號和配息金額/.test(document.querySelector(".lgmix-msg")?.textContent || ""));
+    await p.fill("#lgForm [name=amount]", "30000"); await p.click("[data-lg=mixfill]");
+    await p.waitForFunction(() => document.querySelector("#lgForm [name=mix_cap]")?.value === "24609");
+    assert.equal(await p.inputValue("#lgForm [name=mix_d54]"), "5391");
+    assert.match(await p.textContent(".lgmix-msg"), /依 2026-10-20 投信公告.*股利 17\.97%、資本利得 82\.03%/);
+    assert.ok(await p.evaluate(w => document.documentElement.scrollWidth <= w + 1, width), width + "：表單展開組成後不溢出");
+    await p.click("#lgForm button[type=submit]"); await p.waitForFunction(() => !document.querySelector("#lgForm"));
+    const d = await p.evaluate(() => JSON.parse(localStorage.getItem("kline:pf:v1")).transactions.find(x => x.type === "dividend"));
+    assert.deepEqual(d.mix, { d54: 5391, cap: 24609 }); assert.equal(d.amount, 30000);
+    // 再打開修改：組成帶回表單、預設展開
+    await p.click(`[data-lg=edit][data-id="${d.id}"]`); await p.waitForSelector("#lgForm .lgmix[open]");
+    assert.equal(await p.inputValue("#lgForm [name=mix_cap]"), "24609");
+    // 合計超過金額：擋下、不寫入
+    await p.fill("#lgForm [name=mix_eq]", "9000"); await p.click("#lgForm button[type=submit]");
+    await p.waitForFunction(() => /配息組成合計 39000 超過配息金額 30000/.test($("#lx")?.innerText || ""));
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:pf:v1")).transactions.find(x => x.type === "dividend").mix), { d54: 5391, cap: 24609 });
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+});

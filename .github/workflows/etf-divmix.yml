@@ -1,0 +1,45 @@
+# ETF 收益分配組成（FIN-07）：每個交易日晚上從公開資訊觀測站讀 ETF「實際配發金額」公告的預估收益分配組成占比（learner/data/etf-divmix.json），給帳本拆股利所得／平準金用
+name: etf-divmix
+on:
+  schedule:
+    - cron: "23 12 * * 1-5" # 週一到週五台北 20:23（每次最多讀 120 則明細、間隔 3 秒）
+  workflow_dispatch:
+    inputs:
+      dump:
+        description: "除錯：1＝只印出清單與前 3 則明細的解析結果、不存檔（0＝正常更新）"
+        default: "0"
+permissions:
+  contents: write
+concurrency:
+  group: data-sync-etf-divmix-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: ${{ !github.event.inputs.dump || github.event.inputs.dump == '0' }}
+        run: git pull -q origin ${{ github.ref_name }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - if: ${{ github.event.inputs.dump && github.event.inputs.dump != '0' }}
+        run: node scripts/etf-divmix.mjs --dump
+      - if: ${{ !github.event.inputs.dump || github.event.inputs.dump == '0' }}
+        run: node scripts/etf-divmix.mjs
+      - name: data push token
+        id: datatoken
+        if: ${{ github.ref == 'refs/heads/main' && vars.DATA_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DATA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: commit
+        if: ${{ github.ref == 'refs/heads/main' && (!github.event.inputs.dump || github.event.inputs.dump == '0') }}
+        env:
+          COMMIT_NAME: etf-divmix
+          DATA_PUSH_TOKEN: ${{ steps.datatoken.outputs.token }}
+        run: |
+          bash scripts/commit-data.sh "ETF 配息組成：更新投信公告的收益分配組成占比" learner/data/etf-divmix.json

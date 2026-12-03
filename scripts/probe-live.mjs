@@ -261,8 +261,12 @@ if (process.argv[2] === "mops") {
       const i = t.indexOf("公司代號"); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${b.length} bytes\n${t.slice(0, 300)}\n…\n${t.slice(Math.max(0, i - 600), i + 2500).replace(/\s+/g, " ")}`); } catch (e) { console.log(u, "錯誤", e.message); } }
   process.exit(0);
 }
-if (process.argv[2] === "divmix3") {
-  // FIN-07 第三輪：(1) 不指定代號查分配收益公告，看回傳多少、日期範圍；(2) 0056 最近兩則公告的詳細資料（看有沒有股利所得／平準金組成）。唯讀，共 4 個請求，間隔 3 秒
+if (process.argv[2] === "divmixrun") {
+  // FIN-07：用排程本身的程式（scripts/etf-divmix.mjs）以 --dump 跑一次：全部清單 1 個請求＋前 3 則明細，只印解析結果、不寫檔
+  const { main } = await import("./etf-divmix.mjs"); await main({ dump: true }); process.exit(0);
+}
+if (process.argv[2] === "divmix") {
+  // FIN-07（scripts/etf-divmix.mjs 的資料源）：(1) 不指定代號查分配收益公告，看回傳多少、日期範圍；(2) 0056 最近兩則公告的詳細資料（看有沒有股利所得／平準金組成）。唯讀，共 4 個請求，間隔 3 秒
   const base = "https://mopsov.twse.com.tw/mops/web/", H = { "User-Agent": "Mozilla/5.0", Referer: base + "t108sb30", "Content-Type": "application/x-www-form-urlencoded" };
   const post = async (path, body) => { await sleep(3000); const r = await fetch(base + path, { method: "POST", headers: H, body: new URLSearchParams(body), signal: AbortSignal.timeout(40000) }); return { st: r.status, t: await r.text() }; };
   const rowsOf = t => [...t.matchAll(/<tr class='(?:even|odd)'>([\s\S]*?)<\/tr>/g)].map(m => ({ cells: [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(c => c[1].replace(/<[^>]+>/g, "").trim()), btn: (m[1].match(/COMP\.value='(\w+)'.*?DATE1\.value='(\d+)'.*?SEQ_NO\.value='(\d+)'/) || []).slice(1) }));
@@ -272,28 +276,6 @@ if (process.argv[2] === "divmix3") {
   const R = rowsOf(one.t).filter(r => r.btn.length === 3); console.log(`### 0056 ${R.length} 列，最後 4 列主旨：${JSON.stringify(R.slice(-4).map(r => [r.cells[0], r.cells[5]]))}`);
   for (const r of R.slice(-2)) { const [COMP, DATE1, SEQ_NO] = r.btn; const d = await post("ajax_t108sb19", { step: "2", firstin: "1", colorchg: "1", TYPEK: "pub", SKIND: "F", COMP, DATE1, SEQ_NO });
     console.log(`\n### 詳細 ${DATE1} ${SEQ_NO} → ${d.st} ${d.t.length} chars\n${d.t.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").slice(0, 5000)}`); }
-  process.exit(0);
-}
-if (process.argv[2] === "divmix2") {
-  // FIN-07 第二輪：公開資訊觀測站 t108sb30（ETF 收益分配公告）查詢表單的欄位，和實際查一檔（0056）的回應長怎樣（唯讀，共 3 個請求）
-  const base = "https://mopsov.twse.com.tw/mops/web/", H = { "User-Agent": "Mozilla/5.0", Referer: base + "t108sb30" };
-  const page = await (await fetch(base + "t108sb30", { headers: H, signal: AbortSignal.timeout(30000) })).text();
-  const f = page.slice(page.indexOf("<form"), page.indexOf("</form>") + 7);
-  console.log("### 表單欄位\n" + [...f.matchAll(/<(input|select)[^>]*name=['"]?([\w]+)['"]?[^>]*>/gi)].map(m => m[0].slice(0, 200)).join("\n"));
-  console.log("### 表單其餘文字\n" + f.replace(/<option[^>]*>[^<]*<\/option>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 1500));
-  const post = async body => { await sleep(3000); const r = await fetch(base + "ajax_t108sb30", { method: "POST", headers: { ...H, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body), signal: AbortSignal.timeout(30000) }); const t = await r.text(); console.log(`\n### POST ${JSON.stringify(body)} → ${r.status} ${t.length} chars\n${t.replace(/\s+/g, " ").slice(0, 6000)}`); return t; };
-  const t1 = await post({ encodeURIComponent: "1", step: "1", firstin: "1", off: "1", announcementType: "1", queryRange: "1", tra_co_id: "0056", commodityType: "" });
-  const btn = t1.match(/onclick=["'][^"']*(?:step|seq|ajax)[^"']*["']/gi); if (btn) console.log("\n### 明細按鈕\n" + [...new Set(btn)].slice(0, 5).join("\n"));
-  process.exit(0);
-}
-if (process.argv[2] === "divmix") {
-  // FIN-07：ETF 收益分配組成（股利 54C／利息／收益平準金／資本利得）的官方公開來源長怎樣，給排程選資料源用（唯讀、每個網址只打一次）
-  const get = async (u, o = {}) => { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0", ...(o.headers || {}) }, method: o.method || "GET", body: o.body, signal: AbortSignal.timeout(30000) }); const b = Buffer.from(await r.arrayBuffer()); return { r, t: new TextDecoder(/big5/i.test(r.headers.get("content-type") || "") ? "big5" : "utf-8").decode(b), n: b.length }; };
-  const around = (t, k, w = 1500) => { const i = t.indexOf(k); return i < 0 ? "(沒有「" + k + "」)" : t.slice(Math.max(0, i - 300), i + w).replace(/\s+/g, " "); };
-  for (const u of ["https://openapi.twse.com.tw/v1/swagger.json", "https://www.tpex.org.tw/openapi/swagger.json"]) {
-    try { const { r, t } = await get(u); const j = JSON.parse(t); console.log(`\n### ${u} ${r.status}`); for (const [k, v] of Object.entries(j.paths || {})) { const d = JSON.stringify(v); if (/ETF|收益|分配|配息|除息|股利/i.test(k + d)) console.log(k, (d.match(/"summary":"([^"]+)"/) || [])[1] || ""); } } catch (e) { console.log(u, "錯誤", e.message); } await sleep(2000); }
-  for (const u of ["https://mopsov.twse.com.tw/mops/web/t108sb30", "https://mops.twse.com.tw/mops/web/t108sb30", "https://www.twse.com.tw/zh/ETFortune/index", "https://www.twse.com.tw/zh/ETFortune/dividendList"]) {
-    try { const { r, t, n } = await get(u); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${n} bytes\n${t.slice(0, 400).replace(/\s+/g, " ")}\n… 收益：${around(t, "收益")}\n… API：${[...new Set(t.match(/["'](\/[a-z]+\/[^"' ]*(?:api|rwd|ajax)[^"' ]*)["']/gi) || [])].slice(0, 30).join(" ")}`); } catch (e) { console.log(u, "錯誤", e.message); } await sleep(2000); }
   process.exit(0);
 }
 if (process.argv[2] === "mispz") {
