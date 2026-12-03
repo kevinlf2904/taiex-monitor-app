@@ -29,7 +29,8 @@
     for (const f of Array.isArray(flows) ? flows : []) if (f && typeof f.d === "string" && isNum(f.cf)) byDate.set(f.d, (byDate.get(f.d) || 0) + f.cf);
     const F = [...byDate].map(([d, cf]) => ({ d, cf })).filter(f => Math.abs(f.cf) > EPS).sort((a, b) => a.d.localeCompare(b.d));
     if (F.length < 2 || !F.some(f => f.cf > 0) || !F.some(f => f.cf < 0)) return { status: "none", roots: [] };
-    const t0 = dnum(F[0].d), npv = r => F.reduce((s, f) => s + f.cf / Math.pow(1 + r, (dnum(f.d) - t0) / DAY / unitDays), 0), scale = F.reduce((s, f) => s + Math.abs(f.cf), 0);
+    // 每筆的時間指數先算好：npv 會被呼叫上萬次，不要每次重新解析日期（算式與逐次計算相同，結果一致）
+    const t0 = dnum(F[0].d), T = F.map(f => (dnum(f.d) - t0) / DAY / unitDays), npv = r => { let s = 0; for (let k = 0; k < F.length; k++) s += F[k].cf / Math.pow(1 + r, T[k]); return s; }, scale = F.reduce((s, f) => s + Math.abs(f.cf), 0);
     const N = 4000, a = Math.log(1e-12), b = Math.log(1e6 + 1), grid = Array.from({ length: N + 1 }, (_, k) => -1 + Math.exp(a + (b - a) * k / N));
     const vals = grid.map(npv), roots = [];
     for (let k = 0; k <= N; k++) { const r = grid[k], v = vals[k]; if (!isNum(v)) continue;
