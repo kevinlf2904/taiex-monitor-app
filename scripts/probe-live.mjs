@@ -261,6 +261,18 @@ if (process.argv[2] === "mops") {
       const i = t.indexOf("公司代號"); console.log(`\n### ${u} ${r.status} ${r.headers.get("content-type")} ${b.length} bytes\n${t.slice(0, 300)}\n…\n${t.slice(Math.max(0, i - 600), i + 2500).replace(/\s+/g, " ")}`); } catch (e) { console.log(u, "錯誤", e.message); } }
   process.exit(0);
 }
+if (process.argv[2] === "divmix2") {
+  // FIN-07 第二輪：公開資訊觀測站 t108sb30（ETF 收益分配公告）查詢表單的欄位，和實際查一檔（0056）的回應長怎樣（唯讀，共 3 個請求）
+  const base = "https://mopsov.twse.com.tw/mops/web/", H = { "User-Agent": "Mozilla/5.0", Referer: base + "t108sb30" };
+  const page = await (await fetch(base + "t108sb30", { headers: H, signal: AbortSignal.timeout(30000) })).text();
+  const f = page.slice(page.indexOf("<form"), page.indexOf("</form>") + 7);
+  console.log("### 表單欄位\n" + [...f.matchAll(/<(input|select)[^>]*name=['"]?([\w]+)['"]?[^>]*>/gi)].map(m => m[0].slice(0, 200)).join("\n"));
+  console.log("### 表單其餘文字\n" + f.replace(/<option[^>]*>[^<]*<\/option>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 1500));
+  const post = async body => { await sleep(3000); const r = await fetch(base + "ajax_t108sb30", { method: "POST", headers: { ...H, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body), signal: AbortSignal.timeout(30000) }); const t = await r.text(); console.log(`\n### POST ${JSON.stringify(body)} → ${r.status} ${t.length} chars\n${t.replace(/\s+/g, " ").slice(0, 6000)}`); return t; };
+  const t1 = await post({ encodeURIComponent: "1", step: "1", firstin: "1", off: "1", announcementType: "1", queryRange: "1", tra_co_id: "0056", commodityType: "" });
+  const btn = t1.match(/onclick=["'][^"']*(?:step|seq|ajax)[^"']*["']/gi); if (btn) console.log("\n### 明細按鈕\n" + [...new Set(btn)].slice(0, 5).join("\n"));
+  process.exit(0);
+}
 if (process.argv[2] === "divmix") {
   // FIN-07：ETF 收益分配組成（股利 54C／利息／收益平準金／資本利得）的官方公開來源長怎樣，給排程選資料源用（唯讀、每個網址只打一次）
   const get = async (u, o = {}) => { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0", ...(o.headers || {}) }, method: o.method || "GET", body: o.body, signal: AbortSignal.timeout(30000) }); const b = Buffer.from(await r.arrayBuffer()); return { r, t: new TextDecoder(/big5/i.test(r.headers.get("content-type") || "") ? "big5" : "utf-8").decode(b), n: b.length }; };
