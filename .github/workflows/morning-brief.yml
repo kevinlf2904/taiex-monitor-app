@@ -1,9 +1,11 @@
 # 每日早報（Telegram）：每個交易日早上 07:40（台北），整理昨晚美股、台指期夜盤、今天的除權息與法說會、持股新消息，
 # 推播給在看盤「工具 → 提醒 → 事件提醒」勾了「每日早報」並綁定 Telegram 的人（scripts/morning-brief.mjs）。
+# 目前排程是關的（#429：main 還沒設 KV_REST_API_URL／KV_REST_API_TOKEN／TELEGRAM_BOT_TOKEN，每天都只是略過卻顯示成功）：只能手動執行。
+# 要啟用時：設定好上面三個 secrets，把下面的 schedule 取消註解。
 name: morning-brief
 on:
-  schedule:
-    - cron: "40 23 * * 0-4"   # UTC 週日到週四 23:40 ＝ 台北週一到週五 07:40
+  # schedule:
+  #   - cron: "40 23 * * 0-4"   # UTC 週日到週四 23:40 ＝ 台北週一到週五 07:40
   workflow_dispatch:
     inputs:
       dry:
