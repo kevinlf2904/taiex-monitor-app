@@ -58,7 +58,7 @@ test("App token：寫回 main 的排程，外部 action 都固定到完整 commi
 });
 
 test("所有 workflow 的外部 action 都固定到完整 commit SHA（CICD-01）", () => {
-  const files = readdirSync(wfDir).filter(f => f.endsWith(".yml"));
+  const files = readdirSync(wfDir).filter(f => /\.ya?ml$/.test(f)); // .yaml 也算（ChatGPT 審查 #438 P3）
   assert.ok(files.includes("codeql.yml"));
   for (const f of files) for (const m of readFileSync(new URL(f, wfDir), "utf8").matchAll(/uses:\s*(\S+)/g)) {
     if (m[1].startsWith("./")) continue;
