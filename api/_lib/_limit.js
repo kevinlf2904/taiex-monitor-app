@@ -5,7 +5,7 @@
 // 上限可用環境變數調整，每個服務分開設：AI_HOURLY_PER_IP_CHAT、AI_DAILY_CAP_CHART_READ…（服務名稱大寫、- 換成 _）；
 // 舊的 AI_HOURLY_PER_IP、AI_DAILY_CAP 只能「調低」所有服務，不會把某個服務放寬到超過它自己的預設。
 import { createHash } from "node:crypto";
-import { kv, kvOn, incrTtl } from "./sync.js";
+import { kv, kvOn, incrTtl, ipOf } from "./sync.js";
 
 // [每 IP 每小時, 全站每天]；claude-fb＝Gemini 失敗改問 Claude（AI_CLAUDE_FALLBACK=1 才會用到）另外算一份全站上限
 // podcast-file＝查上傳音檔處理好了沒（GET，每 3 秒輪詢、最多 3 分鐘，不花 AI 費用但會打 Gemini Files API）
@@ -26,18 +26,8 @@ export const loadAnthropic = async () => (anthropicMod ??= (await import("@anthr
 export const mem = new Map();
 export const MAX_MEM = 5000;
 
-// 優先採用邊緣反向代理（如 Vercel Edge）提供的 x-real-ip，防止攻擊者藉由偽造 x-forwarded-for 標頭繞過限流
-export const ipOf = req => {
-  const h = req?.headers || {};
-  const realIp = String(h["x-real-ip"] || "").trim();
-  if (realIp && realIp !== "?") return realIp;
-  const fwd = String(h["x-forwarded-for"] || "").trim();
-  if (fwd) {
-    const parts = fwd.split(",").map(s => s.trim()).filter(Boolean);
-    return parts[0] || "?";
-  }
-  return req?.socket?.remoteAddress || "?";
-};
+// 取用戶端 IP：和候補名單共用 sync.js 的同一份寫法（優先 x-real-ip，防偽造 x-forwarded-for 繞過限流）
+export { ipOf };
 
 const envN = k => { const n = +process.env[k]; return Number.isFinite(n) && n > 0 ? n : null; };
 // 這個服務實際的上限；shared＝計數是全站共用（KV）還是只在這個執行個體（記憶體）
