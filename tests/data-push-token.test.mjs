@@ -66,6 +66,23 @@ test("所有 workflow 的外部 action 都固定到完整 commit SHA（CICD-01�
   }
 });
 
+test("workflow 的 run 指令不直接展開 github／inputs 等 context 值，一律經 env 再加引號（#440）", () => {
+  const bad = [];
+  for (const f of readdirSync(wfDir).filter(f => /\.ya?ml$/.test(f))) {
+    const L = readFileSync(new URL(f, wfDir), "utf8").split("\n"); let blk = -1;
+    L.forEach((l, i) => {
+      const m = l.match(/^(\s*)(- )?run:\s*(.*)$/), ind = l.search(/\S/);
+      let txt = null;
+      if (m) { txt = m[3]; blk = /^[|>]/.test(m[3]) ? m[1].length + (m[2] ? 2 : 0) : -1; }
+      else if (blk >= 0) { if (l.trim() && ind <= blk) blk = -1; else txt = l; }
+      // 只擋「整個 expression 就是一個 context 路徑」的直接展開；matrix／strategy 與只產生固定字串的條件式不算
+      for (const e of (txt || "").matchAll(/\$\{\{\s*([^}]*?)\s*\}\}/g))
+        if (/^(github|inputs|env|steps|needs|vars)\.[\w.-]+$/.test(e[1])) bad.push(`${f}:${i + 1} ${e[0]}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});
+
 test("App token：除了 ci.yml，沒有 workflow 會被推到 main 觸發（App token 的推送會觸發 on: push）", () => {
   for (const f of readdirSync(wfDir).filter(f => f.endsWith(".yml"))) {
     const on = readFileSync(new URL(f, wfDir), "utf8").split(/\njobs:/)[0];
