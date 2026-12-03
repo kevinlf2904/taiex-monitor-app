@@ -345,6 +345,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### K 線價位標籤：50 元以上 ETF 保留 2 位小數（2026.12.04-294）
+- #433 Chart 與分析文字支援標的代號，台股 ETF 50 元以上與低於 1000 美股保留 2 位小數，一般個股與高價美股指數／加密貨幣維持原位數，並微調窄版價格軸寬度
+
 ### CSP report-only、早報排程暫停（2026.12.04-293）
 - #435 全站加 CSP report-only 標頭（只在 console 回報、不擋任何東西）；#436 早報排程先關閉，保留手動執行
 

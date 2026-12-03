@@ -41,13 +41,13 @@ const Signals = {
     }
     return [];
   },
-  chartPat(D, I, only, recent = 0) {
+  chartPat(D, I, only, recent = 0, code) {
     return chartPatterns(D, D.length, 4, only, recent).map(f => {
       const P = CHART_PATTERNS[f.id], col = f.side === "buy" ? "up" : "down", lines = f.neck ? [f.neck] : f.lines;
       return { i: f.k, pat: f.id, side: f.side, label: `${P.name}${f.side === "buy" ? "突破" : "跌破"}`, shapes: [
         { pts: [...f.pts.map(t => [t.i, t.p]), [f.k, D[f.k].c]], color: "accent", width: 1.6 },
         ...lines.map(([a, b]) => ({ pts: [[a.i, a.p], f.seg ? [b.i, b.p] : [f.k + 3, lineAt(a, b, f.k + 3)]], color: "muted", dash: [5, 4], width: 1.2 })),
-        { pts: [[f.k, f.target], [f.k + 15, f.target]], color: col, dash: [2, 3], width: 1.4, label: `目標 ${fmtP(f.target)}` },
+        { pts: [[f.k, f.target], [f.k + 15, f.target]], color: col, dash: [2, 3], width: 1.4, label: `目標 ${fmtP(f.target, code)}` },
       ] };
     });
   },
@@ -474,7 +474,7 @@ function backtest(D, sigs, opt = {}) {
 }
 
 /* ================= 判讀 ================= */
-function readout(D, I, i) {
+function readout(D, I, i, code) {
   const out = [], c = D[i].c;
   const m5 = I.ma(5)[i], m20 = I.ma(20)[i], m60 = I.ma(60)[i];
   if (m5 != null && m20 != null) {
@@ -513,7 +513,7 @@ function readout(D, I, i) {
   const ms = marketStructure(D, 3, i + 1), ev = ms.events[ms.events.length - 1];
   if (ev) out.push({ k: "結構", t: `${ev.dir > 0 ? "上升" : "下降"}結構（${i - ev.i ? i - ev.i + " 根前" : "今天"}${ev.dir > 0 ? "向上" : "向下"} ${ev.kind}）`, b: ev.dir, x: ev.kind === "CHoCH" ? "CHoCH：可能的趨勢反轉，等回測確認" : "BOS：順著原趨勢的結構突破" });
   const cp = chartPatterns(D, i + 1).filter(f => f.k >= i - 10).pop();
-  if (cp) out.push({ k: "型態", t: `${CHART_PATTERNS[cp.id].name}${cp.side === "buy" ? "向上突破" : "向下跌破"}（${i - cp.k ? i - cp.k + " 根前" : "今天"}）`, b: cp.side === "buy" ? 1 : -1, x: `測量目標約 ${fmtP(cp.target)}` });
+  if (cp) out.push({ k: "型態", t: `${CHART_PATTERNS[cp.id].name}${cp.side === "buy" ? "向上突破" : "向下跌破"}（${i - cp.k ? i - cp.k + " 根前" : "今天"}）`, b: cp.side === "buy" ? 1 : -1, x: `測量目標約 ${fmtP(cp.target, code)}` });
   for (let k = i; k >= Math.max(5, i - 2); k--) {
     const id = detectPattern(D, k);
     if (!id) continue;
@@ -767,7 +767,7 @@ function overlayBuild(D, I, has, opt = {}) {
   const on = has;
   const safe = f => { try { f(); } catch {} };
   if (on("sr") && !opt.noLines) safe(() => ex.hlines.push(...srLevels(D)));
-  if (on("fib")) safe(() => { if (!opt.noLines) ex.hlines.push(...fibLines(D)); const f = fibShape(D); if (f) ex.shapes.push(f); });
+  if (on("fib")) safe(() => { if (!opt.noLines) ex.hlines.push(...fibLines(D, true, opt.code)); const f = fibShape(D); if (f) ex.shapes.push(f); });
   if (on("zz")) safe(() => { ex.shapes.push(zigzagShape(D)); ex.markers.push(...Signals.structure(D, I, "dow")); });
   if (on("smcS")) safe(() => { if (!on("zz")) ex.shapes.push(zigzagShape(D, false)); ex.markers.push(...Signals.structure(D, I, "smc")); });
   if (on("smcL")) safe(() => { ex.shapes.push(...eqShapes(D)); ex.markers.push(...Signals.sweep(D)); });
@@ -775,7 +775,7 @@ function overlayBuild(D, I, has, opt = {}) {
     ex.zones.push(...smcZones(D, ms).filter(x => (x.kind === "OB" && on("smcOB")) || (x.kind === "FVG" && on("smcFVG") && (!x.hit || x.i2 - x.i1 < 25)))); });
   if (on("smcPD")) safe(() => { const p = premiumDiscount(D); ex.zones.push(...p.zones); ex.shapes.push(...p.shapes.filter(Boolean).filter(s => !(on("fib") && s.color === "accent"))); });
   if (on("candle")) safe(() => ex.markers.push(...Signals.candle(D, I)));
-  if (on("cpat")) safe(() => ex.markers.push(...Signals.chartPat(D, I)));
+  if (on("cpat")) safe(() => ex.markers.push(...Signals.chartPat(D, I, null, 0, opt.code)));
   // 背離：對畫面上打開的每個副圖指標都找（沒開副圖就用 RSI、MACD）；價格與副圖上各連一條線，標記畫在確認那天
   if (on("div") || on("divH")) safe(() => { const ids = (opt.subs || []).filter(id => DIV_SRC[id]), use = ids.length ? ids : ["rsi", "macd"];
     // 同一組價格轉折、同一種背離，好幾個指標都有時合成一個標記（例如「KD、MTM 頂背離」），價格線只畫一條
@@ -834,10 +834,10 @@ function fibLevels(D, upto = D.length) {
   return { ...s, ret: FIB_RET.map(r => ({ r, price: s.b.p - rng * r })), ext: FIB_EXT.map(r => ({ r, price: s.a.p + rng * r })) };
 }
 const fibPct = r => `${+(r * 100).toFixed(1)}%`;
-function fibLines(D, ext = true) {
+function fibLines(D, ext = true, code) {
   const f = fibLevels(D); if (!f) return [];
-  return [...f.ret.map(l => ({ price: l.price, label: `${fibPct(l.r)}  ${fmtP(l.price)}`, i: Math.min(f.a.i, f.b.i), color: l.r === 0.618 || l.r === 0.5 ? "accent" : "muted" })),
-    ...(ext ? f.ext.map(l => ({ price: l.price, label: `延伸 ${fibPct(l.r)}  ${fmtP(l.price)}`, i: f.b.i, color: "s2" })) : [])];
+  return [...f.ret.map(l => ({ price: l.price, label: `${fibPct(l.r)}  ${fmtP(l.price, code)}`, i: Math.min(f.a.i, f.b.i), color: l.r === 0.618 || l.r === 0.5 ? "accent" : "muted" })),
+    ...(ext ? f.ext.map(l => ({ price: l.price, label: `延伸 ${fibPct(l.r)}  ${fmtP(l.price, code)}`, i: f.b.i, color: "s2" })) : [])];
 }
 function fibShape(D) { const f = fibLevels(D); return f ? { pts: [[f.a.i, f.a.p], [f.b.i, f.b.p]], color: "accent", dash: [4, 3], width: 1.6 } : null; }
 // 溢價 / 折價區與最佳進場區（OTE，回撤 61.8%～78.6%）
@@ -975,13 +975,13 @@ const KPAT = (() => {
 
 /* ---------- 走勢分析：模擬之前先把目前的技術面講清楚（用了哪些分析、各自偏多或偏空、在模擬裡扮演什麼角色） ----------
    use：dir＝決定模擬方向、range＝決定波動範圍、prob＝用來算碰到價位的機率、ref＝只供參考（模擬沒有用） */
-function trendAnalysis(D, I, mode = "trend") {
-  const n = D.length - 1, c = D[n].c, out = [], pc = v => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+function trendAnalysis(D, I, mode = "trend", code) {
+  const n = D.length - 1, c = D[n].c, out = [], pc = v => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`, fp = v => fmtP(v, code);
   const add = (k, t, b, use) => out.push({ k, t, b, use });
   const m20 = I.ma(20), m60 = I.ma(60);
   if (m20[n] != null) {
     const s20 = m20[n - 5] ? m20[n] / m20[n - 5] - 1 : 0;
-    add("均線趨勢", `收盤${c >= m20[n] ? "在" : "跌破"}月線（${fmtP(m20[n])}）${m60[n] != null ? `、${c >= m60[n] ? "在" : "跌破"}季線（${fmtP(m60[n])}）` : ""}；月線 5 天${s20 >= 0 ? "上彎" : "下彎"} ${pc(s20)}`,
+    add("均線趨勢", `收盤${c >= m20[n] ? "在" : "跌破"}月線（${fp(m20[n])}）${m60[n] != null ? `、${c >= m60[n] ? "在" : "跌破"}季線（${fp(m60[n])}）` : ""}；月線 5 天${s20 >= 0 ? "上彎" : "下彎"} ${pc(s20)}`,
       (c >= m20[n] ? 1 : -1) + (s20 > 0 ? 1 : -1) > 0 ? 1 : (c >= m20[n] ? 1 : -1) + (s20 > 0 ? 1 : -1) < 0 ? -1 : 0, mode === "tech" ? "dir" : "ref");
   }
   if (n >= 20) { const r20 = c / D[n - 20].c - 1; add("近 20 根漲跌", `${pc(r20)}，平均每天 ${pc(r20 / 20)}`, r20 > 0.02 ? 1 : r20 < -0.02 ? -1 : 0, mode === "trend" ? "dir" : "ref"); }
@@ -990,14 +990,14 @@ function trendAnalysis(D, I, mode = "trend") {
     if (H.length >= 2 && L.length >= 2) { const hh = H[1].p > H[0].p, hl = L[1].p > L[0].p;
       add("道氏結構", hh && hl ? "高點、低點都墊高（HH＋HL），上升結構" : !hh && !hl ? "高點、低點都降低（LH＋LL），下降結構" : `高點${hh ? "墊高" : "降低"}、低點${hl ? "墊高" : "降低"}，結構不明確（盤整或轉折中）`, hh && hl ? 1 : !hh && !hl ? -1 : 0, "ref"); }
     const ms = marketStructure(D), ev = ms.events[ms.events.length - 1];
-    if (ev) add("聰明錢結構", `${n - ev.i} 根前${ev.dir > 0 ? "向上" : "向下"} ${ev.kind}（${ev.kind === "CHoCH" ? "趨勢轉變" : "趨勢延續"}），突破價 ${fmtP(ev.level)}`, ev.dir, mode === "smc" ? "dir" : "ref");
+    if (ev) add("聰明錢結構", `${n - ev.i} 根前${ev.dir > 0 ? "向上" : "向下"} ${ev.kind}（${ev.kind === "CHoCH" ? "趨勢轉變" : "趨勢延續"}），突破價 ${fp(ev.level)}`, ev.dir, mode === "smc" ? "dir" : "ref");
     const zs = smcZones(D, ms).filter(x => !x.hit), up = zs.filter(x => x.dir < 0 && x.bot > c).sort((a, b) => a.bot - b.bot)[0], dn = zs.filter(x => x.dir > 0 && x.top < c).sort((a, b) => b.top - a.top)[0];
-    if (up || dn) add("訂單塊／FVG", `${up ? `上方空方區 ${fmtP(up.bot)}～${fmtP(up.top)}（${pc(up.bot / c - 1)}）` : "上方沒有未回補的空方區"}；${dn ? `下方多方區 ${fmtP(dn.bot)}～${fmtP(dn.top)}（${pc(dn.top / c - 1)}）` : "下方沒有未回補的多方區"}`, 0, "prob");
+    if (up || dn) add("訂單塊／FVG", `${up ? `上方空方區 ${fp(up.bot)}～${fp(up.top)}（${pc(up.bot / c - 1)}）` : "上方沒有未回補的空方區"}；${dn ? `下方多方區 ${fp(dn.bot)}～${fp(dn.top)}（${pc(dn.top / c - 1)}）` : "下方沒有未回補的多方區"}`, 0, "prob");
   } catch {}
   try { const S = srLevels(D), r = S.filter(x => x.kind === "壓力").sort((a, b) => a.price - b.price)[0], s = S.filter(x => x.kind === "支撐").sort((a, b) => b.price - a.price)[0];
-    if (r || s) add("支撐壓力", `${r ? `壓力 ${fmtP(r.price)}（${pc(r.price / c - 1)}）` : "上方沒有明顯壓力"}；${s ? `支撐 ${fmtP(s.price)}（${pc(s.price / c - 1)}）` : "下方沒有明顯支撐"}`, 0, "ref"); } catch {}
+    if (r || s) add("支撐壓力", `${r ? `壓力 ${fp(r.price)}（${pc(r.price / c - 1)}）` : "上方沒有明顯壓力"}；${s ? `支撐 ${fp(s.price)}（${pc(s.price / c - 1)}）` : "下方沒有明顯支撐"}`, 0, "ref"); } catch {}
   try { const f = fibLevels(D); if (f) { const r = Math.abs(f.b.p - c) / Math.abs(f.b.p - f.a.p);
-    add("斐波那契", `最近一段${f.up ? "上漲" : "下跌"}波段已回撤 ${(r * 100).toFixed(0)}%；61.8% 在 ${fmtP(f.ret[4].price)}`, f.up ? (r < 0.5 ? 1 : 0) : (r < 0.5 ? -1 : 0), "prob"); } } catch {}
+    add("斐波那契", `最近一段${f.up ? "上漲" : "下跌"}波段已回撤 ${(r * 100).toFixed(0)}%；61.8% 在 ${fp(f.ret[4].price)}`, f.up ? (r < 0.5 ? 1 : 0) : (r < 0.5 ? -1 : 0), "prob"); } } catch {}
   if (I.rsi[n] != null) add("RSI", `${I.rsi[n].toFixed(0)}（${I.rsi[n] > 70 ? "超買，短線容易拉回" : I.rsi[n] < 30 ? "超賣，短線容易反彈" : I.rsi[n] >= 50 ? "多方較強" : "空方較強"}）`, I.rsi[n] > 70 ? -1 : I.rsi[n] < 30 ? 1 : I.rsi[n] >= 50 ? 1 : -1, mode === "tech" ? "dir" : "ref");
   if (I.kd.K[n] != null) add("KD", `K ${I.kd.K[n].toFixed(0)}／D ${I.kd.D[n].toFixed(0)}，K ${I.kd.K[n] >= I.kd.D[n] ? "在 D 之上" : "在 D 之下"}`, I.kd.K[n] >= I.kd.D[n] ? 1 : -1, mode === "tech" ? "dir" : "ref");
   if (I.macd.osc[n] != null) add("MACD", `柱狀體${I.macd.osc[n] >= 0 ? "為正（紅）" : "為負（綠）"}且${Math.abs(I.macd.osc[n]) >= Math.abs(I.macd.osc[n - 1] ?? 0) ? "放大" : "縮小"}`, I.macd.osc[n] >= 0 ? 1 : -1, mode === "tech" ? "dir" : "ref");
