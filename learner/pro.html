@@ -70,7 +70,7 @@ h1 { font: 600 clamp(28px, 5vw, 48px)/1.15 "Space Grotesk", var(--font-display);
     </section>
     <p class="note">灰色項目是規劃中的功能。</p>
     <section class="wl" id="waitlist"><h2>收更新通知</h2><p class="note">留下 Email，有重要更新時通知你。只用來通知，不會分享給第三方。</p>
-      <details class="note wl-pdpa"><summary>個人資料告知</summary><p>蒐集目的：寄送 KLineLab 的重要更新通知。蒐集項目：Email、登記時選的方案、登記時間。保存期限：登記後最多 1 年，到期自動刪除。利用方式：只用於上述通知，不提供給第三方，也不用於廣告。你的權利：隨時可以在下面輸入同一個 Email 按「取消通知」刪除；不提供 Email 只是收不到通知，網站其他功能都能照常使用。</p></details>
+      <details class="note wl-pdpa"><summary>個人資料告知</summary><p>蒐集目的：寄送 KLineLab 的重要更新通知。蒐集項目：Email、登記時選的方案、登記時間。保存期限：登記後最多 1 年，到期自動刪除。利用方式：只用於上述通知，不提供給第三方，也不用於廣告。你的權利：隨時可以在當初登記的瀏覽器輸入同一個 Email 按「取消通知」刪除（換了裝置可用意見回饋聯絡我們刪除）；不提供 Email 只是收不到通知，網站其他功能都能照常使用。</p></details>
       <form id="wlForm"><input type="email" id="wlEmail" required placeholder="you@example.com" autocomplete="email" aria-label="Email"><input type="hidden" id="wlPlan" value="beta"><button class="pbtn pri" type="submit">送出</button><button class="pbtn" type="button" id="wlDel">取消通知</button><p class="msg note" id="wlMsg" role="status"></p></form></section>
     <section class="faq" aria-label="常見問題">
       <details><summary>資料從哪裡來？</summary><p>13F 來自美國證管會 SEC EDGAR、國會議員交易來自眾議院與參議院的官方申報、台股內部人與借券來自證交所與櫃買中心、台灣政治人物持股來自監察院廉政專刊。部分盤後公開數據取自政府資料開放平臺（依政府資料開放授權條款第1版使用）；盤中報價取自交易所公開行情與第三方行情服務，可能延遲。</p></details>
@@ -89,18 +89,26 @@ $("#disc").textContent = DISCLAIMER;
 $("#fbLink").href = CONTACT_URL;
 $("#wlForm").addEventListener("submit", async e => {
   e.preventDefault(); const msg = $("#wlMsg"), btn = e.target.querySelector("button"); btn.disabled = true; msg.textContent = "送出中…";
-  try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, plan: $("#wlPlan").value }) });
+  try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, plan: $("#wlPlan").value, ...wlTok($("#wlEmail").value) }) });
     const j = await r.json().catch(() => null); if (!j?.ok) throw new Error(j?.error || (r.status === 404 ? "需要部署到網站才能登記" : `伺服器回應 ${r.status}`));
-    msg.textContent = "已登記，有重要更新時會通知你。"; store.set("proWait", { at: Date.now(), plan: $("#wlPlan").value }); e.target.reset(); }
+    // tok：取消通知用的憑證，只存在這個瀏覽器（#393 SEC-04），每個 Email 各存一組（ChatGPT 重審 #416：登記第二個 Email 不會蓋掉第一個的）。
+    // 登記時帶著原本的憑證：還有效伺服器就回同一組；回的不一樣表示原本那組已失效（過期或已取消），改存新的
+    const em = $("#wlEmail").value.trim().toLowerCase(); wlSave(em, j.tok || null, $("#wlPlan").value);
+    msg.textContent = "已登記，有重要更新時會通知你。要取消請在這個瀏覽器操作。"; e.target.reset(); }
   catch (err) { msg.textContent = "⚠︎ " + err.message; }
   btn.disabled = false;
 });
-// 取消通知：刪掉這個 Email（名單裡本來沒有也一樣回成功）
+// 取消通知：刪掉這個 Email（名單裡本來沒有也一樣回成功）。要帶登記時存在這個瀏覽器的取消憑證，只知道 Email 不能取消別人的登記
+// proWait.toks：{ email: 憑證 }；舊版只存一組（email、tok）的照樣讀得到
+const wlToks = () => { const w = store.get("proWait") || {}; return { ...(w.email && w.tok ? { [w.email]: w.tok } : {}), ...(w.toks || {}) }; };
+const wlTok = em => { const t = wlToks()[String(em).trim().toLowerCase()]; return t ? { tok: t } : {}; };
+const wlSave = (em, tok, plan) => { const w = store.get("proWait") || {}, T = wlToks(); if (tok) T[em] = tok; else delete T[em];
+  store.set("proWait", Object.keys(T).length ? { at: Date.now(), plan: plan || w.plan || null, toks: T } : null); };
 $("#wlDel").addEventListener("click", async e => {
   const f = $("#wlForm"), msg = $("#wlMsg"), btn = e.currentTarget; if (!f.reportValidity()) return; btn.disabled = true; msg.textContent = "處理中…";
-  try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, remove: true }) });
+  try { const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "waitlist", email: $("#wlEmail").value, remove: true, ...wlTok($("#wlEmail").value) }) });
     const j = await r.json().catch(() => null); if (!j?.ok) throw new Error(j?.error || (r.status === 404 ? "需要部署到網站才能取消" : `伺服器回應 ${r.status}`));
-    msg.textContent = "已取消，這個 Email 不會再收到通知。"; store.set("proWait", null); f.reset(); }
+    msg.textContent = "已取消，這個 Email 不會再收到通知。"; wlSave($("#wlEmail").value.trim().toLowerCase(), null); f.reset(); }
   catch (err) { msg.textContent = "⚠︎ " + err.message; }
   btn.disabled = false;
 });
