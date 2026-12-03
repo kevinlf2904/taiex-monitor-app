@@ -12,7 +12,7 @@
 | 合併方式 | merge commit、squash、rebase 全開；auto-merge 開啟 |
 | `.github/CODEOWNERS` | 已有（#323），但要 ruleset 開「需要 Code Owner 審查」才生效 |
 | 純文件 PR 的 `test` | #322 後每個 ready PR 都會產生 `test`；純文件 PR 不跑 unit／e2e，直接回報 success |
-| 寫回 main 的排程 | 24 支，都經 `scripts/commit-data.sh` 用預設 `GITHUB_TOKEN` 推送（含 `workflow_run` 觸發的 `earn-hist.yml`） |
+| 寫回 main 的排程 | 25 支，都經 `scripts/commit-data.sh` 用預設 `GITHUB_TOKEN` 推送（含 `workflow_run` 觸發的 `earn-hist.yml`） |
 
 ## 第一階段：只留 merge commit（不影響排程，可以馬上做）
 1. 到 repo 的 **Settings → General → Pull Requests**。
@@ -32,10 +32,10 @@
 |---|---|---|
 | 1 | 純文件 PR 也會產生 `test`（#322） | 已合併；要在第一個純文件 PR 實際確認 `test` 為 success |
 | 2 | `.github/CODEOWNERS`（#323） | 已合併 |
-| 3 | 24 支排程改用自訂 GitHub App 的 token 推送 | 未開始，見下方 |
-| 4 | 第 3 項上線後，24 支排程（含 `earn-hist.yml` 的 `workflow_run`）都實際寫回 main 成功 | 未開始；由 Antigravity 確認 |
+| 3 | 25 支排程改用自訂 GitHub App 的 token 推送 | 未開始，見下方 |
+| 4 | 第 3 項上線後，25 支排程（含 `earn-hist.yml` 的 `workflow_run`）都實際寫回 main 成功 | 未開始；由 Antigravity 確認 |
 
-為什麼要先做第 3 項：預設 `GITHUB_TOKEN`（`github-actions[bot]`）**不能**加入 ruleset 的 bypass 清單。main 一開「必須透過 PR」，24 支排程的推送就會全部失敗。
+為什麼要先做第 3 項：預設 `GITHUB_TOKEN`（`github-actions[bot]`）**不能**加入 ruleset 的 bypass 清單。main 一開「必須透過 PR」，25 支排程的推送就會全部失敗。
 
 ### 前置 3：建立排程專用 GitHub App（使用者操作）
 1. 到個人 **Settings → Developer settings → GitHub Apps → New GitHub App**。

@@ -45,7 +45,9 @@ for (const width of [390, 1280]) test(`報告 ${width}：年度報稅彙整（�
   const tx = [...TX, { id: "x1", v: 1, date: "2025-03-01", type: "buy", symbol: "0056", market: "tw", currency: "TWD", shares: 10000, price: 30, fee: 0, tax: 0 },
     { id: "x2", v: 1, date: "2025-07-10", type: "dividend", symbol: "0056", market: "tw", currency: "TWD", amount: 25000, fee: 0, tax: 0 },
     { id: "x3", v: 1, date: "2025-09-01", type: "sell", symbol: "0056", market: "tw", currency: "TWD", shares: 5000, price: 36, fee: 100, tax: 180 },
-    { id: "x4", v: 1, date: "2026-03-01", type: "dividend", symbol: "NVDA", market: "us", currency: "USD", amount: 10, fee: 0, tax: 3 }];
+    { id: "x4", v: 1, date: "2026-03-01", type: "dividend", symbol: "NVDA", market: "us", currency: "USD", amount: 10, fee: 0, tax: 3 },
+    // FIN-07：有填配息組成，54C 只有 3,000（未達 2 萬），不提醒二代健保
+    { id: "x5", v: 1, date: "2026-07-10", type: "dividend", symbol: "0056", market: "tw", currency: "TWD", amount: 20000, fee: 0, tax: 0, mix: { d54: 3000, cap: 17000 } }];
   await p.evaluate(t => { store.set("pf:v1", { v: 1, method: "avg", transactions: t, at: "x" }); W.lg = { view: "report" }; W.lgAl = null; W.rptTaxY = null; W.holdView = "tx"; setLt("hold"); }, tx);
   await p.waitForSelector("#lx .rpt .rpttx-tbl", { timeout: 30000 });
   let t = await p.textContent("#lx .rpt");
@@ -62,6 +64,10 @@ for (const width of [390, 1280]) test(`報告 ${width}：年度報稅彙整（�
   assert.equal(d.suggestedFilename(), "tax-summary-2025.csv");
   await p.click('#lx [data-rpttx="2026"]'); await p.waitForFunction(() => document.querySelector('#lx [data-rpttx="2026"]')?.getAttribute("aria-pressed") === "true");
   t = await p.textContent("#lx .rpt"); assert.match(t, /股息（總額）\s*US\$10[\s\S]*預扣 US\$3/); assert.ok(!/可能被扣 2\.11%/.test(t));
+  assert.match(t, /股利所得（54C）\s*3,000[\s\S]*1 筆有填配息組成[\s\S]*免稅（收益平準金＋資本利得）\s*17,000/); assert.ok(!/配息沒填組成/.test(t));
+  // 配息組成屬於台股段落：排在「美股」小標之前（Antigravity 驗證 #439 P2）
+  assert.ok(await p.evaluate(() => { const m = document.querySelector("#lx .rpttx-mix"), h = [...document.querySelectorAll("#lx .rpttx-h")].find(e => e.textContent === "美股");
+    return !!(m && h && (m.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)); }), "配息組成在美股小標之前");
   assert.ok(await p.evaluate(w => document.documentElement.scrollWidth <= w + 1, width), "沒有水平溢出");
   await p.emulateMedia({ media: "print" }); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#lx .rpttx-bar")).display), "none", "列印時不印年度按鈕");
   await ctx.close(); assert.deepEqual(errs, []);

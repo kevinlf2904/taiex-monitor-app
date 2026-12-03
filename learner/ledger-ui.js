@@ -292,6 +292,7 @@ const lgN = v => (v == null ? "—" : (+v).toLocaleString(undefined, { maximumFr
   const st = document.createElement("style");
   st.id = "lgreconcss";
   st.textContent = `.lgrecon-alert,.lgrecon-halted,.lgrecon-center,.lgrecon-stale{margin:8px 12px;padding:10px 12px;border:1px solid var(--s1,#d97706);border-radius:6px;background:color-mix(in srgb,var(--s1,#d97706) 8%,var(--surface))}
+.lgmix summary{cursor:pointer;font-size:13px}.lgmix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px 10px;margin-top:6px}
 .lgrecon-halted{border-width:2px}.lgrecon-center h4,.lgrecon-halted h4{margin:0 0 6px;font-size:14px}
 .lgrecon-item{padding:8px 0;border-top:1px solid var(--line);display:grid;gap:6px}
 .lgrecon-item:first-of-type{border-top:none}
@@ -515,14 +516,29 @@ function lgFormHtml(F, S) {
     <label>類型<select name="type" id="lgType">${KLLedger.TYPES.map(t => `<option value="${t}" ${t === type ? "selected" : ""}>${KLLedger.TYPE_LABEL[t]}</option>`).join("")}</select></label>
     <label>日期<input type="date" name="date" value="${esc(v.date || lgToday())}" max="${lgToday()}"></label>
     ${fs.includes("symbol") ? "" : `<label>市場<select name="market"><option value="tw" ${v.market !== "us" ? "selected" : ""}>台股（台幣）</option><option value="us" ${v.market === "us" ? "selected" : ""}>美股（美元）</option></select></label>`}
-    ${fs.map(inp).join("")}<label class="wide">備註<input name="note" maxlength="200" value="${esc(v.note || "")}"></label>
+    ${fs.map(inp).join("")}${type === "dividend" ? lgMixHtml(v) : ""}<label class="wide">備註<input name="note" maxlength="200" value="${esc(v.note || "")}"></label>
     ${F.err ? `<ul class="lgiss">${F.err.map(e => `<li class="lgwarn">✕ ${esc(e)}</li>`).join("")}</ul>` : ""}
     <div class="lgbar"><button type="submit" class="btn primary">${F.id ? "儲存修改" : "加入"}</button><button type="button" class="btn" data-lg="close">取消</button></div></form>`;
+}
+// 現金股息的配息組成（選填，FIN-07）：照投信「收益分配通知書」填，報稅彙整會把 54C、5A 和免稅部分分開算；有公告比例時可以一鍵帶入（KLDivMix，learner/divmix.js）
+function lgMixHtml(v) {
+  // 儲存失敗重繪時 v 是表單攤平的 mix_* 欄位（Antigravity 驗證 #439 P2）：照原輸入帶回，不清空
+  const m = v.mix || Object.fromEntries(KLLedger.MIX_KEYS.map(k => [k, v["mix_" + k]]).filter(([, x]) => x != null && String(x).trim() !== "")), has = KLLedger.MIX_KEYS.some(k => m[k] != null);
+  return `<details class="wide lgmix" ${has ? "open" : ""}><summary>配息組成（選填，ETF 配息看收益分配通知書）</summary>
+    <div class="lgmix-grid">${KLLedger.MIX_KEYS.map(k => `<label>${KLLedger.MIX_LABEL[k]}<input name="mix_${k}" inputmode="decimal" value="${esc(m[k] ?? "")}"></label>`).join("")}</div>
+    <p class="note"><button type="button" class="btn sm" data-lg="mixfill">依投信公告比例帶入</button> <span class="lgmix-msg" role="status"></span></p>
+    <p class="note">只填有的項目；合計不能超過金額，沒填的部分算「其他」。不填就照整筆配息估補充保費（ETF 會高估）。公告比例是投信事先公布的預估，實際以收益分配通知書為準。</p></details>`;
+}
+// 公告比例（learner/divmix.js＋data/etf-divmix.json）用到時才載入
+function lgDivMixReady() {
+  if (typeof KLDivMix !== "undefined") return KLDivMix.load();
+  return (W.lgDmP ||= new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "divmix.js"; sc.onload = ok; sc.onerror = () => no(new Error("divmix.js 載入失敗")); document.body.appendChild(sc); }).then(() => KLDivMix.load()).catch(e => { W.lgDmP = null; throw e; }));
 }
 // 表單 → 交易（空白的數字欄位不帶，讓引擎估算費用；市場由代號判斷，沒有代號的交易用選的市場）
 function lgFromForm(form, F) {
   const fd = new FormData(form), type = fd.get("type"), o = { type, date: fd.get("date"), note: String(fd.get("note") || "").trim(), source: "manual" };
   for (const k of LG_FIELDS[type]) { if (k === "dayTrade") { o.dayTrade = fd.get("dayTrade") === "on"; continue; } const s = String(fd.get(k) ?? "").trim(); if (!s) continue; o[k] = k === "symbol" ? s.toUpperCase() : k === "ref" ? s : Number(s.replace(/,/g, "")); }
+  if (type === "dividend") { const mx = {}; for (const k of KLLedger.MIX_KEYS) { const s = String(fd.get("mix_" + k) ?? "").trim(); if (s) mx[k] = Number(s.replace(/,/g, "")); } if (Object.keys(mx).length) o.mix = mx; }
   const m = o.symbol ? lgMkt(o.symbol) : fd.get("market") === "us" ? "us" : "tw";
   o.market = m; o.currency = m === "us" ? "USD" : m === "tw" ? "TWD" : null;
   if (F.orig?.feeEstimated || F.orig?.feeEst || F.orig?.taxEst) {
@@ -718,6 +734,11 @@ document.addEventListener("click", async e => {
   if (a === "hsrcLedger") { W.hsrcLegacy = false; if (typeof holdSrcApply === "function") holdSrcApply(); renderList(); return; }
   if (a === "range") { L.pfRange = b.dataset.v; renderList(); return; }
   if (a === "mkt") { L.mkt = b.dataset.v; renderList(); return; }
+  if (a === "mixfill") { const f = b.closest("form"), msg = f?.querySelector(".lgmix-msg"), say = t => { if (msg) msg.textContent = t; };
+    const amt = Number(String(f?.amount?.value || "").replace(/,/g, "")), sym = String(f?.symbol?.value || "").trim().toUpperCase(), date = f?.date?.value;
+    if (!sym || !(amt > 0)) return say("先填代號和配息金額"); say("讀取公告…");
+    lgDivMixReady().then(() => { const h = KLDivMix.hint(sym, date); if (!h) return say(`沒有找到 ${sym} 這次配息的公告組成，請照通知書手動填`); const m = KLDivMix.split(amt, h.ratios);
+      for (const k of KLLedger.MIX_KEYS) { const el = f.elements["mix_" + k]; if (el) el.value = m[k] ? m[k] : ""; } say(h.label); }, e => say(`⚠︎ ${e.message}`)); return; }
   if (a === "pfreload") { W.fresh = Date.now() + 15000; pfExpire(); renderList(); return; }
   if (a === "mgadd") { L.mgForm = { v: {} }; renderList(); return; }
   if (a === "mgclose") { L.mgForm = null; renderList(); return; }
