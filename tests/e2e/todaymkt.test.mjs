@@ -223,7 +223,7 @@ test("網址：#daily（原本的）和 #today（別名）都打開今日市場�
   for (const h of ["daily", "today"]) {
     const { ctx, p, errs } = await open(B, S.url, `index.html#${h}`, { width: 390, touch: true });
     const f = await watchFrame(p);
-    assert.equal(await p.evaluate(() => CUR_TAB), "intel", h);
+    assert.deepEqual(await p.evaluate(() => [CUR_TAB, CUR_SUB]), ["market", "today"], h);
     await f.waitForFunction(() => W.lt === "today"); assert.match(await f.textContent("#lx"), /今日市場/);
     await ctx.close(); assert.deepEqual(errs, []);
   }

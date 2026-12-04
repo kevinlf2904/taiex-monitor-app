@@ -35,7 +35,7 @@ try { const ls = localStorage; let st = JSON.parse(ls.getItem("kline:style") || 
 }
 .top-tools { display: flex; align-items: center; gap: 8px; }
 /* 看盤頁的圖表放大時（iframe 固定成螢幕大小），首頁的頂部列、分頁列、浮動按鈕先藏起來：iPad Safari 會把頂部列的毛玻璃畫在 iframe 上面 */
-html:is(:has(iframe[data-prev-style]), :has(.chart-fullscreen)) :is(.top, .wtabs, .tabs, #navBackFab, .chat-fab, #toTop) { visibility: hidden !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html:is(:has(iframe[data-prev-style]), :has(.chart-fullscreen)) :is(.top, .subnav, .wtabs, .tabs, #navBackFab, .chat-fab, #toTop) { visibility: hidden !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html:is(:has(iframe[data-prev-style]), :has(.chart-fullscreen)) body::before { display: none; }
 /* 狀態列底下固定一條底色，標題列捲走之後內容也不會疊在時間、電量上 */
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 60; pointer-events: none; }
@@ -78,23 +78,25 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 @media (max-width: 640px) { html.fab-quiet :is(#toTop, .chat-fab) { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
 .tabs { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px; overflow-x: auto; max-width: 100%; }
 .tabs button {
-  border: 0; background: transparent; padding: 5px 12px; border-radius: 3px; cursor: pointer;
-  font-size: 14px; color: var(--muted); white-space: nowrap;
+  position: relative; border: 0; background: transparent; padding: 5px 11px; border-radius: 3px; cursor: pointer;
+  font-size: 14px; font-weight: 500; color: var(--muted); white-space: nowrap;
 }
+.tabs button:focus-visible, .subnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tabs svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 640px) {
-  /* 手機：主選單移到畫面底部，像一般 App */
+  /* 手機：五區主選單固定於畫面底部，單指可達 */
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); justify-content: space-around; max-width: none; overflow: visible; }
-  .tabs button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; font-size: 11px; flex: 1; border-radius: 4px; }
+  .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; min-height: 48px; font-size: 11px; flex: 1; border-radius: 4px; }
   .tabs svg { display: block; }
   .tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
-  body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .tabs button[aria-selected="true"]::after { inset: 0 10px auto; border-block-start: 2px solid var(--accent); border-block-end: 0; }
+  body { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
   .top { position: static; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); } /* 手機頂部不固定（主選單已置底）；有 backdrop-filter 的祖先會讓底部選單的 fixed 定位失效 */
   .top-inner { padding: 8px 16px; }
   .seg { max-width: 100%; overflow-x: auto; }
   .seg button { white-space: nowrap; padding: 6px 10px; font-size: 13px; }
   .brand p { display: none; }
-  /* 手機標題列只留一行：品牌在左，進度與深淺色切換在右 */
+  /* 手機標題列只留一行：品牌在左，搜尋／指數／設定在右 */
   .top-inner { flex-wrap: nowrap; }
   #progChip .pt { display: none; }
   #progChip .prog-bar { width: 36px; }
@@ -103,13 +105,33 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .chat-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .chat-fab svg { width: 24px; height: 24px; }
 }
-/* K線學堂次導覽、社群入口（社群帳號還沒開，先藏著） */
-.subnav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 12px; margin: 0 0 4px; border-bottom: 1px solid var(--line); }
+/* 五區一致的二級導覽列（平板與桌面黏在頂部列下方，手機黏於視窗頂端） */
+.subnav {
+  position: sticky; top: var(--top-h, 57px); z-index: 9;
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: inline proximity;
+  padding: 6px 0; margin: -12px 0 12px; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
 .subnav::-webkit-scrollbar { display: none; }
-.subnav button { flex: none; border: 0; background: none; color: var(--muted); font: 500 14px var(--font-body); padding: 7px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-.subnav button[aria-selected="true"] { color: var(--ink); background: var(--surface-2); }
+.subnav button {
+  position: relative; flex: none; scroll-snap-align: start; border: 0; background: none;
+  color: var(--muted); font: 500 14px var(--font-body); padding: 7px 12px; min-height: 36px;
+  border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.subnav button:hover { color: var(--ink); }
+.subnav button[aria-selected="true"] { color: var(--ink); }
+.subnav button[aria-selected="true"]::after {
+  content: ""; position: absolute; inset: auto 8px 0; border-block-end: 2px solid var(--gold, var(--accent));
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .subnav button { min-height: 44px; padding: 8px 12px; }
+}
+@media (max-width: 640px) {
+  .subnav { top: 0; margin: -16px -16px 10px; padding: max(4px, env(safe-area-inset-top, 0px)) 12px 4px; }
+}
 .social-btn { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font-body); color: var(--muted); white-space: nowrap; } .social-btn a { border-radius: 6px; background: var(--surface-2); color: var(--ink); padding: 5px 10px; text-decoration: none; }
-/* 看盤的分頁列：往下捲過看盤自己的分頁列後，固定在標題列下方（看盤在 iframe 裡，sticky 沒有作用，所以由這一頁畫） */
+/* 舊看盤捲動固定副本（IA-B 改由外層 .subnav 承擔，保留樣式以相容舊模式） */
 .wtabs { position: fixed; left: 0; right: 0; z-index: 9; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 6px 12px; background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 16px -12px rgba(0, 0, 0, .6); transition: opacity .18s, transform .18s; }
 .wtabs::-webkit-scrollbar { display: none; } .wtabs.edge { padding-top: max(6px, env(safe-area-inset-top, 0px)); } .wtabs.off { opacity: 0; transform: translateY(-8px); pointer-events: none; }
@@ -120,7 +142,11 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 @media (max-width: 640px) {
   #view-watch { margin: 0 -16px; }
 }
-.tabs button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tabs button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tabs button[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 8px 0; border-block-end: 2px solid var(--gold, var(--accent)); }
+@media (max-width: 640px) {
+  .tabs button[aria-selected="true"]::after { inset: 0 10px auto; border-block-start: 2px solid var(--accent); border-block-end: 0; }
+}
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 3px;
   border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); background: var(--surface);
@@ -647,18 +673,28 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <a class="bl-pro" href="pro.html" title="公開測試版 (Beta)">Beta</a>
     </div>
     <nav class="tabs" role="tablist" aria-label="主要區塊">
-      <button role="tab" data-tab="intel" id="tab-btn-intel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/></svg><span>情報局</span></button>
-      <button role="tab" data-tab="watch" id="tab-btn-watch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg><span>看盤</span></button>
-      <button role="tab" data-tab="school" id="tab-btn-school"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H4zM20 5h-4a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h4z"/></svg><span>K線學堂</span></button>
-      <button role="tab" data-tab="savings" id="tab-btn-savings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16v-4M10 16V9M14 16v-6M18 16V6"/></svg><span>存股</span></button>
+      <button type="button" role="tab" data-tab="market" id="tab-btn-market" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/></svg><span>市場</span></button>
+      <button type="button" role="tab" data-tab="watch" id="tab-btn-watch" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg><span>看盤</span></button>
+      <button type="button" role="tab" data-tab="research" id="tab-btn-research" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/></svg><span>研究</span></button>
+      <button type="button" role="tab" data-tab="asset" id="tab-btn-asset" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16v-4M10 16V9M14 16v-6M18 16V6"/></svg><span>資產</span></button>
+      <button type="button" role="tab" data-tab="school" id="tab-btn-school" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H4zM20 5h-4a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h4z"/></svg><span>學堂</span></button>
     </nav>
     <span class="social-btn" id="socialBtn" hidden></span>
-    <div class="top-tools"><button class="gs-top" id="gsTop" type="button" aria-label="搜尋台美股（按 / 鍵）" title="搜尋台美股（按 / 鍵）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>搜尋台美股</span><kbd>/</kbd></button><button class="chip mkt-chip" id="mktChip" type="button" hidden title="加權指數（證交所即時報價），點一下看加權指數走勢與 K 線"></button><span class="chip" id="progChip">已完成 0 / 62 課</span><button class="theme-btn" id="settingsBtn" type="button" aria-label="統一設定" aria-haspopup="dialog" title="統一設定（深淺色、版面風格、大按鈕、字體、同步與推播）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+    <div class="top-tools"><button class="gs-top" id="gsTop" type="button" aria-label="搜尋台美股（按 / 鍵）" title="搜尋台美股（按 / 鍵）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>搜尋台美股</span><kbd>/</kbd></button><button class="chip mkt-chip" id="mktChip" type="button" hidden title="加權指數（證交所即時報價），點一下看加權指數走勢與 K 線"></button><span class="chip" id="progChip" hidden>已完成 0 / 62 課</span><button class="theme-btn" id="settingsBtn" type="button" aria-label="統一設定" aria-haspopup="dialog" title="統一設定（深淺色、版面風格、大按鈕、字體、同步與推播）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
   </div>
 </header>
 
 <main>
-  <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（手機版預設收合，點擊切換展開） -->
+  <!-- 五區一致的二級導覽列（市場／看盤／研究／資產共用 #zoneNav；學堂使用 #schoolNav） -->
+  <nav class="subnav" id="zoneNav" role="tablist" aria-label="市場子分類">
+    <button type="button" role="tab" data-zsub="today" aria-selected="true">今日市場</button>
+    <button type="button" role="tab" data-zsub="tw" aria-selected="false">台股大盤</button>
+    <button type="button" role="tab" data-zsub="global" aria-selected="false">國際總經</button>
+    <button type="button" role="tab" data-zsub="flow" aria-selected="false">資金籌碼</button>
+    <button type="button" role="tab" data-zsub="official" aria-selected="false">官方公告</button>
+  </nav>
+  <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw">畫線練習</button></nav>
+  <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機版預設收合） -->
   <section class="hero" id="hero" aria-label="KLineLab K線情報局">
     <div class="hero-bar" id="heroBar" role="button" tabindex="0" aria-expanded="false" aria-controls="heroCollapse" aria-label="切換首頁簡介">
       <div class="hero-bar-title">
@@ -676,7 +712,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
         <p class="hero-k">KLineLab・K線情報局</p>
         <h2 class="hero-h">把台美股公開資料，<br>整理成看得懂的研究工具。</h2>
         <p class="hero-p">SEC 13F 機構持股、美國國會議員與台灣政治人物申報、台股內部人與供應鏈題材，加上 K 線型態與歷史回測。資料來自政府公開資料與市場行情（部分報價可能延遲），由程式整理計算，只供研究學習，不是投資建議。</p>
-        <div class="hero-cta"><button type="button" class="hero-btn pri" data-hero-go="intel">進入情報局 →</button><a class="hero-btn" href="pro.html">公開測試版 (Beta)・收更新通知</a></div>
+        <div class="hero-cta"><button type="button" class="hero-btn pri" data-hero-go="market">開始看市場 →</button><a class="hero-btn" href="pro.html">公開測試版 (Beta)・收更新通知</a></div>
       </div>
         <div class="hero-viz" aria-hidden="true"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="hvg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#a1a1aa" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".9"/></linearGradient></defs>
           <path d="M0 132 L40 124 L80 128 L120 112 L160 116 L200 100 L240 96" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4"/>
@@ -687,10 +723,8 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       </div>
     </div>
   </section>
-  <!-- K線學堂的次導覽：課程、判讀、練習都收在這裡 -->
-  <nav class="subnav" id="schoolNav" role="tablist" aria-label="K線學堂" hidden><button role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button role="tab" data-tab="challenge" id="tab-btn-challenge">判讀挑戰</button><button role="tab" data-tab="quiz" id="tab-btn-quiz">觀念測驗</button><button role="tab" data-tab="draw" id="tab-btn-draw">畫線練習</button></nav>
   <!-- 課程 -->
-  <section id="view-learn" class="learn" role="tabpanel">
+  <section id="view-learn" class="learn" role="tabpanel" hidden>
     <div class="lesson-side"><input type="search" id="lessonSearch" class="lsearch" placeholder="搜尋課程（例：背離、KD、頭肩）" aria-label="搜尋課程" autocomplete="off"><nav class="lesson-list" id="lessonList" aria-label="課程目錄"></nav></div>
     <article class="lesson" id="lesson">
       <details class="ctable" id="courseTable"><summary>技術分析課程表（初級班・中級班・高級班）</summary><div id="courseTableBox"></div></details>
@@ -955,8 +989,8 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
   </section>
 
   <!-- 測驗 -->
-  <!-- 看盤：獨立頁面 watch.html，嵌在這裡（第一次切到這個分頁才載入） -->
-  <section id="view-watch" role="tabpanel" hidden>
+  <!-- 市場／看盤／研究／資產共用獨立頁面 watch.html（依 ia=b 四區模式切換） -->
+  <section id="view-watch" role="tabpanel">
     <iframe id="watchFrame" class="watch-frame" title="K線看盤" allow="clipboard-write" scrolling="no"></iframe>
     <nav class="wtabs" id="watchTabs" aria-label="看盤分頁（捲動時固定）" hidden></nav>
   </section>
@@ -4861,14 +4895,14 @@ const CHAT_SYS = `你是「KLineLab K線情報局」裡的技術分析助教，�
 - 回答控制在 300 字以內，必要時用條列，不要用表格。
 - 不提供個股買賣建議、目標價或明牌，也不保證結果；被問到時說明技術分析的限制，並把問題轉成「該怎麼判讀」。
 - 不知道或畫面上沒有的資訊就直說，不要捏造數字。`;
-const TAB_NAMES = { intel: "情報局", watch: "看盤", learn: "課程", lab: "圖表實驗室", challenge: "判讀挑戰", shot: "AI 截圖診斷", savings: "存股模擬", quiz: "觀念測驗", draw: "畫線練習" };
+const TAB_NAMES = { market: "市場", intel: "市場", watch: "看盤", research: "研究", asset: "資產", learn: "課程", lab: "圖表實驗室", challenge: "判讀挑戰", shot: "AI 截圖診斷", savings: "存股規劃", quiz: "觀念測驗", draw: "畫線練習" };
 const PROVIDER_NAMES = { gemini: "Gemini（Google）", claude: "Claude" };
 const chat = { provider: undefined, msgs: (() => { try { return JSON.parse(sessionStorage.getItem("chatMsgs") || "[]"); } catch { return []; } })(), busy: false, ctl: null };
 const curTab = () => CUR_TAB;
 const strip = el => (el ? el.innerText.replace(/\n{2,}/g, "\n").trim() : "");
 const lastReadout = (D, I) => D && I ? readout(D, I, D.length - 1).map(x => `${x.k}：${x.t}${x.x ? `（${x.x}）` : ""}`).join("\n") : "";
 function chatContext() {
-  const t = curTab(), out = [`使用者目前在「${TAB_NAMES[t]}」頁籤。`];
+  const t = curTab(), out = [`使用者目前在「${TAB_NAMES[t] || t}」頁籤。`];
   if (t === "learn") {
     const L = LESSONS[lessonIdx];
     out.push(`正在看第 ${lessonIdx + 1} 課「${L.title}」（${L.group}）。`, `課文摘要：${strip($("#lessonBody")).slice(0, 1800)}`, `重點：${L.keys.join("；")}`);
@@ -4878,9 +4912,9 @@ function chatContext() {
   } else if (t === "savings") {
     let txt = ""; try { const d = $("#savingsFrame").contentDocument; txt = [d.getElementById("ledger-lead"), d.getElementById("kpis"), d.getElementById("ledger"), d.getElementById("verdict")].filter(Boolean).map(x => x.innerText.replace(/\s+/g, " ")).join("\n"); } catch {}
     out.push("使用者正在用「存股與槓桿模擬器」比較定期定額、核心衛星、借錢槓桿三種長期投資做法。年化報酬是使用者自己填的假設，不是預測；回答時說明複利、成本、追繳風險等觀念，不要推薦特定標的。", txt ? `畫面摘要：${txt.slice(0, 1800)}` : "");
-  } else if (t === "watch") {
+  } else if (t === "watch" || t === "market" || t === "research" || t === "asset") {
     let txt = ""; try { const w = $("#watchFrame").contentWindow, d = w.document; txt = [d.getElementById("secQuote"), w.W?.dtab === "tech" ? d.getElementById("secAna") : w.W?.dtab === "chips" ? d.getElementById("secChips") : w.W?.dtab === "fund" ? d.getElementById("secFund") : null].filter(x => x && x.offsetParent).map(x => x.innerText.replace(/\s+/g, " ").slice(0, 1500)).join("\n"); } catch {}
-    out.push("使用者正在用「看盤」看即時報價、分時、K 線與技術判讀。回答時用技術分析觀念解釋畫面，不要給買賣建議。", txt ? `畫面摘要：${txt}` : "");
+    out.push(`使用者正在「${TAB_NAMES[t] || t}」區塊瀏覽行情、研究或資產資訊。回答時用客觀數據與技術分析觀念解釋畫面，不要給買賣建議。`, txt ? `畫面摘要：${txt}` : "");
   } else if (t === "challenge") {
     out.push("使用者正在做判讀挑戰（看圖猜之後漲跌）。不要直接說出答案，請引導他從趨勢、均線、指標、量能去判斷。", `畫面：${strip($("#view-challenge")).slice(0, 900)}`);
   } else if (t === "shot") {
@@ -4975,55 +5009,244 @@ $("#chatInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.s
 $("#chatSugg").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (b) chatAsk(b.dataset.q); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#chatPanel").hidden) chatOpen(false); });
 
-/* ================= 頁籤 ================= */
-const TABS = ["intel", "watch", "learn", "lab", "challenge", "shot", "savings", "quiz", "draw"];
-// 情報局和看盤共用同一個看盤 iframe（mode=intel／watch 切換分頁組）；K線學堂是課程、判讀、練習的次導覽
-const SCHOOL = ["learn", "shot", "lab", "challenge", "quiz", "draw"], INTEL_RE = /^(intel|daily|today|monitor|radar|earnings|congress|supply|podcast)(\/[\w./-]*)?$/i;
-let CUR_TAB = "learn", INTEL_ROUTE = "";
+/* ================= 五區頁籤與舊路由相容（IA-B Phase 2） ================= */
+const SCHOOL = ["learn", "shot", "lab", "challenge", "quiz", "draw"];
+const VIEWS = ["watch", "savings", ...SCHOOL];
+const ZONES = {
+  market: {
+    label: "市場", def: "today",
+    items: [
+      { id: "today", label: "今日市場" },
+      { id: "tw", label: "台股大盤" },
+      { id: "global", label: "國際總經" },
+      { id: "flow", label: "資金籌碼" },
+      { id: "official", label: "官方公告" },
+    ],
+  },
+  watch: {
+    label: "看盤", def: "list",
+    items: [
+      { id: "list", label: "自選" },
+      { id: "monitor", label: "盤中監控" },
+      { id: "rank", label: "熱門排行" },
+      { id: "etf", label: "ETF" },
+      { id: "tools", label: "盯盤工具" },
+    ],
+  },
+  research: {
+    label: "研究", def: "screen",
+    items: [
+      { id: "screen", label: "選股" },
+      { id: "earnings", label: "財報" },
+      { id: "supply", label: "供應鏈" },
+      { id: "congress", label: "大戶國會" },
+      { id: "podcast", label: "財經節目" },
+    ],
+  },
+  asset: {
+    label: "資產", def: "overview",
+    items: [
+      { id: "overview", label: "總覽與持股" },
+      { id: "risk", label: "績效與風控" },
+      { id: "dividend", label: "股利與稅務" },
+      { id: "journal", label: "交易與論點" },
+      { id: "savings", label: "存股規劃" },
+    ],
+  },
+  school: {
+    label: "學堂", def: "learn",
+    items: [
+      { id: "learn", label: "課程" },
+      { id: "shot", label: "AI 截圖診斷" },
+      { id: "lab", label: "圖表實驗室" },
+      { id: "challenge", label: "判讀挑戰" },
+      { id: "quiz", label: "觀念測驗" },
+      { id: "draw", label: "畫線練習" },
+    ],
+  },
+};
+const ZONE_KEYS = ["market", "watch", "research", "asset", "school"];
+const navSubs = () => { const v = store.get("nav:v1:subs", null); return v && typeof v === "object" ? v : {}; };
+const subMem = z => {
+  const s = navSubs()[z];
+  if (s && ZONES[z]?.items.some(x => x.id === s)) return s;
+  if (z === "school") { const leg = store.get("schoolTab", "learn"); if (SCHOOL.includes(leg)) return leg; }
+  return ZONES[z]?.def || "today";
+};
+// 既有使用者未寫入 kline:nav:v1:* 前，依舊鍵（kline:tab、kline:watch:lt*）無損映射，不清除也不覆寫舊鍵
+function resolveLegacyPref(oldTab) {
+  if (SCHOOL.includes(oldTab)) return oldTab;
+  if (oldTab === "school") return store.get("schoolTab", "learn") || "learn";
+  if (oldTab === "savings") return "asset/savings";
+  if (oldTab === "intel") {
+    const lt = store.get("watch:lt:intel", "today");
+    return { today: "market/today", money: "market/flow", mon: "watch/monitor", earn: "research/earnings", ind: "research/supply", cong: "research/congress", pod: "research/podcast" }[lt] || "market/today";
+  }
+  if (oldTab === "watch") {
+    const lt = store.get("watch:lt", "watch");
+    if (lt === "mkt") {
+      const r = store.get("watch:mkReg", "tw");
+      return r === "off" ? "market/official" : ["us", "gl", "macro", "news", "poly"].includes(r) ? "market/global" : "market/tw";
+    }
+    if (lt === "screen") return "research/screen";
+    if (lt === "hold") return ["risk", "macro"].includes(store.get("watch:hv", "pnl")) ? "asset/risk" : "asset/overview";
+    if (lt === "mon") return "watch/monitor";
+    if (["rank", "tw", "us", "after"].includes(lt)) return "watch/rank";
+    if (lt === "etf") return "watch/etf";
+    if (lt === "tools") return "watch/tools";
+    return "watch/list";
+  }
+  return "market/today";
+}
+function resolveSavedRoute() {
+  const z = store.get("nav:v1:zone", null);
+  if (z && ZONES[z]) { const s = subMem(z); return z === "school" ? s : `${z}/${s}`; }
+  const oldTab = store.get("tab", null);
+  return oldTab != null ? resolveLegacyPref(oldTab) : "market/today"; // 新訪客預設進入「市場 → 今日市場」
+}
+function resolveRoute(raw) {
+  const clean = String(raw || "").replace(/^#/, "").trim();
+  if (!clean) return null;
+  const parts = clean.split("/"), a = parts[0].toLowerCase(), b = (parts[1] || "").toLowerCase(), tail = parts.slice(2).join("/");
+  // 新五區標準路由：#market/*、#watch/*、#research/*、#asset/*、#school/*
+  if (ZONES[a]) {
+    if (a === "school") {
+      const sub = !b ? subMem("school") : b === "practice" ? "challenge" : SCHOOL.includes(b) ? b : subMem("school");
+      return { zone: "school", sub, hash: sub };
+    }
+    const sub = b && ZONES[a].items.some(x => x.id === b) ? b : subMem(a);
+    const watchRoute = b ? clean : `${a}/${sub}`;
+    return { zone: a, sub, watchRoute: sub === "savings" ? "" : watchRoute, hash: b ? clean : `${a}/${sub}` };
+  }
+  // 舊路由完整相容別名
+  if (a === "intel") return { zone: "market", sub: "today", watchRoute: "market/today", hash: "market/today" };
+  if (a === "daily" || a === "today") return { zone: "market", sub: "today", watchRoute: clean, hash: "daily" };
+  if (a === "monitor") return { zone: "watch", sub: "monitor", watchRoute: clean, hash: clean };
+  if (a === "radar") {
+    if (b === "today") return { zone: "market", sub: "today", watchRoute: "radar/today", hash: "radar/today" };
+    return { zone: "market", sub: "flow", watchRoute: clean, hash: clean };
+  }
+  if (a === "earnings" || a === "supply" || a === "congress" || a === "podcast") return { zone: "research", sub: a, watchRoute: clean, hash: clean };
+  if (a === "savings") return { zone: "asset", sub: "savings", watchRoute: "", hash: "asset/savings" };
+  if (SCHOOL.includes(a)) return { zone: "school", sub: a, hash: a };
+  return null;
+}
+let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUED = null;
+const curView = () => (CUR_ZONE === "school" ? CUR_SUB : CUR_SUB === "savings" ? "savings" : "watch");
 const inited = {};
+$("#watchFrame")?.addEventListener("load", () => {
+  WATCH_READY = true;
+  if (WATCH_QUEUED) { const m = WATCH_QUEUED; WATCH_QUEUED = null; try { $("#watchFrame").contentWindow.postMessage(m, location.origin); } catch {} }
+});
 // 存股模擬器回報自己的高度，外框跟著調整（不用在 iframe 裡另外捲動）
 addEventListener("message", e => { const f = $("#savingsFrame"); if (f && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height") f.style.height = Math.max(400, Math.min(20000, +e.data.h || 0)) + "px"; });
-function switchTab(t) {
-  t = String(t || ""); if (INTEL_RE.test(t)) { INTEL_ROUTE = /^intel$/i.test(t) ? "" : t; t = "intel"; } else INTEL_ROUTE = "";
-  if (t === "school") t = store.get("schoolTab", "learn");
-  if (!TABS.includes(t)) t = "learn";
-  const view = t === "intel" ? "watch" : t, prevFrameMode = CUR_TAB === "intel" ? "intel" : "watch"; CUR_TAB = t;
-  $("#hero").hidden = t !== "intel" || !!store.get("heroHide", false); // 情報局的介紹只在情報局顯示：點 K線學堂、看盤、存股，第一個畫面就是那一頁的內容
-  TABS.filter(x => x !== "intel").forEach(x => { $("#view-" + x).hidden = x !== view; });
-  [["intel", t === "intel"], ["watch", t === "watch"], ["school", SCHOOL.includes(t)], ["savings", t === "savings"]].forEach(([k, on]) => $("#tab-btn-" + k).setAttribute("aria-selected", on));
-  SCHOOL.forEach(x => $("#tab-btn-" + x).setAttribute("aria-selected", x === t)); $("#schoolNav").hidden = !SCHOOL.includes(t);
-  $("#progChip").hidden = !SCHOOL.includes(t); // 課堂進度只在 K線學堂顯示，不佔其他區塊頂部空間
-  if (SCHOOL.includes(t)) store.set("schoolTab", t);
-  if (view === "watch" && inited.watch) { try { $("#watchFrame").contentWindow.postMessage({ type: "watch-mode", mode: t === "intel" ? "intel" : "watch", route: INTEL_ROUTE }, location.origin); } catch {} }
-  store.set("tab", t);
+function renderZoneNav() {
+  const nav = $("#zoneNav"), z = ZONES[CUR_ZONE];
+  if (!nav || !z || CUR_ZONE === "school") return;
+  nav.setAttribute("aria-label", `${z.label}子分類`);
+  if (nav.dataset.zone !== CUR_ZONE) {
+    nav.dataset.zone = CUR_ZONE;
+    nav.innerHTML = z.items.map(it => `<button type="button" role="tab" data-zsub="${it.id}" aria-selected="${it.id === CUR_SUB}">${esc(it.label)}</button>`).join("");
+  } else {
+    nav.querySelectorAll("[data-zsub]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.zsub === CUR_SUB)));
+  }
+  const act = nav.querySelector('[aria-selected="true"]');
+  if (act && typeof act.scrollIntoView === "function") try { act.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch { act.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+}
+function updateNavChrome() {
+  const view = curView();
+  $("#hero").hidden = !(CUR_ZONE === "market" && CUR_SUB === "today") || !!store.get("heroHide", false);
+  VIEWS.forEach(x => { $("#view-" + x).hidden = x !== view; });
+  ZONE_KEYS.forEach(k => $("#tab-btn-" + k)?.setAttribute("aria-selected", String(k === CUR_ZONE)));
+  if (CUR_ZONE === "school") {
+    $("#zoneNav").hidden = true;
+    $("#schoolNav").hidden = false;
+    SCHOOL.forEach(x => $("#tab-btn-" + x)?.setAttribute("aria-selected", String(x === CUR_SUB)));
+  } else {
+    $("#schoolNav").hidden = true;
+    $("#zoneNav").hidden = false;
+    renderZoneNav();
+  }
+  $("#progChip").hidden = CUR_ZONE !== "school"; // 課堂進度只在學堂顯示，不佔其他區塊頂部空間
+}
+function saveNavPref(zone, sub) {
+  store.set("nav:v1:zone", zone);
+  const subs = navSubs();
+  if (subs[zone] !== sub) { subs[zone] = sub; store.set("nav:v1:subs", subs); }
+  if (zone === "school") store.set("schoolTab", sub);
+}
+function switchTab(t, opts = {}) {
+  const r = resolveRoute(t) || { zone: "market", sub: "today", watchRoute: "market/today", hash: "market/today" };
+  CUR_ZONE = r.zone; CUR_SUB = r.sub; CUR_ROUTE = r.hash || (r.zone === "school" ? r.sub : `${r.zone}/${r.sub}`);
+  CUR_TAB = r.zone === "school" ? r.sub : r.sub === "savings" ? "savings" : r.zone;
+  const view = curView();
+  updateNavChrome();
+  if (view === "watch" && inited.watch && !opts.fromFrame) {
+    const msg = { type: "watch-mode", mode: CUR_ZONE, route: r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`, seq: ++WATCH_SEQ };
+    if (WATCH_READY) try { $("#watchFrame").contentWindow.postMessage(msg, location.origin); } catch {}
+    else WATCH_QUEUED = msg;
+  }
+  if (opts.save !== false) saveNavPref(CUR_ZONE, CUR_SUB);
   if (!$("#chatPanel").hidden) chatRender();
   if (!inited[view]) {
     inited[view] = true;
-    if (t === "lab") { labData(); labDraw(); }
-    if (t === "challenge") { chalScore(); chalNew(); }
-    if (t === "quiz") quizStart();
-    if (t === "draw") drNew();
-    if (view === "watch") { $("#watchFrame").src = `watch.html?embed=1&mode=${t === "intel" ? "intel" : "watch"}&theme=` + (document.documentElement.dataset.theme || "dark") + (GS_PENDING ? "&gs=1" : "") + (WATCH_PENDING ? "#" + WATCH_PENDING : INTEL_ROUTE ? "#" + INTEL_ROUTE : ""); GS_PENDING = false; WATCH_PENDING = null; }
-    if (t === "savings") $("#savingsFrame").src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + (SAV_PENDING ? "&" + SAV_PENDING : "");
-    if (t === "shot") makeSampleShot().then(s => { if (!shot.img && !REAL.cur) shotLoad(s.blob, s); }); // 已經載入真實個股（例如從看盤頁帶過來）就不蓋掉
+    if (CUR_SUB === "lab") { labData(); labDraw(); }
+    if (CUR_SUB === "challenge") { chalScore(); chalNew(); }
+    if (CUR_SUB === "quiz") quizStart();
+    if (CUR_SUB === "draw") drNew();
+    if (view === "watch") {
+      const seq = ++WATCH_SEQ;
+      const h = WATCH_PENDING ? "#" + WATCH_PENDING : "#" + (r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`);
+      $("#watchFrame").src = `watch.html?embed=1&ia=b&mode=${CUR_ZONE}&seq=${seq}&theme=` + (document.documentElement.dataset.theme || "dark") + (GS_PENDING ? "&gs=1" : "") + h;
+      GS_PENDING = false; WATCH_PENDING = null;
+    }
+    if (view === "savings") $("#savingsFrame").src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + (SAV_PENDING ? "&" + SAV_PENDING : "");
+    if (CUR_SUB === "shot") makeSampleShot().then(s => { if (!shot.img && !REAL.cur) shotLoad(s.blob, s); }); // 已經載入真實個股（例如從看盤頁帶過來）就不蓋掉
   }
-  window.scrollTo({ top: 0 });
+  if (!opts.keepScroll) window.scrollTo({ top: 0 });
 }
+// 讓黏性二級導覽列永遠貼齊頂部列底緣（桌面／平板 57px，手機 0px）
+{
+  const hd = $(".top");
+  const syncTopH = () => {
+    if (!hd) return;
+    const h = /sticky|fixed/.test(getComputedStyle(hd).position) ? Math.round(hd.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty("--top-h", h + "px");
+  };
+  syncTopH();
+  if (hd && typeof ResizeObserver !== "undefined") new ResizeObserver(syncTopH).observe(hd);
+  addEventListener("resize", syncTopH);
+}
+// 鍵盤左右方向鍵／Home／End 在分頁列移動焦點（Enter／Space 確認切換，避免滑過即載入 iframe）
+function bindTablistKbd(el) {
+  el?.addEventListener("keydown", e => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const tabs = [...el.querySelectorAll('[role="tab"]:not([hidden])')];
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0 || !tabs.length) return;
+    e.preventDefault();
+    const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus();
+  });
+}
+bindTablistKbd($(".tabs")); bindTablistKbd($("#zoneNav")); bindTablistKbd($("#schoolNav"));
+
 // 上一頁：換分頁也進瀏覽器的上一頁紀錄（例如從看盤按「判讀」再返回，會回到原本那一檔、原本的位置）。
 // 看盤裡的畫面（個股、題材、盤後…）由 watch.html 自己記；這裡只記分頁與外層頁面的捲動位置。
 const PNAV = { y: 0, yt: 0, wd: 0, ready: false };
 function pnavFlush() { clearTimeout(PNAV.yt); PNAV.yt = 0; const st = history.state; if (st?.tab && st.y !== PNAV.y) try { history.replaceState({ ...st, y: PNAV.y }, "", location.href); } catch {} }
 function pnavBackUi() {
-  // 看盤、情報局裡面自己有「← 返回」（個股頁標題旁、各子頁上方），外層不再疊一顆浮動的返回
-  const on = (history.state?.d || 0) > 0 && CUR_TAB !== "watch" && CUR_TAB !== "intel";
+  // 市場／看盤／研究／資產（除存股外）由 watch.html 內層提供「← 返回」，外層不再疊一顆返回鈕
+  const on = (history.state?.d || 0) > 0 && curView() !== "watch";
   const top = $(".top-inner"); let b = $("#navBackFab");
   if (!b && on && top) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.textContent = "‹ 返回"; b.setAttribute("aria-label", "回上一頁"); b.addEventListener("click", () => history.back()); top.prepend(b); }
   if (b) b.hidden = !on;
   top?.classList.toggle("navback-on", on); // 手機：返回出現時品牌文字收起來讓位（見 CSS）
 }
 const goTab = t => {
-  const same = history.state?.tab === t; if (!same && PNAV.ready) pnavFlush(); switchTab(t); t = CUR_TAB === "intel" ? INTEL_ROUTE || "intel" : CUR_TAB;
-  try { if (same || !PNAV.ready) history.replaceState({ ...history.state, tab: t, d: history.state?.d || 0 }, "", location.pathname + "#" + t); else history.pushState({ tab: t, d: (history.state?.d || 0) + 1, y: 0 }, "", location.pathname + "#" + t); } catch {}
+  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t);
+  const next = CUR_ROUTE, same = prev === next;
+  try { if (same || !PNAV.ready) history.replaceState({ ...history.state, tab: next, d: history.state?.d || 0 }, "", location.pathname + "#" + next); else history.pushState({ tab: next, d: (history.state?.d || 0) + 1, y: 0 }, "", location.pathname + "#" + next); } catch {}
   pnavBackUi();
 };
 { const b = document.createElement("button"); b.id = "toTop"; b.type = "button"; b.hidden = true; b.setAttribute("aria-label", "回到最上面"); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
@@ -5034,19 +5257,23 @@ const goTab = t => {
 addEventListener("scroll", () => { PNAV.y = Math.round(scrollY); clearTimeout(PNAV.yt); PNAV.yt = setTimeout(pnavFlush, 250); }, { passive: true });
 addEventListener("popstate", e => { const st = e.state; if (!st?.tab) return; switchTab(st.tab); const y = st.y || 0;
   requestAnimationFrame(() => scrollTo({ top: y })); if (y > 0) [250, 700].forEach(t => setTimeout(() => { if (scrollY < y - 4) scrollTo({ top: y }); }, t)); pnavBackUi(); });
-$(".tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return;
-  // 已經在看盤時再點一次「看盤」：從個股頁回到看盤清單（像 App 的分頁鍵）
-  if ((b.dataset.tab === "watch" || b.dataset.tab === "intel") && CUR_TAB === b.dataset.tab) { try { $("#watchFrame").contentWindow.postMessage({ type: "watch-home" }, location.origin); } catch {} return; }
-  goTab(b.dataset.tab); });
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== CUR_ROUTE) switchTab(h); });
+$(".tabs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  // 已在同一個 watch.html 區再點一次頂部主選單：關閉搜尋或個股抽屜、回到列表頂端（像 App 分頁鍵）
+  if (b.dataset.tab === CUR_ZONE && curView() === "watch") { try { $("#watchFrame").contentWindow.postMessage({ type: "watch-home" }, location.origin); } catch {} return; }
+  goTab(b.dataset.tab);
+});
+$("#zoneNav").addEventListener("click", e => { const b = e.target.closest("[data-zsub]"); if (b) goTab(`${CUR_ZONE}/${b.dataset.zsub}`); });
 $("#lessonLab").addEventListener("click", () => goTab("lab")); // 課程最後：直接到圖表實驗室，用同樣的指標自己試
 $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
 
-// 看盤分頁（watch.html?embed=1）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
+// 看盤分頁（watch.html?embed=1&ia=b）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
 let WATCH_PENDING = null, GS_PENDING = false;
-// 全域搜尋：切到看盤（在情報局就留在情報局，兩個用同一個看盤頁）並打開個股搜尋
+// 全域搜尋：若已在市場／看盤／研究／資產（非存股）直接開搜尋，否則切到看盤並開搜尋
 function topSearch() {
   if ($("#settingsDialog")?.open) $("#settingsDialog").close();
-  if (CUR_TAB !== "watch" && CUR_TAB !== "intel") { if (!inited.watch) GS_PENDING = true; goTab("watch"); }
+  if (curView() !== "watch") { if (!inited.watch) GS_PENDING = true; goTab("watch"); }
   if (inited.watch && !GS_PENDING) $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: "__search" }, location.origin);
 }
 $("#gsTop").addEventListener("click", topSearch);
@@ -5054,17 +5281,18 @@ document.addEventListener("keydown", e => { if (e.key === "/" && !e.metaKey && !
 function openWatch(code) {
   const f = $("#watchFrame"), c = code ? (code === "加權" ? "T00" : code) : null, wasInit = inited.watch;
   if (!wasInit) WATCH_PENDING = c;
-  goTab("watch");
+  goTab("watch/list");
   if (c && wasInit && f.contentWindow) try { f.contentWindow.postMessage({ type: "watch-select", code: c }, location.origin); } catch {}
 }
 function openWatchTab(lt) {
+  if (lt === "tools") { goTab("watch/tools"); return; }
   const send = () => { try { $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: lt }, location.origin); } catch {} };
   const wasInit = inited.watch;
   if (!wasInit) $("#watchFrame").addEventListener("load", () => setTimeout(send, 80), { once: true });
   goTab("watch");
   if (wasInit) setTimeout(send, 40);
 }
-// 看盤分頁列的固定副本：看盤 iframe 傳來分頁與它在 iframe 裡的位置；捲過那個位置才顯示（只切換顯示、不跟著位移，捲動才順）
+// 舊版看盤捲動固定副本（保留相容；IA-B 已改由外層黏性 #zoneNav 承擔）
 const WT = { items: [], y: 0 };
 function wtRender() {
   const n = $("#watchTabs"); if (!n) return; n.innerHTML = WT.items.map(x => `<button type="button" data-wl="${esc(x.l)}" aria-pressed="${!!x.on}">${esc(x.t)}</button>`).join(""); n.hidden = !WT.items.length; wtPlace();
@@ -5077,12 +5305,30 @@ function wtPlace() {
 }
 { let rq = 0; const re = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; wtPlace(); }); }; addEventListener("scroll", re, { passive: true }); addEventListener("resize", re); }
 $("#watchTabs").addEventListener("click", e => { const b = e.target.closest("[data-wl]"); if (b) $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: b.dataset.wl }, location.origin); });
+function syncFromFrame(zone, sub, route) {
+  if (!ZONES[zone] || curView() !== "watch") return;
+  const validSub = ZONES[zone].items.some(x => x.id === sub) ? sub : ZONES[zone].def;
+  const changed = CUR_ZONE !== zone || CUR_SUB !== validSub;
+  CUR_ZONE = zone; CUR_SUB = validSub; CUR_TAB = zone;
+  if (route) CUR_ROUTE = route; else CUR_ROUTE = `${zone}/${validSub}`;
+  if (changed) {
+    updateNavChrome();
+    if (PNAV.ready) saveNavPref(CUR_ZONE, CUR_SUB);
+    if (!$("#chatPanel").hidden) chatRender();
+  }
+  const h = "#" + CUR_ROUTE;
+  const shareRefining = /^#(daily|today|monitor|radar|congress|supply|podcast|earnings)(\/|$)/i.test(location.hash);
+  if (location.hash !== h && (changed || (shareRefining && route))) {
+    try { history.replaceState({ ...history.state, tab: CUR_ROUTE }, "", location.pathname + h); } catch {}
+  }
+}
 addEventListener("message", e => {
   const f = $("#watchFrame"); if (!f || e.origin !== location.origin || e.source !== f.contentWindow || !e.data) return; // 只聽自己嵌的同源頁面（#393 SEC-02）
   if (e.data.type === "watch-height") { if (f.offsetParent) f.style.height = Math.max(240, Math.min(30000, +e.data.h || 0)) + "px"; } // 分頁藏起來時回報的高度不算（切回來才不會先縮成一小截、捲不回原位）
-  else if (e.data.type === "watch-top") { const hd = $(".top"), stick = hd && /sticky|fixed/.test(getComputedStyle(hd).position), y = f.getBoundingClientRect().top + scrollY - (stick ? hd.offsetHeight : 8) + (+e.data.y || 0); if (Math.abs(y - scrollY) > 4) scrollTo({ top: Math.max(0, y) }); }
-  else if (e.data.type === "watch-mode-req") { const t = e.data.mode === "intel" ? "intel" : "watch"; if (CUR_TAB !== t) { pnavFlush(); switchTab(t); try { history.replaceState({ ...history.state, tab: t }, "", location.pathname + "#" + t); } catch {} } }
-  else if (e.data.type === "watch-at") { if (CUR_TAB === "intel" && (e.data.mode || "intel") === "intel") { INTEL_ROUTE = e.data.route || ""; const h = "#" + (INTEL_ROUTE || "intel"); if (location.hash !== h) try { history.replaceState({ ...history.state, tab: INTEL_ROUTE || "intel" }, "", location.pathname + h); } catch {} } }
+  else if (e.data.type === "watch-top") { const hd = $(".top"), sub = $("#zoneNav"), stick = hd && /sticky|fixed/.test(getComputedStyle(hd).position), off = (stick ? hd.offsetHeight : 0) + (sub && !sub.hidden ? sub.offsetHeight : 0), dy = +e.data.y || 0, y = dy === 0 ? 0 : Math.max(0, f.getBoundingClientRect().top + scrollY - (off || 8) + dy); if (Math.abs(y - scrollY) > 4) scrollTo({ top: y }); }
+  else if (e.data.type === "watch-ia-at") { if (e.data.seq != null && +e.data.seq < WATCH_SEQ) return; syncFromFrame(e.data.zone, e.data.sub, e.data.route); }
+  else if (e.data.type === "watch-mode-req") { const z = ZONES[e.data.mode] ? e.data.mode : e.data.mode === "intel" ? "market" : "watch"; if (CUR_ZONE !== z) { pnavFlush(); syncFromFrame(z, subMem(z), null); } }
+  else if (e.data.type === "watch-at") { if (curView() === "watch" && e.data.route) { const shareRefining = /^#(daily|today|monitor|radar|congress|supply|podcast|earnings)(\/|$)/i.test(location.hash); if (shareRefining) { CUR_ROUTE = e.data.route; const h = "#" + CUR_ROUTE; if (location.hash !== h) try { history.replaceState({ ...history.state, tab: CUR_ROUTE }, "", location.pathname + h); } catch {} } } }
   else if (e.data.type === "watch-nav") { PNAV.wd = +e.data.d || 0; pnavBackUi(); }
   else if (e.data.type === "watch-tabs") { WT.items = Array.isArray(e.data.items) ? e.data.items : []; WT.y = +e.data.y || 0; wtRender(); }
   else if (e.data.type === "open-shot" && e.data.code) { goTab("shot"); $("#realCode").value = e.data.code; loadRealCode(e.data.code, +$("#realMonths").value); }
@@ -5134,7 +5380,7 @@ if (heroEl) {
     store.set("heroHide", true);
   });
   document.querySelector("[data-hero-go]")?.addEventListener("click", () => {
-    goTab("intel");
+    if (CUR_ZONE !== "market" || CUR_SUB !== "today") goTab("market/today");
     setHeroOpen(false, true);
   });
 }
@@ -5197,10 +5443,10 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dlg.addEventListener("pointerdown", e => { pressedOutside = outside(e, dlg); });
   dlg.addEventListener("pointerup", e => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
 }
-// 看盤 ETF「年化排行」按「存股試算」：切到存股模擬，帶入這一檔
+// 看盤 ETF「年化排行」按「存股試算」：切到「資產 → 存股規劃」，帶入這一檔
 var SAV_PENDING = ""; // var：switchTab 在頁面一開始就會用到
 addEventListener("message", e => { if (e.data?.type !== "open-savings" || e.origin !== location.origin || e.source !== $("#watchFrame")?.contentWindow) return; const q = String(e.data.q || "").slice(0, 200);
-  if (!/^add=/.test(q)) return; SAV_PENDING = q; const f = $("#savingsFrame"); if (f.src) f.src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + "&" + q; goTab("savings"); SAV_PENDING = ""; });
+  if (!/^add=/.test(q)) return; SAV_PENDING = q; const f = $("#savingsFrame"); if (f.src) f.src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + "&" + q; goTab("asset/savings"); SAV_PENDING = ""; });
 addEventListener("klinestyle", e => { ["#watchFrame", "#savingsFrame"].forEach(id => { try { $(id)?.contentWindow?.postMessage({ type: "kline-style", style: e.detail }, location.origin); } catch {} }); redrawAll(); });
 addEventListener("message", e => { if (e.origin !== location.origin || ![$("#watchFrame")?.contentWindow, $("#savingsFrame")?.contentWindow].includes(e.source)) return; // 只聽自己嵌的頁面
   if (e.data?.type === "kline-style" && e.data.style !== klStyle()) applyStyle(e.data.style); else if (e.data?.type === "watch-theme" && document.documentElement.dataset.theme !== e.data.theme) applyThemeState(e.data.theme); });
@@ -5215,8 +5461,8 @@ showLesson(lessonIdx);
 liveKick(); // 頂部加權指數
 // 從看盤頁帶過來：?code=2330#shot → 直接在個股判讀載入真實 K 線
 { const qc = new URLSearchParams(location.search).get("code"); if (qc && /^(\d{4,6}[A-Z]?|加權)$/i.test(qc)) setTimeout(() => { switchTab("shot"); $("#realCode").value = qc; loadRealCode(qc, +$("#realMonths").value); }, 0); }
-switchTab(location.hash.slice(1) || store.get("tab", "learn"));
-{ const st = history.state; try { history.replaceState({ tab: store.get("tab"), d: st?.d || 0, y: st?.y || 0 }, "", location.href); } catch {} PNAV.ready = true; PNAV.y = Math.round(scrollY); pnavBackUi(); }
+switchTab(location.hash.slice(1) || resolveSavedRoute(), { save: false });
+{ const st = history.state; try { history.replaceState({ tab: CUR_ROUTE, d: st?.d || 0, y: st?.y || 0 }, "", location.href); } catch {} PNAV.ready = true; PNAV.y = Math.round(scrollY); pnavBackUi(); }
 </script>
 </body>
 </html>

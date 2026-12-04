@@ -107,7 +107,7 @@ test("工具 → 提醒：多了「盤中警示」（只有 Telegram，勾了不
 
 test("網址 #monitor 打開盤中監控；自訂過分頁順序（沒有盤中監控）的人：排在今日市場後面、不改寫設定 390", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html#monitor", { width: 390, touch: true });
-  const f = await watchFrame(p); assert.equal(await p.evaluate(() => CUR_TAB), "intel"); await f.waitForFunction(() => W.lt === "mon");
+  const f = await watchFrame(p); assert.deepEqual(await p.evaluate(() => [CUR_TAB, CUR_SUB]), ["watch", "monitor"]); await f.waitForFunction(() => W.lt === "mon");
   await f.evaluate(() => { store.set("watch:tabcfg", { order: ["money", "today", "earn"], hide: [] }); modeUi(); });
   const L = await f.evaluate(() => [...document.querySelectorAll("#lTabs [data-l]")].map(b => b.dataset.l));
   assert.equal(L.indexOf("mon"), L.indexOf("today") + 1, JSON.stringify(L)); assert.ok(L.indexOf("money") < L.indexOf("today"));
