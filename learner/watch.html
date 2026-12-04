@@ -17,6 +17,7 @@
 <script>
 (() => { const d = document.documentElement, q = new URLSearchParams(location.search);
   if (q.has("embed")) d.dataset.embed = "1";
+  if (q.get("ia") === "b") d.dataset.ia = "b";
   try { d.dataset.theme = q.get("theme") || JSON.parse(localStorage.getItem("kline:theme") || '"dark"'); } catch { d.dataset.theme = "dark"; }
   try { if ((q.get("font") || JSON.parse(localStorage.getItem("kline:font") || '"sans"')) === "song") d.dataset.font = "song"; } catch {}
   try { if (JSON.parse(localStorage.getItem("kline:big") || "false")) d.dataset.big = "1"; } catch {}
@@ -90,6 +91,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 :root[data-embed="1"], :root[data-embed="1"] body { overflow: hidden; overscroll-behavior: none; }
 :root[data-embed="1"] .w-list { position: static; max-height: none; }
 :root[data-embed="1"] .w-top, :root[data-embed="1"] .qbar, :root[data-embed="1"] .foot { display: none !important; }
+:root[data-ia="b"] .ltabs-top, :root[data-ia="b"] #lTabs { display: none !important; }
 .l-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .l-ix { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 :root[data-embed="1"] .l-ix { display: flex; }
@@ -1366,12 +1368,23 @@ tr.on td { background: var(--surface-2); }
 <script src="relx.js"></script>
 <script>
 "use strict";
-const EMBED = document.documentElement.dataset.embed === "1";
-// 嵌在首頁時分兩種模式：mode=intel（情報局：今日市場、資金雷達、財報、大戶國會、供應鏈、節目）、mode=watch（看盤：其他分頁）；單獨打開 watch.html 時全部都有
-const INTEL_LT = ["today", "mon", "money", "earn", "cong", "ind", "pod"], ltMode = lt => (INTEL_LT.includes(lt) ? "intel" : "watch");
-let MODE = ((new URLSearchParams(location.search).get("mode") || "").match(/^(intel|watch)$/) || [])[0] || null;
-const inMode = lt => !MODE || ltMode(lt) === MODE, ltKey = m => (m === "intel" ? "watch:lt:intel" : "watch:lt");
-const ltStart = () => { const m = MODE || "watch", v = store.get(ltKey(m), m === "intel" ? "today" : "watch"); return inMode(v) ? v : m === "intel" ? "today" : "watch"; };
+const EMBED = document.documentElement.dataset.embed === "1", IA_B = document.documentElement.dataset.ia === "b";
+// 嵌在首頁（ia=b）依五區分成 market／watch／research／asset 四組；保留舊 ?mode=intel 相容與獨立開啟 watch.html（全部分頁）
+const INTEL_LT = ["today", "mon", "money", "earn", "cong", "ind", "pod"];
+const ZONE_LT = { market: ["today", "mkt", "money"], watch: ["watch", "mon", "rank", "tw", "us", "after", "etf", "tools"], research: ["screen", "earn", "ind", "cong", "pod"], asset: ["hold"] };
+const ZONE_DEF = { market: "today", watch: "watch", research: "screen", asset: "hold", intel: "today" };
+const ltZone = lt => Object.keys(ZONE_LT).find(z => ZONE_LT[z].includes(lt)) || "watch";
+const ltMode = lt => (IA_B ? ltZone(lt) : INTEL_LT.includes(lt) ? "intel" : "watch");
+let MODE = ((new URLSearchParams(location.search).get("mode") || "").match(/^(intel|watch|market|research|asset)$/) || [])[0] || null;
+if (IA_B && MODE === "intel") MODE = "market";
+const inMode = lt => !MODE || ltMode(lt) === MODE;
+const ltKey = m => (IA_B ? "nav:v1:wlt:" + m : m === "intel" ? "watch:lt:intel" : "watch:lt");
+const ltStart = () => {
+  const m = MODE || "watch", def = ZONE_DEF[m] || "watch";
+  let v = store.get(ltKey(m), null);
+  if (v == null && IA_B) { const leg = store.get(m === "market" || m === "research" ? "watch:lt:intel" : "watch:lt", null); if (leg && inMode(leg)) v = leg; }
+  return v && inMode(v) ? v : def;
+};
 /* ---------- 狀態（記在瀏覽器；和 K線學堂同網域時共用主題） ---------- */
 const DEFAULT_GROUPS = [{ name: "自選", list: ["2330", "2317", "2454", "0050", "2603", "2881"] }, { name: "美股", list: ["NVDA", "AAPL", "TSLA", "TSM"] }];
 // 動能矩陣預設用「象限磚塊」：以前存的「圓點矩陣」（舊預設）換一次，之後自己再選圓點矩陣就照記
@@ -2177,16 +2190,51 @@ function placeDrawer() { const d = $("#detail"), m = $("#main");
 // 選單凍結：嵌在 K線學堂裡時 iframe 和整頁一樣高，position: sticky 沒有作用。改成把分頁列的內容傳給外層頁面，
 // 由外層在標題列下方放一條真正固定（position: fixed）的分頁列，捲過看盤自己的分頁列時才出現；點了再傳回來切換分頁。
 function postTabs() {
-  if (!EMBED) return; const t = $("#lTabs"), box = isMobile() ? t : $("#ltabsTop");
+  if (!EMBED || IA_B) return; const t = $("#lTabs"), box = isMobile() ? t : $("#ltabsTop");
   const show = !!(box && !box.hidden && t.offsetParent), r = show ? box.getBoundingClientRect() : null;
   const items = show ? [...t.querySelectorAll("button")].filter(b => !b.hidden).map(b => ({ l: b.dataset.l || (b.hasAttribute("data-gsearch") ? "__search" : ""), t: b.textContent.trim(), on: b.getAttribute("aria-pressed") === "true" })).filter(x => x.l) : [];
   const key = JSON.stringify([items, r && Math.round(r.bottom)]); if (key === postTabs.k) return; postTabs.k = key;
   post({ type: "watch-tabs", items, y: r ? Math.round(r.bottom) : 0 });
 }
+let IA_BOOT_ROUTE = false, IA_SEQ = +(new URLSearchParams(location.search).get("seq") || 0);
+function iaState() {
+  const lt = W.lt;
+  if (lt === "today") return { zone: "market", sub: "today", lt };
+  if (lt === "money") return { zone: "market", sub: "flow", lt };
+  if (lt === "mkt") {
+    const sub = W.mkReg === "off" ? "official" : ["us", "gl", "macro", "news", "poly"].includes(W.mkReg) ? "global" : "tw";
+    return { zone: "market", sub, lt };
+  }
+  if (lt === "watch") return { zone: "watch", sub: "list", lt };
+  if (lt === "mon") return { zone: "watch", sub: "monitor", lt };
+  if (lt === "rank" || lt === "tw" || lt === "us" || lt === "after") return { zone: "watch", sub: "rank", lt };
+  if (lt === "etf") return { zone: "watch", sub: "etf", lt };
+  if (lt === "tools") return { zone: "watch", sub: "tools", lt };
+  if (lt === "screen") return { zone: "research", sub: "screen", lt };
+  if (lt === "earn") return { zone: "research", sub: "earnings", lt };
+  if (lt === "ind") return { zone: "research", sub: "supply", lt };
+  if (lt === "cong") return { zone: "research", sub: "congress", lt };
+  if (lt === "pod") return { zone: "research", sub: "podcast", lt };
+  if (lt === "hold") {
+    const hp = holdPage();
+    const sub = hp === "div" ? "dividend" : hp === "tx" || hp === "thesis" ? "journal" : ["perf", "alloc", "risk", "macro", "margin"].includes(hp) ? "risk" : "overview";
+    return { zone: "asset", sub, lt };
+  }
+  return { zone: "watch", sub: "list", lt };
+}
+function postIaAt() {
+  if (!EMBED || !IA_B || IA_BOOT_ROUTE) return;
+  const st = iaState(), route = routeOf() || `${st.zone}/${st.sub}`;
+  const key = JSON.stringify([IA_SEQ, st.zone, st.sub, route, st.lt]);
+  if (key === postIaAt.k) return;
+  postIaAt.k = key;
+  post({ type: "watch-ia-at", ...st, route, seq: IA_SEQ });
+}
 if (EMBED) { let rq = 0; const re = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; placeDrawer(); }); }; try { parent.addEventListener("scroll", re, { passive: true }); parent.addEventListener("resize", re); } catch {} addEventListener("resize", re); }
 function renderList0() {
   syncLayout();
   document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
+  postIaAt();
   const watch = W.lt === "watch"; renderOnb(); renderToday(watch);
   $("#groups").hidden = !watch; $("#searchBox").hidden = !watch; $("#lx").hidden = !["hold", ...WIDE_TABS].includes(W.lt); $("#wl").hidden = WIDE_TABS.includes(W.lt) || holdWide(); // 庫存的交易紀錄那一組、風險、總經敏感度不用清單區（以「哪一頁」為準，不看螢幕寬度）。 全寬分頁共用同一份清單
   $("#groups").innerHTML = W.groups.map((g, i) => `<button data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button data-g="new" title="新增群組">＋ 群組</button>`;
@@ -6714,8 +6762,17 @@ if (EMBED) {
       const c = String(e.data.code || "").toUpperCase(); if (okCode(c) && c !== W.sel) select(c, "replace");
       e.data.ids.forEach(id => dBar.set(id, true)); Chart.setPref("sig", true); setDtab("tech"); drawK(); renderAna(); ksetSummary(); goKChart(); }
     else if (e.data.type === "watch-home") { if (!$("#gsearch").hidden) gsClose(); else if ($("#main").classList.contains("show-detail")) showList(); else goY(0); }
-    else if (e.data.type === "watch-lt" && e.data.l) { const b = e.data.l === "__search" ? $("#lTabs [data-gsearch]") : $("#lTabs").querySelector(`[data-l="${CSS.escape(String(e.data.l))}"]`); if (b) b.click(); if (!(e.data.l === "__search")) goY(0); }
-    else if (e.data.type === "watch-mode" && /^(intel|watch)$/.test(e.data.mode)) { setTimeout(kick, 0); if (e.data.route && applyRoute(e.data.route)) return; if (MODE !== e.data.mode) { MODE = e.data.mode; modeUi(); if (!inMode(W.lt)) setLt(ltStart()); else { renderDJump(); postTabs(); } } }
+    else if (e.data.type === "watch-lt" && e.data.l) {
+      if (e.data.l === "__search") gsOpen();
+      else { const l = String(e.data.l); if (l !== W.lt) setLt(l, true); else renderList(); goY(0); }
+    }
+    else if (e.data.type === "watch-mode" && /^(intel|watch|market|research|asset)$/.test(e.data.mode)) {
+      if (e.data.seq != null) IA_SEQ = +e.data.seq || IA_SEQ;
+      setTimeout(kick, 0);
+      const nm = IA_B && e.data.mode === "intel" ? "market" : e.data.mode;
+      if (e.data.route && applyRoute(e.data.route)) return;
+      if (MODE !== nm) { MODE = nm; modeUi(); if (!inMode(W.lt)) setLt(ltStart()); else { renderDJump(); postTabs(); postIaAt(); } }
+    }
     else if (e.data.type === "watch-route" && e.data.route) applyRoute(e.data.route);
     else if (e.data.type === "watch-select" && e.data.code) select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace");
   });
@@ -6752,8 +6809,51 @@ const ROUTES = {
   podcast: ["pod", { latest: "home", rank: "rank", follow: "follow" }],
   earnings: ["earn", { summary: "sum", revenue: "rev", eps: "eps", margin: "pm", industry: "ind" }],
 };
+const IA_ROUTE_ROOTS = new Set(["market", "watch", "research", "asset"]);
+const isRouteHash = h => { const p = String(h || "").split("/"), k = p[0].toLowerCase(); return !!(ROUTES[k] || (IA_ROUTE_ROOTS.has(k) && (p.length > 1 || IA_B))); };
+function applyIaRoute(a, b, rest) {
+  const z = a.toLowerCase(), s = (b || "").toLowerCase(), tail = rest.length ? "/" + rest.join("/") : "";
+  const goLt = lt => { if ($("#main").classList.contains("show-detail")) showList(false); if (W.lt !== lt) setLt(lt); else { renderList(); navPush(); } return true; };
+  if (z === "market") {
+    if (!s || s === "today") return goLt("today");
+    if (s === "flow") return rest.length ? applyRoute("radar" + tail) : goLt("money");
+    if (s === "tw") { if (!["tw", "lst", "otc"].includes(W.mkReg)) { W.mkReg = "tw"; store.set("watch:mkReg", "tw"); } return goLt("mkt"); }
+    if (s === "global") { if (!["us", "gl", "macro", "news", "poly"].includes(W.mkReg)) { W.mkReg = "us"; store.set("watch:mkReg", "us"); } if (W.mkReg === "us") loadUsMkt(); else if (W.mkReg === "gl") loadGlobal(); return goLt("mkt"); }
+    if (s === "official") { W.mkReg = "off"; store.set("watch:mkReg", "off"); return goLt("mkt"); }
+    return false;
+  }
+  if (z === "watch") {
+    if (!s || s === "list") return goLt("watch");
+    if (s === "monitor") return applyRoute("monitor" + tail);
+    if (s === "rank") return goLt(["rank", "tw", "us", "after"].includes(W.lt) ? W.lt : "rank");
+    if (s === "etf") return goLt("etf");
+    if (s === "tools") return goLt("tools");
+    return false;
+  }
+  if (z === "research") {
+    if (!s || s === "screen") return goLt("screen");
+    if (["earnings", "supply", "congress", "podcast"].includes(s)) return applyRoute(s + tail);
+    return false;
+  }
+  if (z === "asset") {
+    const pickHold = (keep, def) => {
+      const target = keep.includes(holdPage()) ? holdPage() : def;
+      if (HOLD_OWN.has(target)) W.holdView = target; else { W.holdView = "tx"; const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" }); L.view = target; L.form = null; }
+      store.set("watch:hv", W.holdView);
+      return goLt("hold");
+    };
+    if (!s || s === "overview") return pickHold(["home", "pnl", "ana"], "home");
+    if (s === "risk") return pickHold(["perf", "alloc", "risk", "macro", "margin"], "perf");
+    if (s === "dividend") return pickHold(["div"], "div");
+    if (s === "journal") return pickHold(["tx", "thesis"], "tx");
+    return false;
+  }
+  return false;
+}
 function applyRoute(r) {
-  const [a, b, c] = String(r || "").replace(/^#/, "").split("/"), R = ROUTES[(a || "").toLowerCase()]; if (!R) return false;
+  const parts = String(r || "").replace(/^#/, "").split("/"), [a, b, c] = parts, ak = (a || "").toLowerCase();
+  if (IA_ROUTE_ROOTS.has(ak) && (parts.length > 1 || IA_B)) return applyIaRoute(ak, b, parts.slice(2));
+  const R = ROUTES[ak]; if (!R) return false;
   const [lt, subs] = R, sub = b ? subs[b.toLowerCase()] : null;
   if (lt === "money" && sub === "today") { W.tdPh = { d: twDay(), ph: "post" }; if ($("#main").classList.contains("show-detail")) showList(false); if (W.lt !== "today") setLt("today"); else { renderList(); navPush(); } return true; }
   if (lt === "money" && sub) { W.mf.view = sub === "replay" ? "bubble" : sub; if (sub === "replay") setTimeout(() => mfPlay(true), 60); }
@@ -6783,7 +6883,7 @@ function renderAll() { renderTop(); renderList(); if (W.sel) { renderDetailHead(
 const h0 = location.hash.slice(1).toUpperCase();
 document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
 modeUi();
-if (ROUTES[h0.split("/")[0].toLowerCase()]) setTimeout(() => applyRoute(location.hash.slice(1)), 0); // 先看是不是分頁網址（#daily、#radar 這些字也長得像美股代號）
+if (isRouteHash(location.hash.slice(1))) { IA_BOOT_ROUTE = true; setTimeout(() => { IA_BOOT_ROUTE = false; const was = NAV.ready; NAV.ready = false; applyRoute(location.hash.slice(1)); NAV.ready = was; }, 0); } // 先看是不是分頁網址（#daily、#radar、#market/* 這些字也長得像美股代號）
 else if (okCode(h0)) select(h0, "none");
 else if (!isMobile()) { const c = W.last && okCode(W.last) ? W.last : curList()[0]; if (c) select(c, "none"); }
 else setQ("list");

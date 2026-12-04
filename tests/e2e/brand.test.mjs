@@ -17,8 +17,10 @@ test("首頁：品牌、碳黑配色、Hero 可收起、頁尾免責聲明", asy
     const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500 });
     assert.match(await p.title(), /KLineLab/);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.style, getComputedStyle(document.body).backgroundColor]), ["lab", "rgb(9, 9, 11)"]);
-    // 新訪客預設在 K線學堂：情報局的介紹卡不擋在課程上面；切到情報局才出現
-    assert.equal(await p.evaluate(() => [CUR_TAB, $("#hero").hidden].join()), "learn,true", "K線學堂第一個畫面就是課程");
+    // 新訪客預設進入「市場 → 今日市場」（Hero 顯示）；切到學堂時 Hero 不擋課程
+    assert.equal(await p.evaluate(() => [CUR_ZONE, CUR_SUB, $("#hero").hidden].join()), "market,today,false", "新訪客預設進入市場→今日市場");
+    await p.evaluate(() => goTab("school")); await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => [CUR_TAB, $("#hero").hidden].join()), "learn,true", "學堂第一個畫面就是課程");
     await p.evaluate(() => goTab("intel")); await p.waitForTimeout(300);
     const hero = await p.evaluate(() => $("#hero").innerText);
     assert.match(hero, /把台美股公開資料[\s\S]*看得懂的研究工具[\s\S]*政府公開資料與市場行情[\s\S]*不是投資建議/);
@@ -28,7 +30,7 @@ test("首頁：品牌、碳黑配色、Hero 可收起、頁尾免責聲明", asy
     assert.ok(await noHOverflow(p), "橫向溢出");
     await p.click("#heroX"); assert.ok(await p.evaluate(() => $("#hero").hidden && store.get("heroHide", false)));
     await p.reload(); await p.waitForTimeout(600); assert.ok(await p.evaluate(() => $("#hero").hidden), "收起要記住");
-    await p.evaluate(() => goTab("intel")); assert.ok(await p.evaluate(() => $("#hero").hidden), "收起後切回情報局也不再出現");
+    await p.evaluate(() => goTab("market/today")); assert.ok(await p.evaluate(() => $("#hero").hidden), "收起後切回市場也不再出現");
     await ctx.close(); assert.deepEqual(errs, []);
   }
 });

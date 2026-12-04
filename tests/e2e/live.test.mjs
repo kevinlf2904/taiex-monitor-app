@@ -37,17 +37,16 @@ test("嵌入模式往下捲後打開個股：抽屜在可見範圍、可以捲�
   await ctx.close();
 });
 
-test("嵌入模式選單凍結：往下捲後分頁列固定在學堂標題列下方、可以點", async () => {
+test("嵌入模式選單凍結：往下捲後二級導覽列固定在頂部標題列下方、可以點", async () => {
   const ctx = await B.newContext({ viewport: { width: 1180, height: 820 }, serviceWorkers: "block" }); await mock(ctx); const p = await ctx.newPage();
   await p.goto(`${S.url}/learner/index.html`); await p.waitForTimeout(1500); await p.evaluate(() => goTab("watch"));
-  const fr = await watchFrame(p); await fr.evaluate(() => setLt("cong")); await p.waitForTimeout(1500);
-  assert.ok(await p.evaluate(() => $("#watchTabs").classList.contains("off")), "還沒捲動時不該出現");
+  const fr = await watchFrame(p); await fr.evaluate(() => setLt("cong")); await p.waitForTimeout(1200);
   await p.evaluate(() => scrollTo(0, 1500)); await p.waitForTimeout(400);
-  const st = await p.evaluate(() => { const n = $("#watchTabs"), r = n.getBoundingClientRect(); return { off: n.classList.contains("off"), top: r.top, hb: document.querySelector(".top").getBoundingClientRect().bottom, n: n.querySelectorAll("button").length }; });
-  // 大戶國會在情報局：固定的分頁列只有情報局的分頁（搜尋＋今日市場＋盤中監控＋5 個）
-  assert.ok(!st.off && Math.abs(st.top - st.hb) < 2 && st.n === 8, JSON.stringify(st));
-  assert.equal(await p.evaluate(() => $("#tab-btn-intel").getAttribute("aria-selected")), "true");
-  await p.click('#watchTabs [data-wl="ind"]'); await p.waitForTimeout(800); assert.equal(await fr.evaluate(() => W.lt), "ind");
-  assert.equal(await p.evaluate(() => $('#watchTabs [aria-pressed="true"]')?.dataset.wl), "ind");
+  const st = await p.evaluate(() => { const n = $("#zoneNav"), r = n.getBoundingClientRect(); return { hidden: n.hidden, top: r.top, hb: document.querySelector(".top").getBoundingClientRect().bottom, n: n.querySelectorAll("button").length }; });
+  // 大戶國會在研究區：黏性二級導覽列固定於頂部列下方（選股／財報／供應鏈／大戶國會／財經節目 5 項）
+  assert.ok(!st.hidden && Math.abs(st.top - st.hb) <= 2 && st.n === 5, JSON.stringify(st));
+  assert.equal(await p.evaluate(() => $("#tab-btn-research").getAttribute("aria-selected")), "true");
+  await p.click('#zoneNav [data-zsub="supply"]'); await p.waitForTimeout(800); assert.equal(await fr.evaluate(() => W.lt), "ind");
+  assert.equal(await p.evaluate(() => $('#zoneNav [aria-selected="true"]')?.dataset.zsub), "supply");
   await ctx.close();
 });

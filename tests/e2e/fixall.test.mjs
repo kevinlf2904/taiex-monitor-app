@@ -12,7 +12,7 @@ const selectWorkspace = async (p, id) => {
 
 
 for (const width of [390, 1280]) test(`個股頁：漲跌停取到升降單位、休市標示、K 線與報價對不上時不硬接 ${width}`, async () => {
-  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500, time: new Date("2026-10-24T10:00:00+08:00") });
   await p.evaluate(() => { setLt("watch"); select("2330"); }); await p.waitForTimeout(1200);
   // 昨收 2420：漲停 2420×1.1＝2662，2420 這個價位一檔 5 元 → 2660；跌停 2178 → 2180
   await p.evaluate(() => { W.detailQ = { ...W.quotes.get("2330"), code: "2330", prev: 2420, price: 2660, chg: 240, chgPct: 9.92, date: "2026-10-22", time: "13:30:00" }; W.today = "2026-10-24"; renderDetailHead(); });
@@ -142,9 +142,9 @@ for (const width of [390, 1280]) test(`今日重點（早報＋每日摘要）�
 test("首頁：情報局的第一個分頁是今日重點，網址 #daily 直接打開；看盤的今日重點卡切到情報局 390", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html#daily", { width: 390, touch: true });
   const f = await watchFrame(p);
-  assert.equal(await p.evaluate(() => CUR_TAB), "intel");
+  assert.deepEqual(await p.evaluate(() => [CUR_TAB, CUR_SUB]), ["market", "today"]);
   await f.waitForFunction(() => W.lt === "today"); await f.evaluate(() => { W.tdPh = { d: twDay(), ph: "pre" }; renderList(); }); assert.match(await f.textContent("#lx"), /今日市場[\s\S]*全球市場矩陣[\s\S]*盤前推演/); assert.ok(await f.$("#lx .mc-global-panel"), "今日市場已掛載整合後的全球市場矩陣");
-  assert.equal(await f.evaluate(() => [...document.querySelectorAll("#lTabs [data-l]")].map(b => b.dataset.l).filter(inMode)[0]), "today", "情報局分頁列第一個");
+  assert.equal(await p.evaluate(() => $("#zoneNav [data-zsub]")?.dataset.zsub), "today", "市場二級導覽列第一個是今日市場");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
