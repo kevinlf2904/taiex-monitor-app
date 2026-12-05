@@ -92,6 +92,10 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 :root[data-embed="1"] .w-list { position: static; max-height: none; }
 :root[data-embed="1"] .w-top, :root[data-embed="1"] .qbar, :root[data-embed="1"] .foot { display: none !important; }
 :root[data-ia="b"] .ltabs-top, :root[data-ia="b"] #lTabs { display: none !important; }
+:root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button { position: relative; font-weight: 500; }
+:root[data-ia="b"] .mkreg .mkseg button[aria-pressed="true"]::after, :root[data-ia="b"] .scrseg button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 6px 0; border-block-end: 2px solid var(--accent); }
+:root[data-ia="b"] .mkreg .mkseg button:focus-visible, :root[data-ia="b"] .scrseg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button { min-height: 44px; padding: 8px 12px; } }
 .l-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .l-ix { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 :root[data-embed="1"] .l-ix { display: flex; }
@@ -1402,11 +1406,11 @@ const W = {
   roK: ["", "D", "60", "1"].includes(String(store.get("watch:rok", ""))) ? String(store.get("watch:rok", "")) : "",
   scrG: store.get("watch:scrg", "smart"), scrOpen: null, cscan: null, news: null,
   twoGrp: store.get("watch:twoGrp", "all"), cview: store.get("watch:cview", "cons"), tdccV: store.get("watch:tdccV", "up"), mine: !!store.get("watch:mine", false), insW: +store.get("watch:insW", 30), twoW: +store.get("watch:twoW", 0), twov: store.get("watch:twov", "rank"), cbtH: +store.get("watch:cbtH", 21) === 63 ? 63 : 21, f13v: store.get("watch:f13v", "funds"), insv: store.get("watch:insv", "rank"), twoAmt: store.get("watch:twoAmt", "full") === "short" ? "short" : "full",
-  mkReg: ["lst", "otc", "off", "us", "gl", "macro", "news", "poly"].includes(store.get("watch:mkReg", "tw")) ? store.get("watch:mkReg", "tw") : "tw", usHot: ["active", "gain", "loss"].includes(store.get("watch:usHot", "active")) ? store.get("watch:usHot", "active") : "active",
+  mkReg: ["lst", "otc", "off", "us", "gl", "macro", "news", "poly"].includes(store.get("watch:mkReg", "tw")) ? store.get("watch:mkReg", "tw") : "tw", offMode: IA_B && store.get("nav:v1:offMode", "ann") === "oapi" ? "oapi" : "ann", usHot: ["active", "gain", "loss"].includes(store.get("watch:usHot", "active")) ? store.get("watch:usHot", "active") : "active",
   mkM: ["tpex", "all"].includes(store.get("watch:mkM", "twse")) ? store.get("watch:mkM", "twse") : "twse", secM: store.get("watch:secM", "twse") === "tpex" ? "tpex" : "twse",
   mkHot: ["value", "gain", "surge", "volume"].includes(store.get("watch:mkHot", "value")) ? store.get("watch:mkHot", "value") : "value", worldR: store.get("watch:worldR", "us"), calWk: 0, calK: ["all", "conf", "ex"].includes(store.get("watch:calK", "all")) ? store.get("watch:calK", "all") : "all", calDay: null, warn: null, warnOpen: "punish", cal: null, futx: null,
   // 資金雷達原本的「今日」併進情報局「今日市場」盤後的資金雷達卡：存過 today 的人改看動能矩陣（不改寫存的值）
-  mf: { days: [], ind: null, tried: new Set(), loading: false, err: null, view: ((v) => (!v || v === "today" ? "bubble" : v))(store.get("watch:mfv", "bubble")), viz: mfVizInit(), flowOn: store.get("watch:mfflow", true) !== false, full: null, q: "up", rk: "inst", side: "buy", win: "5", bw: store.get("watch:mfbw", "5") === "1" ? "1" : "5", fx: "f", bop: Math.min(0.9, Math.max(0.1, +store.get("watch:bop", 0.45) || 0.45)), bopv: store.get("watch:bopv", null) || {}, rp: { t: null, playing: false, speed: 1, set: "hot" }, zoom: { k: 1, vx: 0, vy: 0 } },
+  mf: { days: [], ind: null, tried: new Set(), loading: false, err: null, view: ((v) => { if (IA_B) { const nv = store.get("nav:v1:flowv", null); if (["bubble", "rank", "inst", "chips"].includes(nv)) return nv; } return !v || v === "today" || !["bubble", "rank"].includes(v) ? "bubble" : v; })(store.get("watch:mfv", "bubble")), instSub: ["sum", "inst", "margin", "fr"].includes(store.get("nav:v1:flowInst", "sum")) ? store.get("nav:v1:flowInst", "sum") : "sum", viz: mfVizInit(), flowOn: store.get("watch:mfflow", true) !== false, full: null, q: "up", rk: "inst", side: "buy", win: "5", bw: store.get("watch:mfbw", "5") === "1" ? "1" : "5", fx: "f", bop: Math.min(0.9, Math.max(0.1, +store.get("watch:bop", 0.45) || 0.45)), bopv: store.get("watch:bopv", null) || {}, rp: { t: null, playing: false, speed: 1, set: "hot" }, zoom: { k: 1, vx: 0, vy: 0 } },
   indS: { view: "themes", mk: "tw", sub: "chain", net: "ai-dc", ...(store.get("watch:inds", null) || {}), open: null, focus: null }, indQ: {},
   cmp: (store.get("watch:cmp", []) || []).filter(c => typeof c === "string").slice(0, 3), cmpData: {},
   daily: null, intra: null, intraAt: 0, mk: {}, info: null, hot: {}, timer: null, busy: false, stocks: null, lastOk: 0,
@@ -2084,7 +2088,8 @@ function setLt(lt, keepY = false) {
   if (!inMode(lt)) { MODE = ltMode(lt); post({ type: "watch-mode-req", mode: MODE }); modeUi(); } // 從看盤連到情報局的分頁（或反過來）：請外層切換頂部分頁
   W.lt = lt; store.set(ltKey(ltMode(lt)), lt); W.editing = false; if (tabCfg().hide.length) modeUi(); // 藏起來的分頁離開後再藏
   if (wideMode()) $("#main").classList.remove("show-detail"); // 換到全寬分頁時先把個股抽屜關起來
-  if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") loadMoney(10); if (lt === "screen") { loadScreen(); if (!W.hot.tw) loadHot("tw"); } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
+  if (IA_B && lt === "mkt") { if (["tw", "lst", "otc"].includes(W.mkReg)) store.set("nav:v1:mktTw", W.mkReg); else if (["us", "gl", "macro", "news", "poly"].includes(W.mkReg)) store.set("nav:v1:mktGl", W.mkReg); }
+  if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") { if (IA_B && W.mf.view === "inst") loadAfter(); else if (!IA_B || W.mf.view !== "chips") loadMoney(10); } if (lt === "screen") { loadScreen(); if (!W.hot.tw) loadHot("tw"); } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
   renderList(); if (lt !== "us") pollList().then(renderList).catch(() => {});
   renderDJump(); ltabsUi(true); const y = keepY ? W.scrollMem[lt] || 0 : 0; if (NAV.ready) requestAnimationFrame(() => { if (!$("#main").classList.contains("show-detail") || wideMode()) goY(y); });
   navPush();
@@ -2274,13 +2279,24 @@ function renderList0() {
     renderScreen(); note = W.scr?.source ? `資料：${W.scr.source}。「K線」「技術」兩類是在瀏覽器裡掃描自選、庫存、台股熱門與今天熱門清單的日 K；「題材」是常見代表股的參考名單。` : "";
   } else if (W.lt === "money") {
     const D = W.mf.days, last = D[D.length - 1], tq = W.quotes.get("T00");
-    $("#lTools").innerHTML = `<span class="note">${tq?.chgPct != null ? `<b class="${cls(tq.chg)}">大盤 ${tq.chgPct >= 0 ? "+" : ""}${tq.chgPct.toFixed(2)}%</b>・` : ""}${last ? `法人資料 ${last.date.replace(/-/g, "/")}${(() => { const t = new Date(Date.now() + 8 * 3600e3); return t.getUTCDay() % 6 && last.date < t.toISOString().slice(0, 10) ? "（今天的約 15:00～16:30 公布，會自動補上）" : ""; })()}` : "板塊資金"}</span>${rfBtn("mfRefresh")}`;
-    W.mf.view === "replay" ? mfReplayDraw() : renderMoney(); note = "金額＝三大法人買賣超張數 × 收盤價（估算，億元）；板塊是產業地圖的題材加上產業別，一檔股票可能同時算進好幾個板塊。只呈現公開資料的統計，不是投資建議。";
+    if (IA_B && W.mf.view === "inst") {
+      $("#lTools").innerHTML = `<span class="note">${W.af?.date ? `法人資券・${W.af.date.replace(/-/g, "/")}` : "法人資券與外資"}</span>${rfBtn("mfRefresh")}`;
+      renderMoney();
+      note = W.af?.updated ? `資料：證交所、櫃買中心盤後資料，${new Date(W.af.updated).toLocaleString("zh-TW", { hour12: false })} 更新` : "三大法人金額是證交所 BFI82U（只有上市）；外資持股來自證交所、櫃買中心。";
+    } else if (IA_B && W.mf.view === "chips") {
+      $("#lTools").innerHTML = `<span class="note">${W.chipx?.date ? `籌碼動向・資料日 ${W.chipx.date}` : "籌碼動向"}</span>${rfBtn("mfRefresh")}`;
+      renderMoney();
+      note = "資料：集保結算所、期交所、證交所（每個交易日盤後更新）。只呈現公開資料統計，不是投資建議。";
+    } else {
+      $("#lTools").innerHTML = `<span class="note">${tq?.chgPct != null ? `<b class="${cls(tq.chg)}">大盤 ${tq.chgPct >= 0 ? "+" : ""}${tq.chgPct.toFixed(2)}%</b>・` : ""}${last ? `法人資料 ${last.date.replace(/-/g, "/")}${(() => { const t = new Date(Date.now() + 8 * 3600e3); return t.getUTCDay() % 6 && last.date < t.toISOString().slice(0, 10) ? "（今天的約 15:00～16:30 公布，會自動補上）" : ""; })()}` : "板塊資金"}</span>${rfBtn("mfRefresh")}`;
+      W.mf.view === "replay" ? mfReplayDraw() : renderMoney(); note = "金額＝三大法人買賣超張數 × 收盤價（估算，億元）；板塊是產業地圖的題材加上產業別，一檔股票可能同時算進好幾個板塊。只呈現公開資料的統計，不是投資建議。";
+    }
   } else if (W.lt === "ind") {
     $("#lTools").innerHTML = `<span class="note">供應鏈題材地圖・代表公司參考名單（整理於 ${INDUSTRY_MAP.updated}），不是推薦</span>`;
     renderInd(); note = "台股、美股有即時報價；日股、韓股只列名稱。題材的平均漲跌是成員今天漲跌幅的簡單平均。";
   } else if (W.lt === "mkt") {
-    $("#lTools").innerHTML = `<span class="note">${W.mkReg === "otc" ? "櫃買中心・每個交易日收盤後更新" : W.mkReg === "lst" ? "證交所・每個交易日收盤後更新" : W.mkReg === "off" ? "證交所、櫃買中心公告・約 15 分鐘更新" : W.mkReg === "gl" ? `原物料・外匯・利率${W.gl?.at ? `・更新於 ${new Date(W.gl.at + 8 * 3600e3).toISOString().slice(11, 19)}` : ""}` : W.mkReg === "us" ? `美股大盤${W.usm?.at ? `・更新於 ${new Date(W.usm.at + 8 * 3600e3).toISOString().slice(11, 19)}` : ""}` : W.mkt?.date ? (W.mkt.live ? liveTag(W.mkt) : `個股統計：${liveTag(W.mkt, "收盤後")}`) : "大盤總覽"}</span>${rfBtn("mktRefresh")}`;
+    const offOapi = IA_B && W.mkReg === "off" && W.offMode === "oapi";
+    $("#lTools").innerHTML = `<span class="note">${offOapi ? "證交所、櫃買中心 OpenAPI・原始表格查詢" : W.mkReg === "otc" ? "櫃買中心・每個交易日收盤後更新" : W.mkReg === "lst" ? "證交所・每個交易日收盤後更新" : W.mkReg === "off" ? "證交所、櫃買中心公告・約 15 分鐘更新" : W.mkReg === "gl" ? `原物料・外匯・利率${W.gl?.at ? `・更新於 ${new Date(W.gl.at + 8 * 3600e3).toISOString().slice(11, 19)}` : ""}` : W.mkReg === "us" ? `美股大盤${W.usm?.at ? `・更新於 ${new Date(W.usm.at + 8 * 3600e3).toISOString().slice(11, 19)}` : ""}` : W.mkt?.date ? (W.mkt.live ? liveTag(W.mkt) : `個股統計：${liveTag(W.mkt, "收盤後")}`) : "大盤總覽"}</span>${offOapi ? "" : rfBtn("mktRefresh")}`;
     const mktHealthy = isMarketHealthy(W.mkt);
     const mktNoteText = getMktNoteText(W.mkt);
     renderMkt(); note = W.mkReg === "otc" || W.mkReg === "lst" || W.mkReg === "off" ? "" : W.mkReg === "gl" ? "國際原物料、外匯、利率來自 Yahoo Finance（可能延遲 10～15 分鐘），每分鐘自動更新；外匯是 1 美元可以換多少；BDI、SCFI 沒有免費即時資料，用追蹤運價的 ETF 參考。" : W.mkt?.source ? `資料：${W.mkt.source}。${mktNoteText}（貢獻點數為估算）。${mktFailedNote(W.mkt)}${W.mkt.note ? " " + W.mkt.note : ""}${W.mkt.lastErr ? `（最近一次更新沒成功：${W.mkt.lastErr}）` : ""}` : (W.mkt?.dataStatus === "unavailable" ? mktNoteText : "");
@@ -2341,7 +2357,11 @@ $("#listPane").addEventListener("click", e => {
   else if (t.closest("[data-hm]")) { W.holdMkt = t.closest("[data-hm]").dataset.hm; store.set("watch:hm", W.holdMkt); renderList(); pollList().then(renderList).catch(() => {}); }
   else if (gx && gx.dataset.gx === "mktRefresh") { const f = { us: f => Promise.all([loadUsMkt(f), loadWhyNews("us", f)]), gl: loadGlobal, macro: loadMacro, poly: loadPoly, news: loadMnews, otc: f => otcLoad(f), lst: f => otcLoad(f), off: f => offLoad(f) }[W.mkReg] || (f => Promise.all([loadMkt(f), loadWhyNews("tw", f)])); rfRun("mktRefresh", () => f(true)); }
   else if (gx && gx.dataset.gx === "scrRefresh") rfRun("scrRefresh", () => loadScreen(true));
-  else if (gx && gx.dataset.gx === "mfRefresh") rfRun("mfRefresh", () => { W.mf.days = W.mf.days.filter(d => d.date < W.today); W.mf.tried = new Set(); return loadMoney(10, true); });
+  else if (gx && gx.dataset.gx === "mfRefresh") rfRun("mfRefresh", () => {
+    if (IA_B && W.mf.view === "inst") return Promise.all([loadAfter(true), W.mf.instSub === "fr" ? afFrLoad() : loadMktStats(true)]);
+    if (IA_B && W.mf.view === "chips") { W.chipx = null; W.tdccR = null; return Promise.all([chipxLoad(), tdccRank()]).then(() => renderList()); }
+    W.mf.days = W.mf.days.filter(d => d.date < W.today); W.mf.tried = new Set(); return loadMoney(10, true);
+  });
   else if (t.closest("[data-hrtol]")) { W.hrTol = t.closest("[data-hrtol]").dataset.hrtol; store.set("watch:hrtol", W.hrTol); renderList(); }
   else if (t.closest("[data-hralloc]")) { holdGo("alloc"); }
   else if (t.closest("[data-hgodiv]")) { holdGo("div"); } // 未來股利只在「股利」分頁估一份（#300 第 3 組）
@@ -3153,9 +3173,9 @@ async function loadMoney(need = 10, force = false) {
     F.prog = `${F.days.length}/${need}`;
     // 回放畫面已經畫好時只更新進度文字，等全部載完再重畫，避免拖拉日期或播放被打斷
     if (W.lt === "money" && (F.view === "replay" || (F.view === "bubble" && F.rp.playing)) && document.getElementById("mfb")) { const el = document.querySelector(".mrp-load"); if (el) el.textContent = `正在載入更早的資料（${F.prog}）…`; }
-    else if (W.lt === "money" || (W.lt === "screen" && W.scrG === "score")) renderList();
+    else if ((W.lt === "money" && !(IA_B && (F.view === "inst" || F.view === "chips"))) || (W.lt === "screen" && W.scrG === "score")) renderList();
   }
-  F.loading = false; if (F.rp) F.rp.fl = null; if (W.lt === "money" || W.lt === "screen" || W.lt === "today" || (W.lt === "ind" && W.indS?.open)) { mfModel(); renderList(); }
+  F.loading = false; if (F.rp) F.rp.fl = null; if ((W.lt === "money" && !(IA_B && (F.view === "inst" || F.view === "chips"))) || W.lt === "screen" || W.lt === "today" || (W.lt === "ind" && W.indS?.open)) { mfModel(); renderList(); }
 }
 const mfModel = () => { const F = W.mf; if (!F.model && F.days.length) F.model = flowModel(F.days, flowSectors(F.ind)); return F.model; };
 const qDot = q => `<i class="qdot" style="background:${FLOW_Q[q][2]}"></i>`;
@@ -3857,9 +3877,14 @@ const mfT0 = T => (T > 12 ? 9 : Math.min(5, Math.max(0, T - 1)));
 function renderMoney() {
   const F = W.mf, M = mfModel();
   if (F.view === "replay" || F.view === "today") F.view = "bubble";
+  if (!IA_B && !["bubble", "rank", "sector"].includes(F.view)) F.view = "bubble";
   if (F.full === "replay") F.full = "matrix";
-  let h = `<div class="seg scrseg" role="group" aria-label="資金">${[["bubble", "動能矩陣"], ["rank", "排行"]].map(([k, t]) => `<button data-mv="${k}" aria-pressed="${F.view === k}">${t}</button>`).join("")}</div>`;
-  if (!M) { $("#lx").innerHTML = h + `<p class="note gnote">${W.off ? "需要部署到網站才有資金資料。" : F.err && !F.loading ? `⚠︎ 法人資料載入失敗：${esc(F.err)}<br><button class="btn sm" data-gx="mfRefresh">重新載入</button>` : !F.loading && F.tried.size ? `找不到最近交易日的法人資料（證交所可能還沒公布，或正在維護）。<br><button class="btn sm" data-gx="mfRefresh">重新載入</button>` : `載入最近的交易日資料…${F.prog ? `（${F.prog}）` : ""}<br>第一次要一天一天向證交所抓，大約 10～20 秒；之後會快很多。`}</p>`; return; }
+  const mvOpts = IA_B ? [["bubble", "動能矩陣"], ["rank", "板塊排行"], ["inst", "法人資券"], ["chips", "籌碼動向"]] : [["bubble", "動能矩陣"], ["rank", "排行"]];
+  const mvCur = F.view === "sector" ? (F.back || "bubble") : F.view;
+  let h = `<div class="seg scrseg" role="group" aria-label="資金籌碼">${mvOpts.map(([k, t]) => `<button type="button" data-mv="${k}" aria-pressed="${mvCur === k}">${t}</button>`).join("")}</div>`;
+  if (IA_B && F.view === "inst") { $("#lx").innerHTML = h + (typeof afFlowPanelHtml === "function" ? afFlowPanelHtml(F.instSub) : skel("載入法人資券資料…")); return; }
+  if (IA_B && F.view === "chips") { $("#lx").innerHTML = h + (typeof chipxHtml === "function" ? chipxHtml() : skel("載入籌碼動向…")); return; }
+  if (!M) { if (!F.loading && !F.tried.size && !F.err && !W.off) setTimeout(() => loadMoney(10), 0); $("#lx").innerHTML = h + `<p class="note gnote">${W.off ? "需要部署到網站才有資金資料。" : F.err && !F.loading ? `⚠︎ 法人資料載入失敗：${esc(F.err)}<br><button type="button" class="btn sm" data-gx="mfRefresh">重新載入</button>` : !F.loading && F.tried.size ? `找不到最近交易日的法人資料（證交所可能還沒公布，或正在維護）。<br><button type="button" class="btn sm" data-gx="mfRefresh">重新載入</button>` : `載入最近的交易日資料…${F.prog ? `（${F.prog}）` : ""}<br>第一次要一天一天向證交所抓，大約 10～20 秒；之後會快很多。`}</p>`; return; }
   const T = M.T, A = flowAt(M), S = flowStocks(M), mood = flowMood(M), tq = W.quotes.get("T00"), more = T < 10 ? `<p class="note gnote">目前只有 ${T} 個交易日，加速度需要 10 天才準${F.loading ? "，載入中…" : ""}</p>` : "";
   if (F.view === "sector") h += renderSector(M);
   else if (F.view === "bubble") {
@@ -4132,7 +4157,8 @@ function mfTransitionSwap(action) {
     }
   }, 110);
 }
-$("#lx").addEventListener("click", e => { if (W.lt !== "money") return; const F = W.mf, b = e.target.closest("[data-mv],[data-mviz],[data-mflow],[data-mq],[data-mrk],[data-mset],[data-mrp],[data-mshare],[data-l2],[data-fsec],[data-mbs],[data-iopen-ext],[data-mexp],[data-mzoom]"); if (!b) return; const d = b.dataset;
+$("#lx").addEventListener("click", e => { if (W.lt !== "money") return; const F = W.mf, b = e.target.closest("[data-mv],[data-flowinst],[data-mviz],[data-mflow],[data-mq],[data-mrk],[data-mset],[data-mrp],[data-mshare],[data-l2],[data-fsec],[data-mbs],[data-iopen-ext],[data-mexp],[data-mzoom]"); if (!b) return; const d = b.dataset;
+  if (d.flowinst) { F.instSub = ["sum", "inst", "margin", "fr"].includes(d.flowinst) ? d.flowinst : "sum"; store.set("nav:v1:flowInst", F.instSub); renderList(); return; }
   if (d.mzoom) {
     const Z = (W.mf.zoom ||= { k: 1, vx: 0, vy: 0 });
     if (d.mzoom === "in") mfApplyZoom((Z.k || 1) * 1.25, 0.5, 0.5);
@@ -4155,8 +4181,8 @@ $("#lx").addEventListener("click", e => { if (W.lt !== "money") return; const F 
   if (d.iopenExt) { W.indS.open = d.iopenExt; return setLt("ind"); }
   if (d.mshare) return mfShare(d.mshare);
   if (d.l2 || d.mv === "today") { W.tdPh = { d: twDay(), ph: "post" }; return setLt("today", true); } // 盤後總結、原本的「今日」都在今日市場的「盤後」
-  if (d.mv === "replay") { F.view = "bubble"; store.set("watch:mfv", "bubble"); F.rp.t = null; F.rp.u = null; renderMoney(); mfPlay(true); return; }
-  if (d.mv) { F.view = d.mv; if (d.mv !== "bubble") { mfPlay(false); store.set("watch:mfv", d.mv); } else store.set("watch:mfv", "bubble"); }
+  if (d.mv === "replay") { F.view = "bubble"; store.set(IA_B ? "nav:v1:flowv" : "watch:mfv", "bubble"); F.rp.t = null; F.rp.u = null; renderList(); mfPlay(true); return; }
+  if (d.mv) { F.view = d.mv; if (d.mv !== "bubble") mfPlay(false); store.set(IA_B ? "nav:v1:flowv" : "watch:mfv", d.mv === "bubble" ? "bubble" : d.mv); renderList(); return; }
   else if (d.mq) F.q = d.mq; else if (d.mrk) F.rk = d.mrk;
   else if (d.mset) {
     if (d.mset === "bw") {
@@ -4906,7 +4932,7 @@ function loadMkHot(type = W.mkHot, force = false) {
   return p;
 }
 // 選項裡的 ["|", "名稱"] 是分組標籤（子頁籤多的時候分段，比較好找）
-const mkSeg = (key, val, opts) => `<span class="mkseg">${opts.map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button data-mk="${key}" data-v="${k}" aria-pressed="${k === val}">${t}</button>`)).join("")}</span>`;
+const mkSeg = (key, val, opts) => `<span class="mkseg">${opts.map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button type="button" data-mk="${key}" data-v="${k}" aria-pressed="${k === val}">${t}</button>`)).join("")}</span>`;
 const pctTxt = (chg, pct) => (chg != null ? `${arrow(chg)}${Math.abs(chg).toLocaleString(undefined, { maximumFractionDigits: 2 })}（${Math.abs(pct ?? 0).toFixed(2)}%）` : "");
 // 除權息：以台北時間的週一為一週開始
 const weekRange = k => { const t = new Date(Date.now() + 8 * 3600e3), d = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - d + k * 7); const a = t.toISOString().slice(0, 10); t.setUTCDate(t.getUTCDate() + 6); return [a, t.toISOString().slice(0, 10)]; };
@@ -5214,16 +5240,28 @@ function mktCards() {
   return `${card("T00", "加權指數")}${card("O00", "櫃買指數")}${card("TXF", fq?.session === "night" ? "台指近（夜盤）" : "台指近")}
     ${scard(F.EXF?.session === "night" ? "電指近（夜盤）" : "電指近", F.EXF, W.off ? "" : "—", 'data-mk="futInfo" data-v="EXF"', "EXF")}${scard(F.FXF?.session === "night" ? "金指近（夜盤）" : "金指近", F.FXF, W.off ? "" : "—", 'data-mk="futInfo" data-v="FXF"', "FXF")}${(q("0050")?.price != null ? card("0050", "0050 台灣50") : scard("臺灣 50", t50 ? { price: t50.close.toLocaleString(), chg: t50.chg, chgPct: t50.chgPct } : null, t50?.date ? t50.date.slice(5).replace("-", "/") + " 收盤" : "收盤", 'data-sel="0050" title="看元大台灣50（0050）"', "0050"))}`;
 }
+const MK_TW_OPTS = [["tw", "大盤總覽"], ["lst", "上市"], ["otc", "櫃買"]];
+const MK_GL_OPTS = [["us", "美股大盤"], ["gl", "原物料外匯"], ["news", "總經消息"], ["macro", "總經數據"], ["poly", "預測市場"]];
+const MK_OFF_OPTS = [["ann", "公告快覽"], ["oapi", "OpenAPI 原始表"]];
+const isGlReg = r => ["us", "gl", "macro", "news", "poly"].includes(r);
 function renderMkt() {
-  const top = `<div class="mkreg">${mkSeg("mkReg", W.mkReg || "tw", [["|", "台股"], ["tw", "台股大盤"], ["lst", "上市"], ["otc", "櫃買"], ["off", "官方公告"], ["|", "國際"], ["us", "美股大盤"], ["gl", "原物料外匯"], ["|", "總經"], ["news", "總經消息"], ["macro", "總經數據"], ["poly", "預測市場"]])}</div>`;
-  if (/^(otc|lst|off)$/.test(W.mkReg) && !lazyOk("mkx")) { $("#lx").innerHTML = top + LZ_WAIT; lazy("mkx").then(renderList); return; }
-  if (W.mkReg === "otc" || W.mkReg === "lst") return renderOtc(top);
-  if (W.mkReg === "off") return renderOff(top);
-  if (W.mkReg === "macro") return renderMacro(top);
-  if (W.mkReg === "news") return renderMnews(top);
-  if (W.mkReg === "poly") return renderPoly(top);
-  if (W.mkReg === "us") return renderUsMkt(top);
-  if (W.mkReg === "gl") return renderGlobal(top);
+  const r = W.mkReg || "tw";
+  const top = IA_B
+    ? `<div class="mkreg">${r === "off" ? mkSeg("offMode", W.offMode || "ann", MK_OFF_OPTS) : isGlReg(r) ? mkSeg("mkReg", r, MK_GL_OPTS) : mkSeg("mkReg", r, MK_TW_OPTS)}</div>`
+    : `<div class="mkreg">${mkSeg("mkReg", r, [["|", "台股"], ["tw", "台股大盤"], ["lst", "上市"], ["otc", "櫃買"], ["off", "官方公告"], ["|", "國際"], ["us", "美股大盤"], ["gl", "原物料外匯"], ["|", "總經"], ["news", "總經消息"], ["macro", "總經數據"], ["poly", "預測市場"]])}</div>`;
+  if (IA_B && r === "off" && W.offMode === "oapi") {
+    if (!lazyOk("oapi")) { $("#lx").innerHTML = top + LZ_WAIT; lazy("oapi").then(renderList); return; }
+    $("#lx").innerHTML = top + oaToolsBody();
+    return;
+  }
+  if (/^(otc|lst|off)$/.test(r) && !lazyOk("mkx")) { $("#lx").innerHTML = top + LZ_WAIT; lazy("mkx").then(renderList); return; }
+  if (r === "otc" || r === "lst") return renderOtc(top);
+  if (r === "off") return renderOff(top);
+  if (r === "macro") return renderMacro(top);
+  if (r === "news") return renderMnews(top);
+  if (r === "poly") return renderPoly(top);
+  if (r === "us") return renderUsMkt(top);
+  if (r === "gl") return renderGlobal(top);
   const J = W.mkt, q = c => W.quotes.get(c);
   const cn = twClosedNote(q("T00")?.date);
   let h = top + `<div class="ixcards three" id="mkCards">${mktCards()}</div>` + (cn ? `<p class="note mkclosed">📅 ${esc(cn[1])}</p>` : "");
@@ -5339,7 +5377,8 @@ $("#lx").addEventListener("click", e => { const b = e.target.closest("[data-mk]"
   if (k === "mnDay") { W.mnDay = v; renderList(); return; }
   if (k.startsWith("otc") && lazyOk("mkx") && otcMk(k, v)) return;
   if (k.startsWith("off") && lazyOk("mkx") && offMk(k, v)) return;
-  if (k === "mkReg") { W.mkReg = v; store.set("watch:mkReg", v); if (v === "us") loadUsMkt(); if (v === "gl") loadGlobal(); renderList(); return; }
+  if (k === "offMode") { W.offMode = v === "oapi" ? "oapi" : "ann"; store.set("nav:v1:offMode", W.offMode); renderList(); return; }
+  if (k === "mkReg") { W.mkReg = v; store.set("watch:mkReg", v); if (IA_B) { if (["tw", "lst", "otc"].includes(v)) store.set("nav:v1:mktTw", v); else if (isGlReg(v)) store.set("nav:v1:mktGl", v); } if (v === "us") loadUsMkt(); if (v === "gl") loadGlobal(); renderList(); return; }
   if (k === "usHot") { W.usHot = v; store.set("watch:usHot", v); W.usType = v; if (!W.hot["us:" + v]) loadHot("us"); renderList(); return; }
   if (k === "hotM") { const [pg, m] = v.split(":"); W.hotM = { ...(W.hotM || {}), [pg]: m }; renderList(); return; }
   if (k === "theme") { W.scrG = "theme"; W.scrOpen = v; store.set("watch:scrg", "theme"); setLt("screen"); return; }
@@ -5695,7 +5734,7 @@ function renderIntel() {
 }
 $("#dIntel").addEventListener("click", e => { const b = e.target.closest("[data-intel]"); if (!b) return; const c = W.sel, k = b.dataset.intel;
   if (k === "pod") { setDtab("ovw"); setDsub("guru"); return; }
-  if (k === "off") { OFFS().view = b.dataset.iid || "news"; W.offQ = c; OFFS().scope = "all"; W.mkReg = "off"; store.set("watch:mkReg", "off"); showList(); setLt("mkt"); return; }
+  if (k === "off") { OFFS().view = b.dataset.iid || "news"; W.offQ = c; OFFS().scope = "all"; W.mkReg = "off"; W.offMode = "ann"; if (IA_B) store.set("nav:v1:offMode", "ann"); store.set("watch:mkReg", "off"); showList(); setLt("mkt"); return; }
   if (k === "mf") { showList(); setLt("money"); secOpen(b.dataset.iid); return; }
   if (k === "note") { showList(); W.tv = "notes"; setLt("tools"); return; }
   showList(); W.cv = k === "tw" ? `tw:s:${c}` : k === "cong" ? `stock:${c}` : "f13"; setLt("cong"); renderList(); goY(0); });
@@ -6815,11 +6854,33 @@ function applyIaRoute(a, b, rest) {
   const z = a.toLowerCase(), s = (b || "").toLowerCase(), tail = rest.length ? "/" + rest.join("/") : "";
   const goLt = lt => { if ($("#main").classList.contains("show-detail")) showList(false); if (W.lt !== lt) setLt(lt); else { renderList(); navPush(); } return true; };
   if (z === "market") {
+    const r0 = (rest[0] || "").toLowerCase(), r1 = (rest[1] || "").toLowerCase();
     if (!s || s === "today") return goLt("today");
-    if (s === "flow") return rest.length ? applyRoute("radar" + tail) : goLt("money");
-    if (s === "tw") { if (!["tw", "lst", "otc"].includes(W.mkReg)) { W.mkReg = "tw"; store.set("watch:mkReg", "tw"); } return goLt("mkt"); }
-    if (s === "global") { if (!["us", "gl", "macro", "news", "poly"].includes(W.mkReg)) { W.mkReg = "us"; store.set("watch:mkReg", "us"); } if (W.mkReg === "us") loadUsMkt(); else if (W.mkReg === "gl") loadGlobal(); return goLt("mkt"); }
-    if (s === "official") { W.mkReg = "off"; store.set("watch:mkReg", "off"); return goLt("mkt"); }
+    if (s === "flow") {
+      if (r0 === "inst") { W.mf.view = "inst"; if (["sum", "inst", "margin", "fr"].includes(r1)) { W.mf.instSub = r1; if (IA_B) store.set("nav:v1:flowInst", r1); } if (IA_B) store.set("nav:v1:flowv", "inst"); return goLt("money"); }
+      if (r0 === "chips") { W.mf.view = "chips"; if (IA_B) store.set("nav:v1:flowv", "chips"); return goLt("money"); }
+      return rest.length ? applyRoute("radar" + tail) : goLt("money");
+    }
+    if (s === "tw") {
+      if (["tw", "lst", "otc"].includes(r0)) W.mkReg = r0;
+      else if (!["tw", "lst", "otc"].includes(W.mkReg)) { const m = store.get("nav:v1:mktTw", null); W.mkReg = ["tw", "lst", "otc"].includes(m) ? m : "tw"; }
+      if (IA_B) store.set("nav:v1:mktTw", W.mkReg); store.set("watch:mkReg", W.mkReg); return goLt("mkt");
+    }
+    if (s === "global") {
+      if (isGlReg(r0)) W.mkReg = r0;
+      else if (!isGlReg(W.mkReg)) { const m = store.get("nav:v1:mktGl", null); W.mkReg = isGlReg(m) ? m : "us"; }
+      if (IA_B) store.set("nav:v1:mktGl", W.mkReg); store.set("watch:mkReg", W.mkReg); if (W.mkReg === "us") loadUsMkt(); else if (W.mkReg === "gl") loadGlobal(); return goLt("mkt");
+    }
+    if (s === "official") {
+      W.mkReg = "off"; store.set("watch:mkReg", "off");
+      if (r0 === "oapi") { W.offMode = "oapi"; if (IA_B) store.set("nav:v1:offMode", "oapi"); }
+      else if (["news", "risk", "ipo", "esb", "dca", "margin", "broker", "block", "holiday"].includes(r0)) {
+        W.offMode = "ann"; if (IA_B) store.set("nav:v1:offMode", "ann");
+        if (typeof OFFS === "function") { OFFS().view = r0; offSave(); } else W._offPendingView = r0;
+      } else if (r0 === "ann") { W.offMode = "ann"; if (IA_B) store.set("nav:v1:offMode", "ann"); }
+      else if (IA_B) W.offMode = store.get("nav:v1:offMode", "ann") === "oapi" ? "oapi" : "ann";
+      return goLt("mkt");
+    }
     return false;
   }
   if (z === "watch") {
@@ -6871,7 +6932,16 @@ function routeOf() {
   const sub = (lt, v) => { const e = Object.entries(ROUTES).find(([, R]) => R[0] === lt); if (!e) return null; const k = Object.entries(e[1][1]).find(([, x]) => x === v)?.[0]; return e[0] + (k ? "/" + k : ""); };
   if (W.lt === "today") return "daily";
   if (W.lt === "mon") return "monitor" + (W.monSel && !$("#sheet").hidden ? "/" + W.monSel : "");
-  if (W.lt === "money") return sub("money", W.mf.view);
+  if (W.lt === "money") {
+    if (IA_B && W.mf.view === "inst") return "market/flow/inst" + (W.mf.instSub && W.mf.instSub !== "sum" ? "/" + W.mf.instSub : "");
+    if (IA_B && W.mf.view === "chips") return "market/flow/chips";
+    return sub("money", W.mf.view);
+  }
+  if (W.lt === "mkt" && IA_B) {
+    if (W.mkReg === "off") return W.offMode === "oapi" ? "market/official/oapi" : "market/official";
+    if (isGlReg(W.mkReg)) return "market/global" + (W.mkReg !== "us" ? "/" + W.mkReg : "");
+    return "market/tw" + (W.mkReg !== "tw" ? "/" + W.mkReg : "");
+  }
   if (W.lt === "cong") return sub("cong", String(W.cv || "home").split(":")[0]);
   if (W.lt === "ind") return W.indS.open ? "supply/theme/" + W.indS.open : sub("ind", W.indS.view);
   if (W.lt === "pod") return sub("pod", typeof POD !== "undefined" ? POD.view : "home");

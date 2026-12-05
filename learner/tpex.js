@@ -27,7 +27,14 @@ async function otcLoad(force = false) {
 // data-mk="otc…" 的點擊
 function otcMk(k, v) {
   const O = OTC();
-  if (k === "otcGo") { W.afView = v; store.set("watch:af", v); setLt("after"); return true; } // 籌碼：到「盤後資料」的那一頁
+  if (k === "otcGo") {
+    if (typeof IA_B !== "undefined" && IA_B) {
+      if (v === "chipx") { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); }
+      else { W.mf.view = "inst"; W.mf.instSub = ["sum", "inst", "margin", "fr"].includes(v) ? v : "sum"; store.set("nav:v1:flowv", "inst"); store.set("nav:v1:flowInst", W.mf.instSub); }
+      setLt("money"); return true;
+    }
+    W.afView = v; store.set("watch:af", v); setLt("after"); return true;
+  } // 籌碼：IA-B 到「市場 → 資金籌碼」，獨立版到「盤後資料」
   if (k === "otcV") { O.view = v; O.ind = ""; } else if (k === "otcRng") O.rng = v; else if (k === "otcTr") O.tr = v; else if (k === "otcYm") O.ym = v; else if (k === "otcInd") O.ind = O.ind === v ? "" : v; else if (k === "otcEsb") O.esb = v; else return false;
   otcSave(); renderList(); return true;
 }
@@ -157,7 +164,7 @@ function otcSecHtml(D) {
 // 籌碼（上市）：三大法人、融資融券、外資持股已經在「盤後資料」，這裡直接帶過去
 function otcChipHtml() {
   const L = [["inst", "大盤三大法人買賣超金額", "外資、投信、自營商每天買賣超（億元）和走勢"], ["margin", "大盤融資融券餘額", "融資、融券餘額與增減，看散戶槓桿"], ["fr", "外資持股", "各類股外資持股比率、持股前 20 名、增減"], ["chipx", "籌碼動向", "千張大戶、借券、當沖、Put/Call"], ["sum", "法人資料總表", "上市、上櫃三大法人一覽"]];
-  return otcSec("上市籌碼", "在「盤後資料」", `<ul class="afmenu">${L.map(([k, t, s]) => `<li><button type="button" data-mk="otcGo" data-v="${k}"><div>${t}<small class="note" style="display:block;font-size:12px">${s}</small></div><span>›</span></button></li>`).join("")}</ul>`);
+  return otcSec("上市籌碼", typeof IA_B !== "undefined" && IA_B ? "在「資金籌碼」" : "在「盤後資料」", `<ul class="afmenu">${L.map(([k, t, s]) => `<li><button type="button" data-mk="otcGo" data-v="${k}"><div>${t}<small class="note" style="display:block;font-size:12px">${s}</small></div><span>›</span></button></li>`).join("")}</ul>`);
 }
 
 // 暫停當沖、暫停融券預告：同一段期間、同一個原因的合併成一條時間軸

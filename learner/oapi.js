@@ -397,17 +397,18 @@ function oaTable(rows, cols, ck, n = 200) {
 const oaListHtml = () => { const A = OA(), s = A.s.trim().toLowerCase();
   const L = OAPI_CAT.filter(x => (A.g === "全部" || x[3] === A.g) && (A.m === "全部" || x[0] === A.m) && (!s || (x[2] + x[1]).toLowerCase().includes(s)));
   return `<p class="note">${L.length} 份</p><ul class="oalist">${L.map(x => `<li><button data-oads="${esc(x[0] + "|" + x[1])}" aria-pressed="${!!A.sel && A.sel[0] === x[0] && A.sel[1] === x[1]}"><span class="oam">${x[0]}</span>${esc(oaName(x[2]))}${x[4] ? `<small>可查個股</small>` : ""}</button></li>`).join("") || `<li class="note">沒有符合的資料集</li>`}</ul>`; };
+const oaActive = () => (W?.lt === "tools" && W.tv === "oapi") || (W?.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi");
 async function oaLoad() {
   const A = OA(), X = oaFind(A.sel); if (!X || W.off) return;
   const key = `${X[0]}|${X[1]}|${A.code}|${A.q}`; A.data = { key, loading: true };
   try { const j = await getJ(`/api/oapi?src=${oaSrc(X[0])}&p=${encodeURIComponent(X[1])}&limit=500${A.code ? `&code=${encodeURIComponent(A.code)}` : ""}${A.q ? `&q=${encodeURIComponent(A.q)}` : ""}`); if (A.data?.key === key) A.data = { key, ...j }; }
   catch (e) { if (A.data?.key === key) A.data = { key, err: e.message }; }
-  if (W.lt === "tools" && W.tv === "oapi") renderList();
+  if (oaActive()) renderList();
 }
 function oaToolsBody() {
   const A = OA(), X = oaFind(A.sel), D = A.data, key = X ? `${X[0]}|${X[1]}|${A.code}|${A.q}` : null;
   if (X && D?.key !== key && !W.off) setTimeout(oaLoad, 0);
-  const seg = (k, opts) => `<span class="mkseg">${opts.map(v => `<button data-oaset="${k}:${esc(v)}" aria-pressed="${A[k] === v}">${v}</button>`).join("")}</span>`;
+  const seg = (k, opts) => `<span class="mkseg">${opts.map(v => `<button type="button" data-oaset="${k}:${esc(v)}" aria-pressed="${A[k] === v}">${v}</button>`).join("")}</span>`;
   const view = !X ? `<p class="note">從左邊挑一份資料集。標「可查個股」的可以只看某一檔。</p>`
     : `<h3>${esc(X[2])} <span class="note">${X[0]}・${esc(X[3])}</span></h3>
       <form class="oaq" data-oaform><input name="code" inputmode="numeric" placeholder="${X[4] ? "股票代號（例 2330）" : "這份沒有個股代號欄"}" value="${esc(A.code)}" ${X[4] ? "" : "disabled"} aria-label="股票代號"><input name="q" placeholder="關鍵字" value="${esc(A.q)}" aria-label="關鍵字"><button class="btn sm primary">查詢</button>${A.code || A.q ? `<button type="button" class="btn sm" data-oaclr>清除</button>` : ""}</form>
@@ -415,11 +416,11 @@ function oaToolsBody() {
         : `<p class="note">${A.code || A.q ? `符合 ${D.total.toLocaleString()} 筆／` : ""}共 ${D.all.toLocaleString()} 筆${D.total > 200 ? "，只列前 200 筆（加代號或關鍵字縮小範圍）" : ""}・來源：${X[0] === "上市" ? "證交所" : "櫃買中心"} OpenAPI <code>${esc(X[1])}</code></p>${oaTable(D.rows, D.cols, D.codeKey)}`}`;
   return `<section class="csec oa"><h3>證交所、櫃買中心官方開放資料 <span class="note">${OAPI_CAT.length} 份公開資料集，每天更新；直接看原始表格</span></h3>
     <div class="oabar">${seg("m", ["全部", "上市", "上櫃"])}<input class="oas" type="search" placeholder="找資料集（例：股利、融資、ESG）" value="${esc(A.s)}" aria-label="找資料集"></div>
-    <div class="ichips oag">${["全部", ...OA_GROUPS].map(g => `<button class="ichip" data-oaset="g:${esc(g)}" aria-pressed="${A.g === g}">${g}</button>`).join("")}</div>
-    <div class="oagrid${X ? " has-sel" : ""}"><div class="oaside" id="oaList">${oaListHtml()}</div><div class="oaview">${X ? `<button class="btn sm oaback" data-oaback>‹ 回資料集清單</button>` : ""}${view}</div></div></section>`;
+    <div class="ichips oag">${["全部", ...OA_GROUPS].map(g => `<button type="button" class="ichip" data-oaset="g:${esc(g)}" aria-pressed="${A.g === g}">${g}</button>`).join("")}</div>
+    <div class="oagrid${X ? " has-sel" : ""}"><div class="oaside" id="oaList">${oaListHtml()}</div><div class="oaview">${X ? `<button type="button" class="btn sm oaback" data-oaback>‹ 回資料集清單</button>` : ""}${view}</div></div></section>`;
 }
 document.addEventListener("click", e => {
-  if (!(W?.lt === "tools" && W.tv === "oapi")) return; const b = e.target.closest("[data-oads],[data-oaset],[data-oaclr],[data-oaback]"); if (!b) return; const A = OA(), d = b.dataset;
+  if (!oaActive()) return; const b = e.target.closest("[data-oads],[data-oaset],[data-oaclr],[data-oaback]"); if (!b) return; const A = OA(), d = b.dataset;
   if (d.oads) { const [m, p] = d.oads.split("|"); A.sel = [m, p]; A.data = null; if (!oaFind(A.sel)?.[4]) A.code = ""; oaSave(); renderList(); document.querySelector(".oaview")?.scrollIntoView({ block: "nearest" }); return; }
   if (d.oaset) { const [k, v] = d.oaset.split(/:(.*)/s); A[k] = v; oaSave(); return renderList(); }
   if (b.hasAttribute("data-oaclr")) { A.code = A.q = ""; return renderList(); }
@@ -442,12 +443,15 @@ if (typeof SX !== "undefined") SX.oapi = () => {
   if (S?.code !== c && !W.off) { setTimeout(() => oaStockLoad(c), 0); return sxLoad(); }
   if (!S || S.loading || S.err) return sxLoad(S?.err);
   if (!S.items.length) return `<p class="note">證交所、櫃買中心的公開資料裡找不到這檔（ETF、興櫃股票多半沒有）。</p>`;
-  return `<p class="note">證交所、櫃買中心 OpenAPI 原始資料，每天更新。更多資料集在「工具 → 官方資料」。</p>` + S.items.map(it => {
+  const where = typeof IA_B !== "undefined" && IA_B ? "「市場 → 官方公告 → OpenAPI 原始表」" : "「工具 → 官方資料」";
+  return `<p class="note">證交所、櫃買中心 OpenAPI 原始資料，每天更新。更多資料集在${where}。</p>` + S.items.map(it => {
     const cols = Object.keys(it.rows[0] || {}).filter(k => !OA_HIDE.test(k.trim())), m = it.src === "twse" ? "上市" : "上櫃";
     const body = it.rows.length === 1 ? sxKv(cols.map(k => [esc(oaCol(k)), oaCell(it.rows[0][k], k)]).filter(([, v]) => v !== "")) : oaTable(it.rows.slice().reverse(), cols, null, 24);
-    return `<section class="oacard">${sxH(esc(it.t), `${m}${it.rows.length > 1 ? `・${it.rows.length} 筆` : ""}`)}${body}<button class="linkbtn" data-oaopen="${esc(m + "|" + it.path)}">看整份資料 ›</button></section>`;
+    return `<section class="oacard">${sxH(esc(it.t), `${m}${it.rows.length > 1 ? `・${it.rows.length} 筆` : ""}`)}${body}<button type="button" class="linkbtn" data-oaopen="${esc(m + "|" + it.path)}">看整份資料 ›</button></section>`;
   }).join("");
 };
-// 個股頁「看整份資料」→ 工具 → 官方資料，帶這檔代號
+// 個股頁「看整份資料」→ IA-B 帶至「市場 → 官方公告 → OpenAPI 原始表」，獨立版維持「工具 → 官方資料」
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-oaopen]"); if (!b) return; const A = OA(), [m, p] = b.dataset.oaopen.split("|");
-  A.sel = [m, p]; A.code = W.sel || ""; A.q = ""; A.g = "全部"; A.data = null; oaSave(); W.tv = "oapi"; showList(); setLt("tools", true); }); // 手機上要先離開個股頁回到清單
+  A.sel = [m, p]; A.code = W.sel || ""; A.q = ""; A.g = "全部"; A.data = null; oaSave();
+  if (typeof IA_B !== "undefined" && IA_B) { W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); store.set("watch:mkReg", "off"); showList(); setLt("mkt", true); }
+  else { W.tv = "oapi"; showList(); setLt("tools", true); } }); // 手機上要先離開個股頁回到清單
