@@ -130,6 +130,28 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 @media (max-width: 640px) {
   .subnav { top: 0; margin: -16px -16px 10px; padding: max(4px, env(safe-area-inset-top, 0px)) 12px 4px; }
 }
+/* 學堂「實戰練習」3 合 1 子模式切換（判讀挑戰／觀念測驗／畫線練習；採無框底色＋底線，與 minimal.css 一致） */
+.practice-nav {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: inline proximity;
+  margin: 0 0 14px; padding: 0 0 2px;
+}
+.practice-nav::-webkit-scrollbar { display: none; }
+.practice-nav[hidden] { display: none; }
+.practice-nav button {
+  position: relative; flex: none; scroll-snap-align: start;
+  border: 0; background: var(--surface-2); color: var(--muted);
+  font: 500 13.5px var(--font-body); padding: 7px 14px; min-height: 36px;
+  border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.practice-nav button:hover { color: var(--ink); background: var(--surface-3); }
+.practice-nav button[aria-selected="true"] { color: var(--ink); background: var(--accent-soft); }
+.practice-nav button[aria-selected="true"]::after {
+  content: ""; position: absolute; inset: auto 8px 0; border-block-end: 2px solid var(--gold, var(--accent));
+}
+.practice-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse), (max-width: 760px) {
+  .practice-nav button { min-height: 44px; padding: 8px 14px; }
+}
 .social-btn { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font-body); color: var(--muted); white-space: nowrap; } .social-btn a { border-radius: 6px; background: var(--surface-2); color: var(--ink); padding: 5px 10px; text-decoration: none; }
 /* 舊看盤捲動固定副本（IA-B 改由外層 .subnav 承擔，保留樣式以相容舊模式） */
 .wtabs { position: fixed; left: 0; right: 0; z-index: 9; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 6px 12px; background: color-mix(in srgb, var(--bg) 92%, transparent);
@@ -234,6 +256,7 @@ table.mini { border-collapse: collapse; font-size: 13px; margin: 6px 0 12px; } t
 .keys ul { margin: 0; padding-left: 1.2em; }
 .try { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--muted); padding: 0 4px; }
 .try b { color: var(--accent); white-space: nowrap; }
+.lesson-lab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lesson-nav { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .anatomy { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
 .anatomy svg { max-width: 100%; height: auto; }
@@ -693,7 +716,8 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
     <button type="button" role="tab" data-zsub="flow" aria-selected="false">資金籌碼</button>
     <button type="button" role="tab" data-zsub="official" aria-selected="false">官方公告</button>
   </nav>
-  <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw">畫線練習</button></nav>
+  <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="practice" id="tab-btn-practice">實戰練習</button></nav>
+  <nav class="practice-nav" id="practiceNav" role="tablist" aria-label="實戰練習模式" hidden><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge" aria-selected="true">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz" aria-selected="false">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw" aria-selected="false">畫線練習</button></nav>
   <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機版預設收合） -->
   <section class="hero" id="hero" aria-label="KLineLab K線情報局">
     <div class="hero-bar" id="heroBar" role="button" tabindex="0" aria-expanded="false" aria-controls="heroCollapse" aria-label="切換首頁簡介">
@@ -748,13 +772,13 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
         <div class="deep-head"><div><div class="eyebrow">DEEP DIVE</div><h3 id="deepTitle">深入學習</h3></div><span class="note">分成五個部分，可以一頁一頁看</span></div>
         <div class="deep-tabs" role="tablist" id="deepTabs"></div>
         <div class="prose deep-body" id="deepBody" role="tabpanel"></div>
-        <div class="deep-foot"><button class="btn" id="deepPrev">← 上一部分</button><span class="note" id="deepPos"></span><button class="btn" id="deepNext">下一部分 →</button></div>
+        <div class="deep-foot"><button type="button" class="btn" id="deepPrev">← 上一部分</button><span class="note" id="deepPos"></span><button type="button" class="btn" id="deepNext">下一部分 →</button></div>
       </section>
       <div class="keys" id="lessonKeys"></div>
-      <p class="note lesson-lab">學完想自己動手？<button type="button" class="btn sm" id="lessonLab">去圖表實驗室試試 →</button></p>
+      <p class="note lesson-lab">學完想自己動手？<button type="button" class="btn sm" id="lessonLab">去圖表實驗室試試 →</button> <button type="button" class="btn sm" id="lessonPractice">去實戰練習 →</button></p>
       <div class="lesson-nav">
-        <button class="btn" id="lessonPrev">← 上一課</button>
-        <button class="btn primary" id="lessonNext">完成本課，下一課 →</button>
+        <button type="button" class="btn" id="lessonPrev">← 上一課</button>
+        <button type="button" class="btn primary" id="lessonNext">完成本課，下一課 →</button>
       </div>
     </article>
   </section>
@@ -775,10 +799,10 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <div class="lab-side">
         <div class="panel ctrl">
           <h3>走勢</h3>
-          <div class="seg lab-src" role="group" aria-label="實驗室資料"><button data-labsrc="sim" aria-pressed="true">模擬走勢</button><button data-labsrc="real" aria-pressed="false">真實個股</button></div>
-          <form class="row" id="labRealForm" hidden><input id="labCode" class="code-in" placeholder="代號，例 2330、加權" autocomplete="off" aria-label="股票代號"><button class="btn primary">載入</button></form>
+          <div class="seg lab-src" role="group" aria-label="實驗室資料"><button type="button" data-labsrc="sim" aria-pressed="true">模擬走勢</button><button type="button" data-labsrc="real" aria-pressed="false">真實個股</button></div>
+          <form class="row" id="labRealForm" hidden><input id="labCode" class="code-in" placeholder="代號，例 2330、加權" autocomplete="off" aria-label="股票代號"><button type="submit" class="btn primary">載入</button></form>
           <div class="row" id="labSimRow">
-            <button class="btn primary" id="labNew">產生新走勢</button>
+            <button type="button" class="btn primary" id="labNew">產生新走勢</button>
             <label>長度 <select id="labLen"><option value="120">120 天</option><option value="180" selected>180 天</option><option value="250">250 天</option><option value="500">500 天</option></select></label>
           </div>
           <div class="note num" id="labSeed"></div>
@@ -813,8 +837,8 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
         <h2>接下來 10 天，會漲還是會跌？</h2>
         <p class="note" id="chNote" style="margin:6px 0 0; max-width: 60ch">先讀圖再作答。走勢是模擬的，帶有隨機性，猜錯很正常；重點是作答後對照指標，檢討自己看到了什麼、漏看了什麼。</p>
         <div class="chal-src">
-          <div class="seg" role="group" aria-label="題目來源"><button data-chsrc="sim" aria-pressed="true">模擬走勢</button><button data-chsrc="real" aria-pressed="false">真實歷史</button></div>
-          <form class="row" id="chRealForm" hidden><input id="chCode" class="code-in" placeholder="代號（空白＝隨機熱門股）" autocomplete="off" aria-label="指定股票代號，空白則隨機"><button class="btn">出題</button></form>
+          <div class="seg" role="group" aria-label="題目來源"><button type="button" data-chsrc="sim" aria-pressed="true">模擬走勢</button><button type="button" data-chsrc="real" aria-pressed="false">真實歷史</button></div>
+          <form class="row" id="chRealForm" hidden><input id="chCode" class="code-in" placeholder="代號（空白＝隨機熱門股）" autocomplete="off" aria-label="指定股票代號，空白則隨機"><button type="submit" class="btn">出題</button></form>
         </div>
       </div>
       <div class="score">
@@ -828,9 +852,9 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <div class="chal-bar">
         <div class="ibar" id="chIbar"></div>
         <span style="flex:1"></span>
-        <button class="btn" id="chHint">看指標判讀</button>
-        <button class="btn big buy" id="chUp">看漲 ▲</button>
-        <button class="btn big sell" id="chDown">看跌 ▼</button>
+        <button type="button" class="btn" id="chHint">看指標判讀</button>
+        <button type="button" class="btn big buy" id="chUp">看漲 ▲</button>
+        <button type="button" class="btn big sell" id="chDown">看跌 ▼</button>
       </div>
       <div class="verdict" id="chHintBox" hidden></div>
       <div class="verdict" id="chResult" hidden></div>
@@ -846,8 +870,8 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
         <h2 id="drTitle">畫線練習</h2>
         <p class="note" id="drNote" style="margin:6px 0 0; max-width: 62ch"></p>
         <div class="chal-src">
-          <div class="seg" role="group" aria-label="題型"><button data-drt="auto">輪流</button><button data-drt="sup">支撐線</button><button data-drt="res">壓力線</button><button data-drt="trend">趨勢線</button></div>
-          <div class="seg" role="group" aria-label="題目來源"><button data-drsrc="sim">模擬走勢</button><button data-drsrc="real">真實歷史</button></div>
+          <div class="seg" role="group" aria-label="題型"><button type="button" data-drt="auto">輪流</button><button type="button" data-drt="sup">支撐線</button><button type="button" data-drt="res">壓力線</button><button type="button" data-drt="trend">趨勢線</button></div>
+          <div class="seg" role="group" aria-label="題目來源"><button type="button" data-drsrc="sim">模擬走勢</button><button type="button" data-drsrc="real">真實歷史</button></div>
         </div>
       </div>
       <div class="score">
@@ -860,9 +884,9 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <div class="chal-bar">
         <span class="note" id="drHint"></span>
         <span style="flex:1"></span>
-        <button class="btn" id="drClear">清除重畫</button>
-        <button class="btn primary" id="drCheck" disabled>看答案</button>
-        <button class="btn" id="drNext">下一題 →</button>
+        <button type="button" class="btn" id="drClear">清除重畫</button>
+        <button type="button" class="btn primary" id="drCheck" disabled>看答案</button>
+        <button type="button" class="btn" id="drNext">下一題 →</button>
       </div>
       <div class="verdict" id="drResult" hidden></div>
     </div>
@@ -873,12 +897,12 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
   <section id="view-shot" role="tabpanel" hidden>
     <div class="chal-head">
       <div>
-        <div class="eyebrow">READ A CHART</div>
-        <h2>AI 截圖診斷：上傳截圖或輸入股票代號</h2>
-        <p class="note" style="margin:6px 0 0; max-width: 62ch">丟一張看盤軟體的 K 線截圖，程式會在你的瀏覽器裡找出每一根 K 棒、讀出副圖；或直接輸入股票代號，載入證交所、櫃買中心的真實日 K。接著看判讀、聰明錢結構，並模擬未來走勢。</p>
+        <div class="eyebrow">AI CHART DIAGNOSIS</div>
+        <h2>AI 截圖診斷：上傳 K 線截圖做結構與指標讀圖</h2>
+        <p class="note" style="margin:6px 0 0; max-width: 64ch">專注於讀懂一張 K 線圖：丟入看盤軟體截圖，瀏覽器會自動辨識每根 K 棒、副圖與聰明錢結構，並請 AI 教學解說（亦支援輸入股票代號對照證交所／櫃買中心真實日 K；即時看盤與多維研究請至「看盤」）。</p>
       </div>
     </div>
-    <div class="src-seg seg" role="group" aria-label="資料來源"><button data-src="img" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/></svg>上傳截圖</button><button data-src="real" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15V9M12 15V7M16 15v-4"/></svg>輸入股票代號</button></div>
+    <div class="src-seg seg" role="group" aria-label="資料來源"><button type="button" data-src="img" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/></svg>上傳截圖</button><button type="button" data-src="real" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15V9M12 15V7M16 15v-4"/></svg>輸入股票代號</button></div>
     <ol class="steps" aria-label="使用步驟">
       <li><a href="#" data-step="shotDrop" id="step1"><b>1</b>上傳截圖</a></li>
       <li><a href="#" data-step="shotGrid" id="step2"><b>2</b>確認辨識、看判讀</a></li>
@@ -888,9 +912,9 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <form class="real-form" id="realForm">
         <label class="real-code">股票代號<input id="realCode" placeholder="例 2330、0050、加權" autocomplete="off" inputmode="search" enterkeyhint="go"></label>
         <label>期間<select id="realMonths"><option value="3">3 個月</option><option value="6" selected>6 個月</option><option value="12">1 年</option><option value="24">2 年</option></select></label>
-        <button class="btn primary" id="realLoad">載入真實 K 線</button>
+        <button type="submit" class="btn primary" id="realLoad">載入真實 K 線</button>
       </form>
-      <div class="row real-quick" id="realQuick"><span class="note">常用：</span><button class="ichip" data-code="加權">加權指數</button><button class="ichip" data-code="2330">2330 台積電</button><button class="ichip" data-code="2317">2317 鴻海</button><button class="ichip" data-code="2454">2454 聯發科</button><button class="ichip" data-code="0050">0050</button></div>
+      <div class="row real-quick" id="realQuick"><span class="note">常用：</span><button type="button" class="ichip" data-code="加權">加權指數</button><button type="button" class="ichip" data-code="2330">2330 台積電</button><button type="button" class="ichip" data-code="2317">2317 鴻海</button><button type="button" class="ichip" data-code="2454">2454 聯發科</button><button type="button" class="ichip" data-code="0050">0050</button></div>
       <div class="row note"><label class="btn" for="realCsv">匯入 CSV</label><input type="file" id="realCsv" accept=".csv,text/csv,text/plain" multiple hidden><span>沒有網路資料服務時：到證交所「個股日成交資訊」下載 CSV（可一次選多個月），或匯入 Yahoo 財經、看盤軟體匯出的日 K。</span></div>
       <p class="note real-status" id="realNote">資料來源：證交所、櫃買中心（日 K 每天收盤後更新），找不到時改用 Yahoo Finance；盤中會用證交所即時報價更新今天這根 K 棒。</p>
       <div class="live-bar" id="liveBar" hidden>
@@ -4891,11 +4915,11 @@ $("#aiAsk").addEventListener("click", async () => {
    在 Claude 裡開啟時用 sample 能力，部署在網站上時呼叫 /api/chat。 */
 const CHAT_SYS = `你是「KLineLab K線情報局」裡的技術分析助教，對象是想學台股技術分析的初學者。請用繁體中文、口語但精確地回答。
 - 優先回答問題；用得到時引用「目前畫面」的數據，並說明你看的是哪個數字。
-- 解釋觀念時舉具體例子；可以建議到學堂的哪一課或哪個功能練習（課程、圖表實驗室、判讀挑戰、AI 截圖診斷、觀念測驗）。
+- 解釋觀念時舉具體例子；可以建議到學堂的哪一課或哪個功能練習（課程、圖表實驗室、AI 截圖診斷、實戰練習〔判讀挑戰／觀念測驗／畫線練習〕）。
 - 回答控制在 300 字以內，必要時用條列，不要用表格。
 - 不提供個股買賣建議、目標價或明牌，也不保證結果；被問到時說明技術分析的限制，並把問題轉成「該怎麼判讀」。
 - 不知道或畫面上沒有的資訊就直說，不要捏造數字。`;
-const TAB_NAMES = { market: "市場", intel: "市場", watch: "看盤", research: "研究", asset: "資產", learn: "課程", lab: "圖表實驗室", challenge: "判讀挑戰", shot: "AI 截圖診斷", savings: "存股規劃", quiz: "觀念測驗", draw: "畫線練習" };
+const TAB_NAMES = { market: "市場", intel: "市場", watch: "看盤", research: "研究", asset: "資產", learn: "課程", lab: "圖表實驗室", shot: "AI 截圖診斷", practice: "實戰練習", challenge: "實戰練習・判讀挑戰", savings: "存股規劃", quiz: "實戰練習・觀念測驗", draw: "實戰練習・畫線練習" };
 const PROVIDER_NAMES = { gemini: "Gemini（Google）", claude: "Claude" };
 const chat = { provider: undefined, msgs: (() => { try { return JSON.parse(sessionStorage.getItem("chatMsgs") || "[]"); } catch { return []; } })(), busy: false, ctl: null };
 const curTab = () => CUR_TAB;
@@ -4927,6 +4951,8 @@ function chatContext() {
   } else if (t === "quiz" && quiz) {
     const Q = quiz.k < quiz.order.length ? QUESTIONS[quiz.order[quiz.k]] : null;
     if (Q) out.push(`目前的題目：${Q.q}`, `選項：${Q.o.map((o, k) => `${"ABCD"[k]}. ${o}`).join("　")}`, quiz.picked == null ? "使用者還沒作答：不要直接說出答案，先幫他釐清觀念、引導他自己判斷。" : `使用者已作答，正確答案是 ${"ABCD"[Q.a]}。解說：${Q.e}`);
+  } else if (t === "draw") {
+    out.push("使用者正在做實戰練習的畫線練習（在 K 線圖上畫支撐線、壓力線或趨勢線）。不要直接說出答案，請引導他觀察轉折高低點與碰觸次數。", `畫面：${strip($("#view-draw")).slice(0, 900)}`);
   }
   return out.join("\n");
 }
@@ -4935,6 +4961,7 @@ function chatSuggestions() {
   if (t === "learn") { const n = LESSONS[lessonIdx].title.split("：")[0]; return [`用一句話說明「${n}」的重點`, "可以舉一個實際例子嗎？", "初學者最常犯的錯是什麼？"]; }
   if (t === "lab") return ["這個策略的回測結果該怎麼看？", "為什麼勝率高還是可能虧錢？", "現在這張圖的指標在說什麼？"];
   if (t === "challenge") return ["判讀時應該先看哪些東西？", "均線和 KD 意見相反時聽誰的？"];
+  if (t === "draw") return ["支撐線和壓力線要連哪些點？", "趨勢線要碰幾次才算有效？"];
   if (t === "savings") return ["槓桿版為什麼會被追繳？", "IRR 和年化報酬差在哪？", "核心衛星的比例怎麼決定？"];
   if (t === "shot") return shot.D ? ["這張圖現在偏多還是偏空？為什麼？", "聰明錢的判讀怎麼看？", "模擬的範圍為什麼這麼寬？"] : ["截圖要怎麼拍才辨識得準？", "可以查哪些股票的真實數據？"];
   return ["幫我釐清這題的觀念", "這個觀念在哪一課？"];
@@ -5010,7 +5037,8 @@ $("#chatSugg").addEventListener("click", e => { const b = e.target.closest("[dat
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#chatPanel").hidden) chatOpen(false); });
 
 /* ================= 五區頁籤與舊路由相容（IA-B Phase 2） ================= */
-const SCHOOL = ["learn", "shot", "lab", "challenge", "quiz", "draw"];
+const SCHOOL = ["learn", "lab", "shot", "challenge", "quiz", "draw"];
+const PRACTICE_MODES = ["challenge", "quiz", "draw"];
 const VIEWS = ["watch", "savings", ...SCHOOL];
 const ZONES = {
   market: {
@@ -5057,26 +5085,35 @@ const ZONES = {
     label: "學堂", def: "learn",
     items: [
       { id: "learn", label: "課程" },
-      { id: "shot", label: "AI 截圖診斷" },
       { id: "lab", label: "圖表實驗室" },
-      { id: "challenge", label: "判讀挑戰" },
-      { id: "quiz", label: "觀念測驗" },
-      { id: "draw", label: "畫線練習" },
+      { id: "shot", label: "AI 截圖診斷" },
+      { id: "practice", label: "實戰練習" },
     ],
   },
 };
 const ZONE_KEYS = ["market", "watch", "research", "asset", "school"];
 const navSubs = () => { const v = store.get("nav:v1:subs", null); return v && typeof v === "object" ? v : {}; };
+const practiceMem = () => {
+  const p = store.get("nav:v1:practice", null);
+  if (PRACTICE_MODES.includes(p)) return p;
+  const leg = store.get("schoolTab", null);
+  return PRACTICE_MODES.includes(leg) ? leg : "challenge";
+};
 const subMem = z => {
   const s = navSubs()[z];
+  if (z === "school") {
+    if (s === "practice") return practiceMem();
+    if (SCHOOL.includes(s)) return s;
+    const leg = store.get("schoolTab", "learn");
+    return SCHOOL.includes(leg) ? leg : "learn";
+  }
   if (s && ZONES[z]?.items.some(x => x.id === s)) return s;
-  if (z === "school") { const leg = store.get("schoolTab", "learn"); if (SCHOOL.includes(leg)) return leg; }
   return ZONES[z]?.def || "today";
 };
 // 既有使用者未寫入 kline:nav:v1:* 前，依舊鍵（kline:tab、kline:watch:lt*）無損映射，不清除也不覆寫舊鍵
 function resolveLegacyPref(oldTab) {
   if (SCHOOL.includes(oldTab)) return oldTab;
-  if (oldTab === "school") return store.get("schoolTab", "learn") || "learn";
+  if (oldTab === "school") { const leg = store.get("schoolTab", "learn"); return SCHOOL.includes(leg) ? leg : "learn"; }
   if (oldTab === "savings") return "asset/savings";
   if (oldTab === "intel") {
     const lt = store.get("watch:lt:intel", "today");
@@ -5107,11 +5144,13 @@ function resolveSavedRoute() {
 function resolveRoute(raw) {
   const clean = String(raw || "").replace(/^#/, "").trim();
   if (!clean) return null;
-  const parts = clean.split("/"), a = parts[0].toLowerCase(), b = (parts[1] || "").toLowerCase(), tail = parts.slice(2).join("/");
+  const parts = clean.split("/"), a = parts[0].toLowerCase(), b = (parts[1] || "").toLowerCase(), c = (parts[2] || "").toLowerCase();
   // 新五區標準路由：#market/*、#watch/*、#research/*、#asset/*、#school/*
   if (ZONES[a]) {
     if (a === "school") {
-      const sub = !b ? subMem("school") : b === "practice" ? "challenge" : SCHOOL.includes(b) ? b : subMem("school");
+      const sub = !b ? subMem("school")
+        : b === "practice" ? (PRACTICE_MODES.includes(c) ? c : practiceMem())
+        : SCHOOL.includes(b) ? b : subMem("school");
       return { zone: "school", sub, hash: sub };
     }
     const sub = b && ZONES[a].items.some(x => x.id === b) ? b : subMem(a);
@@ -5128,6 +5167,7 @@ function resolveRoute(raw) {
   }
   if (a === "earnings" || a === "supply" || a === "congress" || a === "podcast") return { zone: "research", sub: a, watchRoute: clean, hash: clean };
   if (a === "savings") return { zone: "asset", sub: "savings", watchRoute: "", hash: "asset/savings" };
+  if (a === "practice") { const sub = PRACTICE_MODES.includes(b) ? b : practiceMem(); return { zone: "school", sub, hash: sub }; }
   if (SCHOOL.includes(a)) return { zone: "school", sub: a, hash: a };
   return null;
 }
@@ -5141,6 +5181,10 @@ $("#watchFrame")?.addEventListener("load", () => {
 $("#savingsFrame")?.addEventListener("load", () => { SAV_READY = true; });
 // 存股模擬器回報自己的高度，外框跟著調整（不用在 iframe 裡另外捲動）
 addEventListener("message", e => { const f = $("#savingsFrame"); if (f && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height") f.style.height = Math.max(400, Math.min(20000, +e.data.h || 0)) + "px"; });
+const scrollActiveTab = nav => {
+  const act = nav?.querySelector('[aria-selected="true"]');
+  if (act && typeof act.scrollIntoView === "function") try { act.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch { act.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+};
 function renderZoneNav() {
   const nav = $("#zoneNav"), z = ZONES[CUR_ZONE];
   if (!nav || !z || CUR_ZONE === "school") return;
@@ -5151,20 +5195,29 @@ function renderZoneNav() {
   } else {
     nav.querySelectorAll("[data-zsub]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.zsub === CUR_SUB)));
   }
-  const act = nav.querySelector('[aria-selected="true"]');
-  if (act && typeof act.scrollIntoView === "function") try { act.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch { act.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  scrollActiveTab(nav);
 }
 function updateNavChrome() {
-  const view = curView();
+  const view = curView(), pnav = $("#practiceNav");
   $("#hero").hidden = !(CUR_ZONE === "market" && CUR_SUB === "today") || !!store.get("heroHide", false);
   VIEWS.forEach(x => { $("#view-" + x).hidden = x !== view; });
   ZONE_KEYS.forEach(k => $("#tab-btn-" + k)?.setAttribute("aria-selected", String(k === CUR_ZONE)));
   if (CUR_ZONE === "school") {
+    const inPrac = PRACTICE_MODES.includes(CUR_SUB), activeSchool = inPrac ? "practice" : CUR_SUB;
     $("#zoneNav").hidden = true;
     $("#schoolNav").hidden = false;
-    SCHOOL.forEach(x => $("#tab-btn-" + x)?.setAttribute("aria-selected", String(x === CUR_SUB)));
+    ["learn", "lab", "shot", "practice"].forEach(x => $("#tab-btn-" + x)?.setAttribute("aria-selected", String(x === activeSchool)));
+    scrollActiveTab($("#schoolNav"));
+    if (pnav) {
+      pnav.hidden = !inPrac;
+      if (inPrac) {
+        PRACTICE_MODES.forEach(x => $("#tab-btn-" + x)?.setAttribute("aria-selected", String(x === CUR_SUB)));
+        scrollActiveTab(pnav);
+      }
+    }
   } else {
     $("#schoolNav").hidden = true;
+    if (pnav) pnav.hidden = true;
     $("#zoneNav").hidden = false;
     renderZoneNav();
   }
@@ -5174,7 +5227,7 @@ function saveNavPref(zone, sub) {
   store.set("nav:v1:zone", zone);
   const subs = navSubs();
   if (subs[zone] !== sub) { subs[zone] = sub; store.set("nav:v1:subs", subs); }
-  if (zone === "school") store.set("schoolTab", sub);
+  if (zone === "school" && PRACTICE_MODES.includes(sub)) store.set("nav:v1:practice", sub);
 }
 function switchTab(t, opts = {}) {
   const r = resolveRoute(t) || { zone: "market", sub: "today", watchRoute: "market/today", hash: "market/today" };
@@ -5230,7 +5283,7 @@ function bindTablistKbd(el) {
     tabs[next].focus();
   });
 }
-bindTablistKbd($(".tabs")); bindTablistKbd($("#zoneNav")); bindTablistKbd($("#schoolNav"));
+bindTablistKbd($(".tabs")); bindTablistKbd($("#zoneNav")); bindTablistKbd($("#schoolNav")); bindTablistKbd($("#practiceNav"));
 
 // 上一頁：換分頁也進瀏覽器的上一頁紀錄（例如從看盤按「判讀」再返回，會回到原本那一檔、原本的位置）。
 // 看盤裡的畫面（個股、題材、盤後…）由 watch.html 自己記；這裡只記分頁與外層頁面的捲動位置。
@@ -5267,7 +5320,9 @@ $(".tabs").addEventListener("click", e => {
 });
 $("#zoneNav").addEventListener("click", e => { const b = e.target.closest("[data-zsub]"); if (b) goTab(`${CUR_ZONE}/${b.dataset.zsub}`); });
 $("#lessonLab").addEventListener("click", () => goTab("lab")); // 課程最後：直接到圖表實驗室，用同樣的指標自己試
+$("#lessonPractice")?.addEventListener("click", () => goTab("practice"));
 $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
+$("#practiceNav")?.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
 
 // 看盤分頁（watch.html?embed=1&ia=b）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
 let WATCH_PENDING = null, GS_PENDING = false;
