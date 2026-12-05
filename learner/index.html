@@ -59,7 +59,8 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   max-width: 1180px; margin: 0 auto; padding: 10px 16px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
 }
-.top-inner:has(#progChip:not([hidden])) .brand p { display: none; }
+.top-inner:has(#progChip:not([hidden])) .brand p, .top-inner.navback-on .brand p { display: none; }
+.top-inner.navback-on .brand .bl-t small { display: none; }
 .top-tools:has(.mkt-chip:not([hidden])) #progChip .pt { display: none; }
 @media (min-width: 901px) and (max-width: 1060px) { .brand .bl-t small { display: none; } }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
@@ -644,6 +645,11 @@ footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } foo
 }
 @media (min-width: 641px) and (max-width: 720px) {
   .top-inner { flex-wrap: wrap; }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .top-inner { padding-block: 4px; }
+  .tabs { padding-block: 1px; }
+  .tabs button { min-height: 44px; padding-block: 6px; }
 }
 /* 統一設定對話框（原生 <dialog>，支援 closedby="any" 輕點背景關閉與捲動隔離） */
 dialog.set-dlg { padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); width: min(440px, calc(100vw - 24px)); max-height: min(86dvh, 720px); overflow: auto; box-shadow: 0 18px 48px rgba(0, 0, 0, .38); margin: auto; }
@@ -5171,16 +5177,23 @@ function resolveRoute(raw) {
   if (SCHOOL.includes(a)) return { zone: "school", sub: a, hash: a };
   return null;
 }
-let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUED = null, SAV_READY = false;
+let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUE = [], SAV_READY = false;
 const curView = () => (CUR_ZONE === "school" ? CUR_SUB : CUR_SUB === "savings" ? "savings" : "watch");
 const inited = {};
+const sendWatch = msg => {
+  if (WATCH_READY) try { $("#watchFrame")?.contentWindow?.postMessage(msg, location.origin); } catch {}
+  else WATCH_QUEUE.push(msg);
+};
 $("#watchFrame")?.addEventListener("load", () => {
   WATCH_READY = true;
-  if (WATCH_QUEUED) { const m = WATCH_QUEUED; WATCH_QUEUED = null; try { $("#watchFrame").contentWindow.postMessage(m, location.origin); } catch {} }
+  if (WATCH_QUEUE.length) {
+    const q = WATCH_QUEUE.splice(0);
+    for (const m of q) try { $("#watchFrame").contentWindow.postMessage(m, location.origin); } catch {}
+  }
 });
 $("#savingsFrame")?.addEventListener("load", () => { SAV_READY = true; });
-// 存股模擬器回報自己的高度，外框跟著調整（不用在 iframe 裡另外捲動）
-addEventListener("message", e => { const f = $("#savingsFrame"); if (f && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height") f.style.height = Math.max(400, Math.min(20000, +e.data.h || 0)) + "px"; });
+// 存股模擬器回報自己的高度，外框跟著調整（隱藏時回報的 0 高度不覆寫，與 watch-height 一致）
+addEventListener("message", e => { const f = $("#savingsFrame"); if (f && f.offsetParent && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height" && +e.data.h > 0) f.style.height = Math.max(400, Math.min(20000, +e.data.h)) + "px"; });
 const scrollActiveTab = nav => {
   const act = nav?.querySelector('[aria-selected="true"]');
   if (act && typeof act.scrollIntoView === "function") try { act.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch { act.scrollIntoView({ block: "nearest", inline: "nearest" }); }
@@ -5236,9 +5249,7 @@ function switchTab(t, opts = {}) {
   const view = curView();
   updateNavChrome();
   if (view === "watch" && inited.watch && !opts.fromFrame) {
-    const msg = { type: "watch-mode", mode: CUR_ZONE, route: r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`, seq: ++WATCH_SEQ };
-    if (WATCH_READY) try { $("#watchFrame").contentWindow.postMessage(msg, location.origin); } catch {}
-    else WATCH_QUEUED = msg;
+    sendWatch({ type: "watch-mode", mode: CUR_ZONE, route: r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`, seq: ++WATCH_SEQ });
   }
   if (opts.save !== false) saveNavPref(CUR_ZONE, CUR_SUB);
   if (!$("#chatPanel").hidden) chatRender();
@@ -5329,24 +5340,23 @@ let WATCH_PENDING = null, GS_PENDING = false;
 // 全域搜尋：若已在市場／看盤／研究／資產（非存股）直接開搜尋，否則切到看盤並開搜尋
 function topSearch() {
   if ($("#settingsDialog")?.open) $("#settingsDialog").close();
-  if (curView() !== "watch") { if (!inited.watch) GS_PENDING = true; goTab("watch"); }
-  if (inited.watch && !GS_PENDING) $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: "__search" }, location.origin);
+  const wasInit = inited.watch;
+  if (curView() !== "watch") { if (!wasInit) GS_PENDING = true; goTab("watch"); }
+  if (wasInit) sendWatch({ type: "watch-lt", l: "__search" });
 }
 $("#gsTop").addEventListener("click", topSearch);
 document.addEventListener("keydown", e => { if (e.key === "/" && !e.metaKey && !e.ctrlKey && !$("#settingsDialog")?.open && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable) { e.preventDefault(); topSearch(); } });
 function openWatch(code) {
-  const f = $("#watchFrame"), c = code ? (code === "加權" ? "T00" : code) : null, wasInit = inited.watch;
+  const c = code ? (code === "加權" ? "T00" : code) : null, wasInit = inited.watch;
   if (!wasInit) WATCH_PENDING = c;
   goTab("watch/list");
-  if (c && wasInit && f.contentWindow) try { f.contentWindow.postMessage({ type: "watch-select", code: c }, location.origin); } catch {}
+  if (c && wasInit) sendWatch({ type: "watch-select", code: c });
 }
 function openWatchTab(lt) {
   if (lt === "tools") { goTab("watch/tools"); return; }
-  const send = () => { try { $("#watchFrame").contentWindow?.postMessage({ type: "watch-lt", l: lt }, location.origin); } catch {} };
-  const wasInit = inited.watch;
-  if (!wasInit) $("#watchFrame").addEventListener("load", () => setTimeout(send, 80), { once: true });
+  const send = () => sendWatch({ type: "watch-lt", l: lt });
   goTab("watch");
-  if (wasInit) setTimeout(send, 40);
+  if (WATCH_READY) setTimeout(send, 40); else send();
 }
 // 舊版看盤捲動固定副本（保留相容；IA-B 已改由外層黏性 #zoneNav 承擔）
 const WT = { items: [], y: 0 };

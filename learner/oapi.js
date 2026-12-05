@@ -453,5 +453,5 @@ if (typeof SX !== "undefined") SX.oapi = () => {
 // 個股頁「看整份資料」→ IA-B 帶至「市場 → 官方公告 → OpenAPI 原始表」，獨立版維持「工具 → 官方資料」
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-oaopen]"); if (!b) return; const A = OA(), [m, p] = b.dataset.oaopen.split("|");
   A.sel = [m, p]; A.code = W.sel || ""; A.q = ""; A.g = "全部"; A.data = null; oaSave();
-  if (typeof IA_B !== "undefined" && IA_B) { W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); store.set("watch:mkReg", "off"); showList(); setLt("mkt", true); }
+  if (typeof IA_B !== "undefined" && IA_B) { W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); showList(); setLt("mkt", true); }
   else { W.tv = "oapi"; showList(); setLt("tools", true); } }); // 手機上要先離開個股頁回到清單

@@ -297,7 +297,7 @@ function renderTools() {
     W.afView = "chipx"; store.set("watch:af", "chipx"); setTimeout(() => setLt("after"), 0); return "";
   } // 籌碼動向：IA-B 在市場 → 資金籌碼，獨立版在排行 → 盤後資料
   if (["today", "brief", "sum"].includes(W.tv)) { W.tv = "alert"; setTimeout(() => setLt("today"), 0); return ""; } // 早報、每日摘要合併成情報局的「今日重點」：舊的分頁記錄、連結都帶過去
-  if (ia && W.tv === "oapi") { W.tv = "alert"; W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); store.set("watch:mkReg", "off"); setTimeout(() => setLt("mkt"), 0); return ""; } // IA-B 官方開放資料已併入「市場 → 官方公告」
+  if (ia && W.tv === "oapi") { W.tv = "alert"; W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); setTimeout(() => setLt("mkt"), 0); return ""; } // IA-B 官方開放資料已併入「市場 → 官方公告」
   if (ia && (W.tv === "paper" || W.tv === "journal")) { const target = W.tv; W.tv = "alert"; setTimeout(() => { W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }, 0); return ""; } // IA-B 模擬交易與交易日記已併入「資產 → 交易與論點」
   if (ia && !W.tv) { const m = store.get("nav:v1:watchTool", "alert"); W.tv = WATCH_TOOLS_VIEWS.some(x => x[0] === m) ? m : "alert"; }
   const views = ia ? WATCH_TOOLS_VIEWS : TOOLS_VIEWS;
@@ -464,7 +464,7 @@ function toolsClick(e) {
   if (b.hasAttribute("data-mfrun")) return mfRun();
   if (b.hasAttribute("data-mfbt")) return mfBacktest();
   if (d.tv && W.lt === "tools") { W.tv = d.tv; if (typeof IA_B !== "undefined" && IA_B && WATCH_TOOLS_VIEWS.some(x => x[0] === d.tv)) store.set("nav:v1:watchTool", d.tv); renderList(); navPush(); }
-  else if (d.tx === "gooapi") { W.mkReg = "off"; W.offMode = "oapi"; if (typeof IA_B !== "undefined" && IA_B) store.set("nav:v1:offMode", "oapi"); store.set("watch:mkReg", "off"); setLt("mkt"); }
+  else if (d.tx === "gooapi") { W.mkReg = "off"; W.offMode = "oapi"; if (typeof IA_B !== "undefined" && IA_B) store.set("nav:v1:offMode", "oapi"); else store.set("watch:mkReg", "off"); setLt("mkt"); }
   else if (d.tx === "gopaper" || d.tx === "gojournal") { const target = d.tx === "gopaper" ? "paper" : "journal"; W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }
   else if (d.tsel) W.lt === "cong" ? cxOpenTw(d.tsel) : select(d.tsel); // 大戶國會（內部人）裡點股票：先到台股個股頁看大戶全貌
   else if (d.mshare) mfShare(d.mshare);

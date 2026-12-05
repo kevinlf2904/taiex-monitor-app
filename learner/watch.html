@@ -5411,7 +5411,7 @@ $("#lx").addEventListener("click", e => { const hg = e.target.closest("[data-hot
 $("#lx").addEventListener("click", e => { const b = e.target.closest("[data-mk]"); if (!b || W.lt !== "mkt") return; const k = b.dataset.mk, v = b.dataset.v;
   if (k === "goRank") { setLt("rank"); return; }
   if (k === "goRankT") { W.rankType = v; store.set("watch:rank", v); setLt("rank"); loadHot("tw-rank"); return; }
-  if (k === "goList") { W.scrG = "hot"; W.scrOpen = v; store.set("watch:scrg", "hot"); setLt("screen"); return; }
+  if (k === "goList") { W.scrG = "hot"; W.scrOpen = v; store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", "hot"); setLt("screen"); return; }
   if (k === "goInst") { if (v === "money") { W.tdPh = { d: twDay(), ph: "post" }; setLt("today"); } else { W.rankType = v; store.set("watch:rank", v); setLt("rank"); loadHot("tw-rank"); } return; }
   if (k === "goSec") { mktSector(v); return; }
   if (k === "irtOpen") { W.indS.open = v; setLt("ind"); return; }
@@ -5423,10 +5423,10 @@ $("#lx").addEventListener("click", e => { const b = e.target.closest("[data-mk]"
   if (k.startsWith("otc") && lazyOk("mkx") && otcMk(k, v)) return;
   if (k.startsWith("off") && lazyOk("mkx") && offMk(k, v)) return;
   if (k === "offMode") { W.offMode = v === "oapi" ? "oapi" : "ann"; store.set("nav:v1:offMode", W.offMode); renderList(); return; }
-  if (k === "mkReg") { W.mkReg = v; store.set("watch:mkReg", v); if (IA_B) { if (["tw", "lst", "otc"].includes(v)) store.set("nav:v1:mktTw", v); else if (isGlReg(v)) store.set("nav:v1:mktGl", v); } if (v === "us") loadUsMkt(); if (v === "gl") loadGlobal(); renderList(); return; }
+  if (k === "mkReg") { W.mkReg = v; if (IA_B) { if (["tw", "lst", "otc"].includes(v)) store.set("nav:v1:mktTw", v); else if (isGlReg(v)) store.set("nav:v1:mktGl", v); } else store.set("watch:mkReg", v); if (v === "us") loadUsMkt(); if (v === "gl") loadGlobal(); renderList(); return; }
   if (k === "usHot") { W.usHot = v; store.set("watch:usHot", v); W.usType = v; if (!W.hot["us:" + v]) loadHot("us"); renderList(); return; }
   if (k === "hotM") { const [pg, m] = v.split(":"); W.hotM = { ...(W.hotM || {}), [pg]: m }; renderList(); return; }
-  if (k === "theme") { W.scrG = "theme"; W.scrOpen = v; store.set("watch:scrg", "theme"); setLt("screen"); return; }
+  if (k === "theme") { W.scrG = "theme"; W.scrOpen = v; store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", "theme"); setLt("screen"); return; }
   if (k === "calDay") { W.calDay = W.calDay === v ? null : v; renderList(); return; }
   if (k === "calWk") W.calDay = null;
   W[k] = k === "calWk" ? +v : v; store.set("watch:" + k, W[k]);
@@ -5682,7 +5682,7 @@ function navApply(s, y) {
     if (s.lt && s.lt !== W.lt) setLt(s.lt);
     if (s.lt === "cong") W.cv = s.cv || "home"; if (s.lt === "tools") W.tv = s.tv || "alert";
     if (s.lt === "ind" && W.indS) { W.indS.open = s.io || null; if (s.iv) W.indS.view = s.iv; }
-    if (s.lt === "after" && s.af) { W.afView = s.af; store.set("watch:af", s.af); }
+    if (s.lt === "after" && s.af) { W.afView = s.af; store.set(IA_B ? "nav:v1:afRank" : "watch:af", s.af); }
     if (s.lt === "money" && W.mf && s.mv && s.mv !== "replay") { W.mf.view = s.mv; if (s.ms) W.mf.sec = s.ms; }
     if (s.lt === "pod" && typeof POD !== "undefined") { POD.view = s.pv || "home"; const [v, k] = (s.pg || "").split(/:(.*)/s); if (v === "ep") POD.key = k; else if (v === "show") { POD.feed = k; podFeed(k).then(podRender).catch(() => {}); } }
     renderList();
@@ -5782,7 +5782,7 @@ function renderIntel() {
 }
 $("#dIntel").addEventListener("click", e => { const b = e.target.closest("[data-intel]"); if (!b) return; const c = W.sel, k = b.dataset.intel;
   if (k === "pod") { setDtab("ovw"); setDsub("guru"); return; }
-  if (k === "off") { OFFS().view = b.dataset.iid || "news"; W.offQ = c; OFFS().scope = "all"; W.mkReg = "off"; W.offMode = "ann"; if (IA_B) store.set("nav:v1:offMode", "ann"); store.set("watch:mkReg", "off"); showList(); setLt("mkt"); return; }
+  if (k === "off") { OFFS().view = b.dataset.iid || "news"; W.offQ = c; OFFS().scope = "all"; W.mkReg = "off"; W.offMode = "ann"; if (IA_B) store.set("nav:v1:offMode", "ann"); else store.set("watch:mkReg", "off"); showList(); setLt("mkt"); return; }
   if (k === "mf") { showList(); setLt("money"); secOpen(b.dataset.iid); return; }
   if (k === "note") { showList(); W.tv = "notes"; setLt("tools"); return; }
   showList(); W.cv = k === "tw" ? `tw:s:${c}` : k === "cong" ? `stock:${c}` : "f13"; setLt("cong"); renderList(); goY(0); });
@@ -6912,15 +6912,15 @@ function applyIaRoute(a, b, rest) {
     if (s === "tw") {
       if (["tw", "lst", "otc"].includes(r0)) W.mkReg = r0;
       else if (!["tw", "lst", "otc"].includes(W.mkReg)) { const m = store.get("nav:v1:mktTw", null); W.mkReg = ["tw", "lst", "otc"].includes(m) ? m : "tw"; }
-      if (IA_B) store.set("nav:v1:mktTw", W.mkReg); store.set("watch:mkReg", W.mkReg); return goLt("mkt");
+      if (IA_B) store.set("nav:v1:mktTw", W.mkReg); else store.set("watch:mkReg", W.mkReg); return goLt("mkt");
     }
     if (s === "global") {
       if (isGlReg(r0)) W.mkReg = r0;
       else if (!isGlReg(W.mkReg)) { const m = store.get("nav:v1:mktGl", null); W.mkReg = isGlReg(m) ? m : "us"; }
-      if (IA_B) store.set("nav:v1:mktGl", W.mkReg); store.set("watch:mkReg", W.mkReg); if (W.mkReg === "us") loadUsMkt(); else if (W.mkReg === "gl") loadGlobal(); return goLt("mkt");
+      if (IA_B) store.set("nav:v1:mktGl", W.mkReg); else store.set("watch:mkReg", W.mkReg); if (W.mkReg === "us") loadUsMkt(); else if (W.mkReg === "gl") loadGlobal(); return goLt("mkt");
     }
     if (s === "official") {
-      W.mkReg = "off"; store.set("watch:mkReg", "off");
+      W.mkReg = "off"; if (!IA_B) store.set("watch:mkReg", "off");
       if (r0 === "oapi") { W.offMode = "oapi"; if (IA_B) store.set("nav:v1:offMode", "oapi"); }
       else if (["news", "risk", "ipo", "esb", "dca", "margin", "broker", "block", "holiday"].includes(r0)) {
         W.offMode = "ann"; if (IA_B) store.set("nav:v1:offMode", "ann");
