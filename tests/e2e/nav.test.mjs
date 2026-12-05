@@ -12,10 +12,11 @@ test("頂部固定五區：市場、看盤、研究、資產、學堂；學堂�
     const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500 });
     assert.equal((await p.evaluate(() => $(".tabs").innerText)).replace(/\s+/g, " ").trim(), "市場 看盤 研究 資產 學堂");
     await p.click("#tab-btn-school"); assert.ok(await p.evaluate(() => !$("#schoolNav").hidden));
-    assert.match(await p.evaluate(() => $("#schoolNav").innerText), /課程[\s\S]*AI 截圖診斷[\s\S]*圖表實驗室[\s\S]*判讀挑戰[\s\S]*觀念測驗[\s\S]*畫線練習/);
-    await p.click('#schoolNav [data-tab="quiz"]'); assert.ok(await p.evaluate(() => !$("#view-quiz").hidden && $("#tab-btn-school").getAttribute("aria-selected") === "true"));
-    await p.click("#tab-btn-asset"); await p.click('#zoneNav [data-zsub="savings"]'); assert.ok(await p.evaluate(() => !$("#view-savings").hidden));
-    await p.click("#tab-btn-school"); assert.ok(await p.evaluate(() => !$("#view-quiz").hidden), "回到學堂時打開上次的子頁");
+    assert.match(await p.evaluate(() => $("#schoolNav").innerText), /課程[\s\S]*圖表實驗室[\s\S]*AI 截圖診斷[\s\S]*實戰練習/);
+    await p.click('#schoolNav [data-tab="practice"]'); assert.ok(await p.evaluate(() => !$("#practiceNav").hidden && !$("#view-challenge").hidden));
+    await p.click('#practiceNav [data-tab="quiz"]'); assert.ok(await p.evaluate(() => !$("#view-quiz").hidden && $("#tab-btn-school").getAttribute("aria-selected") === "true" && $("#tab-btn-practice").getAttribute("aria-selected") === "true"));
+    await p.click("#tab-btn-asset"); await p.click('#zoneNav [data-zsub="savings"]'); assert.ok(await p.evaluate(() => !$("#view-savings").hidden && $("#practiceNav").hidden));
+    await p.click("#tab-btn-school"); assert.ok(await p.evaluate(() => !$("#view-quiz").hidden && !$("#practiceNav").hidden), "回到學堂時打開上次的子頁");
     assert.ok(await p.evaluate(() => $("#socialBtn").hidden), "社群帳號還沒開，按鈕先藏著");
     assert.ok(await noHOverflow(p), "橫向溢出");
     await ctx.close(); assert.deepEqual(errs, []);
