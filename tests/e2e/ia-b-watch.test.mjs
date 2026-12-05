@@ -230,16 +230,18 @@ test("盯盤工具：精簡 4 頁籤、提醒一鍵直達推播設定、過渡�
   await p.evaluate(() => goTab("watch/tools/notes"));
   await f.waitForFunction(() => W.lt === "tools" && W.tv === "notes", null, { timeout: 10000 });
 
-  // 過渡期仍可從底部跨區連結進模擬交易與交易日記，並有「‹ 回盯盤工具」返回
-  await f.click('#lx .watch-xref [data-tv="paper"]');
-  await f.waitForFunction(() => W.tv === "paper" && !!document.querySelector('#lx .afhead [data-tv="alert"]'), null, { timeout: 10000 });
-  await f.click('#lx .afhead [data-tv="alert"]');
-  await f.waitForFunction(() => W.tv === "alert", null, { timeout: 10000 });
+  // 底部跨區連結直接導流至「資產 → 交易與論點（模擬交易／交易日記）」
+  await f.click('#lx .watch-xref [data-tx="gopaper"]');
+  await f.waitForFunction(() => W.lt === "hold" && W.holdView === "paper", null, { timeout: 10000 });
+  await p.waitForFunction(() => CUR_ZONE === "asset" && CUR_SUB === "journal", null, { timeout: 10000 });
 
-  await f.click('#lx .watch-xref [data-tv="journal"]');
-  await f.waitForFunction(() => W.tv === "journal" && !!document.querySelector('#lx .afhead [data-tv="alert"]'), null, { timeout: 10000 });
-  await f.click('#lx .afhead [data-tv="alert"]');
-  await f.waitForFunction(() => W.tv === "alert", null, { timeout: 10000 });
+  await p.evaluate(() => goTab("watch/tools/alert"));
+  await f.waitForFunction(() => W.lt === "tools" && W.tv === "alert", null, { timeout: 10000 });
+  await f.click('#lx .watch-xref [data-tx="gojournal"]');
+  await f.waitForFunction(() => W.lt === "hold" && W.holdView === "journal", null, { timeout: 10000 });
+  await p.waitForFunction(() => CUR_ZONE === "asset" && CUR_SUB === "journal", null, { timeout: 10000 });
+  await p.evaluate(() => goTab("watch/tools/alert"));
+  await f.waitForFunction(() => W.lt === "tools" && W.tv === "alert", null, { timeout: 10000 });
 
   // 底部「官方 OpenAPI 原始表」導流到「市場 → 官方公告 → OpenAPI 原始表」
   await f.click('#lx .watch-xref [data-tx="gooapi"]');
