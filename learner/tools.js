@@ -3,6 +3,7 @@
    資料都存在這台裝置的瀏覽器（localStorage）；指標用日 K 判斷，日 K 每 5 分鐘重抓一次。 */
 
 const TOOLS_VIEWS = [["alert", "提醒"], ["notes", "筆記追蹤"], ["paper", "模擬交易"], ["journal", "交易日記"], ["multi", "多圖並排"], ["oapi", "官方資料"], ["sync", "備份同步"]];
+const WATCH_TOOLS_VIEWS = [["alert", "提醒"], ["multi", "多圖並排"], ["notes", "筆記追蹤"], ["sync", "備份與推播"]];
 const toolsDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 // 日 K（6 個月）：5 分鐘內重複用
 async function dailyFresh(c) {
@@ -289,12 +290,24 @@ function calDeadlines(a, b) {
 const toolsOn = () => W.lt === "tools" || W.lt === "today" || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
 const scanVis = () => W.lt === "screen" && W.scrG === "custom", rsVis = () => W.lt === "screen" && W.scrG === "rs", insVis = () => W.lt === "cong" && W.cv === "ins";
 function renderTools() {
-  if (W.tv === "chipx") { W.tv = "alert"; W.afView = "chipx"; store.set("watch:af", "chipx"); setTimeout(() => setLt("after"), 0); return ""; } // 籌碼動向搬到排行 → 盤後資料
+  const ia = typeof IA_B !== "undefined" && IA_B;
+  if (W.tv === "chipx") {
+    W.tv = "alert";
+    if (ia) { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); setTimeout(() => setLt("money"), 0); return ""; }
+    W.afView = "chipx"; store.set("watch:af", "chipx"); setTimeout(() => setLt("after"), 0); return "";
+  } // 籌碼動向：IA-B 在市場 → 資金籌碼，獨立版在排行 → 盤後資料
   if (["today", "brief", "sum"].includes(W.tv)) { W.tv = "alert"; setTimeout(() => setLt("today"), 0); return ""; } // 早報、每日摘要合併成情報局的「今日重點」：舊的分頁記錄、連結都帶過去
-  if (!TOOLS_VIEWS.some(x => x[0] === W.tv)) W.tv = TOOLS_VIEWS[0][0];
+  if (ia && W.tv === "oapi") { W.tv = "alert"; W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); store.set("watch:mkReg", "off"); setTimeout(() => setLt("mkt"), 0); return ""; } // IA-B 官方開放資料已併入「市場 → 官方公告」
+  if (ia && !W.tv) { const m = store.get("nav:v1:watchTool", "alert"); W.tv = WATCH_TOOLS_VIEWS.some(x => x[0] === m) ? m : "alert"; }
+  const views = ia ? WATCH_TOOLS_VIEWS : TOOLS_VIEWS;
+  const allow = ia ? [...WATCH_TOOLS_VIEWS.map(x => x[0]), "paper", "journal"] : TOOLS_VIEWS.map(x => x[0]);
+  if (!allow.includes(W.tv)) W.tv = views[0][0];
   const v = W.tv;
-  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="工具">${TOOLS_VIEWS.map(([k, t]) => `<button data-tv="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div>`;
-  const r = toolsBody(v); $("#lx").innerHTML = r.h; return r.note;
+  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="${ia ? "盯盤工具" : "工具"}" id="toolsSeg">${views.map(([k, t]) => `<button type="button" data-tv="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div>`;
+  const r = toolsBody(v);
+  const backBar = ia && (v === "paper" || v === "journal") ? `<div class="afhead"><button type="button" class="btn sm" data-tv="alert">‹ 回盯盤工具</button><span class="note">模擬交易與交易日記後續將移至「資產 → 交易與論點」</span></div>` : "";
+  const xref = ia && !backBar ? `<div class="watch-xref"><span class="note">其他工具與資料：</span><button type="button" class="linkbtn" data-tv="paper">模擬交易 ›</button><button type="button" class="linkbtn" data-tv="journal">交易日記 ›</button><button type="button" class="linkbtn" data-tx="gooapi">官方 OpenAPI 原始表（市場 › 官方公告）›</button></div>` : "";
+  $("#lx").innerHTML = backBar + r.h + xref; return r.note;
 }
 // 法人資金資料還沒有時：只自動抓一次，抓完還是沒資料（證交所連不到）就說明，不然 loadMoney 畫完又回來抓，整頁一直重畫、按鈕按不到
 function flowWaitNote() {
@@ -353,16 +366,16 @@ function toolsBody(v) {
   } else if (v === "sync") {
     h = syncHtml(); note = "雲端同步只存同步碼的雜湊與你的設定，不需要帳號；同步碼遺失就無法取回雲端資料，記得也匯出一份備份檔。";
   } else if (v === "alert") {
-    const L = IR(), opt = COND.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("");
-    h = `<section class="csec"><h3>提醒 <button class="btn sm" data-tx="irnow">立即檢查</button></h3><h4>技術指標與策略訊號</h4>
+    const L = IR(), opt = COND.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(""), ia = typeof IA_B !== "undefined" && IA_B;
+    h = `<section class="csec"><h3>提醒 <button type="button" class="btn sm" data-tx="irnow">立即檢查</button> <button type="button" class="btn sm" data-tv="sync">推播與同步設定 ›</button></h3><h4>技術指標與策略訊號</h4>
       <p class="note">看盤開著時每 5 分鐘用日 K 檢查一次，條件成立會跳通知（同一條件一天通知一次）。iPad／iPhone 要把網站「加入主畫面」再允許通知，才收得到系統通知；關掉網頁就不會檢查。</p>
       <form class="irform" id="irForm"><input id="irCode" placeholder="代號，例如 2330" value="${esc(W.sel && isTW(W.sel) ? W.sel : "")}" autocomplete="off"><select id="irCond">${opt}</select><input id="irP" type="number" step="any" placeholder="參數" style="width:80px"><button class="btn sm primary">＋ 新增</button></form>
       <div class="ctbl"><table><thead><tr><th>股票</th><th>條件</th><th>目前</th><th>上次通知</th><th></th></tr></thead><tbody>
-      ${L.map((r, i) => `<tr><td><button class="linkbtn" data-tsel="${r.code}">${esc(nameOf(r.code))} ${r.code}</button></td><td>${esc(condName(r.cond, r.p))}${condOf(r.cond)?.[2] && !/\bN\b/.test(condOf(r.cond)[1]) ? `（${condOf(r.cond)[2]} ${r.p ?? condOf(r.cond)[3]}）` : ""}</td><td>${r.chk ? (r.now ? `<b class="up">成立</b>：${esc(r.now)}` : `<span class="note">未成立</span>`) : `<span class="note">尚未檢查</span>`}</td><td class="note">${r.last || "—"}</td><td><label class="note"><input type="checkbox" data-iron="${i}" ${r.on ? "checked" : ""}> 開</label> <button class="linkbtn" data-irdel="${i}">刪除</button></td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有條件。上面輸入代號、選條件就能新增。</td></tr>`}</tbody></table></div>
-      <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
+      ${L.map((r, i) => `<tr><td><button type="button" class="linkbtn" data-tsel="${r.code}">${esc(nameOf(r.code))} ${r.code}</button></td><td>${esc(condName(r.cond, r.p))}${condOf(r.cond)?.[2] && !/\bN\b/.test(condOf(r.cond)[1]) ? `（${condOf(r.cond)[2]} ${r.p ?? condOf(r.cond)[3]}）` : ""}</td><td>${r.chk ? (r.now ? `<b class="up">成立</b>：${esc(r.now)}` : `<span class="note">未成立</span>`) : `<span class="note">尚未檢查</span>`}</td><td class="note">${r.last || "—"}</td><td><label class="note"><input type="checkbox" data-iron="${i}" ${r.on ? "checked" : ""}> 開</label> <button type="button" class="linkbtn" data-irdel="${i}">刪除</button></td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有條件。上面輸入代號、選條件就能新增。</td></tr>`}</tbody></table></div>
+      <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button type="button" class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button type="button" class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
       ${evaHtml()}
       <h4>最近的提醒紀錄</h4><ul class="tlist">${(W.irLog ||= store.get("watch:irlog", []) || []).slice(0, 20).map(x => `<li><span class="note">${x.d} ${x.t}</span> ${esc(nameOf(x.code))} ${x.code}：${esc(x.msg)}</li>`).join("") || "<li class='note'>沒有</li>"}</ul></section>`;
-    note = "技術指標提醒與價格提醒都在這裡管理；在「備份同步」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。";
+    note = `技術指標提醒與價格提醒都在這裡管理；在「${ia ? "備份與推播" : "備份同步"}」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。`;
   } else if (v === "paper") {
     paperFill(); const A = PA(), E = paEquity(); paSave(); if (A.orders.length) paStart();
     const pos = Object.entries(A.pos).map(([c, p]) => { const px = paPx(c) ?? p.cost / p.sh; return { c, ...p, px, mv: px * p.sh, us: paUS(c) }; }), m = (v, us) => (us ? "$" + (+v.toFixed(2)).toLocaleString() : Math.round(v).toLocaleString());
@@ -449,7 +462,8 @@ function toolsClick(e) {
   if (d.mfu != null) { MF().uni = d.mfu; store.set("watch:mfu", d.mfu); W.mfRes = W.mfBt = null; return renderList(); }
   if (b.hasAttribute("data-mfrun")) return mfRun();
   if (b.hasAttribute("data-mfbt")) return mfBacktest();
-  if (d.tv && W.lt === "tools") { W.tv = d.tv; renderList(); navPush(); }
+  if (d.tv && W.lt === "tools") { W.tv = d.tv; if (typeof IA_B !== "undefined" && IA_B && WATCH_TOOLS_VIEWS.some(x => x[0] === d.tv)) store.set("nav:v1:watchTool", d.tv); renderList(); navPush(); }
+  else if (d.tx === "gooapi") { W.mkReg = "off"; W.offMode = "oapi"; if (typeof IA_B !== "undefined" && IA_B) store.set("nav:v1:offMode", "oapi"); store.set("watch:mkReg", "off"); setLt("mkt"); }
   else if (d.tsel) W.lt === "cong" ? cxOpenTw(d.tsel) : select(d.tsel); // 大戶國會（內部人）裡點股票：先到台股個股頁看大戶全貌
   else if (d.mshare) mfShare(d.mshare);
   else if (d.tx === "irnow") irCheck(true);
