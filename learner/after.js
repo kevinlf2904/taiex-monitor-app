@@ -7,6 +7,16 @@ const AF_MENU = [
   ["ETF", [["go:etfann", "ETF 績效（年化）排行"]]],
   ["籌碼", [["fr", "外資持股（類股比率、持股前 20 名、增減）"], ["chipx", "籌碼動向（千張大戶、借券、當沖、Put/Call）"]]],
 ];
+// IA-B 嵌入模式：「熱門排行 → 盤後資料」聚焦盤後個股榜單，大盤法人與籌碼動向以跨區捷徑直通「市場 → 資金籌碼」避免重複頁籤
+const AF_MENU_IA = [
+  ["盤後個股排行", AF_MENU[1][1]],
+  ["ETF 與市場籌碼捷徑", [
+    ["go:etfann", "ETF 績效（年化）排行（看盤 › ETF）"],
+    ["go:flow:inst", "大盤法人總表、資券與外資持股（前往 市場 › 資金籌碼）"],
+    ["go:flow:chips", "籌碼動向：千張大戶、借券、當沖、台指選 OI（前往 市場 › 資金籌碼）"],
+    ["go:mkt", "台股大盤總覽與盤後分析（前往 市場 › 台股大盤）"],
+  ]],
+];
 // 欄位：名稱、格式（n 張數帶正負號、y 億元、p 百分比、x 一般數字）
 const AF_COLS = { cap: ["市值(億)", "y0"], v: ["成交(張)", "x"], f: ["外資", "n"], t: ["投信", "n"], d: ["自營", "n"], a: ["合計", "n"], mc: ["融資增減", "n"], sc: ["融券增減", "n"],
   fAmt: ["金額(億)", "ys"], tAmt: ["金額(億)", "ys"], dAmt: ["金額(億)", "ys"], aAmt: ["金額(億)", "ys"], fr: ["外資持股", "p"], frc: ["增減", "ps"], mb: ["融資餘額", "x"], sb: ["融券餘額", "x"], sr: ["券資比", "p"],
@@ -22,7 +32,15 @@ function afFmt(v, f) {
   if (f === "x2") return [v.toFixed(2), ""];
   return [Math.round(v).toLocaleString(), ""];
 }
-const afView = () => { const v = (W.afView ||= store.get("watch:af", "menu")); return v === "track" ? (W.afView = "menu") : v; };
+const afIsIa = () => typeof IA_B !== "undefined" && IA_B;
+const afView = () => {
+  if (afIsIa()) {
+    const v = (W.afView ||= store.get("nav:v1:afRank", "menu"));
+    return v === "menu" || String(v).startsWith("r:") ? v : "menu";
+  }
+  const v = (W.afView ||= store.get("watch:af", "menu"));
+  return v === "track" ? (W.afView = "menu") : v;
+};
 const afFlowOn = () => W.lt === "money" && W.mf?.view === "inst";
 async function loadAfter(force = false) {
   if (W.afLoading || (!force && W.af && Date.now() - W.af.at < 10 * 60e3)) return;
@@ -74,7 +92,8 @@ function renderAfter() {
   $("#lTools").innerHTML = rankHub() + `<span class="note">${A?.date ? `盤後資料・${A.date.replace(/-/g, "/")}` : "盤後資料"}</span>`;
   let h = "";
   if (v === "menu") {
-    h = AF_MENU.map(([g, L]) => `<h3 class="afgrp">${g}</h3><ul class="afmenu">${L.map(([k, t]) => `<li><button type="button" data-af="${k}">${t}<span>›</span></button></li>`).join("")}</ul>`).join("");
+    const menu = afIsIa() ? AF_MENU_IA : AF_MENU;
+    h = menu.map(([g, L]) => `<h3 class="afgrp">${g}</h3><ul class="afmenu">${L.map(([k, t]) => `<li><button type="button" data-af="${k}">${t}<span>›</span></button></li>`).join("")}</ul>`).join("");
   } else if (v === "chipx") {
     h = afBack("籌碼動向") + chipxHtml(); // 籌碼動向原本在工具，跟盤後排行性質一樣，搬來這裡
   } else if (v === "fr") {
@@ -139,9 +158,11 @@ function afterInit() {
     if (W.lt !== "after") return;
     const b = e.target.closest("[data-af]");
     if (b) { const k = b.dataset.af;
-      if (k === "go:mkt") { setLt("mkt"); return; }
+      if (k === "go:mkt") { W.mkReg = "tw"; if (afIsIa()) store.set("nav:v1:mktTw", "tw"); store.set("watch:mkReg", "tw"); setLt("mkt"); return; }
       if (k === "go:etfann") { W.etfCat = "ann"; store.set("watch:etf", "ann"); setLt("etf"); return; }
-      W.afView = k; store.set("watch:af", k); renderList(); goY(0); return; }
+      if (k === "go:flow:inst") { W.mf.view = "inst"; W.mf.instSub = "sum"; store.set("nav:v1:flowv", "inst"); store.set("nav:v1:flowInst", "sum"); setLt("money"); return; }
+      if (k === "go:flow:chips") { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); setLt("money"); return; }
+      W.afView = k; store.set(afIsIa() ? "nav:v1:afRank" : "watch:af", k); renderList(); goY(0); return; }
     const t = e.target.closest("[data-aft]"); if (t) { const [r, id] = t.dataset.aft.split(":"); (W.afTab ||= {})[r] = id; renderList(); }
   });
   const css = document.createElement("style"); css.textContent = `

@@ -92,10 +92,12 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 :root[data-embed="1"] .w-list { position: static; max-height: none; }
 :root[data-embed="1"] .w-top, :root[data-embed="1"] .qbar, :root[data-embed="1"] .foot { display: none !important; }
 :root[data-ia="b"] .ltabs-top, :root[data-ia="b"] #lTabs { display: none !important; }
-:root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button { position: relative; font-weight: 500; }
-:root[data-ia="b"] .mkreg .mkseg button[aria-pressed="true"]::after, :root[data-ia="b"] .scrseg button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 6px 0; border-block-end: 2px solid var(--accent); }
-:root[data-ia="b"] .mkreg .mkseg button:focus-visible, :root[data-ia="b"] .scrseg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button { min-height: 44px; padding: 8px 12px; } }
+:root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { position: relative; font-weight: 500; }
+:root[data-ia="b"] .mkreg .mkseg button[aria-pressed="true"]::after, :root[data-ia="b"] .scrseg button[aria-pressed="true"]::after, :root[data-ia="b"] #lTools > .seg button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 6px 0; width: auto; height: 0; margin: 0; background: none; border-block-end: 2px solid var(--accent); }
+:root[data-ia="b"] .mkreg .mkseg button:focus-visible, :root[data-ia="b"] .scrseg button:focus-visible, :root[data-ia="b"] #lTools > .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { min-height: 44px; padding: 8px 12px; } }
+.watch-xref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px 14px; border-top: 1px solid var(--line); margin-top: 12px; font-size: 13px; }
+.rk-flow-link { font-size: 12.5px; white-space: nowrap; }
 .l-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .l-ix { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 :root[data-embed="1"] .l-ix { display: flex; }
@@ -1986,12 +1988,12 @@ function renderEtfAnnual() {
   // 台股、美股分開排（幣別、稅制、配息方式不同，放在一起比較不公平）
   const R = [...(A?.rows.values() || [])].filter(x => (mk === "us") === isUS(x.code)).map(x => ({ ...x, s: x.p?.[per] })).filter(x => x.s).sort((a, b) => b.s.cagr - a.s.cagr);
   const pct = v => `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
-  $("#wl").innerHTML = `<li class="sec-h etf-h"><span>年化報酬（含息）${A?.need ? `・載入中 ${A.need} 檔…` : ""}</span><span class="seg sm" role="group" aria-label="市場">${[["tw", "台股"], ["us", "美股"]].map(([v, t]) => `<button data-etfannmk="${v}" aria-pressed="${mk === v}">${t}</button>`).join("")}</span><span class="seg sm" role="group" aria-label="期間">${ETF_PER.map(([v, t]) => `<button data-etfper="${v}" aria-pressed="${per === v}">${t}</button>`).join("")}</span></li>`
-    + (R.length ? R.map((x, i) => `<li class="annrow"><button class="row" data-sel="${x.code}"><span class="nm"><span class="rk">${i + 1}</span>${esc(x.name)}<span class="cd">${x.code}</span></span>
+  $("#wl").innerHTML = `<li class="sec-h etf-h"><span>年化報酬（含息）${A?.need ? `・載入中 ${A.need} 檔…` : ""}</span><span class="seg sm" role="group" aria-label="市場">${[["tw", "台股"], ["us", "美股"]].map(([v, t]) => `<button type="button" data-etfannmk="${v}" aria-pressed="${mk === v}">${t}</button>`).join("")}</span><span class="seg sm" role="group" aria-label="期間">${ETF_PER.map(([v, t]) => `<button type="button" data-etfper="${v}" aria-pressed="${per === v}">${t}</button>`).join("")}</span></li>`
+    + (R.length ? R.map((x, i) => `<li class="annrow"><button type="button" class="row" data-sel="${x.code}"><span class="nm"><span class="rk">${i + 1}</span>${esc(x.name)}<span class="cd">${x.code}</span></span>
         <span class="px ${cls(x.s.cagr)}">${pct(x.s.cagr)}</span><span class="pc">跌 ${x.s.mdd}%</span><span class="sub"><span class="note">${esc(x.cat || "")}・${x.s.years} 年・最大跌幅 −${x.s.mdd}%</span></span></button>
         <button class="btn sm annsav" data-sav="${x.code}" data-n="${esc(x.name)}" data-r="${x.s.cagr}" data-m="${x.s.mdd}" type="button">存股試算 ›</button></li>`).join("")
       : `<li class="empty note">${W.off ? "需要部署到網站才有年化報酬。" : A?.need ? "載入中…" : `這個期間沒有資料（上市不到 ${per === "max" ? "半" : per} 年的 ETF 不會列出）。`}</li>`);
-  return `年化報酬用月線「還原收盤價」（配息再投入）計算，最大跌幅用月收盤（會比日線小一些）。過去績效不代表未來。按「存股試算」會把這一檔和它的年化、最大跌幅帶到存股模擬器。`;
+  return `年化報酬用月線「還原收盤價」（配息再投入）計算，最大跌幅用月收盤（會比日線小一些）。過去績效不代表未來。按「存股試算」會把這一檔和它的年化、最大跌幅帶到${IA_B ? "「資產 → 存股規劃」" : "存股模擬器"}。`;
 }
 // ETF 排行：全部台股 ETF（/api/hot?type=etf），依成交量、成交值、漲跌幅排序
 const ETF_RANKS = [["vol", "成交量"], ["value", "成交值"], ["gain", "漲幅"], ["loss", "跌幅"], ["yield", "殖利率"]];
@@ -2031,11 +2033,11 @@ function etfVisible() { // 美股 ETF 的報價每 15 秒問一次就好（Yahoo
 }
 function renderEtf() {
   const [k, , desc, L] = etfCat(), us = k === "us";
-  $("#lTools").innerHTML = `<div class="seg etfseg" role="group" aria-label="ETF 類型" id="etfSeg">${[["rank", "排行"], ["ann", "年化排行"], ...ETF_CATS].map(([id, t]) => `<button data-etf="${id}" aria-pressed="${etfCat()[0] === id}">${t}</button>`).join("")}</div>`;
+  $("#lTools").innerHTML = `<div class="seg etfseg" role="group" aria-label="ETF 類型" id="etfSeg">${[["rank", "排行"], ["ann", "年化排行"], ...ETF_CATS].map(([id, t]) => `<button type="button" data-etf="${id}" aria-pressed="${etfCat()[0] === id}">${t}</button>`).join("")}</div>`;
   if (k === "ann") return renderEtfAnnual();
   if (k === "rank") {
     const H = W.etfRank, yk = (W.etfRk || "vol") === "yield"; if (!H) loadEtfRank(); if (yk) loadEtfYield(); const R = etfRankRows();
-    $("#wl").innerHTML = `<li class="sec-h etf-h"><span>全部台股 ETF ${H?.live ? "・盤中即時" : H?.date ? "・" + H.date.slice(5).replace("-", "/") : ""}</span><span class="seg sm" role="group" aria-label="排序">${ETF_RANKS.map(([v, t]) => `<button data-etfrk="${v}" aria-pressed="${(W.etfRk || "vol") === v}">${t}</button>`).join("")}</span></li>`
+    $("#wl").innerHTML = `<li class="sec-h etf-h"><span>全部台股 ETF ${H?.live ? "・盤中即時" : H?.date ? "・" + H.date.slice(5).replace("-", "/") : ""}</span><span class="seg sm" role="group" aria-label="排序">${ETF_RANKS.map(([v, t]) => `<button type="button" data-etfrk="${v}" aria-pressed="${(W.etfRk || "vol") === v}">${t}</button>`).join("")}</span></li>`
       + (R.length ? R.slice(0, yk ? 100 : 60).map((r, i) => rowHtml(r.code, r, { rank: i + 1, star: true, metric: yk ? `殖利率 ${r.yv.toFixed(2)}%・近 12 月配 ${+r.y.cash12.toFixed(3)} 元（${r.y.n} 次）` : (W.etfRk || "vol") === "value" ? `成交值 ${r.value != null ? r.value.toFixed(1) + " 億" : "—"}` : undefined })).join("") : `<li class="empty note">${!yk && H?.err ? "⚠︎ " + esc(H.err) : W.off ? "需要部署到網站才有 ETF 排行。" : yk && W.etfY && !W.etfY.busy ? "暫時拿不到配息資料，稍後再試。" : "載入中…"}</li>`);
     if (yk) return `殖利率＝近 12 個月現金股利合計 ÷ 現價（盤中用即時價重算）。月配、季配、半年配都一樣算 12 個月合計；剛上市不到一年的 ETF 會偏低，配息有部分來自收益平準金或資本利得時，高殖利率不代表一定能維持。資料：Yahoo Finance 配息紀錄${W.etfY?.updated ? `（${new Date(Date.parse(W.etfY.updated) + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")} 更新）` : ""}。`;
     return `ETF 排行依今天的成交量、成交值或漲跌幅排序（漲跌幅只列成交 200 張以上）。資料：${esc(H?.source || "證交所、櫃買中心")}。`;
@@ -2043,7 +2045,7 @@ function renderEtf() {
   const rows = L.map(([c, n]) => ({ c, n, q: W.quotes.get(c) })), yshow = k === "div" || k === "bond"; if (yshow) loadEtfYield();
   if (W.etfSort === "yield") rows.sort((a, b) => (etfYield(b.c, b.q?.price) ?? -1) - (etfYield(a.c, a.q?.price) ?? -1));
   if (W.etfSort === "chg") rows.sort((a, b) => (b.q?.chgPct ?? -1e9) - (a.q?.chgPct ?? -1e9));
-  $("#wl").innerHTML = `<li class="sec-h etf-h"><span>${esc(desc)}</span><span class="seg sm" role="group" aria-label="排序">${[["", "預設"], ["chg", "漲跌幅"], ...(yshow ? [["yield", "殖利率"]] : [])].map(([v, t]) => `<button data-etfs="${v}" aria-pressed="${(W.etfSort || "") === v}">${t}</button>`).join("")}</span></li>`
+  $("#wl").innerHTML = `<li class="sec-h etf-h"><span>${esc(desc)}</span><span class="seg sm" role="group" aria-label="排序">${[["", "預設"], ["chg", "漲跌幅"], ...(yshow ? [["yield", "殖利率"]] : [])].map(([v, t]) => `<button type="button" data-etfs="${v}" aria-pressed="${(W.etfSort || "") === v}">${t}</button>`).join("")}</span></li>`
     + rows.map(({ c, q }) => { const yv = yshow ? etfYield(c, q?.price) : null; return rowHtml(c, q, { star: true, metric: yv != null ? `殖利率 ${yv.toFixed(2)}%` : q?.vol != null ? undefined : us ? "美元計價" : "等待報價…" }); }).join("");
   return `ETF 是一籃子股票或債券，買一張就分散到很多標的。名單是常見、成交量較大的 ETF，方便比較，不是推薦。${us ? "美股報價來自 Yahoo Finance，可能延遲 15 分鐘。" : "台股 ETF 盤中每秒更新。"}`;
 }
@@ -2067,7 +2069,7 @@ function placeTabs() {
 placeTabs(); matchMedia("(max-width: 900px)").addEventListener("change", () => { placeTabs(); ltabsUi(true); });
 // 台股熱門、美股熱門併進「排行」分頁（清單上方切換）；大盤的台股、美股頁也各有熱門前 8 名
 const ltTab = () => (W.lt === "tw" || W.lt === "us" || W.lt === "after" ? "rank" : W.lt); // 熱門、盤後資料都在「排行」裡
-const rankHub = () => `<div class="seg" role="group" aria-label="排行種類" id="rkHub">${[["rank", "台股排行"], ["tw", "台股熱門"], ["us", "美股熱門"], ["after", "盤後資料"]].map(([k, t]) => `<button data-l="${k}" aria-pressed="${W.lt === k}">${t}</button>`).join("")}</div>`;
+const rankHub = () => `<div class="seg" role="group" aria-label="排行種類" id="rkHub">${[["rank", "台股排行"], ["tw", "台股熱門"], ["us", "美股熱門"], ["after", "盤後資料"]].map(([k, t]) => `<button type="button" data-l="${k}" aria-pressed="${W.lt === k}">${t}</button>`).join("")}</div>`;
 $("#lTools").addEventListener("click", e => { const b = e.target.closest("#rkHub [data-l]"); if (b) setLt(b.dataset.l, true); });
 function ltabsUi(center = false) {
   const t = $("#lTabs"), a = t.querySelector('[aria-pressed="true"]');
@@ -2089,6 +2091,7 @@ function setLt(lt, keepY = false) {
   W.lt = lt; store.set(ltKey(ltMode(lt)), lt); W.editing = false; if (tabCfg().hide.length) modeUi(); // 藏起來的分頁離開後再藏
   if (wideMode()) $("#main").classList.remove("show-detail"); // 換到全寬分頁時先把個股抽屜關起來
   if (IA_B && lt === "mkt") { if (["tw", "lst", "otc"].includes(W.mkReg)) store.set("nav:v1:mktTw", W.mkReg); else if (["us", "gl", "macro", "news", "poly"].includes(W.mkReg)) store.set("nav:v1:mktGl", W.mkReg); }
+  if (IA_B && ["rank", "tw", "us", "after"].includes(lt)) store.set("nav:v1:watchRank", lt);
   if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") { if (IA_B && W.mf.view === "inst") loadAfter(); else if (!IA_B || W.mf.view !== "chips") loadMoney(10); } if (lt === "screen") { loadScreen(); if (!W.hot.tw) loadHot("tw"); } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
   renderList(); if (lt !== "us") pollList().then(renderList).catch(() => {});
   renderDJump(); ltabsUi(true); const y = keepY ? W.scrollMem[lt] || 0 : 0; if (NAV.ready) requestAnimationFrame(() => { if (!$("#main").classList.contains("show-detail") || wideMode()) goY(y); });
@@ -2242,20 +2245,20 @@ function renderList0() {
   postIaAt();
   const watch = W.lt === "watch"; renderOnb(); renderToday(watch);
   $("#groups").hidden = !watch; $("#searchBox").hidden = !watch; $("#lx").hidden = !["hold", ...WIDE_TABS].includes(W.lt); $("#wl").hidden = WIDE_TABS.includes(W.lt) || holdWide(); // 庫存的交易紀錄那一組、風險、總經敏感度不用清單區（以「哪一頁」為準，不看螢幕寬度）。 全寬分頁共用同一份清單
-  $("#groups").innerHTML = W.groups.map((g, i) => `<button data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button data-g="new" title="新增群組">＋ 群組</button>`;
+  $("#groups").innerHTML = W.groups.map((g, i) => `<button type="button" data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button type="button" data-g="new" title="新增群組">＋ 群組</button>`;
   const n = $("#wlNote"); n.className = "note w-note"; let note = "";
   if (watch) {
-    $("#lTools").innerHTML = W.editing ? `<span class="note">調整順序或移除</span><span><button class="btn sm" data-gx="rename">改群組名稱</button> <button class="btn sm" data-gx="delete" ${W.groups.length < 2 ? "disabled" : ""}>刪除群組</button> <button class="btn sm primary" data-gx="done">完成</button></span>`
-      : `<div class="seg" role="group" aria-label="排序" id="sortSeg"><button data-sort="custom" aria-pressed="${W.sort === "custom"}">自訂</button><button data-sort="chg" aria-pressed="${W.sort === "chg"}">漲跌幅</button><button data-sort="vol" aria-pressed="${W.sort === "vol"}">成交量</button></div><button class="btn sm" data-gx="edit">編輯</button>`;
+    $("#lTools").innerHTML = W.editing ? `<span class="note">調整順序或移除</span><span><button type="button" class="btn sm" data-gx="rename">改群組名稱</button> <button type="button" class="btn sm" data-gx="delete" ${W.groups.length < 2 ? "disabled" : ""}>刪除群組</button> <button type="button" class="btn sm primary" data-gx="done">完成</button></span>`
+      : `<div class="seg" role="group" aria-label="排序" id="sortSeg"><button type="button" data-sort="custom" aria-pressed="${W.sort === "custom"}">自訂</button><button type="button" data-sort="chg" aria-pressed="${W.sort === "chg"}">漲跌幅</button><button type="button" data-sort="vol" aria-pressed="${W.sort === "vol"}">成交量</button></div><button type="button" class="btn sm" data-gx="edit">編輯</button>`;
     const mixed = !W.editing && groupMkt(W.groups[W.gi]) === "mix";
     const L = W.editing ? curList().map(c => ({ c })) : mixed ? [{ h: "台股" }, ...sortedWatch(curList().filter(c => !isUS(c))), { h: "美股（美元・可能延遲 15 分鐘）" }, ...sortedWatch(curList().filter(isUS))] : sortedWatch();
-    const editRow = (c, k) => `<li><div class="row" style="cursor:default"><span class="nm">${esc(nameOf(c))}<span class="cd">${c}</span></span><span></span><span class="edit-ctl"><button data-mv="${k}" data-d="-1" aria-label="上移" ${k ? "" : "disabled"}>↑</button><button data-mv="${k}" data-d="1" aria-label="下移" ${k < L.length - 1 ? "" : "disabled"}>↓</button><button data-rm="${c}" aria-label="移除 ${esc(nameOf(c))}">✕</button></span></div></li>`;
+    const editRow = (c, k) => `<li><div class="row" style="cursor:default"><span class="nm">${esc(nameOf(c))}<span class="cd">${c}</span></span><span></span><span class="edit-ctl"><button type="button" data-mv="${k}" data-d="-1" aria-label="上移" ${k ? "" : "disabled"}>↑</button><button type="button" data-mv="${k}" data-d="1" aria-label="下移" ${k < L.length - 1 ? "" : "disabled"}>↓</button><button type="button" data-rm="${c}" aria-label="移除 ${esc(nameOf(c))}">✕</button></span></div></li>`;
     // 報價全部拿不到（伺服器或資料來源出錯）：清單上方直接說原因和重試，不要只剩一排「—」讓人以為還在載入
     const qErr = !W.editing && !W.off && W.err && L.some(x => x.c) && L.every(x => !x.c || W.quotes.get(x.c)?.price == null) ? `<li class="empty note err wl-err">⚠︎ 報價暫時拿不到（${esc(W.err)}）。<button type="button" class="btn sm" data-wlretry>重試</button></li>` : "";
     // 報價先成功、後來一直失敗（盤中超過 15 秒沒更新）：清單照舊顯示最後的價格，但上方註明暫停更新與時間，不讓舊價格看起來像即時
     const qStale = !qErr && !W.editing && !W.off && W.err && anyOpen() && W.lastOk && Date.now() - W.lastOk > 15000 && L.some(x => x.c && W.quotes.get(x.c)?.price != null) ? `<li class="empty note err wl-stale">⚠︎ 報價暫停更新（${esc(W.err)}），價格停在 ${new Date(W.lastOk + 8 * 3600e3).toISOString().slice(11, 19)}。<button type="button" class="btn sm" data-wlretry>重試</button></li>` : "";
     $("#wl").innerHTML = qErr + qStale + (L.length ? L.map(({ h, c, q }, k) => (h ? `<li class="sec-h">${h}</li>` : W.editing ? editRow(c, k) : rowHtml(c, q))).join("")
-      : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「台股熱門」「美股熱門」「排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
+      : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從${IA_B ? "「熱門排行」" : "「台股熱門」「美股熱門」「排行」"}按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
     note = `${curList().length} 檔・${anyOpen() ? "盤中每秒自動更新" : "收盤後每 5 分鐘確認一次"}`;
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
@@ -2324,12 +2327,12 @@ function renderList0() {
     note = H?.source ? `資料：${H.source}` : "";
   } else if (W.lt === "us") {
     const H = W.hot["us:" + W.usType];
-    $("#lTools").innerHTML = rankHub() + `<div class="seg" role="group" aria-label="美股" id="usSeg">${[["active", "最活躍"], ["gain", "漲幅"], ["loss", "跌幅"]].map(([k, t]) => `<button data-us="${k}" aria-pressed="${W.usType === k}">${t}</button>`).join("")}</div><span class="note">依即時報價排名・30 秒重抓名單</span>`;
+    $("#lTools").innerHTML = rankHub() + `<div class="seg" role="group" aria-label="美股" id="usSeg">${[["active", "最活躍"], ["gain", "漲幅"], ["loss", "跌幅"]].map(([k, t]) => `<button type="button" data-us="${k}" aria-pressed="${W.usType === k}">${t}</button>`).join("")}</div><span class="note">依即時報價排名・30 秒重抓名單</span>`;
     $("#wl").innerHTML = H?.rows?.length ? liveRank(H.rows, W.usType).map((r, i) => rowHtml(r.code, { ...r, ...(W.quotes.get(r.code) || {}) }, { rank: i + 1, star: true })).join("") : `<li class="empty note">${H?.err ? "⚠︎ " + esc(H.err) : W.off ? "需要部署到網站才有美股資料。" : "載入中…"}</li>`;
     note = H?.source ? `資料：${H.source}；美股報價可能延遲 15 分鐘，時間為美東時間` : "";
   } else {
     const H = W.hot["rank:" + W.rankType], chipRank = W.rankType === "foreign" || W.rankType === "trust";
-    $("#lTools").innerHTML = rankHub() + `<div class="seg" role="group" aria-label="排行" id="rankSeg">${RANKS.map(([k, t]) => `<button data-rank="${k}" aria-pressed="${W.rankType === k}">${t}</button>`).join("")}</div>`;
+    $("#lTools").innerHTML = rankHub() + `<div class="seg" role="group" aria-label="排行" id="rankSeg">${RANKS.map(([k, t]) => `<button type="button" data-rank="${k}" aria-pressed="${W.rankType === k}">${t}</button>`).join("")}</div>` + (IA_B ? `<button type="button" class="linkbtn rk-flow-link" data-goflow="inst">大盤法人與板塊資金 ›</button>` : "");
     $("#wl").innerHTML = H?.rows?.length ? (H.live && !chipRank ? liveRank(H.rows, W.rankType) : H.rows).map((r, i) => rowHtml(r.code, chipRank ? { name: r.name, ...(W.quotes.get(r.code) || {}) } : { ...r, ...(W.quotes.get(r.code) || {}) }, { rank: i + 1, star: true,
       metric: chipRank ? `${W.rankType === "foreign" ? "外資" : "投信"}買超 ${r[W.rankType].toLocaleString()} 張` : W.rankType === "value" ? `成交值 ${r.value?.toFixed(1)} 億` : W.rankType === "volume" ? `成交量 ${fmtVol(r.vol)} 張` : `${r.live ? "現價" : "收盤"} ${fmtPx(r.price, r.code)}・${r.chgPct > 0 ? "+" : ""}${(+r.chgPct).toFixed(2)}%` })).join("") : `<li class="empty note">${H?.err ? "⚠︎ " + esc(H.err) : W.off ? "需要部署到網站才有排行。" : "載入中…"}</li>`;
     const hotHealthy = isHotHealthy(H);
@@ -2370,6 +2373,7 @@ $("#listPane").addEventListener("click", e => {
   else if (t.closest("[data-imp]")) { const a = t.closest("[data-imp]").dataset.imp; if (a !== "export" && holdLgBlock()) return; if (a === "shot") { imp.scope = "hold"; $("#impFile").click(); } else if (a === "edit") openHoldEdit(); else if (a === "text") openImport("text"); else exportHold(); }
   else if (gx) { const a = gx.dataset.gx; if (a === "edit") W.editing = true; else if (a === "done") W.editing = false; else if (a === "rename") { const nm = prompt("群組名稱", W.groups[W.gi].name); if (nm) W.groups[W.gi].name = nm.slice(0, 12); } else if (a === "delete" && W.groups.length > 1 && confirm(`刪除群組「${W.groups[W.gi].name}」？`)) { W.groups.splice(W.gi, 1); W.gi = 0; W.editing = false; } saveGroups(); renderList(); }
   else if (so) { W.sort = so.dataset.sort; store.set("watch:sort", W.sort); renderList(); }
+  else if (t.closest("[data-goflow]")) { const v = t.closest("[data-goflow]").dataset.goflow === "chips" ? "chips" : "inst"; W.mf.view = v; if (v === "inst") { W.mf.instSub = "sum"; store.set("nav:v1:flowInst", "sum"); } store.set("nav:v1:flowv", v); setLt("money"); }
   else if (t.closest("[data-etf]")) { W.etfCat = t.closest("[data-etf]").dataset.etf; store.set("watch:etf", W.etfCat); W.etfUsAt = 0; renderList(); pollList().then(renderList).catch(() => {}); }
   else if (t.closest("[data-etfannmk]")) { W.etfAnnMk = t.closest("[data-etfannmk]").dataset.etfannmk; store.set("watch:etfannmk", W.etfAnnMk); renderList(); }
   else if (t.closest("[data-etfper]")) { W.etfPer = t.closest("[data-etfper]").dataset.etfper; store.set("watch:etfper", W.etfPer); renderList(); }
@@ -6884,11 +6888,35 @@ function applyIaRoute(a, b, rest) {
     return false;
   }
   if (z === "watch") {
+    const r0 = (rest[0] || "").toLowerCase();
     if (!s || s === "list") return goLt("watch");
     if (s === "monitor") return applyRoute("monitor" + tail);
-    if (s === "rank") return goLt(["rank", "tw", "us", "after"].includes(W.lt) ? W.lt : "rank");
-    if (s === "etf") return goLt("etf");
-    if (s === "tools") return goLt("tools");
+    if (s === "rank") {
+      if (["rank", "tw", "us", "after"].includes(r0)) return goLt(r0);
+      if (["gain", "loss", "volume", "value", "foreign", "trust"].includes(r0)) {
+        W.rankType = r0; store.set("watch:rank", r0);
+        if (!W.hot["rank:" + r0]) loadHot("rank");
+        return goLt("rank");
+      }
+      if (["rank", "tw", "us", "after"].includes(W.lt)) return goLt(W.lt);
+      const saved = IA_B ? store.get("nav:v1:watchRank", null) : null;
+      return goLt(["rank", "tw", "us", "after"].includes(saved) ? saved : "rank");
+    }
+    if (s === "etf") {
+      if (r0 === "rank" || r0 === "ann" || ETF_CATS.some(x => x[0] === r0)) { W.etfCat = r0; store.set("watch:etf", r0); W.etfUsAt = 0; }
+      return goLt("etf");
+    }
+    if (s === "tools") {
+      if (r0 === "oapi") return applyIaRoute("market", "official", ["oapi"]);
+      if (["alert", "multi", "notes", "sync", "paper", "journal"].includes(r0)) {
+        W.tv = r0;
+        if (IA_B && ["alert", "multi", "notes", "sync"].includes(r0)) store.set("nav:v1:watchTool", r0);
+      } else if (IA_B && (!W.tv || !["alert", "multi", "notes", "sync"].includes(W.tv))) {
+        const saved = store.get("nav:v1:watchTool", "alert");
+        W.tv = ["alert", "multi", "notes", "sync"].includes(saved) ? saved : "alert";
+      }
+      return goLt("tools");
+    }
     return false;
   }
   if (z === "research") {
@@ -6941,6 +6969,12 @@ function routeOf() {
     if (W.mkReg === "off") return W.offMode === "oapi" ? "market/official/oapi" : "market/official";
     if (isGlReg(W.mkReg)) return "market/global" + (W.mkReg !== "us" ? "/" + W.mkReg : "");
     return "market/tw" + (W.mkReg !== "tw" ? "/" + W.mkReg : "");
+  }
+  if (IA_B) {
+    if (W.lt === "watch") return "watch/list";
+    if (W.lt === "rank" || W.lt === "tw" || W.lt === "us" || W.lt === "after") return "watch/rank" + (W.lt !== "rank" ? "/" + W.lt : "");
+    if (W.lt === "etf") return "watch/etf" + (W.etfCat && W.etfCat !== "cap" ? "/" + W.etfCat : "");
+    if (W.lt === "tools") return "watch/tools" + (W.tv && W.tv !== "alert" ? "/" + W.tv : "");
   }
   if (W.lt === "cong") return sub("cong", String(W.cv || "home").split(":")[0]);
   if (W.lt === "ind") return W.indS.open ? "supply/theme/" + W.indS.open : sub("ind", W.indS.view);
