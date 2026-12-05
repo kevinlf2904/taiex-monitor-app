@@ -5131,13 +5131,14 @@ function resolveRoute(raw) {
   if (SCHOOL.includes(a)) return { zone: "school", sub: a, hash: a };
   return null;
 }
-let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUED = null;
+let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUED = null, SAV_READY = false;
 const curView = () => (CUR_ZONE === "school" ? CUR_SUB : CUR_SUB === "savings" ? "savings" : "watch");
 const inited = {};
 $("#watchFrame")?.addEventListener("load", () => {
   WATCH_READY = true;
   if (WATCH_QUEUED) { const m = WATCH_QUEUED; WATCH_QUEUED = null; try { $("#watchFrame").contentWindow.postMessage(m, location.origin); } catch {} }
 });
+$("#savingsFrame")?.addEventListener("load", () => { SAV_READY = true; });
 // 存股模擬器回報自己的高度，外框跟著調整（不用在 iframe 裡另外捲動）
 addEventListener("message", e => { const f = $("#savingsFrame"); if (f && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height") f.style.height = Math.max(400, Math.min(20000, +e.data.h || 0)) + "px"; });
 function renderZoneNav() {
@@ -5443,10 +5444,24 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dlg.addEventListener("pointerdown", e => { pressedOutside = outside(e, dlg); });
   dlg.addEventListener("pointerup", e => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
 }
-// 看盤 ETF「年化排行」按「存股試算」：切到「資產 → 存股規劃」，帶入這一檔
+// 看盤 ETF「年化排行」按「存股試算」、股利與稅務按「試算實拿股息與稅負」：切到「資產 → 存股規劃」並帶入參數
 var SAV_PENDING = ""; // var：switchTab 在頁面一開始就會用到
-addEventListener("message", e => { if (e.data?.type !== "open-savings" || e.origin !== location.origin || e.source !== $("#watchFrame")?.contentWindow) return; const q = String(e.data.q || "").slice(0, 200);
-  if (!/^add=/.test(q)) return; SAV_PENDING = q; const f = $("#savingsFrame"); if (f.src) f.src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + "&" + q; goTab("asset/savings"); SAV_PENDING = ""; });
+addEventListener("message", e => {
+  if (e.data?.type !== "open-savings" || e.origin !== location.origin || e.source !== $("#watchFrame")?.contentWindow) return;
+  const q = String(e.data.q || "").slice(0, 200);
+  if (!/^(add|sec)=/.test(q)) return;
+  const f = $("#savingsFrame");
+  if (/^sec=/.test(q) && inited.savings && SAV_READY && f?.contentWindow) {
+    const sp = new URLSearchParams(q);
+    goTab("asset/savings");
+    try { f.contentWindow.postMessage({ type: "savings-go", sec: sp.get("sec") || "", div: sp.get("div") || "" }, location.origin); } catch {}
+    return;
+  }
+  SAV_PENDING = q;
+  if (f.src) { SAV_READY = false; f.src = "savings.html?embed=1&theme=" + (document.documentElement.dataset.theme || "dark") + "&" + q; }
+  goTab("asset/savings");
+  SAV_PENDING = "";
+});
 addEventListener("klinestyle", e => { ["#watchFrame", "#savingsFrame"].forEach(id => { try { $(id)?.contentWindow?.postMessage({ type: "kline-style", style: e.detail }, location.origin); } catch {} }); redrawAll(); });
 addEventListener("message", e => { if (e.origin !== location.origin || ![$("#watchFrame")?.contentWindow, $("#savingsFrame")?.contentWindow].includes(e.source)) return; // 只聽自己嵌的頁面
   if (e.data?.type === "kline-style" && e.data.style !== klStyle()) applyStyle(e.data.style); else if (e.data?.type === "watch-theme" && document.documentElement.dataset.theme !== e.data.theme) applyThemeState(e.data.theme); });

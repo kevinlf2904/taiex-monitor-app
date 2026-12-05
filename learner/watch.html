@@ -95,7 +95,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { position: relative; font-weight: 500; }
 :root[data-ia="b"] .mkreg .mkseg button[aria-pressed="true"]::after, :root[data-ia="b"] .scrseg button[aria-pressed="true"]::after, :root[data-ia="b"] #lTools > .seg button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 6px 0; width: auto; height: 0; margin: 0; background: none; border-block-end: 2px solid var(--accent); }
 :root[data-ia="b"] .mkreg .mkseg button:focus-visible, :root[data-ia="b"] .scrseg button:focus-visible, :root[data-ia="b"] #lTools > .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { min-height: 44px; padding: 8px 12px; } }
+@media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { min-height: 44px; padding: 8px 12px; } :root[data-ia="b"] .csec .btn, :root[data-ia="b"] .watch-xref .linkbtn, :root[data-ia="b"] .lgbar .btn { min-height: 44px; } }
 .watch-xref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px 14px; border-top: 1px solid var(--line); margin-top: 12px; font-size: 13px; }
 .rk-flow-link { font-size: 12.5px; white-space: nowrap; }
 :root[data-ia="b"] .scrsub { margin-top: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
@@ -2149,7 +2149,7 @@ function renderList() {
   if (W.ticking && Date.now() - (W.lastPtr || 0) < 900) return;
   if (W.ticking && W.lt === "ind") { if (W.indLast) loadIndQuotes(W.indLast); return; } // 產業地圖（星系、圖解）每 5 秒整個重建很耗電：只重抓成員報價，有變動才重畫
   if (W.ticking && (W.lt === "money" || (W.lt === "screen" && W.scrG === "combo") || (W.lt === "hold" && (W.holdView === "risk" || W.holdView === "macro")))) return; // 資金分頁、條件組合、庫存風險與總經敏感度用收盤資料，自己載入完才重畫
-  if (W.ticking && (W.lt === "pod" || W.lt === "cong" || W.lt === "tools")) return; // 名人分頁不用跟著報價重畫（會打斷正在播的音檔、正在輸入的表單） // 自動更新時，剛點下去的那一瞬間不重畫（點擊才不會落空）
+  if (W.ticking && (W.lt === "pod" || W.lt === "cong" || W.lt === "tools" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")))) return; // 名人分頁、工具與模擬交易／交易日記不用跟著報價重畫（會打斷正在播的音檔、正在輸入的表單） // 自動更新時，剛點下去的那一瞬間不重畫（點擊才不會落空）
   const sum = d => d.querySelector("summary")?.textContent.trim(), opened = new Map([...lx.querySelectorAll("details:not([data-tdbox])")].map(d => [sum(d), d.open])); // 今日市場的區塊自己記開合（W.tdOpen），不用摘要文字對
   // 換分頁時新內容常常先是一行「載入中」，頁面一變短瀏覽器就把捲動位置拉回最上面：重畫前先撐住原本的高度，內容夠高或 0.9 秒後再放開
   const xs = hsKeep(), hold = !W.ticking && !lx.hidden && lx.offsetHeight > 0;
@@ -2189,7 +2189,7 @@ function hsRestore(M) {
     const er = e.getBoundingClientRect(), ar = a.getBoundingClientRect(); if (ar.left < er.left) e.scrollLeft -= er.left - ar.left + 16; else if (ar.right > er.right) e.scrollLeft += ar.right - er.right + 16; });
 }
 // 平板橫向、電腦：大盤、選股、資金、產業這些內容多的分頁用全寬；點個股時，個股頁從右邊滑出（抽屜），不會把內容擠成一條
-const WIDE_TABS = ["mkt", "screen", "ind", "today", "mon", "money", "earn", "pod", "after", "cong", "tools"], HOLD_WIDE = new Set(["tx", "risk", "macro"]), holdWide = () => W.lt === "hold" && HOLD_WIDE.has(W.holdView), wideMode = () => (WIDE_TABS.includes(W.lt) || holdWide()) && !isMobile(); // 投資組合（庫存 → 交易紀錄：總覽、績效、配置、融資）在桌面也用全寬，圖表、表格才展得開
+const WIDE_TABS = ["mkt", "screen", "ind", "today", "mon", "money", "earn", "pod", "after", "cong", "tools"], HOLD_WIDE = new Set(["tx", "risk", "macro", "paper", "journal"]), holdWide = () => W.lt === "hold" && HOLD_WIDE.has(W.holdView), wideMode = () => (WIDE_TABS.includes(W.lt) || holdWide()) && !isMobile(); // 投資組合（庫存 → 交易紀錄那一組、風險、總經敏感度、模擬交易、交易日記）在桌面也用全寬，圖表、表格才展得開
 function syncLayout() { const m = $("#main"), w = wideMode(); m.classList.toggle("wide", w); $("#dbg").hidden = !(w && m.classList.contains("show-detail")); placeDrawer(); if (EMBED) requestAnimationFrame(postTabs); }
 // 嵌在 K線學堂裡時 iframe 和整頁一樣高，固定在 iframe 右側的抽屜會從 iframe 最上面一路拉到最下面：使用者往下捲過之後打開個股，
 // 內容在畫面外、抽屜本身也捲不動。所以抽屜改成貼齊使用者目前看得到的那一段，外層捲動或視窗大小改變時跟著移動。
@@ -2226,7 +2226,7 @@ function iaState() {
   if (lt === "pod") return { zone: "research", sub: "podcast", lt };
   if (lt === "hold") {
     const hp = holdPage();
-    const sub = hp === "div" ? "dividend" : hp === "tx" || hp === "thesis" ? "journal" : ["perf", "alloc", "risk", "macro", "margin"].includes(hp) ? "risk" : "overview";
+    const sub = (hp === "div" || hp === "tax") ? "dividend" : ["tx", "thesis", "journal", "paper"].includes(hp) ? "journal" : ["perf", "alloc", "risk", "macro", "margin"].includes(hp) ? "risk" : "overview";
     return { zone: "asset", sub, lt };
   }
   return { zone: "watch", sub: "list", lt };
@@ -2245,7 +2245,7 @@ function renderList0() {
   document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
   postIaAt();
   const watch = W.lt === "watch"; renderOnb(); renderToday(watch);
-  $("#groups").hidden = !watch; $("#searchBox").hidden = !watch; $("#lx").hidden = !["hold", ...WIDE_TABS].includes(W.lt); $("#wl").hidden = WIDE_TABS.includes(W.lt) || holdWide(); // 庫存的交易紀錄那一組、風險、總經敏感度不用清單區（以「哪一頁」為準，不看螢幕寬度）。 全寬分頁共用同一份清單
+  $("#groups").hidden = !watch; $("#searchBox").hidden = !watch; $("#lx").hidden = !["hold", ...WIDE_TABS].includes(W.lt); $("#wl").hidden = WIDE_TABS.includes(W.lt) || holdWide(); // 庫存的交易紀錄那一組、風險、總經敏感度、模擬交易、交易日記不用清單區（以「哪一頁」為準，不看螢幕寬度）。 全寬分頁共用同一份清單
   $("#groups").innerHTML = W.groups.map((g, i) => `<button type="button" data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button type="button" data-g="new" title="新增群組">＋ 群組</button>`;
   const n = $("#wlNote"); n.className = "note w-note"; let note = "";
   if (watch) {
@@ -2264,20 +2264,32 @@ function renderList0() {
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
     holdSrcApply(); // 交易紀錄有改（新增交易、匯入備份）就換成新的持股
-    const hp = holdPage(), hg = HOLD_NAV.find(g => g[0] === hp || g[2]?.some(s => s[0] === hp)) || HOLD_NAV[0], hbtn = (nav, page, t, on) => `<button type="button" data-nav="${nav}" ${HOLD_OWN.has(page) ? `data-hv="${page}"` : `data-hv="tx" data-lg="view" data-v="${page}"`} aria-pressed="${on}">${t}</button>`;
-    $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="庫存分頁" id="hvSeg">${HOLD_NAV.map(([g, t, sub]) => hbtn(g, sub ? sub[0][0] : g, t, g === hg[0])).join("")}</div>${hg[2] ? `<div class="seg" role="group" aria-label="${hg[1]}" id="hsubSeg">${hg[2].map(([k, t]) => hbtn(k, k, t, k === hp)).join("")}</div>` : ""}<div class="seg" role="group" aria-label="市場" id="holdSeg">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button data-hm="${k}" aria-pressed="${W.holdMkt === k}">${t}</button>`).join("")}</div>
-      ${W.holdView === "tx" ? "" : holdSrcBar()}${hg[0] === "stock" ? `<div class="imp-btns"${W.holdLg ? " hidden" : ""}><button class="btn sm primary" data-imp="edit">${ico("pen")}編輯庫存</button><button class="btn sm" data-imp="shot">${ico("cam")}截圖匯入</button><button class="btn sm" data-imp="export">⬇ 匯出</button></div>` : ""}`;
+    const hp = holdPage(), hbtn = (nav, page, t, on) => `<button type="button" data-nav="${nav}" ${HOLD_OWN.has(page) || HOLD_TOOL.has(page) ? `data-hv="${page}"` : `data-hv="tx" data-lg="view" data-v="${page}"`} aria-pressed="${on}">${t}</button>`;
+    const mktSeg = `<div class="seg" role="group" aria-label="市場" id="holdSeg">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button type="button" data-hm="${k}" aria-pressed="${W.holdMkt === k}">${t}</button>`).join("")}</div>`;
+    const impBtns = `<div class="imp-btns"${W.holdLg ? " hidden" : ""}><button type="button" class="btn sm primary" data-imp="edit">${ico("pen")}編輯庫存</button><button type="button" class="btn sm" data-imp="shot">${ico("cam")}截圖匯入</button><button type="button" class="btn sm" data-imp="export">⬇ 匯出</button></div>`;
+    if (IA_B) {
+      const [, ag] = assetIaGroup(hp), isOwn = HOLD_OWN.has(hp);
+      $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="${ag.label}分頁" id="hvSeg">${ag.items.map(([k, t]) => hbtn(k, k, t, k === hp)).join("")}</div>${isOwn ? mktSeg + holdSrcBar() : ""}${hp === "pnl" || hp === "ana" ? impBtns : ""}`;
+    } else {
+      const hg = HOLD_NAV.find(g => g[0] === hp || g[2]?.some(s => s[0] === hp)) || HOLD_NAV[0];
+      $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="庫存分頁" id="hvSeg">${HOLD_NAV.map(([g, t, sub]) => hbtn(g, sub ? sub[0][0] : g, t, g === hg[0])).join("")}</div>${hg[2] ? `<div class="seg" role="group" aria-label="${hg[1]}" id="hsubSeg">${hg[2].map(([k, t]) => hbtn(k, k, t, k === hp)).join("")}</div>` : ""}${mktSeg}
+        ${HOLD_OWN.has(W.holdView) ? holdSrcBar() : ""}${hg[0] === "stock" ? impBtns : ""}`;
+    }
     const tw = W.holdMkt === "tw";
-    if (tw) loadHoldDivs();
-    if (W.holdView === "ana") renderHoldAna(); else if (W.holdView === "risk") renderHoldRisk(); else if (W.holdView === "macro") lazyRun("earn", () => renderHoldMacro()); else if (W.holdView === "tx") lazyRun("ledger", () => renderLedger()); else renderHold();
+    if (tw && HOLD_OWN.has(W.holdView)) loadHoldDivs();
+    let holdToolNote = null;
+    if (HOLD_TOOL.has(W.holdView)) { $("#wl").innerHTML = ""; const r = toolsBody(W.holdView); $("#lx").innerHTML = r.h; holdToolNote = r.note; }
+    else if (W.holdView === "ana") renderHoldAna(); else if (W.holdView === "risk") renderHoldRisk(); else if (W.holdView === "macro") lazyRun("earn", () => renderHoldMacro()); else if (W.holdView === "tx") lazyRun("ledger", () => renderLedger()); else renderHold();
     // 交易紀錄頁的說明：依實際會不會同步分開寫（和 tools.js 的 syncBoot 同一套條件：有同步碼、沒關自動同步、雲端服務可用），不斷言一定已經同步
+    const bkPath = IA_B ? "「看盤 → 盯盤工具 → 備份與推播」" : "「工具 → 備份同步」";
     note = W.holdView === "tx" ? (() => { let S = {}; try { S = JSON.parse(localStorage.getItem("kline-sync") || "{}") || {}; } catch {}
-      const pre = "投資組合的資料（交易紀錄、融資帳戶）", bk = "換手機或清除瀏覽資料前，請到「工具 → 備份同步」匯出備份檔";
+      const pre = "投資組合的資料（交易紀錄、融資帳戶）", bk = `換手機或清除瀏覽資料前，請到${bkPath}匯出備份檔`;
       if (!S.id) return `${pre}只存在這個瀏覽器；這台裝置沒有開雲端同步，不會上傳。${bk}，或開啟雲端同步。`;
-      if (S.auto === false) return `${pre}存在這個瀏覽器；這台裝置有同步碼，但自動同步已關閉，要到「工具 → 備份同步」手動上傳才會同步到雲端。${bk}。`;
+      if (S.auto === false) return `${pre}存在這個瀏覽器；這台裝置有同步碼，但自動同步已關閉，要到${bkPath}手動上傳才會同步到雲端。${bk}。`;
       if (W.syncCfg && W.syncCfg.kv === false) return `${pre}存在這個瀏覽器；這台裝置有同步碼，但網站的雲端同步服務目前無法使用，資料不會同步。${bk}。`;
       const last = +S.at > 0 ? `最近一次成功同步：${new Date(+S.at + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ")}` : "還沒有成功同步過";
-      return `${pre}存在這個瀏覽器；這台裝置有開雲端同步，雲端服務正常時會一起同步（單項超過 150KB 的不會同步，「工具 → 備份同步」會提醒）。${last}${W.syncErr ? "；最近一次同步失敗" : ""}。${bk}，以防同步沒有成功。`; })() : W.holdLg ? `持股來自交易紀錄：成本含交易紀錄裡實際的買進手續費與稅${tw && W.hfee ? `；賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，最低 20 元）與證交稅照設定估算` : ""}；${W.hdiv ? "含交易紀錄裡記的已領股息" : "不含股息"}。舊庫存保留沒動。資料只記在這個瀏覽器。` : `${tw ? (W.hfee ? `損益已扣買進、賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，每筆最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 免）` : "損益未扣手續費與證交稅") + "；" + (W.hdiv ? "含已領股息（要在「編輯庫存」填買進日期才算得出來）" : "不含股息") + "。" : "美股損益未扣手續費。"}持股只記在這個瀏覽器。`;
+      return `${pre}存在這個瀏覽器；這台裝置有開雲端同步，雲端服務正常時會一起同步（單項超過 150KB 的不會同步，${bkPath}會提醒）。${last}${W.syncErr ? "；最近一次同步失敗" : ""}。${bk}，以防同步沒有成功。`; })() : W.holdLg ? `持股來自交易紀錄：成本含交易紀錄裡實際的買進手續費與稅${tw && W.hfee ? `；賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，最低 20 元）與證交稅照設定估算` : ""}；${W.hdiv ? "含交易紀錄裡記的已領股息" : "不含股息"}。舊庫存保留沒動。資料只記在這個瀏覽器。` : `${tw ? (W.hfee ? `損益已扣買進、賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，每筆最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 免）` : "損益未扣手續費與證交稅") + "；" + (W.hdiv ? "含已領股息（要在「編輯庫存」填買進日期才算得出來）" : "不含股息") + "。" : "美股損益未扣手續費。"}持股只記在這個瀏覽器。`;
+    if (holdToolNote != null) note = holdToolNote;
   } else if (W.lt === "screen") {
     $("#lTools").innerHTML = `<span class="note">${W.scr?.date ? liveTag(W.scr, "收盤後資料") : "選股"}・僅供參考，不是買賣建議</span>${rfBtn("scrRefresh")}`;
     renderScreen(); note = W.scr?.source ? `資料：${W.scr.source}。「K線」「技術」兩類是在瀏覽器裡掃描自選、庫存、台股熱門與今天熱門清單的日 K；「題材」是常見代表股的參考名單。` : "";
@@ -2369,8 +2381,8 @@ $("#listPane").addEventListener("click", e => {
   else if (t.closest("[data-hrtol]")) { W.hrTol = t.closest("[data-hrtol]").dataset.hrtol; store.set("watch:hrtol", W.hrTol); renderList(); }
   else if (t.closest("[data-hralloc]")) { holdGo("alloc"); }
   else if (t.closest("[data-hgodiv]")) { holdGo("div"); } // 未來股利只在「股利」分頁估一份（#300 第 3 組）
-  else if (t.closest("#lTools [data-nav]")) { const n = t.closest("[data-nav]").dataset.nav, G = HOLD_NAV.find(g => g[0] === n); holdGo(G?.[2] ? G[2][0][0] : n); }
-  else if (t.closest("[data-hsrc]")) { const v = t.closest("[data-hsrc]").dataset.hsrc; if (v === "tx") return holdGo("tx"); if (v === "tx-recon") { W.holdView = "tx"; (W.lg ||= {}).view = "tx"; W.lg.form = null; store.set("watch:hv", W.holdView); renderList(); requestAnimationFrame(() => document.querySelector("#lx [data-lgrecon-halted], #lx .lgrecon-center")?.scrollIntoView?.({ behavior: "smooth", block: "start" })); return; } if (v === "tx-imp") { holdGo("tx"); lazy("ledger").then(() => typeof lgOpenImport === "function" && lgOpenImport()).catch(err => toast("載入匯入模組失敗：" + err.message)); return; } W.hsrcLegacy = v === "legacy"; holdSrcApply(); renderList(); }
+  else if (t.closest("#lTools [data-nav]")) { const n = t.closest("[data-nav]").dataset.nav; if (IA_B) holdGo(n); else { const G = HOLD_NAV.find(g => g[0] === n); holdGo(G?.[2] ? G[2][0][0] : n); } }
+  else if (t.closest("[data-hsrc]")) { const v = t.closest("[data-hsrc]").dataset.hsrc; if (v === "tx") return holdGo("tx"); if (v === "tx-recon") { W.holdView = "tx"; (W.lg ||= {}).view = "tx"; W.lg.form = null; if (IA_B) assetIaSave("tx"); else store.set("watch:hv", W.holdView); renderList(); requestAnimationFrame(() => document.querySelector("#lx [data-lgrecon-halted], #lx .lgrecon-center")?.scrollIntoView?.({ behavior: "smooth", block: "start" })); return; } if (v === "tx-imp") { holdGo("tx"); lazy("ledger").then(() => typeof lgOpenImport === "function" && lgOpenImport()).catch(err => toast("載入匯入模組失敗：" + err.message)); return; } W.hsrcLegacy = v === "legacy"; holdSrcApply(); renderList(); }
   else if (t.closest("[data-imp]")) { const a = t.closest("[data-imp]").dataset.imp; if (a !== "export" && holdLgBlock()) return; if (a === "shot") { imp.scope = "hold"; $("#impFile").click(); } else if (a === "edit") openHoldEdit(); else if (a === "text") openImport("text"); else exportHold(); }
   else if (gx) { const a = gx.dataset.gx; if (a === "edit") W.editing = true; else if (a === "done") W.editing = false; else if (a === "rename") { const nm = prompt("群組名稱", W.groups[W.gi].name); if (nm) W.groups[W.gi].name = nm.slice(0, 12); } else if (a === "delete" && W.groups.length > 1 && confirm(`刪除群組「${W.groups[W.gi].name}」？`)) { W.groups.splice(W.gi, 1); W.gi = 0; W.editing = false; } saveGroups(); renderList(); }
   else if (so) { W.sort = so.dataset.sort; store.set("watch:sort", W.sort); renderList(); }
@@ -2379,6 +2391,7 @@ $("#listPane").addEventListener("click", e => {
   else if (t.closest("[data-etfannmk]")) { W.etfAnnMk = t.closest("[data-etfannmk]").dataset.etfannmk; store.set("watch:etfannmk", W.etfAnnMk); renderList(); }
   else if (t.closest("[data-etfper]")) { W.etfPer = t.closest("[data-etfper]").dataset.etfper; store.set("watch:etfper", W.etfPer); renderList(); }
   else if (t.closest("[data-sav]")) { const b = t.closest("[data-sav]"); openSavings(b.dataset.sav, b.dataset.n, +b.dataset.r, +b.dataset.m); }
+  else if (t.closest("[data-gosav]")) { const b = t.closest("[data-gosav]"), sec = b.dataset.gosav || "tax", div = Math.round(+b.dataset.div || 0), q = `sec=${encodeURIComponent(sec)}${div > 0 ? `&div=${div}` : ""}`; if (EMBED && parent !== window) post({ type: "open-savings", q }); else location.href = `savings.html?${q}`; }
   else if (t.closest("[data-etfrk]")) { W.etfRk = t.closest("[data-etfrk]").dataset.etfrk; renderList(); }
   else if (t.closest("[data-etfs]")) { W.etfSort = t.closest("[data-etfs]").dataset.etfs; store.set("watch:etfs", W.etfSort); renderList(); }
   else if (us) { W.usType = us.dataset.us; store.set("watch:us", W.usType); if (!W.hot["us:" + W.usType]) loadHot("us"); renderList(); }
@@ -2394,15 +2407,25 @@ function renderPort() {
 }
 
 /* ---------- 庫存分頁：一排主分頁，「持股」「配置與風險」底下各有子分頁 ----------
-   畫面由原本的兩個狀態決定，這裡只是把它們排成一排：W.holdView（pnl／ana／risk／macro 用舊庫存的畫面，tx＝交易紀錄那一組）＋ W.lg.view（總覽、績效、配置…）。
-   存檔仍只有 watch:hv（值不變）；W.lg.view 只在記憶體，重新整理後交易紀錄那一組回到總覽。 */
+   畫面由原本的兩個狀態決定，這裡只是把它們排成一排：W.holdView（pnl／ana／risk／macro 用舊庫存的畫面，tx＝交易紀錄那一組，paper／journal＝IA-B 移入交易與論點）＋ W.lg.view（總覽、績效、配置…）。
+   獨立版存檔仍只有 watch:hv（值不變）；IA-B 使用獨立版本鍵 nav:v1:asset*，絕不寫入或覆寫 watch:hv。 */
 const HOLD_NAV = [["home", "總覽"], ["stock", "持股", [["pnl", "損益"], ["ana", "屬性分析"]]], ["perf", "績效"], ["allocrisk", "配置與風險", [["alloc", "配置"], ["risk", "風險"], ["macro", "總經敏感度"], ["margin", "融資"]]], ["div", "股利"], ["thesis", "論點"], ["tx", "交易紀錄"]];
 const HOLD_OWN = new Set(["pnl", "ana", "risk", "macro"]); // 不需要交易紀錄的頁面
-const holdPage = () => { if (W.holdView !== "tx") return HOLD_OWN.has(W.holdView) ? W.holdView : "pnl"; const v = W.lg?.view || "home"; return v === "report" ? "home" : v; }; // 報告（可列印）從總覽進去，算在總覽
+const HOLD_TOOL = new Set(["paper", "journal"]); // IA-B 由盯盤工具移入「資產 → 交易與論點」的練習與日記頁面
+const ASSET_IA_SEGS = {
+  overview: { label: "總覽與持股", key: "nav:v1:assetOvw", items: [["home", "總覽"], ["pnl", "持股損益"], ["ana", "屬性分析"], ["report", "組合報告"]] },
+  risk: { label: "績效與風控", key: "nav:v1:assetRisk", items: [["perf", "績效"], ["alloc", "配置"], ["risk", "風險"], ["macro", "總經敏感度"], ["margin", "融資"]] },
+  dividend: { label: "股利與稅務", key: "nav:v1:assetDiv", items: [["div", "股利現金流"], ["tax", "年度報稅彙整"]] },
+  journal: { label: "交易與論點", key: "nav:v1:assetJournal", items: [["tx", "交易紀錄"], ["thesis", "持股論點"], ["journal", "交易日記"], ["paper", "模擬交易"]] },
+};
+const assetIaGroup = page => Object.entries(ASSET_IA_SEGS).find(([, g]) => g.items.some(([k]) => k === page)) || ["overview", ASSET_IA_SEGS.overview];
+function assetIaSave(page) { if (!IA_B) return; const [, g] = assetIaGroup(page); store.set(g.key, page); }
+const holdPage = () => { if (HOLD_TOOL.has(W.holdView)) return W.holdView; if (W.holdView !== "tx") return HOLD_OWN.has(W.holdView) ? W.holdView : "pnl"; const v = W.lg?.view || "home"; return !IA_B && v === "report" ? "home" : v; }; // 獨立版報告（可列印）歸在總覽；IA-B 獨立對應「組合報告」
 function holdGo(page) {
-  if (HOLD_OWN.has(page)) W.holdView = page; else { W.holdView = "tx"; const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" }); L.view = page; L.form = null; }
+  if (HOLD_TOOL.has(page) || HOLD_OWN.has(page)) W.holdView = page; else { W.holdView = "tx"; const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" }); L.view = page; L.form = null; }
   if (wideMode()) $("#main").classList.remove("show-detail"); // 換到全寬的頁面時先把個股抽屜關起來（和 setLt 一樣），不然抽屜和背景會蓋住分頁列
-  store.set("watch:hv", W.holdView); renderList();
+  if (IA_B) assetIaSave(page); else store.set("watch:hv", W.holdView);
+  renderList();
 }
 /* ---------- 庫存：今日損益、累積損益、市值、持股佔比 ---------- */
 const PIE = ["#4e9af1", "#f0a43a", "#e0566b", "#3cc6a8", "#9a9aa6"];
@@ -6929,6 +6952,7 @@ function applyIaRoute(a, b, rest) {
     }
     if (s === "tools") {
       if (r0 === "oapi") return applyIaRoute("market", "official", ["oapi"]);
+      if (IA_B && (r0 === "paper" || r0 === "journal")) return applyIaRoute("asset", "journal", [r0]);
       if (["alert", "multi", "notes", "sync", "paper", "journal"].includes(r0)) {
         W.tv = r0;
         if (IA_B && ["alert", "multi", "notes", "sync"].includes(r0)) store.set("nav:v1:watchTool", r0);
@@ -6975,16 +6999,36 @@ function applyIaRoute(a, b, rest) {
     return false;
   }
   if (z === "asset") {
-    const pickHold = (keep, def) => {
-      const target = keep.includes(holdPage()) ? holdPage() : def;
-      if (HOLD_OWN.has(target)) W.holdView = target; else { W.holdView = "tx"; const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" }); L.view = target; L.form = null; }
-      store.set("watch:hv", W.holdView);
+    const r0 = (rest[0] || "").toLowerCase();
+    const pickHold = (subKey, def) => {
+      const g = ASSET_IA_SEGS[subKey], allow = g.items.map(x => x[0]);
+      let target = null;
+      if (r0 && allow.includes(r0)) target = r0;
+      else if (IA_B) {
+        const saved = store.get(g.key, null);
+        if (saved && allow.includes(saved)) target = saved;
+        else {
+          const legHv = store.get("watch:hv", null);
+          if (legHv && allow.includes(legHv)) target = legHv;
+        }
+      } else if (W.lt === "hold" && allow.includes(holdPage())) target = holdPage();
+      if (!target) target = def;
+      if (HOLD_TOOL.has(target) || HOLD_OWN.has(target)) {
+        W.holdView = target;
+      } else {
+        W.holdView = "tx";
+        const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" });
+        L.view = target;
+        L.form = null;
+      }
+      if (IA_B) { if (r0 && allow.includes(r0)) store.set(g.key, target); }
+      else store.set("watch:hv", W.holdView);
       return goLt("hold");
     };
-    if (!s || s === "overview") return pickHold(["home", "pnl", "ana"], "home");
-    if (s === "risk") return pickHold(["perf", "alloc", "risk", "macro", "margin"], "perf");
-    if (s === "dividend") return pickHold(["div"], "div");
-    if (s === "journal") return pickHold(["tx", "thesis"], "tx");
+    if (!s || s === "overview") return pickHold("overview", "home");
+    if (s === "risk") return pickHold("risk", "perf");
+    if (s === "dividend") return pickHold("dividend", "div");
+    if (s === "journal") return pickHold("journal", "tx");
     return false;
   }
   return false;
@@ -7026,6 +7070,10 @@ function routeOf() {
     if (W.lt === "etf") return "watch/etf" + (W.etfCat && W.etfCat !== "cap" ? "/" + W.etfCat : "");
     if (W.lt === "tools") return "watch/tools" + (W.tv && W.tv !== "alert" ? "/" + W.tv : "");
     if (W.lt === "screen") return "research/screen" + (W.scrG && W.scrG !== "smart" ? "/" + W.scrG : "");
+    if (W.lt === "hold") {
+      const hp = holdPage(), [asub, ag] = assetIaGroup(hp);
+      return `asset/${asub}` + (hp && hp !== ag.items[0][0] ? "/" + hp : "");
+    }
   }
   if (W.lt === "cong") return sub("cong", String(W.cv || "home").split(":")[0]);
   if (W.lt === "ind") return W.indS.open ? "supply/theme/" + W.indS.open : sub("ind", W.indS.view);

@@ -46,7 +46,7 @@ function renderReportView(S) {
 function rptTaxYear(txs) { const Y = KLTaxRpt.years(txs), prev = String(+lgToday().slice(0, 4) - 1); return Y.includes(W.rptTaxY) ? W.rptTaxY : Y.includes(prev) ? prev : Y[0] || prev; }
 function rptTaxHtml(L, txs, fx) {
   if (typeof KLTaxRpt === "undefined") return "";
-  const Y = KLTaxRpt.years(txs), y = rptTaxYear(txs), R = KLTaxRpt.build({ L, txs, year: y, fx }); W.rptTax = { L, txs, fx, y };
+  const Y = KLTaxRpt.years(txs), y = rptTaxYear(txs), R = KLTaxRpt.build({ L, txs, year: y, fx }); W.rptTax = { L, txs, fx, y, twDiv: R.tw?.divGross || 0 };
   const tw = v => lgMoney(v, "TWD"), us = v => lgMoney(v, "USD"), sg = (v, c) => lgSgn(v, c), kv = (k, v, sub = "") => `<div><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
   const O = R.overseas, I = R.incomplete || {};
   const warn = I.any ? `<p class="note lgwarn rpttx-warn rpttx-incomplete" role="alert">⚠︎ 資料不完整：${[I.errors && `${I.errors} 筆交易有錯誤`, I.notApplied && `${I.notApplied} 筆交易沒有套用`, I.pending && `${I.pending} 檔待對帳`, I.unknown && `${I.unknown} 檔看不出市場`].filter(Boolean).join("、")}。下面只是<b>部分彙整</b>，不能當成完整的年度數字；先到「交易紀錄」處理錯誤或對帳。</p>` : "";
@@ -62,6 +62,25 @@ function rptTaxHtml(L, txs, fx) {
     ${warn}${body}
     <p class="note">只整理帳本有記的交易：股利以交易金額為總額，「稅」欄當作已扣款；美股換算用目前匯率${fx ? `（${(+fx).toFixed(3)}）` : ""}，申報時依國稅局規定的匯率。最低稅負制的扣除額、股利所得合併或分開計稅請看存股頁的「實拿股息試算」與國稅局當年公告；扣繳憑單、券商對帳單才是申報依據，這裡不是報稅建議。</p>`;
 }
+// IA-B「資產 → 股利與稅務 → 年度報稅彙整」獨立視圖：共用 rptTaxHtml 計算口徑，並提供一鍵帶入「存股規劃 → 實拿股息試算」
+function renderTaxView(S) {
+  const head = lgViewSeg(), today = lgToday();
+  const recon = typeof lgReconLoad === "function" ? lgReconLoad() : null;
+  const L = KLLedger.buildReconciledLedger(S, recon, { method: S.method, today }), open = L.positions.filter(p => p.open);
+  const reconAlert = typeof lgReconAlertHtml === "function" ? lgReconAlertHtml(recon, L) : "";
+  const needFx = !W.off && (open.some(p => p.currency === "USD") || (S.transactions || []).some(t => t?.currency === "USD"));
+  let fx = W.lgAl?.fx?.rate ?? null;
+  if (needFx && fx == null && open.length) {
+    const X = lgAllocData(open);
+    if (X.busy) return ($("#lx").innerHTML = head + reconAlert + skel("載入匯率與報稅彙整…"));
+    fx = X.fx?.rate ?? null;
+  }
+  const taxHtml = rptTaxHtml(L, S.transactions || [], fx);
+  const twDiv = Math.round(W.rptTax?.twDiv || 0);
+  $("#lx").innerHTML = head + reconAlert
+    + `<div class="lgbar rptbar"><button type="button" class="btn sm primary" data-gosav="tax"${twDiv > 0 ? ` data-div="${twDiv}"` : ""}>試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="div">股利現金流</button><button type="button" class="btn sm" data-lg="view" data-v="report">完整投資組合報告 ›</button></div>`
+    + `<article class="pfcard rpt rpttax" data-nofold>${taxHtml}</article>`;
+}
 document.addEventListener("click", e => {
   if (e.target.closest("[data-rpt=print]")) return window.print();
   const y = e.target.closest("[data-rpttx]"); if (y) { W.rptTaxY = y.dataset.rpttx; return renderList(); }
@@ -73,7 +92,7 @@ document.addEventListener("click", e => {
 .rptmk{font-size:13px;margin:0 0 8px}:root:not([data-theme="light"]) #lx .note.rpttx-warn{color:var(--s1,#d9822b)}.rptwrap{overflow-x:auto}.rpttbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.rpttbl th,.rpttbl td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.rpttbl th:first-child,.rpttbl td:first-child,.rpttbl td:last-child,.rpttbl th:last-child{text-align:left}
 .rpttx-h{margin:8px 0 2px;font-size:13px;color:var(--muted)}.rpttx-bar{flex-wrap:wrap;gap:6px}
 .rptth{margin:0;padding-left:1.2em;font-size:13px}.rptth li{margin:2px 0;overflow-wrap:anywhere}
-@media (pointer:coarse){.rptbar .btn{min-height:44px}}
+@media (pointer:coarse){.rptbar .btn,.rpttx-bar .btn,.rpttx-bar .seg button{min-height:44px}}
 @media print{.rpttx-bar{display:none}body *{visibility:hidden}#lx .rpt,#lx .rpt *{visibility:visible}#lx .rpt{position:absolute;left:0;top:0;width:100%;margin:0;border:0;box-shadow:none;background:#fff;color:#000}
 #lx .rpt .note,#lx .rpt small,#lx .rpt span{color:#333}#lx .rpt .up{color:#b00020}#lx .rpt .down{color:#006b2e}.rptwrap{overflow:visible}.rpttbl{font-size:11px}.rpttbl th,.rpttbl td{border-color:#999}}`;
   document.head.appendChild(st);
