@@ -98,6 +98,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 @media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { min-height: 44px; padding: 8px 12px; } }
 .watch-xref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px 14px; border-top: 1px solid var(--line); margin-top: 12px; font-size: 13px; }
 .rk-flow-link { font-size: 12.5px; white-space: nowrap; }
+:root[data-ia="b"] .scrsub { margin-top: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
 .l-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .l-ix { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 :root[data-embed="1"] .l-ix { display: flex; }
@@ -1406,7 +1407,7 @@ const W = {
   holdView: store.get("watch:hv", "pnl"), hrTol: RISK_TOL_OK(store.get("watch:hrtol", "mid")), scoreMode: store.get("watch:scm", "rule"), pref: store.get("watch:pref", "all"), kc: new Map(), scr: null,
   holdMkt: store.get("watch:hm", "tw"), holdSort: "mv", holdDir: 1, mkt: null,
   roK: ["", "D", "60", "1"].includes(String(store.get("watch:rok", ""))) ? String(store.get("watch:rok", "")) : "",
-  scrG: store.get("watch:scrg", "smart"), scrOpen: null, cscan: null, news: null,
+  scrG: IA_B ? (store.get("nav:v1:scrG", null) || store.get("watch:scrg", "smart")) : store.get("watch:scrg", "smart"), scrOpen: null, cscan: null, news: null,
   twoGrp: store.get("watch:twoGrp", "all"), cview: store.get("watch:cview", "cons"), tdccV: store.get("watch:tdccV", "up"), mine: !!store.get("watch:mine", false), insW: +store.get("watch:insW", 30), twoW: +store.get("watch:twoW", 0), twov: store.get("watch:twov", "rank"), cbtH: +store.get("watch:cbtH", 21) === 63 ? 63 : 21, f13v: store.get("watch:f13v", "funds"), insv: store.get("watch:insv", "rank"), twoAmt: store.get("watch:twoAmt", "full") === "short" ? "short" : "full",
   mkReg: ["lst", "otc", "off", "us", "gl", "macro", "news", "poly"].includes(store.get("watch:mkReg", "tw")) ? store.get("watch:mkReg", "tw") : "tw", offMode: IA_B && store.get("nav:v1:offMode", "ann") === "oapi" ? "oapi" : "ann", usHot: ["active", "gain", "loss"].includes(store.get("watch:usHot", "active")) ? store.get("watch:usHot", "active") : "active",
   mkM: ["tpex", "all"].includes(store.get("watch:mkM", "twse")) ? store.get("watch:mkM", "twse") : "twse", secM: store.get("watch:secM", "twse") === "tpex" ? "tpex" : "twse",
@@ -2975,6 +2976,15 @@ function scanHit(k, D) {
 const CSCANS = [...KPAT.map(k => ({ id: "k:" + k.id, group: "kline", side: k.side, title: k.name, desc: k.desc, hit: D => k.hit(D) })),
   ...SCANS.map(([k, t, d]) => ({ id: "s:" + k, group: "tech", title: t, desc: d, hit: D => scanHit(k, D) }))];
 const SCR_GROUPS = [["smart", "總覽"], ["combo", "條件組合"], ["custom", "自訂條件"], ["score", "評分"], ["rs", "相對強弱"], ["sig", "訊號回測"], ["hot", "熱門"], ["kline", "K線"], ["tech", "技術"], ["fund", "基本"], ["theme", "題材"], ["chips", "籌碼"]];
+// IA-B 嵌入模式：將 12 項選股分類收斂為 5 大分組（總覽／條件選股／評分強弱／訊號回測／主題快篩）減少單列橫滑
+const SCR_IA_CATS = [
+  ["overview", "總覽", ["smart"]],
+  ["filter", "條件選股", ["combo", "custom"]],
+  ["rank", "評分強弱", ["score", "rs"]],
+  ["backtest", "訊號回測", ["sig"]],
+  ["themes", "主題快篩", ["hot", "kline", "tech", "fund", "theme", "chips"]],
+];
+const scrIaCatOf = sg => SCR_IA_CATS.find(([, , L]) => L.includes(sg)) || SCR_IA_CATS[0];
 if (!SCR_GROUPS.some(g => g[0] === W.scrG)) W.scrG = "smart";
 function scanUniverse() {
   const fromScr = (W.scr?.lists || []).filter(L => scrGroup(L) === "hot").flatMap(L => L.rows.slice(0, 15).map(r => r.code));
@@ -3011,9 +3021,9 @@ function liveQuote(r) {
 const extTag = x => (x?.ext?.price != null ? `<small class="mext ${cls(x.ext.chg)}" title="${esc(`${x.ext.label} ${x.ext.time || ""}（美東）・跟正規盤收盤比`)}">${esc(x.ext.label)} ${sgn(x.ext.chgPct ?? 0, 2)}%</small>` : "");
 const mtile = raw => {
   const r = liveQuote(raw);
-  return `<button class="mtile ${cls(r.chgPct ?? r.chg)}" data-sel="${r.code}"><span>${esc(r.name || nameOf(r.code))}</span><b>${fmtPx(r.price, r.code)}</b><small>${r.chgPct != null ? `${arrow(r.chgPct)}${Math.abs(r.chgPct).toFixed(2)}%` : ""}</small>${extTag(r.ext ? r : raw)}</button>`;
+  return `<button type="button" class="mtile ${cls(r.chgPct ?? r.chg)}" data-sel="${r.code}"><span>${esc(r.name || nameOf(r.code))}</span><b>${fmtPx(r.price, r.code)}</b><small>${r.chgPct != null ? `${arrow(r.chgPct)}${Math.abs(r.chgPct).toFixed(2)}%` : ""}</small>${extTag(r.ext ? r : raw)}</button>`;
 };
-const scrRow = (r, i) => `<li><button data-sel="${r.code}"><span class="rk">${i + 1}</span><span class="nm">${esc(r.name || nameOf(r.code))}<small>${r.code}${r.note || r.why ? "・" + esc(r.note || r.why) : ""}</small></span><b class="${cls(r.chgPct)}">${fmtPx(r.price, r.code)}<small>${r.chgPct != null ? (r.chgPct > 0 ? "+" : "") + r.chgPct + "%" : ""}</small></b></button></li>`;
+const scrRow = (r, i) => `<li><button type="button" data-sel="${r.code}"><span class="rk">${i + 1}</span><span class="nm">${esc(r.name || nameOf(r.code))}<small>${r.code}${r.note || r.why ? "・" + esc(r.note || r.why) : ""}</small></span><b class="${cls(r.chgPct)}">${fmtPx(r.price, r.code)}<small>${r.chgPct != null ? (r.chgPct > 0 ? "+" : "") + r.chgPct + "%" : ""}</small></b></button></li>`;
 // 沒有 group 的舊格式清單依 id 歸類
 const scrGroup = L => L.group || { chips: "chips", trust3: "chips", yield: "fund", lowpe: "fund" }[L.id] || "hot";
 // 某一組的所有清單（伺服器的或客戶端掃描的），統一成 { id, title, desc, side, rows }
@@ -3024,42 +3034,48 @@ function scrLists(g) {
 function renderScreen() {
   const J = W.scr, g = W.scrG; let h = "";
   if (J?.ratio) { const t = J.ratio.up + J.ratio.down || 1, u = Math.round(J.ratio.up / t * 100); h += `<div class="adr"><b>漲跌家數比</b><div><span class="up">${u}%</span><span class="adrbar"><i style="width:${u}%"></i></span><span class="down">${100 - u}%</span></div></div>`; }
-  h += `<div class="seg scrseg" role="group" aria-label="選股分類">${SCR_GROUPS.map(([k, t]) => `<button data-sg="${k}" aria-pressed="${k === g}">${t}</button>`).join("")}</div>`;
+  if (IA_B) {
+    const curCat = scrIaCatOf(g), names = Object.fromEntries(SCR_GROUPS);
+    h += `<div class="seg scrseg" role="group" aria-label="選股分組" id="scrCatSeg">${SCR_IA_CATS.map(([ck, ct]) => `<button type="button" data-scrcat="${ck}" aria-pressed="${ck === curCat[0]}">${ct}</button>`).join("")}</div>`;
+    if (curCat[2].length > 1) h += `<div class="seg scrseg scrsub" role="group" aria-label="${curCat[1]}" id="scrSubSeg">${curCat[2].map(k => `<button type="button" data-sg="${k}" aria-pressed="${k === g}">${names[k] || k}</button>`).join("")}</div>`;
+  } else {
+    h += `<div class="seg scrseg" role="group" aria-label="選股分類">${SCR_GROUPS.map(([k, t]) => `<button type="button" data-sg="${k}" aria-pressed="${k === g}">${t}</button>`).join("")}</div>`;
+  }
   if (g === "combo") { if (!lazyOk("earn")) { $("#lx").innerHTML = h + LZ_WAIT; lazy("earn").then(renderList); return; } $("#lx").innerHTML = h + cbHtml(); return; } // 財報＋籌碼條件組合（fundx.js）
   if (g === "sig") { if (!lazyOk("sig")) { $("#lx").innerHTML = h + LZ_WAIT; lazy("sig").then(renderList, () => {}); return; } $("#lx").innerHTML = h + sgHtml(); return; } // 訊號回測：條件成立後的歷史報酬與勝率（sigstudy.js）
   if (g === "custom" || g === "rs") { const r = toolsBody(g === "custom" ? "scan" : "rs"); $("#lx").innerHTML = h + r.h + (r.note ? `<p class="note gnote">${r.note}</p>` : ""); return; } // 自訂條件選股、相對強弱（程式在 tools.js）
   const client = g === "kline" || g === "tech", S = W.cscan;
   if (g === "score") { // 綜合評分排行（規則計分）或多因子排行（tools.js 的 mfHtml）
-    h += `<div class="seg scrseg" role="group" aria-label="評分方式"><button data-scm="rule" aria-pressed="${W.scoreMode !== "factor"}">綜合評分</button><button data-scm="factor" aria-pressed="${W.scoreMode === "factor"}">多因子</button></div>`;
+    h += `<div class="seg scrseg" role="group" aria-label="評分方式"><button type="button" data-scm="rule" aria-pressed="${W.scoreMode !== "factor"}">綜合評分</button><button type="button" data-scm="factor" aria-pressed="${W.scoreMode === "factor"}">多因子</button></div>`;
     if (W.scoreMode === "factor") { const r = toolsBody("mf"); $("#lx").innerHTML = h + r.h + (r.note ? `<p class="note gnote">${r.note}</p>` : ""); return; }
     if (!W.cscan && W.lt === "screen") setTimeout(runCScan, 0);
-    if (!W.mf.days.length && !W.mf.loading) setTimeout(() => loadMoney(10), 0);
+    if (!W.mf.days.length && !W.mf.loading && !W.mf.err) setTimeout(() => loadMoney(10), 0);
     const L = [...(W.kdata || new Map())].map(([c, D]) => ({ c, S: stockScore(c, D) })).filter(x => x.S).sort((a, b) => (W.scoreDir === "weak" ? a.S.total - b.S.total : b.S.total - a.S.total)).slice(0, 40);
-    h += `<div class="seg scrseg" role="group" aria-label="排序"><button data-sdir="strong" aria-pressed="${W.scoreDir !== "weak"}">強勢排行</button><button data-sdir="weak" aria-pressed="${W.scoreDir === "weak"}">弱勢排行</button></div>`
-      + `<p class="note gnote">規則計分（不是 AI 預測）：技術 30%、籌碼 30%、題材 20%、基本 20%，範圍是自選、庫存與熱門股。${W.cscan?.running ? `掃描中 ${W.cscan.done}/${W.cscan.total}…` : ""}${W.mf.loading ? "　籌碼與題材資料載入中…" : !W.mf.days.length ? "　籌碼、題材分數要等「資金」資料載入。" : ""}</p>`
-      + (L.length ? L.map((x, i) => { const q = W.quotes.get(x.c), S = x.S; return `<section class="scard scc"><button class="scrow" data-sel="${x.c}"><span class="srk${i < 3 && W.scoreDir !== "weak" ? " top" : ""}">${i + 1}</span><span class="nm">${x.c} ${esc(nameOf(x.c))}<small class="${cls(q?.chg)}">${q?.price != null ? `${fmtPx(q.price, x.c)} ${q.chgPct >= 0 ? "+" : ""}${q.chgPct}%` : ""}</small></span><b class="stot" style="color:${S.total >= 60 ? "var(--up)" : S.total <= 40 ? "var(--down)" : "var(--ink)"}">${S.total}</b></button>${scoreBars(S)}</section>`; }).join("") : `<p class="note gnote">${W.cscan?.running || !W.cscan ? "掃描中…" : "沒有可以計分的股票"}</p>`);
+    h += `<div class="seg scrseg" role="group" aria-label="排序"><button type="button" data-sdir="strong" aria-pressed="${W.scoreDir !== "weak"}">強勢排行</button><button type="button" data-sdir="weak" aria-pressed="${W.scoreDir === "weak"}">弱勢排行</button></div>`
+      + `<p class="note gnote">規則計分（不是 AI 預測）：技術 30%、籌碼 30%、題材 20%、基本 20%，範圍是自選、庫存與熱門股。${W.cscan?.running ? `掃描中 ${W.cscan.done}/${W.cscan.total}…` : ""}${W.mf.loading ? "　籌碼與題材資料載入中…" : !W.mf.days.length ? `　籌碼、題材分數要等${IA_B ? "「市場 → 資金籌碼」" : "「資金」"}資料載入。` : ""}</p>`
+      + (L.length ? L.map((x, i) => { const q = W.quotes.get(x.c), S = x.S; return `<section class="scard scc"><button type="button" class="scrow" data-sel="${x.c}"><span class="srk${i < 3 && W.scoreDir !== "weak" ? " top" : ""}">${i + 1}</span><span class="nm">${x.c} ${esc(nameOf(x.c))}<small class="${cls(q?.chg)}">${q?.price != null ? `${fmtPx(q.price, x.c)} ${q.chgPct >= 0 ? "+" : ""}${q.chgPct}%` : ""}</small></span><b class="stot" style="color:${S.total >= 60 ? "var(--up)" : S.total <= 40 ? "var(--down)" : "var(--ink)"}">${S.total}</b></button>${scoreBars(S)}</section>`; }).join("") : `<p class="note gnote">${W.cscan?.running || !W.cscan ? "掃描中…" : "沒有可以計分的股票"}</p>`);
     $("#lx").innerHTML = h; return;
   }
   if (g === "smart") { // 總覽：幾張重點清單的前三名＋技術選股的捷徑
     const pick = ["short", "chips", "surge", "limit", "revYoy"].map(id => (J?.lists || []).find(L => L.id === id && L.rows.length)).filter(Boolean).slice(0, 3);
     h += `<p class="note gnote">選股僅供參考，不是買賣建議。</p>` + (J?.err ? `<p class="note err gnote">⚠︎ ${esc(J.err)}</p>` : !J ? `<p class="note gnote">${W.off ? "需要部署到網站才有選股資料。" : "載入中…"}</p>` : "")
-      + pick.map(L => `<section class="scard"><div class="sh"><b>${esc(L.title)}</b><span class="note">${esc(L.desc || "")}</span><button class="btn sm" data-sj="${scrGroup(L)}" data-v="${esc(L.id)}">全部 ${L.rows.length} ›</button></div><div class="mtiles">${L.rows.slice(0, 3).map(mtile).join("")}</div></section>`).join("")
-      + `<p class="gsub">精選（技術條件）</p><div class="gtiles">${CSCANS.filter(x => x.group === "tech").map(x => `<button class="gtile ${W.cscan?.at && !W.cscan.running && !(W.cscan.hits[x.id] || []).length ? "zero" : ""}" data-sj="tech" data-v="${x.id}"><span>${esc(x.title)}</span><b>${W.cscan?.at && !W.cscan.running ? (W.cscan.hits[x.id] || []).length : "…"}</b></button>`).join("")}</div>`
-      + `<p class="gsub">K 線組合</p><div class="gtiles">${CSCANS.filter(x => x.group === "kline" && x.side === "bull").slice(0, 4).map(x => `<button class="gtile ${W.cscan?.at && !W.cscan.running && !(W.cscan.hits[x.id] || []).length ? "zero" : "bull"}" data-sj="kline" data-v="${x.id}"><span>${esc(x.title)}</span><b>${W.cscan?.at && !W.cscan.running ? (W.cscan.hits[x.id] || []).length : "…"}</b></button>`).join("")}</div>`;
+      + pick.map(L => `<section class="scard"><div class="sh"><b>${esc(L.title)}</b><span class="note">${esc(L.desc || "")}</span><button type="button" class="btn sm" data-sj="${scrGroup(L)}" data-v="${esc(L.id)}">全部 ${L.rows.length} ›</button></div><div class="mtiles">${L.rows.slice(0, 3).map(mtile).join("")}</div></section>`).join("")
+      + `<p class="gsub">精選（技術條件）</p><div class="gtiles">${CSCANS.filter(x => x.group === "tech").map(x => `<button type="button" class="gtile ${W.cscan?.at && !W.cscan.running && !(W.cscan.hits[x.id] || []).length ? "zero" : ""}" data-sj="tech" data-v="${x.id}"><span>${esc(x.title)}</span><b>${W.cscan?.at && !W.cscan.running ? (W.cscan.hits[x.id] || []).length : "…"}</b></button>`).join("")}</div>`
+      + `<p class="gsub">K 線組合</p><div class="gtiles">${CSCANS.filter(x => x.group === "kline" && x.side === "bull").slice(0, 4).map(x => `<button type="button" class="gtile ${W.cscan?.at && !W.cscan.running && !(W.cscan.hits[x.id] || []).length ? "zero" : "bull"}" data-sj="kline" data-v="${x.id}"><span>${esc(x.title)}</span><b>${W.cscan?.at && !W.cscan.running ? (W.cscan.hits[x.id] || []).length : "…"}</b></button>`).join("")}</div>`;
     const TH = (J?.lists || []).filter(L => L.group === "theme" && L.rows.length); // 題材積木（原本在大盤）：點了看那個題材的清單
-    if (TH.length) h += `<p class="gsub">題材積木</p><div class="gtiles">${TH.map(L => `<button class="gtile" data-sj="theme" data-v="${esc(L.id)}"><span>${esc(L.title)}</span><b>${L.rows.length}</b></button>`).join("")}</div>`;
+    if (TH.length) h += `<p class="gsub">題材積木</p><div class="gtiles">${TH.map(L => `<button type="button" class="gtile" data-sj="theme" data-v="${esc(L.id)}"><span>${esc(L.title)}</span><b>${L.rows.length}</b></button>`).join("")}</div>`;
     $("#lx").innerHTML = h; if (!W.cscan && W.lt === "screen") setTimeout(runCScan, 0); return;
   }
   if (!client && !J) h += `<p class="note gnote">${W.off ? "需要部署到網站才有選股資料。" : "載入中…"}</p>`;
   else if (!client && J.err) h += `<p class="note err gnote">⚠︎ ${esc(J.err)}</p>`;
   else {
     const Ls = scrLists(g), open = Ls.find(L => L.id === W.scrOpen);
-    if (client) h += `<p class="note gnote">${S ? (S.running ? `掃描中 ${S.done}/${S.total}…` : `已掃描 ${S.total} 檔（自選、庫存、台股熱門與今天的熱門清單），用最近半年日 K、看最後一根`) : "準備掃描…"} <button class="linkbtn" data-gx="rescan">重新掃描</button></p>`;
+    if (client) h += `<p class="note gnote">${S ? (S.running ? `掃描中 ${S.done}/${S.total}…` : `已掃描 ${S.total} 檔（自選、庫存、台股熱門與今天的熱門清單），用最近半年日 K、看最後一根`) : "準備掃描…"} <button type="button" class="linkbtn" data-gx="rescan">重新掃描</button></p>`;
     if (g === "theme") h += `<p class="note gnote">題材是常被提到的代表股，不是完整名單，也不是推薦；點進去看當天漲跌。</p>`;
-    if (open) h += `<div class="gback"><button class="btn sm" data-so="">‹ 返回</button><b>${esc(open.title)}</b><span class="note">${esc(open.desc || "")}</span></div>`
+    if (open) h += `<div class="gback"><button type="button" class="btn sm" data-so="">‹ 返回</button><b>${esc(open.title)}</b><span class="note">${esc(open.desc || "")}</span></div>`
       + (open.rows.length ? `<ul class="slist" style="margin:0 12px">${open.rows.map(scrRow).join("")}</ul>` : `<p class="note gnote">${client && S?.running ? "掃描中…" : "目前沒有符合的股票"}</p>`);
     else {
-      const tiles = L => `<div class="gtiles">${L.map(x => `<button class="gtile ${x.rows.length ? x.side || "" : "zero"}" data-so="${esc(x.id)}" title="${esc(x.desc || "")}"><span>${esc(x.title)}</span>${g === "kline" && lazyOk("sig") ? sgBadge(x.id) : ""}<b>${client && !S?.at ? "…" : x.rows.length}</b></button>`).join("")}</div>`;
+      const tiles = L => `<div class="gtiles">${L.map(x => `<button type="button" class="gtile ${x.rows.length ? x.side || "" : "zero"}" data-so="${esc(x.id)}" title="${esc(x.desc || "")}"><span>${esc(x.title)}</span>${g === "kline" && lazyOk("sig") ? sgBadge(x.id) : ""}<b>${client && !S?.at ? "…" : x.rows.length}</b></button>`).join("")}</div>`;
       if (g === "kline" && !lazyOk("sig") && !W.sigLz) { W.sigLz = true; lazy("sig").then(() => { if (W.lt === "screen" && W.scrG === "kline") renderList(); }, () => { W.sigLz = false; }); } // 格子上的歷史勝率（sigstudy.js 的 sgBadge）
       if (g === "kline") h += `<p class="gsub up">上漲型態</p>${tiles(Ls.filter(x => x.side === "bull"))}<p class="gsub down">下跌型態</p>${tiles(Ls.filter(x => x.side === "bear"))}`;
       else h += Ls.length ? tiles(Ls) : `<p class="note gnote">沒有資料</p>`;
@@ -3068,13 +3084,15 @@ function renderScreen() {
   $("#lx").innerHTML = h;
   if (client && !W.cscan && W.lt === "screen") setTimeout(runCScan, 0);
 }
-$("#lx").addEventListener("click", e => { const so = e.target.closest("[data-so]"), sg = e.target.closest("[data-sg]"), gx = e.target.closest('[data-gx="rescan"]');
+$("#lx").addEventListener("click", e => { const so = e.target.closest("[data-so]"), sg = e.target.closest("[data-sg]"), sc = e.target.closest("[data-scrcat]"), gx = e.target.closest('[data-gx="rescan"]');
+  const saveScr = v => { (W._scrCatMem ||= {})[scrIaCatOf(v)[0]] = v; store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", v); };
   const sd = e.target.closest("[data-sdir]"); if (sd) { W.scoreDir = sd.dataset.sdir; renderList(); return; }
   const gn = e.target.closest("[data-sgn]"); if (gn) { store.set("watch:sign", +gn.dataset.sgn); renderList(); return; }
   const gi = e.target.closest("button[data-sgid]"); if (gi) { store.set("watch:sigid", store.get("watch:sigid", "") === gi.dataset.sgid ? "" : gi.dataset.sgid); renderList(); return; }
   const sm = e.target.closest("[data-scm]"); if (sm) { W.scoreMode = sm.dataset.scm; store.set("watch:scm", W.scoreMode); renderList(); return; }
-  const sj = e.target.closest("[data-sj]"); if (sj) { W.scrG = sj.dataset.sj; W.scrOpen = sj.dataset.v; store.set("watch:scrg", W.scrG); renderList(); return; }
-  if (sg) { W.scrG = sg.dataset.sg; W.scrOpen = null; store.set("watch:scrg", W.scrG); renderList(); }
+  const sj = e.target.closest("[data-sj]"); if (sj) { W.scrG = sj.dataset.sj; W.scrOpen = sj.dataset.v; saveScr(W.scrG); renderList(); return; }
+  if (sc) { const cat = SCR_IA_CATS.find(x => x[0] === sc.dataset.scrcat); if (cat) { const mem = W._scrCatMem?.[cat[0]]; W.scrG = cat[2].includes(mem) ? mem : cat[2][0]; W.scrOpen = null; saveScr(W.scrG); renderList(); } return; }
+  if (sg) { W.scrG = sg.dataset.sg; W.scrOpen = null; saveScr(W.scrG); renderList(); }
   else if (so) { W.scrOpen = so.dataset.so || null; renderList(); }
   else if (gx) { W.cscan = null; W.kc.clear(); runCScan(); } });
 
@@ -3090,11 +3108,11 @@ function stockScore(c, D) {
   let chips = 50; const M = W.mf.model, st = M?.stocks.get(c);
   if (st) { const t = M.T - 1; let a = 0, v = 0; for (let k = Math.max(0, t - 4); k <= t; k++) { a += st.amt[k] || 0; v += ((st.v[k] || 0) * (st.px[k] || 0)) / 1e5; }
     const r = v ? a / v : 0; chips = Math.round(50 + 50 * Math.tanh(r * 8)); why.chips = `近 5 日法人 ${flowFmt(a)}，佔成交金額 ${(r * 100).toFixed(1)}%`; }
-  else why.chips = W.mf.days.length ? "沒有這檔的法人資料" : "到「資金」分頁載入後才有";
+  else why.chips = W.mf.days.length ? "沒有這檔的法人資料" : `到${IA_B ? "「市場 → 資金籌碼」" : "「資金」分頁"}載入後才有`;
   // 題材：所屬板塊的資金象限取最好的
   let theme = 50; if (M) { const A = new Map(flowAt(M).map(x => [x.id, x])), mine = M.secs.filter(S => S.codes.includes(c)).map(S => A.get(S.id)).filter(Boolean);
     if (mine.length) { const best = mine.sort((a, b) => Q_SCORE[b.q] - Q_SCORE[a.q])[0]; theme = Q_SCORE[best.q]; why.theme = `${best.name}：${FLOW_Q[best.q][0]}${mine.length > 1 ? `（另有 ${mine.length - 1} 個板塊）` : ""}`; } else why.theme = "不在任何板塊"; }
-  else why.theme = "到「資金」分頁載入後才有";
+  else why.theme = `到${IA_B ? "「市場 → 資金籌碼」" : "「資金」分頁"}載入後才有`;
   // 基本：選股清單的營收、獲利條件
   let fund = 50; const hit = id => (W.scr?.lists || []).some(L => L.id === id && L.rows.some(r => r.code === c)), got = [];
   for (const [id, w, t] of [["revYoy", 15, "月營收年增"], ["revBoth", 10, "營收雙增"], ["revCum", 10, "累計營收年增"], ["eps5", 10, "EPS > 5"], ["gm30", 8, "毛利率 > 30%"], ["om10", 7, "營益率 > 10%"], ["loss", -25, "虧損"], ["revDown", -15, "營收年減"], ["pb1", 5, "淨值比 < 1"]]) if (hit(id)) { fund += w; got.push(t); }
@@ -4648,7 +4666,7 @@ function indFlowHtml(T) {
     ${M.T >= 10 ? `<p class="iflowq">${qDot(A.q)}<b>${FLOW_Q[A.q][0]}</b> <span class="note">${FLOW_Q[A.q][1]}</span></p>` : ""}
     <div class="bgrid"><span>今日法人淨額</span>${v(c1, A.net1)}<span>近 5 日淨流入</span>${v(c5, A.net5)}<span>外資 5 日</span>${v(has("f", 5), A.f5)}<span>投信 5 日</span>${v(has("tr", 5), A.tr5)}<span>今日買超家數</span><b>${c1 ? `${A.buy1}／${c1}` : "—"}</b>${A.top ? `<span>近 5 日買超最多</span><b>${esc(A.top)}</b>` : ""}</div>
     ${c1 < N || c5 < N ? `<p class="note iflowcov">有法人資料的代表股：今日 ${c1}／${N} 檔、近 5 日 ${c5}／${N} 檔；合計只加有資料的股票。</p>` : ""}
-    <button class="btn sm" data-iflow="${esc(T.id)}">到資金雷達看成分股 ›</button>
+    <button type="button" class="btn sm" data-iflow="${esc(T.id)}">${IA_B ? "到資金籌碼看成分股 ›" : "到資金雷達看成分股 ›"}</button>
     <p class="note">金額＝法人買賣超張數 × 收盤價（億元），只算這一頁列出的代表股，不是整個產業；同一檔股票會算進好幾個題材，不同題材的金額不能相加。${M.T < 10 ? `目前只有 ${M.T} 個交易日的資料。` : ""}</p>`);
 }
 function renderInd() { const xs = hsKeep(); renderInd0(); hsRestore(xs); }
@@ -4657,13 +4675,13 @@ function renderInd0() {
   const S = W.indS, fav = indFav(); let h = "";
   const T = S.open && INDT.get(S.open);
   // 上排選單：題材內頁也留著（之前點進圖解後選單就不見了），點了離開內頁到那個分頁
-  const menu = `<div class="seg scrseg" role="group" aria-label="供應鏈題材地圖">${[["themes", "題材總覽"], ["network", "產業網絡"], ["gallery", "產業圖解"], ["rel", "關聯"], ["news", "產業新聞"], ["fav", "收藏"]].map(([k, t]) => `<button data-iview="${k}" aria-pressed="${S.view === k}">${t}${k === "fav" && fav.size ? ` ${fav.size}` : ""}</button>`).join("")}</div>`;
+  const menu = `<div class="seg scrseg" role="group" aria-label="供應鏈題材地圖">${[["themes", "題材總覽"], ["network", "產業網絡"], ["gallery", "產業圖解"], ["rel", "關聯"], ["news", "產業新聞"], ["fav", "收藏"]].map(([k, t]) => `<button type="button" data-iview="${k}" aria-pressed="${S.view === k}">${t}${k === "fav" && fav.size ? ` ${fav.size}` : ""}</button>`).join("")}</div>`;
   if (T) { // 題材內頁
     const a = indAvg(T);
-    h += menu + `<div class="ihead" style="--ic:${indCol(T)}"><button class="btn sm" data-iopen="">‹ 返回</button><span class="iic">${indIcon(T)}</span><div><small>${esc(T.cat)}・${MK_TAG[T.mk]}</small><h2>${esc(T.name)}</h2></div>
-      ${scBtn("supply")}<button class="ifav" data-ifav="${T.id}" aria-pressed="${fav.has(T.id)}" aria-label="收藏" title="收藏">${fav.has(T.id) ? "♥" : "♡"}</button></div>
+    h += menu + `<div class="ihead" style="--ic:${indCol(T)}"><button type="button" class="btn sm" data-iopen="">‹ 返回</button><span class="iic">${indIcon(T)}</span><div><small>${esc(T.cat)}・${MK_TAG[T.mk]}</small><h2>${esc(T.name)}</h2></div>
+      ${scBtn("supply")}<button type="button" class="ifav" data-ifav="${T.id}" aria-pressed="${fav.has(T.id)}" aria-label="收藏" title="收藏">${fav.has(T.id) ? "♥" : "♡"}</button></div>
       <p class="idesc">${esc(T.desc)}</p>${a ? `<p class="note gnote">今天平均 <b class="${cls(a.pct)}">${a.pct >= 0 ? "+" : ""}${a.pct.toFixed(2)}%</b>（${a.n} 檔有報價）</p>` : ""}${indFlowHtml(T)}
-      ${(F => F ? `<section class="iflow ifig"><h4>原理圖解${figItems(T).length ? "" : ` <button class="ilink" data-izoom="${T.id}">⤢ 放大</button>`}</h4><div class="izbtn figi">${figSvg(F.fig, { id: "d-" + T.id })}</div>${figCtl(T)}${F.fig.alt ? `<p class="note figalt">${esc(F.fig.alt)}</p>` : ""}</section>
+      ${(F => F ? `<section class="iflow ifig"><h4>原理圖解${figItems(T).length ? "" : ` <button type="button" class="ilink" data-izoom="${T.id}">⤢ 放大</button>`}</h4><div class="izbtn figi">${figSvg(F.fig, { id: "d-" + T.id })}</div>${figCtl(T)}${F.fig.alt ? `<p class="note figalt">${esc(F.fig.alt)}</p>` : ""}</section>
         <section class="iseg ihow"><h4>原理說明 <span class="note">虛線底的名詞可以點，看解釋</span></h4>${figHowHtml(F, T)}</section>
         ${F.trends?.length ? `<section class="iseg itrend"><h4>產業趨勢</h4><div class="itrends">${F.trends.map((x, i) => `<div class="itrc"><span>${i + 1}</span><p>${figGl(x, T)}</p></div>`).join("")}</div></section>` : ""}${figQuiz(T)}` : "")(indFig(T))}
       ${indChain(T)}${indGlobal(T)}${relTheme(T)}${inewsTheme(T)}
@@ -4679,24 +4697,24 @@ function renderInd0() {
   else if (S.view === "rel") h += relView();
   else if (S.view === "network") {
     const net = IND.networks.find(n => n.id === S.net) || IND.networks[0], F = S.focus && INDT.get(S.focus);
-    h += `<p class="note gnote">一張圖看整條產業怎麼連動：${S.nstyle === "layer" ? "由上往下是上游到下游；點一個題材聚焦它的直接上游（橘）和下游（藍），再點一次取消。" : "點一個題材會換到中心，上半部是上游、下半部是下游。"}</p><div class="ichips" style="margin:0 12px">${IND.networks.map(n => `<button class="ichip" data-inet="${n.id}" aria-pressed="${n.id === net.id}">${esc(n.name)}</button>`).join("")}</div>
-      <div class="seg scrseg" role="group" aria-label="網絡樣式"><button data-instyle="galaxy" aria-pressed="${S.nstyle !== "layer"}">星系</button><button data-instyle="layer" aria-pressed="${S.nstyle === "layer"}">分層</button></div>
+    h += `<p class="note gnote">一張圖看整條產業怎麼連動：${S.nstyle === "layer" ? "由上往下是上游到下游；點一個題材聚焦它的直接上游（橘）和下游（藍），再點一次取消。" : "點一個題材會換到中心，上半部是上游、下半部是下游。"}</p><div class="ichips" style="margin:0 12px">${IND.networks.map(n => `<button type="button" class="ichip" data-inet="${n.id}" aria-pressed="${n.id === net.id}">${esc(n.name)}</button>`).join("")}</div>
+      <div class="seg scrseg" role="group" aria-label="網絡樣式"><button type="button" data-instyle="galaxy" aria-pressed="${S.nstyle !== "layer"}">星系</button><button type="button" data-instyle="layer" aria-pressed="${S.nstyle === "layer"}">分層</button></div>
       ${S.nstyle === "layer" ? "" : indGalaxy(net, S.focus)}`
-      + (F ? `<div class="ifocus" style="--ic:${indCol(F)}"><b>${esc(F.name)}</b><small>${MK_TAG[F.mk]}・${esc(F.cat)}</small><p>${esc(F.desc)}</p><p class="note">上游：${net.links.filter(l => l[1] === F.id).map(l => INDT.get(l[0]).name).join("、") || "—"}；下游：${net.links.filter(l => l[0] === F.id).map(l => INDT.get(l[1]).name).join("、") || "—"}</p><button class="btn sm primary" data-iopen="${F.id}">看這段的公司 →</button>${S.nstyle === "layer" ? ` <button class="btn sm" data-ifocus="${F.id}">取消聚焦</button>` : ""}</div>` : "")
+      + (F ? `<div class="ifocus" style="--ic:${indCol(F)}"><b>${esc(F.name)}</b><small>${MK_TAG[F.mk]}・${esc(F.cat)}</small><p>${esc(F.desc)}</p><p class="note">上游：${net.links.filter(l => l[1] === F.id).map(l => INDT.get(l[0]).name).join("、") || "—"}；下游：${net.links.filter(l => l[0] === F.id).map(l => INDT.get(l[1]).name).join("、") || "—"}</p><button type="button" class="btn sm primary" data-iopen="${F.id}">看這段的公司 →</button>${S.nstyle === "layer" ? ` <button type="button" class="btn sm" data-ifocus="${F.id}">取消聚焦</button>` : ""}</div>` : "")
       + (S.nstyle === "layer" ? `<div class="inetwrap">${indNetwork(net, S.focus)}</div>` : "");
     loadIndQuotes(net.layers.flatMap(([, L]) => L).map(id => INDT.get(id)).filter(Boolean).flatMap(indCodes));
   } else if (S.view === "gallery") {
     const cats = [...new Set(IND.themes.map(t => t.cat))], G = IND.themes.filter(t => (!S.gcat || t.cat === S.gcat) && (!S.gmk || t.mk === S.gmk));
     h += `<p class="note gnote">一張圖看懂這個產業怎麼運作，點進去看原理說明與每一段是誰在做。共 ${G.length} 張圖解。</p>
-      <div class="ichips" style="margin:0 12px 6px"><button class="ichip" data-igmk="" aria-pressed="${!S.gmk}">全部市場</button>${Object.entries(MK_NAME).map(([k, t]) => `<button class="ichip" data-igmk="${k}" aria-pressed="${S.gmk === k}">${t}</button>`).join("")}</div>
-      <div class="ichips gcats" style="margin:0 12px"><button class="ichip" data-igcat="" aria-pressed="${!S.gcat}">全部</button>${cats.map(c => `<button class="ichip" data-igcat="${esc(c)}" aria-pressed="${S.gcat === c}">${esc(c)}</button>`).join("")}</div>
-      <div class="igal">${G.map(t => { const F = indFig(t); return `<button class="igcard" data-iopen="${t.id}" style="--ic:${indCol(t)}">${F ? figSvg(F.fig, { id: "g-" + t.id, mini: true }) : flowSvg(t, { cols: 2, w: 200, mini: true })}<b>${esc(t.name)}<small>${MK_TAG[t.mk]}</small></b></button>`; }).join("")}</div>`;
+      <div class="ichips" style="margin:0 12px 6px"><button type="button" class="ichip" data-igmk="" aria-pressed="${!S.gmk}">全部市場</button>${Object.entries(MK_NAME).map(([k, t]) => `<button type="button" class="ichip" data-igmk="${k}" aria-pressed="${S.gmk === k}">${t}</button>`).join("")}</div>
+      <div class="ichips gcats" style="margin:0 12px"><button type="button" class="ichip" data-igcat="" aria-pressed="${!S.gcat}">全部</button>${cats.map(c => `<button type="button" class="ichip" data-igcat="${esc(c)}" aria-pressed="${S.gcat === c}">${esc(c)}</button>`).join("")}</div>
+      <div class="igal">${G.map(t => { const F = indFig(t); return `<button type="button" class="igcard" data-iopen="${t.id}" style="--ic:${indCol(t)}">${F ? figSvg(F.fig, { id: "g-" + t.id, mini: true }) : flowSvg(t, { cols: 2, w: 200, mini: true })}<b>${esc(t.name)}<small>${MK_TAG[t.mk]}</small></b></button>`; }).join("")}</div>`;
   } else {
     const fv = S.view === "fav";
-    if (!fv) h += `<div class="seg scrseg" role="group" aria-label="市場">${Object.entries(MK_NAME).map(([k, t]) => `<button data-imk="${k}" aria-pressed="${S.mk === k}">${t}</button>`).join("")}</div>
-      <div class="seg scrseg" role="group" aria-label="類型"><button data-isub="chain" aria-pressed="${S.sub === "chain"}">產業鏈</button><button data-isub="etf" aria-pressed="${S.sub === "etf"}">ETF</button></div>`;
+    if (!fv) h += `<div class="seg scrseg" role="group" aria-label="市場">${Object.entries(MK_NAME).map(([k, t]) => `<button type="button" data-imk="${k}" aria-pressed="${S.mk === k}">${t}</button>`).join("")}</div>
+      <div class="seg scrseg" role="group" aria-label="類型"><button type="button" data-isub="chain" aria-pressed="${S.sub === "chain"}">產業鏈</button><button type="button" data-isub="etf" aria-pressed="${S.sub === "etf"}">ETF</button></div>`;
     if (!fv && S.sub === "etf") { const E = IND.etfs[S.mk] || [];
-      h += E.length ? `<ul class="slist" style="margin:8px 12px">${E.map(([c, nm, d], i) => { const q = W.quotes.get(c); return `<li><button data-sel="${c}"><span class="rk">${i + 1}</span><span class="nm">${esc(nm)}<small>${c}・${esc(d)}</small></span><b class="${cls(q?.chg)}">${fmtPx(q?.price, c)}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ""}</small></b></button></li>`; }).join("")}</ul>` : `<p class="note gnote">${MK_NAME[S.mk]}股的 ETF 暫時沒有即時報價來源。</p>`;
+      h += E.length ? `<ul class="slist" style="margin:8px 12px">${E.map(([c, nm, d], i) => { const q = W.quotes.get(c); return `<li><button type="button" data-sel="${c}"><span class="rk">${i + 1}</span><span class="nm">${esc(nm)}<small>${c}・${esc(d)}</small></span><b class="${cls(q?.chg)}">${fmtPx(q?.price, c)}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ""}</small></b></button></li>`; }).join("")}</ul>` : `<p class="note gnote">${MK_NAME[S.mk]}股的 ETF 暫時沒有即時報價來源。</p>`;
       loadIndQuotes(E.map(x => x[0]));
     } else {
       const L = IND.themes.filter(t => (fv ? fav.has(t.id) : t.mk === S.mk));
@@ -5444,7 +5462,10 @@ function renderCong() {
   const C = W.cong; if (!C) loadCong();
   if (W.cv === "bt") { W.cv = "home"; W.cview = "bt"; } // 申報後回測併進美國國會的「看」分頁（舊網址 #congress/backtest 也會到這裡）
   const [v, arg] = (W.cv || "home").split(/:(.*)/s);
-  cxSetTools(`<span class="note"><b class="cg-t">大戶與國會情報</b>・${v === "tw" && arg?.startsWith("s:") ? "台股大戶全貌（千張大戶、內部人、政治人物）" : v === "tw" ? "台灣政治人物財產申報（監察院廉政專刊）" : v === "ins" ? "台股內部人持股轉讓事前申報" : v === "tdcc" ? "集保結算所每週股權分散（千張大戶增減與籌碼集中度）" : v === "cons" ? "國會、13F、台灣政治人物、內部人、千張大戶的動向疊在一起" : v === "fol" ? "追蹤的人與自選股的新申報" : v === "f13" ? "美國機構 13F 持股申報" : "美國國會議員公開交易申報"}${(v === "home" || v === "bt" || v === "stock" || v === "person") && C?.cutoff ? `・資料截止 ${C.cutoff.replace(/-/g, "/")}（最新申報日）` : ""}</span><span class="seg sm" role="group" aria-label="國會分頁">${[["home", "美國國會"], ["f13", "13F 機構"], ["tw", "台灣政治人物"], ["ins", "內部人"], ["tdcc", "千張大戶"], ["cons", "大戶共識"], ["fol", `我的追蹤${(n => (n ? `（${n}）` : ""))(cxNewN())}`]].map(([k, t]) => `<button data-cv="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</span>${cxGoHtml()}${["home", "f13", "tw", "ins", "tdcc"].includes(v) && !arg ? `<span class="note cx-how">每一類用法都一樣：選<b>期間</b>（太早的資料會自動補抓）→ 用<b>篩選</b>找人或股票 → 在<b>看</b>選排行、最新申報、主題熱圖、申報延遲、申報後回測；點名字看個人，點股票看那檔的大戶全貌（也可以在上面直接查個股）。</span>` : ""}${v === "stock" || v === "person" || ((v === "f13" || v === "tw") && arg) ? `<button class="btn sm" data-cv="${v === "f13" || v === "tw" ? v : "home"}">‹ 返回</button>` : ""}${["home", "f13", "tw", "ins", "tdcc"].includes(v) && !arg ? scBtn("cong") : ""}${["home", "tw", "ins", "tdcc", "cons"].includes(v) && !arg ? mineBtn() : ""}`);
+  const congTabs = IA_B
+    ? [["|", "美股"], ["home", "美國國會"], ["f13", "13F 機構"], ["|", "台股"], ["tw", "台灣政治人物"], ["ins", "內部人"], ["tdcc", "千張大戶"], ["|", "彙整"], ["cons", "大戶共識"], ["fol", `我的追蹤${(n => (n ? `（${n}）` : ""))(cxNewN())}`]]
+    : [["home", "美國國會"], ["f13", "13F 機構"], ["tw", "台灣政治人物"], ["ins", "內部人"], ["tdcc", "千張大戶"], ["cons", "大戶共識"], ["fol", `我的追蹤${(n => (n ? `（${n}）` : ""))(cxNewN())}`]];
+  cxSetTools(`<span class="note"><b class="cg-t">大戶與國會情報</b>・${v === "tw" && arg?.startsWith("s:") ? "台股大戶全貌（千張大戶、內部人、政治人物）" : v === "tw" ? "台灣政治人物財產申報（監察院廉政專刊）" : v === "ins" ? "台股內部人持股轉讓事前申報" : v === "tdcc" ? "集保結算所每週股權分散（千張大戶增減與籌碼集中度）" : v === "cons" ? "國會、13F、台灣政治人物、內部人、千張大戶的動向疊在一起" : v === "fol" ? "追蹤的人與自選股的新申報" : v === "f13" ? "美國機構 13F 持股申報" : "美國國會議員公開交易申報"}${(v === "home" || v === "bt" || v === "stock" || v === "person") && C?.cutoff ? `・資料截止 ${C.cutoff.replace(/-/g, "/")}（最新申報日）` : ""}</span><span class="seg sm" role="group" aria-label="大戶國會分頁" id="congSeg">${congTabs.map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button type="button" data-cv="${k}" aria-pressed="${v === k}">${t}</button>`)).join("")}</span>${cxGoHtml()}${["home", "f13", "tw", "ins", "tdcc"].includes(v) && !arg ? `<span class="note cx-how">每一類用法都一樣：選<b>期間</b>（太早的資料會自動補抓）→ 用<b>篩選</b>找人或股票 → 在<b>看</b>選排行、最新申報、主題熱圖、申報延遲、申報後回測；點名字看個人，點股票看那檔的大戶全貌（也可以在上面直接查個股）。</span>` : ""}${v === "stock" || v === "person" || ((v === "f13" || v === "tw") && arg) ? `<button type="button" class="btn sm" data-cv="${v === "f13" || v === "tw" ? v : "home"}">‹ 返回</button>` : ""}${["home", "f13", "tw", "ins", "tdcc"].includes(v) && !arg ? scBtn("cong") : ""}${["home", "tw", "ins", "tdcc", "cons"].includes(v) && !arg ? mineBtn() : ""}`);
   if (v === "ins") { const r = toolsBody("ins"); $("#lx").innerHTML = r.h; return r.note; }
   if (v === "tdcc") { $("#lx").innerHTML = cxTdccHtml(); return "資料來源：臺灣集中保管結算所（TDCC）集保戶股權分散表開放資料。每週五收盤後更新，僅供籌碼研究參考，不是買賣建議。"; }
   if (v === "cons") { $("#lx").innerHTML = cxConsHtml(); return "資料：眾議院、參議院定期交易報告、SEC 13F、監察院廉政專刊、公開資訊觀測站內部人轉讓申報。僅供研究參考，不是買賣建議。"; }
@@ -6847,9 +6868,9 @@ const ROUTES = {
   daily: ["today", {}], today: ["today", {}], // #today 是別名，分享出去的網址仍用 #daily
   monitor: ["mon", {}], // #monitor、#monitor/事件短代號（打開那件事件）
   radar: ["money", { today: "today", matrix: "bubble", rank: "rank", replay: "replay" }], // #radar/today（舊的「今日」）帶到今日市場的盤後
-  congress: ["cong", { us: "home", tw: "tw", "13f": "f13", insider: "ins", backtest: "bt" }],
-  supply: ["ind", { themes: "themes", network: "network", diagrams: "gallery", news: "news", fav: "fav" }],
-  podcast: ["pod", { latest: "home", rank: "rank", follow: "follow" }],
+  congress: ["cong", { us: "home", tw: "tw", "13f": "f13", insider: "ins", backtest: "bt", tdcc: "tdcc", cons: "cons", fol: "fol" }],
+  supply: ["ind", { themes: "themes", network: "network", diagrams: "gallery", rel: "rel", news: "news", fav: "fav" }],
+  podcast: ["pod", { latest: "home", cons: "cons", rank: "rank", follow: "follow" }],
   earnings: ["earn", { summary: "sum", revenue: "rev", eps: "eps", margin: "pm", industry: "ind" }],
 };
 const IA_ROUTE_ROOTS = new Set(["market", "watch", "research", "asset"]);
@@ -6920,8 +6941,37 @@ function applyIaRoute(a, b, rest) {
     return false;
   }
   if (z === "research") {
-    if (!s || s === "screen") return goLt("screen");
-    if (["earnings", "supply", "congress", "podcast"].includes(s)) return applyRoute(s + tail);
+    const r0 = (rest[0] || "").toLowerCase(), r1 = (rest[1] || "").toLowerCase();
+    if (!s || s === "screen") {
+      if (SCR_GROUPS.some(x => x[0] === r0)) {
+        W.scrG = r0; W.scrOpen = null;
+        store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", r0);
+      } else if (IA_B) {
+        const saved = store.get("nav:v1:scrG", null);
+        if (saved && SCR_GROUPS.some(x => x[0] === saved)) W.scrG = saved;
+      }
+      return goLt("screen");
+    }
+    if (s === "earnings") {
+      if (!r0) return goLt("earn");
+      const setEr = () => {
+        const E = ER();
+        if (r0 === "us") {
+          E.reg = "us";
+          if (["recent", "up", "week", "beat", "miss", "rev", "guide", "learn"].includes(r1)) E.usv = r1;
+        } else {
+          const map = { summary: "sum", revenue: "rev", margin: "pm", industry: "ind" };
+          const v = map[r0] || r0;
+          if (["sum", "cal", "rev", "streak", "eps", "pm", "turn", "ind", "my", "cmp", "map", "evt", "learn"].includes(v)) { E.reg = "tw"; E.view = v; }
+        }
+        E.open = null; erSave();
+      };
+      if (lazyOk("earn")) setEr(); else lazy("earn").then(() => { setEr(); if (W.lt === "earn") renderList(); });
+      return goLt("earn");
+    }
+    if (s === "supply") return rest.length ? applyRoute("supply" + tail) : goLt("ind");
+    if (s === "congress") return rest.length ? applyRoute("congress" + tail) : goLt("cong");
+    if (s === "podcast") return rest.length ? applyRoute("podcast" + tail) : goLt("pod");
     return false;
   }
   if (z === "asset") {
@@ -6975,6 +7025,7 @@ function routeOf() {
     if (W.lt === "rank" || W.lt === "tw" || W.lt === "us" || W.lt === "after") return "watch/rank" + (W.lt !== "rank" ? "/" + W.lt : "");
     if (W.lt === "etf") return "watch/etf" + (W.etfCat && W.etfCat !== "cap" ? "/" + W.etfCat : "");
     if (W.lt === "tools") return "watch/tools" + (W.tv && W.tv !== "alert" ? "/" + W.tv : "");
+    if (W.lt === "screen") return "research/screen" + (W.scrG && W.scrG !== "smart" ? "/" + W.scrG : "");
   }
   if (W.lt === "cong") return sub("cong", String(W.cv || "home").split(":")[0]);
   if (W.lt === "ind") return W.indS.open ? "supply/theme/" + W.indS.open : sub("ind", W.indS.view);

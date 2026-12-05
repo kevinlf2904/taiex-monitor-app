@@ -382,20 +382,20 @@ function podFollowView() {
   const F = podFollows(), has = feed => F.some(s => s.feed === feed);
   const item = (s, act) => `<li class="pfi">${podArt(s, "part sm")}<span><b>${esc(s.name)}</b><span class="note">${esc(s.author || "")}${s.n ? `・${s.n} 集` : ""}</span></span>${act}</li>`;
   const yt = POD.qsrc === "yt";
-  return `<div class="seg" role="group" aria-label="搜尋來源">${[["pod", "Podcast"], ["yt", "YouTube"]].map(([k, t]) => `<button data-pqsrc="${k}" aria-pressed="${(POD.qsrc || "pod") === k}">${t}</button>`).join("")}</div>
-    <form class="psearch" data-psearch><input name="q" placeholder="${yt ? "搜尋 YouTube 頻道名稱，例：M觀點、柴鼠兄弟" : "搜尋 Podcast 節目名稱，例：股癌、財經皓角"}" value="${esc(POD.q)}" autocomplete="off" enterkeyhint="search"><button class="btn sm primary">搜尋</button></form>
+  return `<div class="seg" role="group" aria-label="搜尋來源">${[["pod", "Podcast"], ["yt", "YouTube"]].map(([k, t]) => `<button type="button" data-pqsrc="${k}" aria-pressed="${(POD.qsrc || "pod") === k}">${t}</button>`).join("")}</div>
+    <form class="psearch" data-psearch><input name="q" placeholder="${yt ? "搜尋 YouTube 頻道名稱，例：M觀點、柴鼠兄弟" : "搜尋 Podcast 節目名稱，例：股癌、財經皓角"}" value="${esc(POD.q)}" autocomplete="off" enterkeyhint="search"><button type="submit" class="btn sm primary">搜尋</button></form>
     ${POD.qErr ? `<p class="note">⚠︎ ${esc(POD.qErr)}</p>` : ""}
-    ${POD.found ? `<ul class="pfl">${POD.found.map(s => item(s, has(s.feed) ? `<span class="note">已追蹤</span>` : `<button class="btn sm" data-pfol="${esc(s.feed)}">＋ 追蹤</button>`)).join("") || `<li class="note">找不到。也可以直接貼 RSS 網址。</li>`}</ul>` : ""}
+    ${POD.found ? `<ul class="pfl">${POD.found.map(s => item(s, has(s.feed) ? `<span class="note">已追蹤</span>` : `<button type="button" class="btn sm" data-pfol="${esc(s.feed)}">＋ 追蹤</button>`)).join("") || `<li class="note">找不到。也可以直接貼 RSS 網址。</li>`}</ul>` : ""}
     <h2 class="ph2">追蹤中（${F.length}）</h2>
-    <ul class="pfl">${F.map(s => item(s, `<button class="btn sm" data-pshow="${esc(s.feed)}">提及追蹤</button><button class="btn sm" data-punf="${esc(s.feed)}">取消追蹤</button>`)).join("") || `<li class="note">還沒有追蹤節目。</li>`}</ul>
-    <form class="psearch" data-prss><input name="rss" placeholder="或貼上 RSS 網址、YouTube 頻道網址或 @帳號" autocomplete="off" inputmode="url"><button class="btn sm">加入</button></form>
+    <ul class="pfl">${F.map(s => item(s, `<button type="button" class="btn sm" data-pshow="${esc(s.feed)}">提及追蹤</button><button type="button" class="btn sm" data-punf="${esc(s.feed)}">取消追蹤</button>`)).join("") || `<li class="note">還沒有追蹤節目。</li>`}</ul>
+    <form class="psearch" data-prss><input name="rss" placeholder="或貼上 RSS 網址、YouTube 頻道網址或 @帳號" autocomplete="off" inputmode="url"><button type="submit" class="btn sm">加入</button></form>
     <p class="note">節目資料來自 Apple Podcasts 目錄與各節目公開的 RSS。重點整理與提及標的只存在這個瀏覽器；換裝置要重新整理。</p>`;
 }
 function renderPod() {
   podBoot();
   if (POD.booted && !POD.pxBusy) setTimeout(podLoadPx, 0); // 有缺的股價（或之前失敗的）就補抓
   const tab = ["ep", "show"].includes(POD.view) ? POD.hist.find(h => !["ep", "show"].includes(h.view))?.view || "home" : POD.view;
-  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="節目" id="podSeg">${[["home", "最新筆記"], ["cons", "共識與分歧"], ["rank", "節目排行"], ["follow", "追蹤清單"]].map(([k, t]) => `<button data-pv="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>${POD.busy || POD.pxBusy ? '<span class="note">更新中…</span>' : `<button class="btn sm" data-prefresh>↻ 更新</button>`}${POD.view === "cons" && typeof mineBtn === "function" ? mineBtn() : ""}`;
+  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="財經節目" id="podSeg">${[["home", "最新筆記"], ["cons", "共識與分歧"], ["rank", "節目排行"], ["follow", "追蹤清單"]].map(([k, t]) => `<button type="button" data-pv="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>${POD.busy || POD.pxBusy ? '<span class="note">更新中…</span>' : `<button type="button" class="btn sm" data-prefresh>↻ 更新</button>`}${POD.view === "cons" && typeof mineBtn === "function" ? mineBtn() : ""}`;
   const body = POD.view === "ep" ? podEpView() : POD.view === "show" ? podShowView() : POD.view === "rank" ? podRankView() : POD.view === "cons" ? podConsView() : POD.view === "follow" ? podFollowView() : podHome();
   const showAbn = POD.view === "home" || POD.view === "rank"; // 證交所點名的節目異常推介個股（official.js，用到才載入；載好再畫一次）
   const abn = !showAbn ? "" : typeof offAbnHtml === "function" ? offAbnHtml() : (typeof lazy === "function" && lazy("mkx").then(() => W.lt === "pod" && typeof offAbnHtml === "function" && podRender(), () => {}), "");
