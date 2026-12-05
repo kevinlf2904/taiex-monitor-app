@@ -286,7 +286,7 @@ function calDeadlines(a, b) {
 
 /* ---------- 畫面 ---------- */
 // 這些畫面也被別的分頁借用：條件選股、相對強弱在「選股」，內部人申報在「申報」
-const toolsOn = () => W.lt === "tools" || W.lt === "today" || (W.lt === "after" && afView() === "chipx") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
+const toolsOn = () => W.lt === "tools" || W.lt === "today" || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
 const scanVis = () => W.lt === "screen" && W.scrG === "custom", rsVis = () => W.lt === "screen" && W.scrG === "rs", insVis = () => W.lt === "cong" && W.cv === "ins";
 function renderTools() {
   if (W.tv === "chipx") { W.tv = "alert"; W.afView = "chipx"; store.set("watch:af", "chipx"); setTimeout(() => setLt("after"), 0); return ""; } // 籌碼動向搬到排行 → 盤後資料
@@ -1084,7 +1084,7 @@ function txoHtml(T) {
 document.addEventListener("click", e => { const b = e.target.closest("[data-txo]"); if (!b || typeof W === "undefined") return; W.txoI = +b.dataset.txo; renderList(); });
 // 籌碼動向：大戶週變化排行、借券賣出最多、當沖比例最高、選擇權 Put/Call 比
 function chipxHtml() {
-  const X = W.chipx, T = W.tdccR; const re = () => W.lt === "after" && renderList(); if (!X) chipxLoad().then(re); if (!T) tdccRank().then(re);
+  const X = W.chipx, T = W.tdccR; const re = () => (W.lt === "after" || (W.lt === "money" && W.mf?.view === "chips")) && renderList(); if (!X) chipxLoad().then(re); if (!T) tdccRank().then(re);
   const a = (c, extra = "") => `<button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button>${extra}`;
   const lend = Object.entries(X?.lend || {}).filter(([, v]) => v[0] > 0).sort((p, q) => q[1][0] - p[1][0]).slice(0, 25);
   const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25), pcr = (X?.pcr || []).slice(-20).reverse();

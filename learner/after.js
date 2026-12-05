@@ -23,21 +23,58 @@ function afFmt(v, f) {
   return [Math.round(v).toLocaleString(), ""];
 }
 const afView = () => { const v = (W.afView ||= store.get("watch:af", "menu")); return v === "track" ? (W.afView = "menu") : v; };
+const afFlowOn = () => W.lt === "money" && W.mf?.view === "inst";
 async function loadAfter(force = false) {
   if (W.afLoading || (!force && W.af && Date.now() - W.af.at < 10 * 60e3)) return;
   W.afLoading = true;
   try { const r = await fetch(`data/market/after.json?t=${Math.floor(Date.now() / 6e5)}`); if (!r.ok) throw new Error(r.status === 404 ? "盤後資料還沒產生（每個交易日 17:40 後由排程更新）" : `讀取失敗（${r.status}）`); W.af = { ...(await r.json()), at: Date.now() }; }
   catch (e) { W.af = { err: e.message, at: Date.now() }; }
   finally { W.afLoading = false; }
-  if (W.lt === "after") renderList();
+  if (W.lt === "after" || afFlowOn()) renderList();
 }
-function afBack(title, sub = "") { return `<div class="afhead"><button class="btn sm" data-af="menu">‹ 盤後</button><b>${esc(title)}</b>${sub ? `<span class="note">${sub}</span>` : ""}</div>`; }
+function afBack(title, sub = "") { return `<div class="afhead"><button type="button" class="btn sm" data-af="menu">‹ 盤後</button><b>${esc(title)}</b>${sub ? `<span class="note">${sub}</span>` : ""}</div>`; }
+function afSumHtml(A) {
+  const H = A.hist || [], L = H.at(-1), s = (n, k) => H.slice(-n).reduce((t, x) => t + (x.inst?.[k] || 0), 0), M = W.mks;
+  if (!M && !W.mksLoading) loadMktStats().then(() => { if (W.lt === "after" || afFlowOn()) renderList(); });
+  const yi = v => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
+  return `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>上市（億元）</th><th>今日</th><th>近 5 日</th><th>近 20 日</th></tr></thead><tbody>
+      ${[["外資", "foreign"], ["投信", "trust"], ["自營商", "dealer"], ["合計", "total"]].map(([t, k]) => `<tr><td>${t}</td>${[L?.inst?.[k], s(5, k), s(20, k)].map(v => `<td class="${cls(v)}">${yi(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      ${L?.margin ? `<h3 class="afgrp">融資融券（上市）</h3><div class="d-kv sxkv"><div><span>融資餘額</span><b>${L.margin.finBal} 億</b></div><div><span>融資增減</span><b class="${cls(L.margin.finChg)}">${yi(L.margin.finChg)} 億</b></div><div><span>融券餘額</span><b>${L.margin.shortBal?.toLocaleString()} 張</b></div><div><span>融券增減</span><b class="${cls(L.margin.shortChg)}">${signed(L.margin.shortChg)} 張</b></div></div>` : ""}
+      ${M?.futures?.rows ? `<h3 class="afgrp">期貨三大法人淨未平倉（口）<span class="note">${esc(M.futures.date || "")}</span></h3><div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th></th><th>台指期</th><th>增減</th><th>小台</th><th>增減</th></tr></thead><tbody>${M.futures.rows.map(r => `<tr><td>${r.who}</td>${[r.tx, r.txChg, r.mtx, r.mtxChg].map(v => `<td class="${cls(v)}">${signed(v)}</td>`).join("")}</tr>`).join("")}${M.futures.retail ? `<tr><td>散戶（估）</td><td>—</td><td>—</td>${[M.futures.retail.mtx, M.futures.retail.mtxChg].map(v => `<td class="${cls(v)}">${signed(v)}</td>`).join("")}</tr>` : ""}</tbody></table></div>` : M?.err ? "" : `<p class="note" style="padding:0 12px">期貨法人載入中…</p>`}
+      <p class="note" style="padding:0 12px">三大法人金額是證交所 BFI82U（只有上市）；期貨是期交所，散戶＝法人小台的反向（估算）。</p>`;
+}
+function afHistHtml(A, isI) {
+  const H = (A.hist || []).slice(-20);
+  const items = H.map(x => ({ label: x.d.slice(5).replace("-", "/"), v: x.inst?.total ?? 0, y: null }));
+  // 融資融券：融資餘額線＋每日增減柱、融券餘額柱（整段歷史）
+  const HM = (A.hist || []).filter(x => x.margin), mgc = HM.length > 1 ? tsChart({ dates: HM.map(x => x.d), panels: [
+    { h: 120, series: [{ name: "融資餘額(億)", vals: HM.map(x => x.margin.finBal ?? null), color: "var(--up)", wide: true }, { name: "融資增減(億)", vals: HM.map(x => x.margin.finChg ?? null), color: "var(--s1)", neg: "var(--down)", type: "bar", axis: "r" }] },
+    { h: 100, series: [{ name: "融券餘額(張)", vals: HM.map(x => x.margin.shortBal ?? null), color: "var(--down)", type: "bar" }, { name: "融券增減(張)", vals: HM.map(x => x.margin.shortChg ?? null), color: "var(--s3)", axis: "r" }] }] }) : "";
+  return (H.length ? `<div style="padding:0 8px">${isI ? barLineSvg(items, { fmtV: x => Math.round(x) }) : mgc}</div>` : "")
+    + `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>日期</th>${isI ? "<th>外資</th><th>投信</th><th>自營商</th><th>合計</th>" : "<th>融資餘額(億)</th><th>增減</th><th>融券(張)</th><th>增減</th>"}</tr></thead><tbody>
+      ${[...H].reverse().map(x => `<tr><td>${x.d.slice(5).replace("-", "/")}</td>${isI ? ["foreign", "trust", "dealer", "total"].map(k => { const n = x.inst?.[k]; return `<td class="${cls(n)}">${n == null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2)}</td>`; }).join("")
+      : `<td>${x.margin?.finBal ?? "—"}</td><td class="${cls(x.margin?.finChg)}">${x.margin?.finChg == null ? "—" : (x.margin.finChg > 0 ? "+" : "") + x.margin.finChg.toFixed(2)}</td><td>${x.margin?.shortBal?.toLocaleString() ?? "—"}</td><td class="${cls(x.margin?.shortChg)}">${signed(x.margin?.shortChg)}</td>`}</tr>`).join("")}</tbody></table></div>`;
+}
+// IA-B「市場 → 資金籌碼 → 法人資券」共用視圖：重用盤後資料總表、三大法人歷史、大盤融資融券與外資持股
+function afFlowPanelHtml(sub = "sum") {
+  const cur = ["sum", "inst", "margin", "fr"].includes(sub) ? sub : "sum";
+  const A = W.af;
+  if (!A && !W.afLoading) setTimeout(() => loadAfter(), 0);
+  const seg = `<div class="cochips afchips flow-sub" role="group" aria-label="法人資券項目">${[["sum", "法人總表"], ["inst", "三大法人歷史"], ["margin", "融資融券"], ["fr", "外資持股"]].map(([k, t]) => `<button type="button" data-flowinst="${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
+  let body = "";
+  if (cur === "fr") body = afFrHtml();
+  else if (!A) body = `<p class="note" style="padding:12px">載入盤後法人與資券資料…</p>`;
+  else if (A.err) body = `<p class="note err" style="padding:12px">⚠︎ ${esc(A.err)}</p>`;
+  else if (cur === "sum") body = afSumHtml(A);
+  else body = afHistHtml(A, cur === "inst");
+  return `<div class="after flow-inst">${seg}${body}</div>`;
+}
 function renderAfter() {
   const A = W.af, v = afView(), box = $("#lx");
   $("#lTools").innerHTML = rankHub() + `<span class="note">${A?.date ? `盤後資料・${A.date.replace(/-/g, "/")}` : "盤後資料"}</span>`;
   let h = "";
   if (v === "menu") {
-    h = AF_MENU.map(([g, L]) => `<h3 class="afgrp">${g}</h3><ul class="afmenu">${L.map(([k, t]) => `<li><button data-af="${k}">${t}<span>›</span></button></li>`).join("")}</ul>`).join("");
+    h = AF_MENU.map(([g, L]) => `<h3 class="afgrp">${g}</h3><ul class="afmenu">${L.map(([k, t]) => `<li><button type="button" data-af="${k}">${t}<span>›</span></button></li>`).join("")}</ul>`).join("");
   } else if (v === "chipx") {
     h = afBack("籌碼動向") + chipxHtml(); // 籌碼動向原本在工具，跟盤後排行性質一樣，搬來這裡
   } else if (v === "fr") {
@@ -45,31 +82,17 @@ function renderAfter() {
   } else if (!A || A.err) {
     h = afBack("盤後資料") + `<p class="note" style="padding:12px">${A?.err ? "⚠︎ " + esc(A.err) : "載入中…"}</p>`;
   } else if (v === "sum") {
-    const H = A.hist || [], L = H.at(-1), s = (n, k) => H.slice(-n).reduce((t, x) => t + (x.inst?.[k] || 0), 0), M = W.mks;
-    if (!M && !W.mksLoading) loadMktStats().then(() => { if (W.lt === "after") renderList(); });
-    const yi = v => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
-    h = afBack("法人資料總表", L ? L.d.replace(/-/g, "/") : "") + `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>上市（億元）</th><th>今日</th><th>近 5 日</th><th>近 20 日</th></tr></thead><tbody>
-      ${[["外資", "foreign"], ["投信", "trust"], ["自營商", "dealer"], ["合計", "total"]].map(([t, k]) => `<tr><td>${t}</td>${[L?.inst?.[k], s(5, k), s(20, k)].map(v => `<td class="${cls(v)}">${yi(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-      ${L?.margin ? `<h3 class="afgrp">融資融券（上市）</h3><div class="d-kv sxkv"><div><span>融資餘額</span><b>${L.margin.finBal} 億</b></div><div><span>融資增減</span><b class="${cls(L.margin.finChg)}">${yi(L.margin.finChg)} 億</b></div><div><span>融券餘額</span><b>${L.margin.shortBal?.toLocaleString()} 張</b></div><div><span>融券增減</span><b class="${cls(L.margin.shortChg)}">${signed(L.margin.shortChg)} 張</b></div></div>` : ""}
-      ${M?.futures?.rows ? `<h3 class="afgrp">期貨三大法人淨未平倉（口）<span class="note">${esc(M.futures.date || "")}</span></h3><div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th></th><th>台指期</th><th>增減</th><th>小台</th><th>增減</th></tr></thead><tbody>${M.futures.rows.map(r => `<tr><td>${r.who}</td>${[r.tx, r.txChg, r.mtx, r.mtxChg].map(v => `<td class="${cls(v)}">${signed(v)}</td>`).join("")}</tr>`).join("")}${M.futures.retail ? `<tr><td>散戶（估）</td><td>—</td><td>—</td>${[M.futures.retail.mtx, M.futures.retail.mtxChg].map(v => `<td class="${cls(v)}">${signed(v)}</td>`).join("")}</tr>` : ""}</tbody></table></div>` : M?.err ? "" : `<p class="note" style="padding:0 12px">期貨法人載入中…</p>`}
-      <p class="note" style="padding:0 12px">三大法人金額是證交所 BFI82U（只有上市）；期貨是期交所，散戶＝法人小台的反向（估算）。</p>`;
+    const L = (A.hist || []).at(-1);
+    h = afBack("法人資料總表", L ? L.d.replace(/-/g, "/") : "") + afSumHtml(A);
   } else if (v === "inst" || v === "margin") {
-    const H = (A.hist || []).slice(-20), isI = v === "inst";
-    const items = H.map(x => ({ label: x.d.slice(5).replace("-", "/"), v: x.inst?.total ?? 0, y: null }));
-    // 融資融券：融資餘額線＋每日增減柱、融券餘額柱（整段歷史）
-    const HM = (A.hist || []).filter(x => x.margin), mgc = HM.length > 1 ? tsChart({ dates: HM.map(x => x.d), panels: [
-      { h: 120, series: [{ name: "融資餘額(億)", vals: HM.map(x => x.margin.finBal ?? null), color: "var(--up)", wide: true }, { name: "融資增減(億)", vals: HM.map(x => x.margin.finChg ?? null), color: "var(--s1)", neg: "var(--down)", type: "bar", axis: "r" }] },
-      { h: 100, series: [{ name: "融券餘額(張)", vals: HM.map(x => x.margin.shortBal ?? null), color: "var(--down)", type: "bar" }, { name: "融券增減(張)", vals: HM.map(x => x.margin.shortChg ?? null), color: "var(--s3)", axis: "r" }] }] }) : "";
-    h = afBack(isI ? "大盤三大法人買賣超金額" : "大盤融資融券餘額", isI ? "上市・億元" : "上市") + (H.length ? `<div style="padding:0 8px">${isI ? barLineSvg(items, { fmtV: x => Math.round(x) }) : mgc}</div>` : "")
-      + `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>日期</th>${isI ? "<th>外資</th><th>投信</th><th>自營商</th><th>合計</th>" : "<th>融資餘額(億)</th><th>增減</th><th>融券(張)</th><th>增減</th>"}</tr></thead><tbody>
-      ${[...H].reverse().map(x => `<tr><td>${x.d.slice(5).replace("-", "/")}</td>${isI ? ["foreign", "trust", "dealer", "total"].map(k => { const n = x.inst?.[k]; return `<td class="${cls(n)}">${n == null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2)}</td>`; }).join("")
-        : `<td>${x.margin?.finBal ?? "—"}</td><td class="${cls(x.margin?.finChg)}">${x.margin?.finChg == null ? "—" : (x.margin.finChg > 0 ? "+" : "") + x.margin.finChg.toFixed(2)}</td><td>${x.margin?.shortBal?.toLocaleString() ?? "—"}</td><td class="${cls(x.margin?.shortChg)}">${signed(x.margin?.shortChg)}</td>`}</tr>`).join("")}</tbody></table></div>`;
+    const isI = v === "inst";
+    h = afBack(isI ? "大盤三大法人買賣超金額" : "大盤融資融券餘額", isI ? "上市・億元" : "上市") + afHistHtml(A, isI);
   } else if (v.startsWith("r:")) {
     const R = (A.ranks || []).find(r => r.id === v.slice(2));
     if (!R) h = afBack("排行") + `<p class="note" style="padding:12px">這個排行今天沒有資料。</p>`;
     else {
       const ti = (W.afTab ||= {})[R.id] || R.tabs[0].id, T = R.tabs.find(t => t.id === ti) || R.tabs[0];
-      h = afBack(R.title, A.date.replace(/-/g, "/")) + `<div class="cochips afchips">${R.tabs.map(t => `<button data-aft="${R.id}:${t.id}" aria-pressed="${t.id === T.id}">${esc(t.t)}</button>`).join("")}</div>
+      h = afBack(R.title, A.date.replace(/-/g, "/")) + `<div class="cochips afchips">${R.tabs.map(t => `<button type="button" data-aft="${R.id}:${t.id}" aria-pressed="${t.id === T.id}">${esc(t.t)}</button>`).join("")}</div>
         <div class="cotbl-wrap"><table class="tbl aftbl afrank"><thead><tr><th>#</th><th>股票</th><th>收盤</th>${T.keys.map(k => `<th>${AF_COLS[k]?.[0] || k}</th>`).join("")}</tr></thead><tbody>
         ${T.rows.map((r, i) => `<tr data-sel="${esc(r.c)}"><td class="note">${i + 1}</td><td class="afnm"><b>${esc(r.n || r.c)}</b><small>${esc(r.c)}${r.m === "櫃" ? "・櫃" : ""}</small></td><td><b>${r.p ?? "—"}</b><small class="${cls(r.pct)}">${r.pct == null ? "" : (r.pct > 0 ? "+" : "") + r.pct.toFixed(2) + "%"}</small></td>${T.keys.map(k => { const [s, c] = afFmt(r[k], AF_COLS[k]?.[1]); return `<td class="${c}">${s}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
         <p class="note" style="padding:4px 12px">${esc(R.desc || "")}。點股票看個股。</p>`;
@@ -89,14 +112,14 @@ async function afFrLoad() {
   const top = rows => { if (!rows?.length) return null; const kC = afKey(rows[0], /^Code$|SecuritiesCompanyCode/), kN = afKey(rows[0], /^Name$|CompanyName/), kP = afKey(rows[0], /^SharesHeldPer$|PercentageOfSharesOC/), kL = afKey(rows[0], /^Upperlimit$|UpperLimit/i);
     return rows.map(r => ({ c: String(r[kC] ?? "").trim(), n: String(r[kN] ?? "").trim(), v: afNum(r[kP]), lim: afNum(r[kL]) })).filter(x => x.c && x.v != null).sort((a, b) => b.v - a.v).slice(0, 20); };
   W.afFr = { at: Date.now(), 上市: { cat: cat(tc), top: top(tt) }, 上櫃: { cat: cat(oc), top: top(ot) } };
-  if (W.lt === "after" && afView() === "fr") renderList();
+  if ((W.lt === "after" && afView() === "fr") || (afFlowOn() && W.mf?.instSub === "fr")) renderList();
 }
 const afBars = (L, { max, fmt = v => v.toFixed(2) + "%", sel } = {}) => { const mx = max ?? Math.max(...L.map(x => Math.abs(x.v)), 1);
-  return `<ul class="afbars">${L.map(x => `<li>${sel ? `<button class="linkbtn" data-sel="${esc(x.c)}">${esc(x.n || x.c)}<small>${esc(x.c)}</small></button>` : `<span>${esc(x.n)}${x.k ? `<small>${x.k} 家</small>` : ""}</span>`}<i class="${x.v < 0 ? "neg" : ""}" style="--w:${Math.min(100, Math.abs(x.v) / mx * 100).toFixed(1)}%"></i><b class="${x.cls || ""}">${fmt(x.v)}</b></li>`).join("")}</ul>`; };
+  return `<ul class="afbars">${L.map(x => `<li>${sel ? `<button type="button" class="linkbtn" data-sel="${esc(x.c)}">${esc(x.n || x.c)}<small>${esc(x.c)}</small></button>` : `<span>${esc(x.n)}${x.k ? `<small>${x.k} 家</small>` : ""}</span>`}<i class="${x.v < 0 ? "neg" : ""}" style="--w:${Math.min(100, Math.abs(x.v) / mx * 100).toFixed(1)}%"></i><b class="${x.cls || ""}">${fmt(x.v)}</b></li>`).join("")}</ul>`; };
 function afFrHtml() {
   const F = W.afFr; if (!F || (!F.loading && Date.now() - F.at > 30 * 60e3)) setTimeout(afFrLoad, 0);
   const m = (W.afFrM ||= store.get("watch:affrm", "上市")), D = F?.[m], A = W.af;
-  const seg = `<div class="cochips afchips">${["上市", "上櫃"].map(k => `<button data-affrm="${k}" aria-pressed="${m === k}">${k}</button>`).join("")}</div>`;
+  const seg = `<div class="cochips afchips">${["上市", "上櫃"].map(k => `<button type="button" data-affrm="${k}" aria-pressed="${m === k}">${k}</button>`).join("")}</div>`;
   // 個股外資持股增減（盤後資料：今天 vs 前一個交易日，百分點）
   let chg = "";
   if (A?.fr && A?.frPrev) { const L = Object.entries(A.fr).map(([c, v]) => ({ c, v: A.frPrev[c] != null ? +(v - A.frPrev[c]).toFixed(2) : null })).filter(x => x.v != null && x.v !== 0);
@@ -111,13 +134,14 @@ function afFrHtml() {
 }
 function afterInit() {
   $("#lx").addEventListener("click", e => {
+    const fm = e.target.closest("[data-affrm]");
+    if (fm && (W.lt === "after" || afFlowOn())) { W.afFrM = fm.dataset.affrm; store.set("watch:affrm", W.afFrM); return renderList(); }
     if (W.lt !== "after") return;
     const b = e.target.closest("[data-af]");
     if (b) { const k = b.dataset.af;
       if (k === "go:mkt") { setLt("mkt"); return; }
       if (k === "go:etfann") { W.etfCat = "ann"; store.set("watch:etf", "ann"); setLt("etf"); return; }
       W.afView = k; store.set("watch:af", k); renderList(); goY(0); return; }
-    const fm = e.target.closest("[data-affrm]"); if (fm) { W.afFrM = fm.dataset.affrm; store.set("watch:affrm", W.afFrM); return renderList(); }
     const t = e.target.closest("[data-aft]"); if (t) { const [r, id] = t.dataset.aft.split(":"); (W.afTab ||= {})[r] = id; renderList(); }
   });
   const css = document.createElement("style"); css.textContent = `
@@ -127,6 +151,7 @@ function afterInit() {
 .afmenu button span { color: var(--muted); } .afmenu button:hover { background: var(--hover, rgba(127,127,127,.08)); }
 .afhead { display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-wrap: wrap; } .afhead b { font-size: 16px; font-weight: 500; }
 .afchips { padding: 0 12px 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .afchips button { white-space: nowrap; flex-shrink: 0; }
+.flow-sub { padding-top: 10px; } @media (max-width: 600px), (pointer: coarse) { .flow-sub button, .flow-inst .afchips button { min-height: 44px; padding: 8px 14px; } }
 .aftbl { width: 100%; font-size: 13px; } .aftbl td, .aftbl th { white-space: nowrap; text-align: right; } .aftbl td:first-child, .aftbl th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { text-align: left; }
 .aftbl:not(.afrank) td:first-child, .aftbl:not(.afrank) th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { position: sticky; left: 0; background: var(--surface, var(--bg)); z-index: 1; }
 .afrank tr[data-sel] { cursor: pointer; } .afrank td small { display: block; font-size: 11px; color: var(--muted); } .afrank td small.up { color: var(--up); } .afrank td small.down { color: var(--down); }
