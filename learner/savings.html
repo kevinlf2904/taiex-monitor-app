@@ -874,8 +874,14 @@ if(_added){try{$("g-asset").value=G.main}catch(e){}save();try{history.replaceSta
 /* 嵌入模式：把頁面高度告訴 K線學堂，讓外框跟著長高；接收主題切換 */
 (() => {
   if (document.documentElement.dataset.embed !== "1" || parent === window) return;
-  let last = 0;
-  const wrap = document.querySelector(".wrap"), send = () => { const h = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY); if (h !== last) { last = h; parent.postMessage({ type: "savings-height", h }, location.origin); } };
+  let last = 0, wasZero = false;
+  const wrap = document.querySelector(".wrap"), send = () => {
+    const r = wrap.getBoundingClientRect(), h = Math.ceil(r.bottom + scrollY);
+    if (r.width <= 0 || h <= 0) { wasZero = true; return; }
+    if (wasZero) { wasZero = false; try { renderAll(); } catch {} }
+    const h2 = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY);
+    if (h2 > 0 && h2 !== last) { last = h2; parent.postMessage({ type: "savings-height", h: h2 }, location.origin); }
+  };
   new ResizeObserver(send).observe(wrap); addEventListener("load", send); send();
   addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.type === "kline-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.dataset.theme = e.data.theme; renderAll(); } });
   // 外層（情報局）按字型鈕：跟著換黑體／宋體（圖表文字也重畫）

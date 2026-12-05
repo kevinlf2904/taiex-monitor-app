@@ -158,7 +158,7 @@ function afterInit() {
     if (W.lt !== "after") return;
     const b = e.target.closest("[data-af]");
     if (b) { const k = b.dataset.af;
-      if (k === "go:mkt") { W.mkReg = "tw"; if (afIsIa()) store.set("nav:v1:mktTw", "tw"); store.set("watch:mkReg", "tw"); setLt("mkt"); return; }
+      if (k === "go:mkt") { W.mkReg = "tw"; if (afIsIa()) store.set("nav:v1:mktTw", "tw"); else store.set("watch:mkReg", "tw"); setLt("mkt"); return; }
       if (k === "go:etfann") { W.etfCat = "ann"; store.set("watch:etf", "ann"); setLt("etf"); return; }
       if (k === "go:flow:inst") { W.mf.view = "inst"; W.mf.instSub = "sum"; store.set("nav:v1:flowv", "inst"); store.set("nav:v1:flowInst", "sum"); setLt("money"); return; }
       if (k === "go:flow:chips") { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); setLt("money"); return; }
