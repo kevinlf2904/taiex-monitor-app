@@ -394,18 +394,23 @@ test("Phase 4.5：6 斷點（375/390/430/768/834/1280）全站跨區巡檢與完
         const hd = document.querySelector("header.top").getBoundingClientRect();
         const sub = document.querySelector("#schoolNav:not([hidden]), #zoneNav:not([hidden])");
         const prac = document.querySelector("#practiceNav:not([hidden])");
-        const tabHs = [...document.querySelectorAll(".tabs [role=tab]")].map(b => b.getBoundingClientRect().height);
+        const back = document.querySelector("#navBackFab:not([hidden])");
+        const tabRects = [...document.querySelectorAll(".tabs [role=tab]")].map(b => b.getBoundingClientRect());
         const subHs = sub ? [...sub.querySelectorAll("[role=tab]")].map(b => b.getBoundingClientRect().height) : [];
         const pracHs = prac ? [...prac.querySelectorAll("[role=tab]")].map(b => b.getBoundingClientRect().height) : [];
         const clipped = [...document.querySelectorAll(".tabs [role=tab], #zoneNav:not([hidden]) [role=tab], #schoolNav:not([hidden]) [role=tab], #practiceNav:not([hidden]) [role=tab]")]
           .filter(b => { const s = getComputedStyle(b); return b.scrollWidth > b.clientWidth + 1 && /hidden|clip/.test(s.overflowX); })
           .map(b => b.textContent.trim());
+        const backR = back ? back.getBoundingClientRect() : null;
         return {
           topH: Math.round(hd.height),
           subPos: sub ? getComputedStyle(sub).position : "",
-          minTabH: Math.min(...tabHs),
+          minTabH: Math.min(...tabRects.map(r => r.height)),
+          minTabW: Math.min(...tabRects.map(r => r.width)),
           minSubH: subHs.length ? Math.min(...subHs) : 44,
           minPracH: pracHs.length ? Math.min(...pracHs) : 44,
+          backH: backR ? backR.height : null,
+          backW: backR ? backR.width : null,
           clipped,
         };
       });
@@ -415,10 +420,27 @@ test("Phase 4.5：6 斷點（375/390/430/768/834/1280）全站跨區巡檢與完
       if (width >= 768) assert.ok(metrics.topH <= 64, `${width}px ${route} 頂部列維持單列（實測 ${metrics.topH}px）`);
       if (touch) {
         assert.ok(metrics.minTabH >= 43.5, `${width}px ${route} 五區主導覽觸控高須 >= 44px（實測 ${metrics.minTabH}）`);
+        assert.ok(metrics.minTabW >= 43.5, `${width}px ${route} 五區主導覽觸控寬須 >= 44px（實測 ${metrics.minTabW}）`);
         assert.ok(metrics.minSubH >= 43.5, `${width}px ${route} 二級導覽觸控高須 >= 44px（實測 ${metrics.minSubH}）`);
         assert.ok(metrics.minPracH >= 43.5, `${width}px ${route} 實戰練習切換高須 >= 44px（實測 ${metrics.minPracH}）`);
+        if (metrics.backH != null) {
+          assert.ok(metrics.backH >= 43.5 && metrics.backW >= 43.5, `${width}px ${route} 返回鈕觸控須 >= 44×44px（實測 ${metrics.backW}×${metrics.backH}）`);
+        }
       }
     }
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+
+  // Claude Code 驗證 P2-1 回歸：新訪客（無帳本、無舊庫存）進入 #asset/dividend 須顯示股利現金流空狀態與「試算實拿股息與稅負」按鈕，點擊直達存股規劃
+  {
+    const { ctx, p, errs } = await openQa("index.html#asset/dividend", { width: 1280 });
+    const f = await watchFrame(p);
+    await f.waitForSelector('#lx [data-gosav="tax"]', { timeout: 10000 });
+    const divTxt = await f.textContent("#lx");
+    assert.match(divTxt, /股利現金流/, "新訪客進入 #asset/dividend 須顯示股利現金流空狀態而非交易紀錄建帳頁");
+    assert.match(divTxt, /試算實拿股息與稅負（存股規劃）/);
+    await f.click('#lx [data-gosav="tax"]');
+    await p.waitForFunction(() => CUR_ZONE === "asset" && CUR_SUB === "savings" && !$("#view-savings").hidden, null, { timeout: 10000 });
     await ctx.close(); assert.deepEqual(errs, []);
   }
 

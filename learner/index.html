@@ -649,7 +649,7 @@ footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } foo
 @media (pointer: coarse) and (min-width: 641px) {
   .top-inner { padding-block: 4px; }
   .tabs { padding-block: 1px; }
-  .tabs button { min-height: 44px; padding-block: 6px; }
+  .tabs button { min-width: 44px; min-height: 44px; padding-block: 6px; }
 }
 /* 統一設定對話框（原生 <dialog>，支援 closedby="any" 輕點背景關閉與捲動隔離） */
 dialog.set-dlg { padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); width: min(440px, calc(100vw - 24px)); max-height: min(86dvh, 720px); overflow: auto; box-shadow: 0 18px 48px rgba(0, 0, 0, .38); margin: auto; }
@@ -664,7 +664,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
 .set-row .set-lbl { font-size: 13.5px; color: var(--ink); }
 .set-row .seg button { min-height: 36px; }
-@media (pointer: coarse) { .set-row .seg button, .set-head .btn { min-height: 44px; min-width: 44px; } }
+@media (pointer: coarse) { .set-row .seg button, .set-head .btn, #navBackFab { height: auto; min-height: 44px; min-width: 44px; } }
 .set-styles { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .set-styles button.sp { display: flex; align-items: center; gap: 12px; padding: 10px 4px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; min-height: 44px; }
 .set-styles button.sp:hover { background: var(--surface-2); }
@@ -5468,7 +5468,7 @@ function renderSettings(focusSel = null) {
   const dark = document.documentElement.dataset.theme === "dark", song = document.documentElement.dataset.font === "song", big = document.documentElement.dataset.big === "1", cur = klStyle();
   const sw = ([bg, sf, acc, ink]) => `<span class="sp-sw" aria-hidden="true">${[bg, sf, acc, ink].map(c => `<i style="background:${c}"></i>`).join("")}</span>`;
   $("#settingsBody").innerHTML = `<div class="set-head"><h2 id="settingsTitle">設定</h2><button class="btn sm" data-sp="x" type="button" autofocus>完成</button></div>
-    <p class="note" style="margin:0">即點即套用，學堂、看盤與存股一起換；偏好只記在這台裝置。</p>
+    <p class="note" style="margin:0">即點即套用（主題與字體同步學堂、看盤與存股；大按鈕與版面風格套用學堂與看盤）；偏好只記在這台裝置。</p>
     <div class="set-sec"><h3>外觀與顯示</h3>
       <div class="set-row"><span class="set-lbl">主題</span><div class="seg" role="group" aria-label="主題">${[["light", "淺色"], ["dark", "深色"]].map(([v, n]) => `<button type="button" data-spt="${v}" aria-pressed="${(v === "dark") === dark}">${n}</button>`).join("")}</div></div>
       ${cur === "chalk" ? '<p class="note" style="margin:-4px 0 0">黑板風格固定為深色底。</p>' : ""}
