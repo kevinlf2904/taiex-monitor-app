@@ -137,7 +137,7 @@ const afBars = (L, { max, fmt = v => v.toFixed(2) + "%", sel } = {}) => { const 
   return `<ul class="afbars">${L.map(x => `<li>${sel ? `<button type="button" class="linkbtn" data-sel="${esc(x.c)}">${esc(x.n || x.c)}<small>${esc(x.c)}</small></button>` : `<span>${esc(x.n)}${x.k ? `<small>${x.k} 家</small>` : ""}</span>`}<i class="${x.v < 0 ? "neg" : ""}" style="--w:${Math.min(100, Math.abs(x.v) / mx * 100).toFixed(1)}%"></i><b class="${x.cls || ""}">${fmt(x.v)}</b></li>`).join("")}</ul>`; };
 function afFrHtml() {
   const F = W.afFr; if (!F || (!F.loading && Date.now() - F.at > 30 * 60e3)) setTimeout(afFrLoad, 0);
-  const m = (W.afFrM ||= store.get("watch:affrm", "上市")), D = F?.[m], A = W.af;
+  const m = (W.afFrM ||= (afIsIa() ? store.get("nav:v1:afFrM", null) : null) || store.get("watch:affrm", "上市")), D = F?.[m], A = W.af;
   const seg = `<div class="cochips afchips">${["上市", "上櫃"].map(k => `<button type="button" data-affrm="${k}" aria-pressed="${m === k}">${k}</button>`).join("")}</div>`;
   // 個股外資持股增減（盤後資料：今天 vs 前一個交易日，百分點）
   let chg = "";
@@ -154,7 +154,7 @@ function afFrHtml() {
 function afterInit() {
   $("#lx").addEventListener("click", e => {
     const fm = e.target.closest("[data-affrm]");
-    if (fm && (W.lt === "after" || afFlowOn())) { W.afFrM = fm.dataset.affrm; store.set("watch:affrm", W.afFrM); return renderList(); }
+    if (fm && (W.lt === "after" || afFlowOn())) { W.afFrM = fm.dataset.affrm; store.set(afIsIa() ? "nav:v1:afFrM" : "watch:affrm", W.afFrM); return renderList(); }
     if (W.lt !== "after") return;
     const b = e.target.closest("[data-af]");
     if (b) { const k = b.dataset.af;

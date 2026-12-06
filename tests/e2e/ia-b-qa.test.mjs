@@ -93,7 +93,7 @@ test("Phase 4.1：五區 × 24 個二級入口＋實戰練習 3 子模式完整�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("Phase 4.2：localStorage 完整舊鍵相容性與全站操作零覆寫矩陣", async () => {
+test("Phase 4.2：localStorage 完整舊鍵相容性、外資持股分鍵與稅務排除未套用交易", async () => {
   const LEGACY_SEED = {
     tab: "watch",
     schoolTab: "quiz",
@@ -105,8 +105,16 @@ test("Phase 4.2：localStorage 完整舊鍵相容性與全站操作零覆寫矩�
     "watch:scrg": "kline",
     "watch:er": { reg: "us", view: "rev", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ind: "" },
     "watch:af": "inst",
+    "watch:affrm": "上櫃",
     "watch:hold": { 2330: { sh: 1000, cost: 500, d: "2025-01-02" } },
-    "pf:v1": { v: 1, method: "avg", transactions: [{ id: "b1", v: 1, date: "2025-01-05", type: "buy", symbol: "2330", market: "tw", currency: "TWD", shares: 1000, price: 500, fee: 0, tax: 0 }], at: "2025-01-05T00:00:00Z" },
+    "pf:v1": {
+      v: 1, method: "avg",
+      transactions: [
+        { id: "b1", v: 1, date: "2025-01-05", type: "buy", symbol: "2330", market: "tw", currency: "TWD", shares: 1000, price: 500, fee: 712, tax: 0 },
+        { id: "s_err", v: 1, date: "2025-06-10", type: "sell", symbol: "2330", market: "tw", currency: "TWD", shares: 5000, price: 600, fee: 999, tax: 888 },
+      ],
+      at: "2025-01-05T00:00:00Z",
+    },
     "pf:recon:v1": { v: 1, last: "2025-02-01" },
     doneIds: ["l1", "l2"],
     wrongQ: { 0: { n: 1, at: "2026-10-01", box: 1, due: "2099-01-01" } },
@@ -121,7 +129,7 @@ test("Phase 4.2：localStorage 完整舊鍵相容性與全站操作零覆寫矩�
   assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB]), ["market", "global"]);
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "us", null, { timeout: 10000 });
 
-  // 跨五區操作所有主要與次級切換（含台股大盤／國際總經／官方公告／資金籌碼／選股／財報／資產／學堂實戰練習）
+  // 跨五區操作所有主要與次級切換（含台股大盤／國際總經／官方公告／資金籌碼→法人→外資持股／選股／財報／資產→年度報稅彙整／學堂實戰練習）
   await p.click('#zoneNav [data-zsub="tw"]');
   await f.waitForFunction(() => W.lt === "mkt" && ["tw", "lst", "otc"].includes(W.mkReg), null, { timeout: 10000 });
   await f.click('#lx [data-mk="mkReg"][data-v="otc"]');
@@ -129,6 +137,14 @@ test("Phase 4.2：localStorage 完整舊鍵相容性與全站操作零覆寫矩�
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "off", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="flow"]');
   await f.waitForFunction(() => W.lt === "money", null, { timeout: 10000 });
+  // Codex 審查 PR #453 P2／P3：資金籌碼 → 法人 → 外資持股首次唯讀相容舊 watch:affrm="上櫃"，切換「上市」時只寫 nav:v1:afFrM
+  await f.click('#lx [data-mv="inst"]');
+  await f.waitForSelector('#lx [data-flowinst="fr"]', { timeout: 10000 });
+  await f.click('#lx [data-flowinst="fr"]');
+  await f.waitForSelector('#lx [data-affrm="上市"]', { timeout: 10000 });
+  assert.equal(await f.getAttribute('#lx [data-affrm="上櫃"]', "aria-pressed"), "true", "IA-B 外資持股首次應唯讀相容舊鍵 watch:affrm");
+  await f.click('#lx [data-affrm="上市"]');
+  await f.waitForFunction(() => W.afFrM === "上市", null, { timeout: 10000 });
 
   await p.click("#tab-btn-watch");
   await p.click('#zoneNav [data-zsub="rank"]');
@@ -142,6 +158,19 @@ test("Phase 4.2：localStorage 完整舊鍵相容性與全站操作零覆寫矩�
   await p.click("#tab-btn-asset");
   await f.waitForFunction(() => W.lt === "hold", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="dividend"]');
+  // Codex 審查 PR #453 P2／P3：年度報稅彙整頁顯示資料不完整提醒，且手續費／證交稅小計排除未套用超賣交易（999／888），只留已套用買進費用 712／0
+  await f.waitForSelector('#lx [data-lg="view"][data-v="tax"]', { timeout: 10000 });
+  await f.click('#lx [data-lg="view"][data-v="tax"]');
+  await f.waitForSelector("#lx .rpttax .rpttx-incomplete", { timeout: 10000 });
+  const taxCheck = await f.evaluate(() => {
+    const T = W.rptTax, R = KLTaxRpt.build({ L: T.L, txs: T.txs, year: T.y, fx: T.fx });
+    return { text: $("#lx .rpttax").textContent, fees: R.tw.fees, tradeTax: R.tw.tradeTax, sold: R.tw.sold, inc: R.incomplete.any };
+  });
+  assert.equal(taxCheck.inc, true, "有超賣錯誤交易時須標示資料不完整");
+  assert.deepEqual([taxCheck.fees, taxCheck.tradeTax, taxCheck.sold], [712, 0, 0], "報稅小計須排除未套用超賣交易的費用與賣出金額");
+  assert.match(taxCheck.text, /712／0/, "畫面手續費／證交稅須顯示 712／0");
+  assert.doesNotMatch(taxCheck.text, /1,711|888/, "畫面不得把未套用超賣交易的 999／888 混入小計");
+
   await p.click('#zoneNav [data-zsub="journal"]');
   await p.click('#zoneNav [data-zsub="savings"]');
 
@@ -150,18 +179,19 @@ test("Phase 4.2：localStorage 完整舊鍵相容性與全站操作零覆寫矩�
   await p.click('#practiceNav [data-tab="draw"]');
   await p.waitForFunction(() => dr.D, null, { timeout: 15000 });
 
-  // 嚴格驗證：全部 18 個既有導覽與使用者資料鍵皆原封不動，僅新增獨立 nav:v1:* 鍵
+  // 嚴格驗證：全部 19 個既有導覽與使用者資料鍵皆原封不動，僅新增獨立 nav:v1:* 鍵
   const actual = await p.evaluate(keys => Object.fromEntries(keys.map(k => [k, JSON.parse(localStorage.getItem("kline:" + k))])), Object.keys(LEGACY_SEED));
   for (const [k, want] of Object.entries(LEGACY_SEED)) {
     assert.deepEqual(actual[k], want, `舊鍵 kline:${k} 絕不可被清除或改寫`);
   }
   const navKeys = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("kline:nav:v1:")).sort());
-  assert.ok(navKeys.includes("kline:nav:v1:zone") && navKeys.includes("kline:nav:v1:subs") && navKeys.includes("kline:nav:v1:practice") && navKeys.includes("kline:nav:v1:mktTw"), `應寫入獨立版本鍵：${navKeys.join(", ")}`);
+  assert.ok(navKeys.includes("kline:nav:v1:zone") && navKeys.includes("kline:nav:v1:subs") && navKeys.includes("kline:nav:v1:practice") && navKeys.includes("kline:nav:v1:mktTw") && navKeys.includes("kline:nav:v1:afFrM"), `應寫入獨立版本鍵：${navKeys.join(", ")}`);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:afFrM"))), "上市");
 
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("Phase 4.3：iframe 雙向 postMessage 通訊、savingsFrame 隱藏防呆與來源安全邊界", async () => {
+test("Phase 4.3：iframe 雙向 postMessage 通訊、open-savings 嚴格白名單、WATCH_QUEUE 預載競態與來源安全邊界", async () => {
   const { ctx, p, errs } = await openQa("index.html#market/today", { width: 1280 });
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "today", null, { timeout: 10000 });
@@ -178,9 +208,25 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、savingsFrame 隱藏防呆�
   await f.evaluate(() => post({ type: "open-shot", code: "2330" }));
   await p.waitForFunction(() => CUR_ZONE === "school" && CUR_SUB === "shot" && $("#realCode").value === "2330", null, { timeout: 10000 });
 
-  // 3. watchFrame → index → savingsFrame：open-savings 跳至資產→存股規劃實拿股息試算
+  // 3. 安全邊界（ChatGPT 審查 PR #453 P2）：savingsFrame 尚未初始化前，帶有合法 sec= 前綴但混入 add/r/crash、重複鍵、未知區段或空數值的 open-savings 全部拒絕，不得導頁也不得寫入存股資料
   await p.click("#tab-btn-asset");
   await f.waitForFunction(() => W.lt === "hold", null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => !!inited.savings), false);
+  for (const badQ of [
+    "sec=tax&div=60000&add=9955%20Test&r=12.3&crash=33",
+    "sec=tax&sec=sim",
+    "sec=evil&div=100",
+    "add=9955%20Test&sec=tax",
+    "add=9955%20Test&r=&crash=33",
+    "javascript:alert(1)",
+  ]) {
+    await f.evaluate(q => post({ type: "open-savings", q }), badQ);
+  }
+  await p.waitForTimeout(200);
+  assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB, !!inited.savings, $("#savingsFrame").getAttribute("src") || ""]), ["asset", "overview", false, ""], "混雜或非法 open-savings 參數不可載入 savingsFrame");
+  assert.equal(await p.evaluate(() => (localStorage.getItem("kline:sav") || "").includes("9955")), false, "非法 open-savings 絕不可寫入存股資料");
+
+  // 4. watchFrame → index → savingsFrame：合法 open-savings（sec=tax&div=60000）跳至資產→存股規劃實拿股息試算
   await f.evaluate(() => post({ type: "open-savings", q: "sec=tax&div=60000" }));
   await p.waitForFunction(() => CUR_ZONE === "asset" && CUR_SUB === "savings" && !$("#view-savings").hidden, null, { timeout: 10000 });
   await p.waitForSelector('#savingsFrame[src*="savings.html"]', { timeout: 10000 });
@@ -189,7 +235,7 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、savingsFrame 隱藏防呆�
   await p.waitForFunction(() => parseInt($("#savingsFrame").style.height || "0", 10) >= 600, null, { timeout: 10000 });
   const savHBefore = await p.evaluate(() => parseInt($("#savingsFrame").style.height || "0", 10));
 
-  // 4. 離開存股規劃並由統一設定切換主題為淺色＋宋體：隱藏中 savingsFrame 高度不可塌成 400px，回切後主題與畫布寬度皆同步正常
+  // 5. 離開存股規劃並由統一設定切換主題為淺色＋宋體：隱藏中 savingsFrame 高度不可塌成 400px，回切後主題與畫布寬度皆同步正常
   await p.click("#tab-btn-market");
   assert.equal(await p.evaluate(() => $("#view-savings").hidden), true);
   await p.click("#settingsBtn");
@@ -207,7 +253,7 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、savingsFrame 隱藏防呆�
   assert.ok((await p.evaluate(() => parseInt($("#savingsFrame").style.height || "0", 10))) >= 600, "回到存股規劃後高度維持正常");
   assert.ok((await sf.evaluate(() => document.querySelector(".wrap").getBoundingClientRect().width)) > 300, "存股頁內容寬度正常");
 
-  // 5. 安全邊界：偽造來源（e.source !== iframe.contentWindow）的 postMessage 全部拒絕
+  // 6. 安全邊界：偽造來源（e.source !== iframe.contentWindow）的 postMessage 全部拒絕
   await p.evaluate(() => {
     window.postMessage({ type: "open-shot", code: "2317" }, location.origin);
     window.postMessage({ type: "open-savings", q: "sec=tax&div=999999" }, location.origin);
@@ -220,12 +266,66 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、savingsFrame 隱藏防呆�
   assert.ok((await p.evaluate(() => parseInt($("#savingsFrame").style.height || "0", 10))) >= 600, "偽造 savings-height 不得改動 iframe 高度");
   assert.equal(await sf.evaluate(() => document.getElementById("tx-div")?.value), "60000", "偽造 open-savings 不得覆寫股息試算值");
 
-  // 6. watchFrame 送出不合規 open-savings 查詢參數也應被白名單過濾
+  // 7. savingsFrame 已初始化後，混入未允許參數的 open-savings 仍須拒絕；合法 add= 才允許寫入標的
+  await f.evaluate(() => post({ type: "open-savings", q: "sec=tax&div=77777&add=9955%20Test&r=12.3&crash=33" }));
   await f.evaluate(() => post({ type: "open-savings", q: "javascript:alert(1)" }));
   await p.waitForTimeout(150);
   assert.equal(await sf.evaluate(() => document.getElementById("tx-div")?.value), "60000");
+  assert.equal(await p.evaluate(() => (localStorage.getItem("kline:sav") || "").includes("9955")), false, "已初始化後混雜 open-savings 亦不得寫入存股資料");
+
+  await f.evaluate(() => post({ type: "open-savings", q: "add=0050%20%E5%85%83%E5%A4%A7%E5%8F%B0%E7%81%A350&r=12.3&crash=33" }));
+  await p.waitForFunction(() => SAV_READY === true, null, { timeout: 10000 });
+  const sf2 = await (await p.$("#savingsFrame")).contentFrame();
+  await sf2.waitForFunction(() => document.querySelector(".addnote")?.textContent.includes("0050 元大台灣50"), null, { timeout: 10000 });
+  assert.match(await sf2.textContent(".addnote"), /12\.3%.*33%/, "合法 add/r/crash 應正常新增並設為主要標的");
 
   await ctx.close(); assert.deepEqual(errs, []);
+
+  // 8. WATCH_QUEUE 預載競態回歸（ChatGPT 審查 PR #453 P3）：攔截延遲首次 watch.html 載入，驗證載入前連續呼叫 openWatchTab／openWatch／topSearch 依序排隊並在 load 後有序執行、不被舊啟動路由覆蓋
+  const qCtx = await B.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
+  let releaseWatch = null;
+  const watchGate = new Promise(r => { releaseWatch = r; });
+  try {
+    await qCtx.addInitScript(() => { try { localStorage.setItem("kline:watch:onbOff", "true"); } catch {} });
+    await mock(qCtx);
+    await qCtx.route("**/learner/watch.html*", async route => { await watchGate; await route.continue(); });
+    const qp = await qCtx.newPage(), qErrs = [];
+    qp.on("pageerror", e => qErrs.push(e.message));
+    await qp.goto(`${S.url}/learner/index.html#market/today`, { waitUntil: "domcontentloaded" });
+    await qp.waitForFunction(() => typeof CUR_ZONE === "string" && inited.watch === true, null, { timeout: 10000 });
+
+    assert.equal(await qp.evaluate(() => WATCH_READY), false, "放行前 watchFrame 必須維持尚未就緒");
+    const queued = await qp.evaluate(() => {
+      openWatchTab("tools");
+      openWatch("2330");
+      topSearch();
+      return {
+        ready: WATCH_READY,
+        items: WATCH_QUEUE.map(m => [m.type, m.route || m.code || m.l || "", m.seq || 0]),
+      };
+    });
+    assert.equal(queued.ready, false);
+    assert.deepEqual(queued.items.map(([t, v]) => [t, v]), [
+      ["watch-mode", "watch/tools"],
+      ["watch-mode", "watch/list"],
+      ["watch-select", "2330"],
+      ["watch-lt", "__search"],
+    ], "載入前所有指令須依原順序進入 WATCH_QUEUE");
+    assert.ok(queued.items[1][2] > queued.items[0][2], "watch-mode seq 須嚴格遞增");
+
+    releaseWatch();
+    await qp.waitForFunction(() => WATCH_READY === true && WATCH_QUEUE.length === 0, null, { timeout: 10000 });
+    const qf = await watchFrame(qp);
+    await qf.waitForFunction(() => W.lt === "watch" && W.sel === "2330" && $("#main").classList.contains("show-detail") && !$("#gsearch").hidden, null, { timeout: 10000 });
+    // 再等 200ms 確認 watch.html 起始路由 setTimeout 不會把佇列最後狀態蓋回 market/today
+    await qp.waitForTimeout(200);
+    assert.deepEqual(await qp.evaluate(() => [CUR_ZONE, CUR_SUB]), ["watch", "list"], "放行後外層導覽維持最後指令 watch/list");
+    assert.deepEqual(await qf.evaluate(() => [W.lt, W.sel, $("#main").classList.contains("show-detail"), !$("#gsearch").hidden]), ["watch", "2330", true, true], "放行後內層維持最後選股 2330 與開啟全域搜尋");
+    assert.deepEqual(qErrs, []);
+  } finally {
+    if (releaseWatch) releaseWatch();
+    await qCtx.close();
+  }
 });
 
 test("Phase 4.4：PWA manifest、sw.js 站內網址防護、推播深連結與獨立 watch.html／savings.html 保護", async () => {

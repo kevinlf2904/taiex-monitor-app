@@ -6851,17 +6851,18 @@ if (EMBED) {
     else if (e.data.type === "watch-home") { if (!$("#gsearch").hidden) gsClose(); else if ($("#main").classList.contains("show-detail")) showList(); else goY(0); }
     else if (e.data.type === "watch-lt" && e.data.l) {
       if (e.data.l === "__search") gsOpen();
-      else { const l = String(e.data.l); if (l !== W.lt) setLt(l, true); else renderList(); goY(0); }
+      else { IA_BOOT_ROUTE = false; const l = String(e.data.l); if (l !== W.lt) setLt(l, true); else renderList(); goY(0); }
     }
     else if (e.data.type === "watch-mode" && /^(intel|watch|market|research|asset)$/.test(e.data.mode)) {
-      if (e.data.seq != null) IA_SEQ = +e.data.seq || IA_SEQ;
+      if (e.data.seq != null) { if (+e.data.seq < IA_SEQ) return; IA_SEQ = +e.data.seq || IA_SEQ; }
+      IA_BOOT_ROUTE = false;
       setTimeout(kick, 0);
       const nm = IA_B && e.data.mode === "intel" ? "market" : e.data.mode;
       if (e.data.route && applyRoute(e.data.route)) return;
       if (MODE !== nm) { MODE = nm; modeUi(); if (!inMode(W.lt)) setLt(ltStart()); else { renderDJump(); postTabs(); postIaAt(); } }
     }
-    else if (e.data.type === "watch-route" && e.data.route) applyRoute(e.data.route);
-    else if (e.data.type === "watch-select" && e.data.code) select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace");
+    else if (e.data.type === "watch-route" && e.data.route) { IA_BOOT_ROUTE = false; applyRoute(e.data.route); }
+    else if (e.data.type === "watch-select" && e.data.code) { IA_BOOT_ROUTE = false; select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace"); }
   });
   $("#learnLink").addEventListener("click", e => { e.preventDefault(); post({ type: "open-shot", code: W.sel === "T00" ? "加權" : W.sel }); });
 }
@@ -7086,7 +7087,7 @@ function renderAll() { renderTop(); renderList(); if (W.sel) { renderDetailHead(
 const h0 = location.hash.slice(1).toUpperCase();
 document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
 modeUi();
-if (isRouteHash(location.hash.slice(1))) { IA_BOOT_ROUTE = true; setTimeout(() => { IA_BOOT_ROUTE = false; const was = NAV.ready; NAV.ready = false; applyRoute(location.hash.slice(1)); NAV.ready = was; }, 0); } // 先看是不是分頁網址（#daily、#radar、#market/* 這些字也長得像美股代號）
+if (isRouteHash(location.hash.slice(1))) { const bootSeq = IA_SEQ; IA_BOOT_ROUTE = true; setTimeout(() => { if (!IA_BOOT_ROUTE || IA_SEQ !== bootSeq) { IA_BOOT_ROUTE = false; return; } IA_BOOT_ROUTE = false; const was = NAV.ready; NAV.ready = false; applyRoute(location.hash.slice(1)); NAV.ready = was; }, 0); } // 先看是不是分頁網址（#daily、#radar、#market/* 這些字也長得像美股代號）；若父層已先送出更新指令（WATCH_QUEUE flush），略過舊啟動路由避免覆寫
 else if (okCode(h0)) select(h0, "none");
 else if (!isMobile()) { const c = W.last && okCode(W.last) ? W.last : curList()[0]; if (c) select(c, "none"); }
 else setQ("list");

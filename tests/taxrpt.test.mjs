@@ -76,3 +76,40 @@ test("資料不完整（Codex 複審 #371 P2）：只有 reconcile.pendingSymbol
   const R2 = T.build({ L: L2, txs: TXS, year: "2025" });
   assert.equal(R2.incomplete.unknown, 1); assert.deepEqual(J(R2.unknown), ["XXX"]); assert.equal(R2.incomplete.any, true); assert.match(T.toCSV(R2), /資料不完整/);
 });
+
+test("手續費／證交稅／賣出金額排除未套用與有錯誤交易（Codex 審查 PR #453 P2）", () => {
+  // 1. 超賣交易帶有非零手續費、證交稅與賣出金額：帳本未套用且有錯誤，不得灌入年度費用小計與 CSV
+  const badSell = tx("oversell-fee", "2025-12-15", "sell", "2330", { shares: 5000, price: 600, fee: 999, tax: 888 });
+  const T2 = [...TXS, badSell], L2 = LG.buildLedger(T2, { method: "avg" });
+  const R2 = T.build({ L: L2, txs: T2, year: "2025", fx: 32 });
+  assert.equal(R2.incomplete.any, true);
+  assert.deepEqual(J([R2.tw.fees, R2.tw.tradeTax, R2.tw.sold]), [1054, 720, 240000], "超賣未套用交易的費用與賣出額不得計入");
+  const csv = T.toCSV(R2);
+  assert.match(csv, /2025,手續費,,,TWD／USD,1054,2,/);
+  assert.doesNotMatch(csv, /2053/);
+
+  // 2. 只有未套用錯誤交易的年度：費用維持 0 且 empty=true
+  const badOnly = [tx("err-only", "2023-06-01", "sell", "2330", { shares: 100, price: 500, fee: 321, tax: 150 })];
+  const L3 = LG.buildLedger(badOnly, { method: "avg" });
+  const R3 = T.build({ L: L3, txs: badOnly, year: "2023" });
+  assert.deepEqual(J([R3.tw.fees, R3.tw.tradeTax, R3.tw.sold, R3.empty, R3.incomplete.any]), [0, 0, 0, true, true]);
+
+  // 3. buildReconciledLedger：快照前（preSnapshot, applied=false）與同日未定序（unresolved, applied=false）的交易費用均不計入
+  const ctx2 = {}; vm.createContext(ctx2);
+  for (const f of ["ledger.js", "recon.js", "taxrpt.js"]) vm.runInContext(readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8"), ctx2);
+  const recon = ctx2.KLRecon.emptyStore();
+  recon.snapshots.push({ id: "snap1", symbol: "2330", market: "tw", currency: "TWD", date: "2025-06-01", shares: 1000, avgCost: 500, status: "confirmed", confirmedAt: "2025-06-01T09:00:00Z", scope: "partial", origin: "import", supersededBy: null });
+  const rTxs = [
+    tx("pre", "2025-05-01", "buy", "2330", { shares: 500, price: 480, fee: 555 }),
+    tx("sd", "2025-06-01", "sell", "2330", { shares: 200, price: 520, fee: 444, tax: 333 }),
+    tx("ok", "2025-07-01", "sell", "2330", { shares: 100, price: 550, fee: 78, tax: 165 }),
+  ];
+  const LR = ctx2.KLLedger.buildReconciledLedger({ v: 1, method: "avg", transactions: rTxs }, recon, { today: "2025-12-31" });
+  const RR = ctx2.KLTaxRpt.build({ L: LR, txs: rTxs, year: "2025" });
+  assert.equal(LR.txs.find(x => x.id === "pre").applied, false);
+  assert.equal(LR.txs.find(x => x.id === "sd").applied, false);
+  assert.equal(LR.txs.find(x => x.id === "ok").applied, true);
+  assert.deepEqual(J([RR.tw.fees, RR.tw.tradeTax, RR.tw.sold]), [78, 165, 55000], "只統計已套用交易，與 reconciled ledger 單一口徑一致");
+  assert.equal(RR.tw.fees, LR.totals.TWD.fees);
+});
+
