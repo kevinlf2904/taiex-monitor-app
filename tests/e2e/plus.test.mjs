@@ -170,7 +170,7 @@ test("庫存「總經敏感度」：每檔對匯率、美債、費半、那指�
 
 test("大按鈕模式：首頁和看盤一起換，手機不會撐破畫面", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html", { width: 390, touch: true });
-  await p.click("#styleBtn"); await p.click('[data-spb="1"]');
+  await p.click("#settingsBtn"); await p.click('[data-spb="1"]');
   assert.equal(await p.evaluate(() => document.documentElement.dataset.big), "1");
   assert.equal(await p.evaluate(() => store.get("big")), true);
   await p.click('[data-sp="x"]'); await p.evaluate(() => goTab("watch"));

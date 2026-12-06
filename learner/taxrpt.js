@@ -42,8 +42,11 @@
         }
       }
     }
-    // 手續費、證交稅（買賣與零股結算）：直接從交易讀，台股是台幣、美股是美元
-    for (const t of txs || []) {
+    // 手續費、證交稅（買賣與零股結算）：只統計帳本已套用且無錯誤的交易（與 positions[].history／績效同口徑；Codex 審查 PR #453 P2）
+    const feeSrc = Array.isArray(L && L.txs)
+      ? L.txs.filter(x => x && x.applied && !(x.errors && x.errors.length) && x.tx).map(x => x.tx)
+      : (txs || []);
+    for (const t of feeSrc) {
       if (!t || yearOf(t.date) !== Y || !["buy", "sell", "fraction_cash"].includes(t.type)) continue; const m = M[t.market]; if (!m) continue;
       if (num(t.fee)) m.fees += t.fee; if (t.type !== "buy" && num(t.tax)) m.tradeTax += t.tax;
       if (t.type === "sell" && num(t.shares) && num(t.price)) m.sold += t.shares * t.price;

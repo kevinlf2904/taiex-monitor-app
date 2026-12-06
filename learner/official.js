@@ -3,14 +3,18 @@
    另外提供：個股徽章（offFlags，watch.html 的 intelData 用）、節目頁的「異常推介個股」提醒（offAbnHtml，podcast.js 用）。
    點擊用 data-mk="off…"，watch.html 的 data-mk 處理交給 offMk()。用到 watch.html 的 W、esc、cls、store、renderList、getJ、mkSeg、nameOf、allWatched，tools.js 的 rkList、rkCards，congx.js 的 cxQ。 */
 const OFF_VIEWS = [["news", "重大訊息"], ["risk", "風險警示"], ["ipo", "新股"], ["esb", "興櫃"], ["dca", "定期定額"], ["margin", "融資融券"], ["broker", "券商進出"], ["block", "鉅額交易"], ["holiday", "休市日"]];
-const OFFS = () => (W.offs ||= { view: "news", scope: "all", esb: "up", mg: "up", ...(store.get("watch:off", null) || {}) });
+const OFFS = () => {
+  const O = (W.offs ||= { view: "news", scope: "all", esb: "up", mg: "up", ...(store.get("watch:off", null) || {}) });
+  if (W._offPendingView && OFF_VIEWS.some(([k]) => k === W._offPendingView)) { O.view = W._offPendingView; W._offPendingView = null; offSave(); }
+  return O;
+};
 const offSave = () => { const O = OFFS(); store.set("watch:off", { view: O.view, scope: O.scope, esb: O.esb, mg: O.mg }); };
 async function offLoad(force = false) {
   if (W.off || W.offBusy || (!force && W.offc && Date.now() - W.offc.got < (W.offc.err ? 30e3 : 15 * 60e3))) return W.offc; // 失敗的 30 秒後可以再試
   W.offBusy = true;
   try { const j = await getJ("/api/oapi?official=1"); // 缺的清單補成空的，畫面不用到處判斷
     W.offc = { ...j, ...Object.fromEntries(["news", "abn", "fines", "ctrl", "short3", "alt", "dca", "broker", "block", "holiday"].map(k => [k, Array.isArray(j[k]) ? j[k] : []])), ipo: j.ipo || {}, esb: j.esb || {}, margin: j.margin || {}, got: Date.now() }; } catch (e) { W.offc = { err: e.message, got: Date.now() }; } finally { W.offBusy = false; }
-  if ((W.lt === "mkt" && W.mkReg === "off") || W.lt === "pod") renderList(); if (W.sel && typeof renderIntel === "function") renderIntel();
+  if ((W.lt === "mkt" && W.mkReg === "off" && !(typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi")) || W.lt === "pod") renderList(); if (W.sel && typeof renderIntel === "function") renderIntel();
   return W.offc;
 }
 function offMk(k, v) {

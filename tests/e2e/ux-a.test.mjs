@@ -18,7 +18,7 @@ const taps = sels => sels.map(sel => {
 
 test("手機：頂部與個股頁小按鈕點擊範圍約 44px 高、不蓋到鄰居；桌面外觀與範圍不變", async () => {
   let { ctx, p, errs } = await open(B, S.url, "index.html", { width: 390, touch: true }); await p.waitForTimeout(600);
-  for (const [sel, h, nb] of await p.evaluate(`(${taps})(["#themeBtn","#fontBtn","#gsTop","#mktChip"])`)) { assert.equal(h, "44", sel); assert.equal(nb, "鄰居OK", sel); }
+  for (const [sel, h, nb] of await p.evaluate(`(${taps})(["#settingsBtn","#gsTop","#mktChip"])`)) { assert.equal(h, "44", sel); assert.equal(nb, "鄰居OK", sel); }
   assert.equal(await p.evaluate(() => { const h = document.querySelector("header.top").getBoundingClientRect(); return document.elementFromPoint(h.x + h.width / 2, h.bottom + 2)?.closest("header") ? "header" : "內容"; }), "內容", "擴大的範圍不能蓋到標題列下方的內容");
   await ctx.close(); assert.deepEqual(errs, []);
   ({ ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true })); await p.waitForTimeout(600);
@@ -26,7 +26,7 @@ test("手機：頂部與個股頁小按鈕點擊範圍約 44px 高、不蓋到�
   for (const [sel, h, nb] of await p.evaluate(`(${taps})(["#backBtn","#menuBtn"])`)) { assert.equal(h, "44", sel); assert.equal(nb, "鄰居OK", sel); }
   await ctx.close(); assert.deepEqual(errs, []);
   ({ ctx, p, errs } = await open(B, S.url, "index.html", { width: 1280 })); await p.waitForTimeout(600);
-  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#themeBtn"), "::after").content), "none", "桌面滑鼠操作不加擴大範圍");
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#settingsBtn"), "::after").content), "none", "桌面滑鼠操作不加擴大範圍");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
