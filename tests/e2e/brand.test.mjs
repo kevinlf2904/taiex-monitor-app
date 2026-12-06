@@ -22,7 +22,7 @@ test("首頁：品牌、碳黑配色、Hero 可收起、頁尾免責聲明", asy
     await p.evaluate(() => goTab("school")); await p.waitForTimeout(200);
     assert.equal(await p.evaluate(() => [CUR_TAB, $("#hero").hidden].join()), "learn,true", "學堂第一個畫面就是課程");
     await p.evaluate(() => goTab("intel")); await p.waitForTimeout(300);
-    const hero = await p.evaluate(() => $("#hero").innerText);
+    const hero = await p.evaluate(() => $("#hero").textContent);  // 收合時內容 visibility:hidden（不進 Tab 順序），文案檢查改讀 textContent
     assert.match(hero, /把台美股公開資料[\s\S]*看得懂的研究工具[\s\S]*政府公開資料與市場行情[\s\S]*不是投資建議/);
     assert.doesNotMatch(hero, /突破訊號|全部來自政府公開資料/, "不誇大、不寫成交易訊號");
     assert.ok(await p.evaluate(() => !!document.querySelector('#hero a[href="pro.html"]')));
