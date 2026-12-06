@@ -443,7 +443,7 @@ if (typeof SX !== "undefined") SX.oapi = () => {
   if (S?.code !== c && !W.off) { setTimeout(() => oaStockLoad(c), 0); return sxLoad(); }
   if (!S || S.loading || S.err) return sxLoad(S?.err);
   if (!S.items.length) return `<p class="note">證交所、櫃買中心的公開資料裡找不到這檔（ETF、興櫃股票多半沒有）。</p>`;
-  const where = typeof IA_B !== "undefined" && IA_B ? "「市場 → 官方公告 → OpenAPI 原始表」" : "「工具 → 官方資料」";
+  const where = typeof IA_B !== "undefined" && IA_B ? "「市場 → 官方公告 → OpenAPI 原始表」" : "「盯盤工具 → 官方資料」";
   return `<p class="note">證交所、櫃買中心 OpenAPI 原始資料，每天更新。更多資料集在${where}。</p>` + S.items.map(it => {
     const cols = Object.keys(it.rows[0] || {}).filter(k => !OA_HIDE.test(k.trim())), m = it.src === "twse" ? "上市" : "上櫃";
     const body = it.rows.length === 1 ? sxKv(cols.map(k => [esc(oaCol(k)), oaCell(it.rows[0][k], k)]).filter(([, v]) => v !== "")) : oaTable(it.rows.slice().reverse(), cols, null, 24);
