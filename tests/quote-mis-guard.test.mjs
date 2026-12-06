@@ -144,6 +144,188 @@ test("冷啟動且休市日表抓不到時：週日 2026-12-06 收到當日 MIS 
   });
 });
 
+// 1B. Codex P1：休市日表為 unknown（API 失敗或冷啟動逾時 > 1.5 秒）時，平日國定假日仍擋 MIS 當日測試報價，且正常交易日絕不誤殺
+test("休市日表為 unknown（API 失敗／逾時）：平日國定假日以參考報價交叉確認休市並丟棄 MIS 測試報價；正常交易日不誤殺", async () => {
+  assert.equal(holState("2026-12-25"), "unknown", "前置：HOL 尚未載入");
+
+  // (a) 平日國定假日 2026-12-25 10:15（盤中時段），HOL API 503、有富果金鑰：
+  //     交叉比對富果 T00（12/24 < 12/25）確認休市 → sess 轉 closed、丟棄假價、備援複用富果快取（總計只打 1 次富果）
+  let fugleCalls = 0, yahoo2330Calls = 0;
+  await withEnv({
+    nowMs: at("2026-12-25", "10:15"),
+    fugleKey: "mock-fugle-key",
+    fetchImpl: async url => {
+      if (url.includes("holidaySchedule")) return jsonRes({}, 503);
+      if (url.includes("mis.twse.com.tw")) {
+        return jsonRes({
+          msgArray: [
+            misItem("T00", { date: "20261225", z: "44500", y: "41200" }),
+            misItem("2330", { date: "20261225", z: "1250", y: "1050" }),
+          ],
+        });
+      }
+      if (url.includes("api.fugle.tw/marketdata/v1.0/stock/intraday/quote/IX0001")) {
+        fugleCalls++;
+        return jsonRes(fugleQuote({ date: "2026-12-24", lastPrice: 41200, previousClose: 41000, change: 200, changePercent: 0.49 }));
+      }
+      if (url.includes("query1.finance.yahoo.com") && url.includes("2330.TW")) {
+        yahoo2330Calls++;
+        return jsonRes(yahooChart({ date: "2026-12-24", price: 1050, prev: 1060 }));
+      }
+      return null;
+    },
+  }, async () => {
+    const r1 = makeRes();
+    await handler({ query: { codes: "T00", src: "mis" } }, r1);
+    assert.equal(r1.out.body.ok, true);
+    assert.equal(r1.out.body.session, "closed", "交叉比對確認休市後，回應 session 轉為 closed");
+    assert.equal(r1.out.body.isFallback, true);
+    assert.match(r1.out.body.backup, /2026-12-25.*確認休市/);
+    assert.equal(r1.out.body.quotes[0].price, 41200);
+    assert.equal(r1.out.body.quotes[0].date, "2026-12-24");
+    assert.equal(fugleCalls, 1, "交叉比對與備援共用富果 30 秒快取，只打 1 次");
+
+    // 10 秒後查不同清單（T00,2330）：命中 unknownDayCache（closed）與 fugleIdx 快取，不重打富果
+    Date.now = () => at("2026-12-25", "10:15") + 10000;
+    const r2 = makeRes();
+    await handler({ query: { codes: "T00,2330", src: "mis" } }, r2);
+    assert.equal(r2.out.body.ok, true);
+    assert.equal(r2.out.body.session, "closed");
+    assert.deepEqual(r2.out.body.quotes.map(q => [q.code, q.date, q.price]), [["T00", "2026-12-24", 41200], ["2330", "2026-12-24", 1050]]);
+    assert.equal(fugleCalls, 1);
+    assert.equal(yahoo2330Calls, 1);
+  });
+
+  // (b) 平日國定假日 2026-12-25 15:00（盤後）、HOL API 冷啟動逾時（> 1.5 秒）、無富果金鑰、只查個股 2330：
+  //     改用 Yahoo ^TWII 交叉比對（12/24 < 12/25）確認休市 → 丟棄 2330 假測試價並改用 Yahoo 2330.TW 12/24 收盤
+  let slowHolTimer = null;
+  await withEnv({
+    nowMs: at("2026-12-25", "15:00"),
+    fugleKey: "",
+    fetchImpl: async url => {
+      if (url.includes("holidaySchedule")) {
+        await new Promise(r => { slowHolTimer = setTimeout(r, 1650); });
+        return jsonRes({}, 503);
+      }
+      if (url.includes("mis.twse.com.tw")) return jsonRes({ msgArray: [misItem("2330", { date: "20261225", z: "1250", y: "1050" })] });
+      if (url.includes("query1.finance.yahoo.com") && url.includes("%5ETWII")) return jsonRes(yahooChart({ date: "2026-12-24", price: 41200, prev: 41000 }));
+      if (url.includes("query1.finance.yahoo.com") && url.includes("2330.TW")) return jsonRes(yahooChart({ date: "2026-12-24", price: 1050, prev: 1060 }));
+      return null;
+    },
+  }, async () => {
+    const r = makeRes();
+    await handler({ query: { codes: "2330", src: "mis" } }, r);
+    assert.equal(holState("2026-12-25"), "unknown", "holReady 1.5 秒逾時放行時仍為 unknown");
+    assert.equal(r.out.body.ok, true);
+    assert.equal(r.out.body.session, "closed");
+    assert.equal(r.out.body.isFallback, true);
+    assert.equal(r.out.body.quotes[0].code, "2330");
+    assert.equal(r.out.body.quotes[0].price, 1050);
+    assert.equal(r.out.body.quotes[0].date, "2026-12-24");
+  });
+  await new Promise(r => setTimeout(r, 250)); // 等慢速 holidaySchedule promise 收尾，不影響後續測試
+  clearTimeout(slowHolTimer);
+
+  // (c) 正常交易日（2026-12-04 盤中 10:30 與盤後 15:00），HOL 仍為 unknown：
+  //     參考報價日期 === 2026-12-04 → 確認為交易日、照常採用 MIS（絕不誤殺），且當天快取不再重查富果
+  let tradeFugleCalls = 0;
+  await withEnv({
+    nowMs: at("2026-12-04", "10:30"),
+    fugleKey: "mock-fugle-key",
+    fetchImpl: async url => {
+      if (url.includes("holidaySchedule")) return jsonRes({}, 503);
+      if (url.includes("mis.twse.com.tw")) {
+        return jsonRes({
+          msgArray: [
+            misItem("T00", { date: "20261204", z: "40963", y: "42042" }),
+            misItem("2330", { date: "20261204", z: "1050", y: "1060" }),
+          ],
+        });
+      }
+      if (url.includes("api.fugle.tw/marketdata/v1.0/stock/intraday/quote/IX0001")) {
+        tradeFugleCalls++;
+        return jsonRes(fugleQuote({ date: "2026-12-04", lastPrice: 40963, previousClose: 42042 }));
+      }
+      return null; // 不該打 Yahoo
+    },
+  }, async () => {
+    const r1 = makeRes(), r2 = makeRes();
+    await handler({ query: { codes: "T00", src: "mis" } }, r1);
+    assert.equal(r1.out.body.ok, true);
+    assert.equal(r1.out.body.source, "證交所 MIS");
+    assert.equal(r1.out.body.isFallback, false);
+    assert.equal(r1.out.body.quotes[0].price, 40963);
+    assert.equal(tradeFugleCalls, 1);
+
+    // 同日盤後 15:00 查其他代號：命中 unknownDayCache("trade")，0 次額外富果請求
+    Date.now = () => at("2026-12-04", "15:00");
+    await handler({ query: { codes: "2330", src: "mis" } }, r2);
+    assert.equal(r2.out.body.ok, true);
+    assert.equal(r2.out.body.source, "證交所 MIS");
+    assert.equal(r2.out.body.isFallback, false);
+    assert.equal(r2.out.body.quotes[0].price, 1050);
+    assert.equal(tradeFugleCalls, 1, "已確認為交易日後，當天不再重複查詢富果");
+  });
+
+  // (d) 正常交易日盤後 15:00、無富果金鑰、HOL unknown：Yahoo ^TWII 回 12/04 → 保留 MIS 收盤
+  await withEnv({
+    nowMs: at("2026-12-04", "15:00"),
+    fugleKey: "",
+    fetchImpl: async url => {
+      if (url.includes("holidaySchedule")) return jsonRes({}, 503);
+      if (url.includes("mis.twse.com.tw")) return jsonRes({ msgArray: [misItem("T00", { date: "20261204", z: "40963", y: "42042" })] });
+      if (url.includes("query1.finance.yahoo.com") && url.includes("%5ETWII")) return jsonRes(yahooChart({ date: "2026-12-04", price: 40963, prev: 42042 }));
+      return null;
+    },
+  }, async () => {
+    const r = makeRes();
+    await handler({ query: { codes: "T00", src: "mis" } }, r);
+    assert.equal(r.out.body.ok, true);
+    assert.equal(r.out.body.source, "證交所 MIS");
+    assert.equal(r.out.body.isFallback, false);
+  });
+
+  // (e) 正常交易日開盤初期（無富果金鑰 09:15 < 09:30，或盤前 08:45）不提前比對、不誤殺；參考來源全故障時維持原狀並冷卻 60 秒
+  for (const [label, hm, key] of [["盤前 08:45", "08:45", "mock-fugle-key"], ["無富果 09:15 避開 Yahoo 延遲", "09:15", ""]]) {
+    await withEnv({
+      nowMs: at("2026-12-04", hm),
+      fugleKey: key,
+      fetchImpl: async url => {
+        if (url.includes("holidaySchedule")) return jsonRes({}, 503);
+        if (url.includes("mis.twse.com.tw")) return jsonRes({ msgArray: [misItem("T00", { date: "20261204", z: "40963", y: "42042" })] });
+        return null; // 不該打富果或 Yahoo
+      },
+    }, async () => {
+      const r = makeRes();
+      await handler({ query: { codes: "T00", src: "mis" } }, r);
+      assert.equal(r.out.body.ok, true, label);
+      assert.equal(r.out.body.source, "證交所 MIS", label);
+    });
+  }
+
+  let refFails = 0;
+  await withEnv({
+    nowMs: at("2026-12-04", "15:00"),
+    fugleKey: "mock-fugle-key",
+    fetchImpl: async url => {
+      if (url.includes("holidaySchedule")) return jsonRes({}, 503);
+      if (url.includes("mis.twse.com.tw")) return jsonRes({ msgArray: [misItem("T00", { date: "20261204", z: "40963", y: "42042" }), misItem("2330", { date: "20261204", z: "1050", y: "1060" })] });
+      if (url.includes("api.fugle.tw") || url.includes("query1.finance.yahoo.com")) { refFails++; return jsonRes({}, 503); }
+      return null;
+    },
+  }, async () => {
+    const r1 = makeRes(), r2 = makeRes();
+    await handler({ query: { codes: "T00", src: "mis" } }, r1);
+    assert.equal(r1.out.body.ok, true);
+    assert.equal(r1.out.body.source, "證交所 MIS", "參考來源全失敗時不誤殺正常交易日 MIS");
+    const failsAfterFirst = refFails;
+    Date.now = () => at("2026-12-04", "15:00") + 10000;
+    await handler({ query: { codes: "2330", src: "mis" } }, r2);
+    assert.equal(r2.out.body.source, "證交所 MIS");
+    assert.equal(refFails, failsAfterFirst, "參考來源失敗後 60 秒冷卻，不連打備援");
+  });
+});
+
 // 2. 純函式邊界驗證
 test("isTwNonTradingDate / isMisNonTradingQuote / filterMisQuotes：週末、國定假日、未來日期、無效與缺日期邊界", () => {
   const isHol = d => d === "2026-12-25" || d === "2026-10-09";
@@ -183,9 +365,9 @@ test("isTwNonTradingDate / isMisNonTradingQuote / filterMisQuotes：週末、國
 
 // 3. 12 月載入明年休市表（自動補今年 12/25 行憲紀念日）與一般國定假日、開始交易日
 test("平日國定假日（2026-12-25 行憲紀念日由 2027 表自動補入；2026-10-09 國慶補假）丟棄 MIS 測試報價；開始交易日正常採用", async () => {
-  // 2026-12-25（週五）：證交所 12 月只回 2027 表，holReady + holFill 會補入 2026-12-25
+  // 2026-12-25（週五）16:00（超過前面失敗的 10 分鐘冷卻）：證交所 12 月只回 2027 表，holReady + holFill 會補入 2026-12-25
   await withEnv({
-    nowMs: at("2026-12-25", "10:15"),
+    nowMs: at("2026-12-25", "16:00"),
     fugleKey: "mock-fugle-key",
     fetchImpl: async url => {
       if (url.includes("holidaySchedule")) {
@@ -207,9 +389,10 @@ test("平日國定假日（2026-12-25 行憲紀念日由 2027 表自動補入；
     await handler({ query: { codes: "T00", src: "mis" } }, res);
     assert.equal(res.out.body.ok, true);
     assert.equal(res.out.body.session, "closed");
+    assert.equal(holState("2026-12-25"), "closed", "2027 表透過 holFill 補齊 2026-12-25");
     assert.equal(res.out.body.quotes[0].price, 41200);
     assert.equal(res.out.body.quotes[0].date, "2026-12-24");
-    assert.match(res.out.body.backup, /2026-12-25/);
+    assert.match(res.out.body.backup, /非交易日測試資料（2026-12-25）/);
   });
 
   // 2026-10-09（週五國慶補假）：載入 2026 休市表

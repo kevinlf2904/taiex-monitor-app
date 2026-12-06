@@ -112,7 +112,7 @@ async function getJSON(url, headers = {}, ms = 6000, fetchImpl = fetch) {
 let misDownUntil = 0, misNetFails = 0, misRateFails = 0;
 export const MIS = { timeoutMs: 5000, netTrip: 5, netDownMs: 30000, denyDownMs: 60000, rateTrip: 2, rateDownMs: 15000, rateMaxMs: 60000 };
 export function misReset() { misDownUntil = 0; misNetFails = 0; misRateFails = 0; misCookie = ""; } // 測試用
-export function quoteReset() { cache.clear(); fugleIdx.clear(); misReset(); } // 測試用
+export function quoteReset() { cache.clear(); fugleIdx.clear(); unknownDayCache.clear(); misReset(); } // 測試用
 // deadline：這次查詢（含換 cookie）最晚要在什麼時候結束；每個請求的逾時取「單次上限」和「剩下的時間」比較短的那個，不會超過期限
 export async function misFetch(chs, { fetchImpl = fetch, now = Date.now, timeoutMs = MIS.timeoutMs, deadline = Infinity } = {}) {
   if (now() < misDownUntil) throw retryErr("circuit", "連不上（稍後再試）");
@@ -146,9 +146,9 @@ async function fromMis(codes, opts = {}) {
   const chs = codes.flatMap(c => (INDEX[c] ? [INDEX[c].mis] : [`tse_${c}.tw`, `otc_${c}.tw`]));
   // 暫時性錯誤（429、5xx、逾時、空回應）最多再試 1 次、整體 3.5 秒內（每個請求的逾時也算在 3.5 秒裡）；403 不重試，直接改用備援
   const deadline = Date.now() + 3500;
-  const rows = (await withRetry(async () => { const r = await misFetch(chs, { timeoutMs: 3000, deadline }); if (!r.length) throw retryErr("empty", "MIS 沒有資料"); return r; }, { attempts: 2, deadline }))
+  const raw = (await withRetry(async () => { const r = await misFetch(chs, { timeoutMs: 3000, deadline }); if (!r.length) throw retryErr("empty", "MIS 沒有資料"); return r; }, { attempts: 2, deadline }))
     .map(parseMis).filter(q => q.code && (q.price != null || q.prev != null));
-  return filterMisQuotes(codes, rows, opts);
+  return { ...filterMisQuotes(codes, raw, opts), raw };
 }
 // Yahoo Finance 備援：加權 ^TWII、櫃買 ^TWOII，個股先試上市 .TW 再試上櫃 .TWO（Yahoo 的台股報價可能延遲幾分鐘）
 const YIDX = { T00: "^TWII", O00: "^TWOII" };
@@ -178,6 +178,36 @@ async function fugleIndex(c, key, sess = "closed") {
   if (q && (q.price != null || q.prev != null)) fugleIdx.set(c, { at: nowMs, q });
   return q;
 }
+// 休市日表為 unknown（證交所休市表 API 失敗或冷啟動逾時）時，平日收到 MIS 當日報價的安全降級交叉比對：
+//   - 盤中 09:10 起可用富果 T00（即時、沿用 30 秒快取）、09:30 起可退回 Yahoo ^TWII（避開開盤初期與 Yahoo 延遲誤殺正常交易日）
+//   - 參考來源日期 === today → 確認為正常交易日（當天快取不再重查）；日期 < today → 確認休市（盤中快取 5 分鐘、13:35 後當天沿用）
+//   - 參考來源皆失敗 → 維持原狀不誤殺正常交易日，60 秒後再試
+const unknownDayCache = new Map();
+function unknownDayHit(today, nowMs) {
+  const hit = unknownDayCache.get(today);
+  if (!hit || nowMs - hit.at < 0) return null;
+  const ttl = hit.state === "trade" ? 86400e3 : hit.state === "closed" ? (hit.afterClose ? 86400e3 : 300e3) : 60e3;
+  return nowMs - hit.at < ttl ? hit.state : null;
+}
+async function probeUnknownTradingDay(today, { now, nowMs, fugleKey }) {
+  const cached = unknownDayHit(today, nowMs);
+  if (cached) return cached;
+  const tp = new Date(now.getTime() + 8 * 3600e3), tpMin = tp.getUTCHours() * 60 + tp.getUTCMinutes();
+  const canFugle = Boolean(fugleKey) && tpMin >= 9 * 60 + 10;
+  const canYahoo = tpMin >= 9 * 60 + 30;
+  if (!canFugle && !canYahoo) return "unknown";
+  let ref = null;
+  if (canFugle) {
+    try { const q = await fugleIndex("T00", fugleKey, "closed"); if (q && parseIsoUtc(q.date)) ref = q; } catch {}
+  }
+  if (!ref && canYahoo) {
+    try { const q = await yahooTw("T00"); if (q && parseIsoUtc(q.date)) ref = q; } catch {}
+  }
+  const state = !ref ? "unknown" : ref.date === today ? "trade" : ref.date < today ? "closed" : "unknown";
+  if (unknownDayCache.size > 7) unknownDayCache.clear();
+  unknownDayCache.set(today, { state, at: nowMs, afterClose: tpMin > 13 * 60 + 35 });
+  return state;
+}
 async function fromBackup(codes, key, sess = "closed") {
   const idx = key ? codes.filter(c => INDEX[c]) : [], got = [];
   for (const c of idx) { try { const q = await fugleIndex(c, key, sess); if (q && (q.price != null || q.prev != null)) got.push(q); } catch {} }
@@ -198,7 +228,9 @@ export default async function handler(req, res) {
   await holReady(); // 休市日表（12 小時更新一次；冷啟動最多等 1.5 秒，逾時照舊只看週末與時間，#405、#406）
   const misOnly = req.query?.src === "mis", all = normCodes(req.query?.codes ?? req.query?.code, misOnly ? 40 : 10);
   if (!all.length) return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?codes=2330,t00（t00 是加權指數）。" });
-  const nowMs = Date.now(), now = new Date(nowMs), sess = session(now), today = todayTaipei(now);
+  const nowMs = Date.now(), now = new Date(nowMs), today = todayTaipei(now);
+  let sess = session(now);
+  if (sess !== "closed" && holState(today) === "unknown" && unknownDayHit(today, nowMs) === "closed") sess = "closed";
   const us = all.filter(isUS), codes = all.filter(c => !isUS(c));
   // 只有美股：直接問 Yahoo
   // Yahoo 拿不到的美股個股，改問 Finnhub（有設定 FINNHUB_API_KEY 才會用；回傳的 src 標示來源）
@@ -246,18 +278,26 @@ export default async function handler(req, res) {
   }
   const prevFailed = errors.length > 0;
   try {
-    const mis = await fromMis(codes, { today });
+    let mis = await fromMis(codes, { today }), probedClosed = false;
+    if (holState(today) === "unknown" && !isTwNonTradingDate(today) && mis.raw.some(q => !q.date || q.date === today)) {
+      if ((await probeUnknownTradingDay(today, { now, nowMs, fugleKey })) === "closed") {
+        sess = "closed";
+        probedClosed = true;
+        mis = { ...filterMisQuotes(codes, mis.raw, { today, isHoliday: d => d === today || holState(d) === "closed" }), raw: mis.raw };
+      }
+    }
     if (mis.rejected.length) {
       const whyDate = mis.rejectedDates.length ? mis.rejectedDates.join("、") : today;
+      const whyNote = probedClosed ? `${whyDate}，休市日表暫無法取得，已由參考報價確認休市` : whyDate;
       if (!mis.quotes.length) {
-        errors.push(`證交所 MIS: 非交易日測試資料（${whyDate}），已略過`);
+        errors.push(`證交所 MIS: 非交易日測試資料（${whyNote}），已略過`);
       } else {
         // 部分代號為非交易日測試資料（例如上市測試、上櫃為前交易日收盤）：保留有效收盤，被丟棄的代號改用備援補齊
-        errors.push(`證交所 MIS: 部分代號為非交易日測試資料（${whyDate}），已改用備援（${mis.rejected.join("、")}）`);
+        errors.push(`證交所 MIS: 部分代號為非交易日測試資料（${whyNote}），已改用備援（${mis.rejected.join("、")}）`);
         let filled = [];
         try { filled = await fromBackup(mis.rejected, fugleKey, sess); } catch (e) { errors.push(`${backupSrc}: ${errText(e)}`); }
         const byCode = new Map([
-          ...mis.quotes.map(q => [q.code, { ...q, _src: "證交所 MIS", _fb: prevFailed }]),
+          ...mis.quotes.map(q => [q.code, { ...q, _src: "證交所 MIS", _fb: Boolean(prevFailed || q.delayed) }]),
           ...filled.map(q => [q.code, { ...q, _src: backupSrc, _fb: true }]),
         ]);
         const merged = codes.map(c => byCode.get(c)).filter(Boolean);
