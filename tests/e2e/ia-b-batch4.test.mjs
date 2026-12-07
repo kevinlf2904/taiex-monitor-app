@@ -34,7 +34,7 @@ test("B-15（#455）：390 觸控手機出現「‹ 返回」時頂列高度不�
   await p.waitForFunction(() => CUR_ZONE === "school" && !$("#navBackFab")?.hidden, null, { timeout: 10000 });
   const h1 = await p.evaluate(() => $(".top").getBoundingClientRect().height);
   assert.equal(h1, h0, `頂列高度 ${h0} → ${h1}，不可跳動`);
-  const hit = await p.evaluate(() => { const b = $("#navBackFab"), r = b.getBoundingClientRect(), a = getComputedStyle(b, "::before"); return { h: r.height + parseFloat(a.top) * -1 + parseFloat(a.bottom) * -1, w: r.width }; });
+  const hit = await p.evaluate(() => { const r = $("#navBackFab").getBoundingClientRect(); return { h: r.height, w: r.width }; });
   assert.ok(hit.h >= 44 && hit.w >= 44, `返回鈕點擊區 ${hit.w}×${hit.h} 要 ≥ 44`);
   await p.click("#navBackFab");
   await p.waitForFunction(() => CUR_ZONE === "market", null, { timeout: 10000 });
@@ -104,9 +104,9 @@ test("B-12：存股「我的庫存股息」與資產「股利現金流」互相�
   await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => CUR_ZONE), "asset");
   await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
-  // 反方向：股利現金流的連結用既有的 data-gosav 開存股「我的庫存股息」
+  // 反方向：股利現金流的按鈕列有「我的庫存股息（存股規劃）」（沿用 data-gosav 開存股）
   const src = await import("node:fs").then(fs => fs.readFileSync(new URL("../../learner/pf-divcal.js", import.meta.url), "utf8"));
-  assert.match(src, /data-gosav="hold">存股規劃 → 我的庫存股息/);
+  assert.match(src, /data-gosav="hold"[^>]*>我的庫存股息（存股規劃）›/);
 });
 
 test("B-13：訊號回測、申報後回測、策略實驗室都有副標說清楚測什麼，並互相連得到", async () => {
@@ -145,16 +145,23 @@ test("B-16：資金籌碼矩陣說明有低調連到 demo-matrix.html（另開�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("B-21：獨立開 watch.html 有「全部功能」回主站；嵌在主站時不顯示", async () => {
+test("B-21：獨立開 watch.html 有「全部功能」回主站（桌機在頂列、手機在快捷選單）；嵌在主站時不顯示", async () => {
   for (const width of [390, 1280]) {
     const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
-    await p.waitForSelector(".w-home", { timeout: 10000 });
-    assert.equal(await p.evaluate(() => { const a = document.querySelector(".w-home"); return !!a.offsetParent && a.getAttribute("href"); }), "./#market/today");
+    await p.waitForSelector("#menuBtn", { timeout: 10000 });
+    if (width > 480) assert.equal(await p.evaluate(() => { const a = document.querySelector(".w-home"); return !!a.offsetParent && a.getAttribute("href"); }), "./#market/today");
+    else {
+      assert.equal(await p.evaluate(() => !!document.querySelector(".w-home").offsetParent), false, "手機頂列留給指數列");
+      await p.click("#menuBtn");
+      assert.equal(await p.evaluate(() => { const a = document.querySelector("#sheet .m-home"); return !!a.offsetParent && a.getAttribute("href"); }), "./#market/today");
+    }
     assert.ok(await noHOverflow(p), `${width} 不可橫向溢位`);
     await ctx.close(); assert.deepEqual(errs, []);
   }
-  const { ctx, p } = await open(B, S.url, "index.html#watch/list", { width: 390, touch: true });
+  const { ctx, p } = await open(B, S.url, "index.html#watch/list", { width: 1280 });
   const f = await watchFrame(p);
   assert.equal(await f.evaluate(() => !!document.querySelector(".w-home")?.offsetParent), false);
+  await f.evaluate(() => openSheet());
+  assert.equal(await f.evaluate(() => !!document.querySelector("#sheet .m-home")?.offsetParent), false);
   await ctx.close();
 });

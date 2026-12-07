@@ -677,7 +677,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 .set-row .seg button { min-height: 36px; }
 @media (pointer: coarse) { .set-row .seg button, .set-head .btn { height: auto; min-height: 44px; min-width: 44px; } }
 /* 返回鈕：外觀維持 32px 高，用透明的 ::before 把觸控範圍撐到 44px，不撐高頂列（出現／消失時頁面不跳動，#455、#457 B-15） */
-@media (pointer: coarse) { #navBackFab { position: relative; min-width: 44px; } #navBackFab::before { content: ""; position: absolute; inset: -6px 0; } }
+@media (pointer: coarse) { #navBackFab { min-width: 44px; min-height: 44px; margin-block: -6px; } } /* #455：按鈕本身 44px 好點，上下負邊距抵掉多出的高度，頂列不跟著變高 */
 .set-styles { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .set-styles button.sp { display: flex; align-items: center; gap: 12px; padding: 10px 4px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; min-height: 44px; }
 .set-styles button.sp:hover { background: var(--surface-2); }

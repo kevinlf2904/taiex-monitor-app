@@ -338,8 +338,10 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
   .qbar button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .qbar button[aria-current="true"] { color: var(--accent); font-weight: 500; }
 }
-.w-home { flex: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); background: var(--surface-2); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; } a.w-home:hover { border-color: var(--ink); } /* 獨立開看盤頁時回主站的入口（#457 B-21）；嵌在主站時整個 .w-top 不顯示 */
+.w-home { flex: none; padding: 4px 10px; border-radius: 999px; border: 0; color: var(--ink); background: var(--surface-2); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; } a.w-home:hover { background: var(--line); } /* 獨立開看盤頁時回主站的入口（#457 B-21）；嵌在主站時整個 .w-top 不顯示 */
 @media (pointer: coarse) { .w-home { position: relative; } .w-home::after { content: ""; position: absolute; inset: -8px -4px; } }
+@media (max-width: 480px) { .w-top .w-home { display: none; } } /* 手機頂列留給指數列：「全部功能」改放快捷選單第一項 */
+:root[data-embed="1"] .menu .m-home { display: none; }
 @media (max-width: 480px) { .brand .bl-t small, .w-top .bl-pro { display: none; } .w-top { padding-left: 10px; padding-right: 10px; } .d-px b { font-size: 28px; } .ixc { padding: 3px 8px; gap: 4px; } }
 /* 清單分頁可以左右滑 */
 .etfseg { flex-wrap: wrap; max-width: 100%; } .etfseg button { white-space: nowrap; flex: 0 0 auto; }
@@ -1342,6 +1344,7 @@ tr.on td { background: var(--surface-2); }
   <div class="grab" aria-hidden="true"></div>
   <h3 id="sheetTitle">快捷選單</h3>
   <div class="menu">
+    <a class="m-home" href="./#market/today">⌂ 全部功能（回 KLineLab 主站）</a>
     <button data-m="refresh">↻ 立即更新</button>
     <button data-m="alerts"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>價格提醒清單</button>
     <button data-m="port"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5h6v2M3.5 12.5h17"/></svg>持股總覽</button>
