@@ -190,6 +190,12 @@ test("B-25：台股大盤三大法人表（外資／投信／自營商／合計�
     await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "flow", null, { timeout: 10000 });
     await f.waitForFunction(k => W.lt === "money" && W.mf.view === "inst" && W.mf.instSub === "sum" && !!document.querySelector(`tr[data-inst-focus="${k}"]`), who, { timeout: 10000 });
   }
+  // 從其他入口再進法人總表時，前一次的焦點列標記應清除（#464 Claude Code 審查 P3-3）
+  await p.evaluate(() => goTab("market/tw"));
+  await f.waitForFunction(() => W.lt === "mkt", null, { timeout: 10000 });
+  await p.evaluate(() => goTab("market/flow/inst"));
+  await f.waitForFunction(() => W.lt === "money" && W.mf.view === "inst" && W.mf.instSub === "sum", null, { timeout: 10000 });
+  assert.equal(await f.locator("tr[data-inst-focus]").count(), 0, "非 goInst 進入法人總表不可殘留焦點標記");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
@@ -198,17 +204,26 @@ test("B-26：官方公告只留公告類、興櫃合併、上市刪轉址籌碼�
     const { ctx, p, errs } = await openB5("index.html#market/official", { width, touch: width < 500, seed: { "watch:off": { view: "esb", scope: "all", esb: "up", mg: "up" }, "watch:lst": { view: "chip" } } });
     const f = await watchFrame(p);
     await f.waitForSelector("#lx .offbox", { timeout: 10000 });
-    // 官方公告只留 4 個公告類頁籤
+    // 官方公告只留 4 個公告類頁籤；舊無效偏好 esb 在 IA-B 初始化即正規化為 news，操作篩選不會把 esb 寫入 nav:v1:off（#464 ChatGPT／Claude Code 審查 P3）
     assert.deepEqual(await f.$$eval('#lx [data-mk="offV"]', L => L.map(b => b.dataset.v)), ["news", "risk", "ipo", "holiday"]);
+    assert.equal(await f.evaluate(() => OFFS().view), "news", "舊無效偏好應正規化為 news");
+    await f.click('#lx [data-mk="offScope"][data-v="mine"]');
+    await f.waitForFunction(() => OFFS().scope === "mine");
+    assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:off")).view), "news", "寫入 nav:v1:off 必須為正規化後的合法 view");
+    assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:off")).view), "esb", "不覆寫舊 kline:watch:off");
+    await f.click('#lx [data-mk="offScope"][data-v="all"]');
     await f.click('#lx [data-mk="offV"][data-v="risk"]');
     await f.waitForFunction(() => OFFS().view === "risk");
-    assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:off")).view), "esb", "不覆寫舊 kline:watch:off");
     assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:off")).view), "risk");
 
-    // 上市無純轉址「籌碼」頁
+    // 上市無純轉址「籌碼」頁；舊無效偏好 chip 初始化正規化為 ix，操作區間不寫入 chip
     await p.evaluate(() => goTab("market/tw/lst"));
     await f.waitForSelector("#lx .otcbox", { timeout: 10000 });
     assert.equal(await f.locator('#lx [data-mk="otcV"][data-v="chip"]').count(), 0, "IA-B 上市移除純轉址籌碼頁");
+    assert.equal(await f.evaluate(() => OTC("lst").view), "ix", "舊無效偏好 chip 應正規化為 ix");
+    await f.click('#lx [data-mk="otcRng"][data-v="20"]');
+    await f.waitForFunction(() => OTC("lst").rng === "20");
+    assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:mkx:lst")).view), "ix");
     assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:lst")).view), "chip", "不覆寫舊 kline:watch:lst");
 
     // 櫃買 → 興櫃合成一處（同時有興櫃行情＋興櫃 EPS）

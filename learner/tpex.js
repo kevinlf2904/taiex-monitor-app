@@ -23,6 +23,7 @@ const mkxKey = () => (W.mkReg === "lst" ? "lst" : "otc"), mkx = () => MKX[mkxKey
 const OTC = (k = mkxKey()) => {
   const O = (W[k] ||= { view: "ix", rng: "60", tr: "p", ym: "", ind: "", esb: "top", ...(store.get("watch:" + k, null) || {}), ...(otcIsIa() ? store.get("nav:v1:mkx:" + k, null) || {} : {}), data: null, loading: false });
   if (W._otcPendingView?.k === k) { O.view = W._otcPendingView.v; W._otcPendingView = null; store.set(otcIsIa() ? "nav:v1:mkx:" + k : "watch:" + k, { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); }
+  if (otcIsIa() && MKX[k] && !otcViews(MKX[k]).some(([x]) => x === O.view)) O.view = "ix";
   return O;
 };
 const otcSave = () => { const k = mkxKey(), O = OTC(k); store.set(otcIsIa() ? "nav:v1:mkx:" + k : "watch:" + k, { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); };

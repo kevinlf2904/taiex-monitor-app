@@ -10,6 +10,7 @@ const offViews = () => (offIsIa() ? OFF_VIEWS_IA : OFF_VIEWS);
 const OFFS = () => {
   const O = (W.offs ||= { view: "news", scope: "all", esb: "up", mg: "up", ...(store.get("watch:off", null) || {}), ...(offIsIa() ? store.get("nav:v1:off", null) || {} : {}) });
   if (W._offPendingView && OFF_VIEWS.some(([k]) => k === W._offPendingView)) { O.view = W._offPendingView; W._offPendingView = null; offSave(); }
+  if (offIsIa() && !OFF_VIEWS_IA.some(([k]) => k === O.view)) O.view = "news";
   return O;
 };
 const offSave = () => { const O = OFFS(); store.set(offIsIa() ? "nav:v1:off" : "watch:off", { view: O.view, scope: O.scope, esb: O.esb, mg: O.mg }); };

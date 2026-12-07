@@ -4263,8 +4263,8 @@ function mfTransitionSwap(action) {
   }, 110);
 }
 $("#lx").addEventListener("click", e => { if (W.lt !== "money") return; const F = W.mf, b = e.target.closest("[data-mv],[data-flowinst],[data-flowchips],[data-mviz],[data-mflow],[data-mq],[data-mrk],[data-mset],[data-mrp],[data-mshare],[data-l2],[data-fsec],[data-mbs],[data-iopen-ext],[data-mexp],[data-mzoom]"); if (!b) return; const d = b.dataset;
-  if (d.flowinst) { F.instSub = ["sum", "inst", "margin", "fr"].includes(d.flowinst) ? d.flowinst : "sum"; store.set("nav:v1:flowInst", F.instSub); renderList(); return; }
-  if (d.flowchips) { F.chipsSub = ["overview", "broker", "block"].includes(d.flowchips) ? d.flowchips : "overview"; store.set("nav:v1:flowChips", F.chipsSub); renderList(); return; }
+  if (d.flowinst) { F.instFocus = null; F.instSub = ["sum", "inst", "margin", "fr"].includes(d.flowinst) ? d.flowinst : "sum"; store.set("nav:v1:flowInst", F.instSub); renderList(); return; }
+  if (d.flowchips) { F.instFocus = null; F.chipsSub = ["overview", "broker", "block"].includes(d.flowchips) ? d.flowchips : "overview"; store.set("nav:v1:flowChips", F.chipsSub); renderList(); return; }
   if (d.mzoom) {
     const Z = (W.mf.zoom ||= { k: 1, vx: 0, vy: 0 });
     if (d.mzoom === "in") mfApplyZoom((Z.k || 1) * 1.25, 0.5, 0.5);
@@ -4287,8 +4287,8 @@ $("#lx").addEventListener("click", e => { if (W.lt !== "money") return; const F 
   if (d.iopenExt) { W.indS.open = d.iopenExt; return setLt("ind"); }
   if (d.mshare) return mfShare(d.mshare);
   if (d.l2 || d.mv === "today") { W.tdPh = { d: twDay(), ph: "post" }; return setLt("today", true); } // 盤後總結、原本的「今日」都在今日市場的「盤後」
-  if (d.mv === "replay") { F.view = "bubble"; store.set(IA_B ? "nav:v1:flowv" : "watch:mfv", "bubble"); F.rp.t = null; F.rp.u = null; renderList(); mfPlay(true); return; }
-  if (d.mv) { F.view = d.mv; if (d.mv !== "bubble") mfPlay(false); store.set(IA_B ? "nav:v1:flowv" : "watch:mfv", d.mv === "bubble" ? "bubble" : d.mv); renderList(); return; }
+  if (d.mv === "replay") { F.instFocus = null; F.view = "bubble"; store.set(IA_B ? "nav:v1:flowv" : "watch:mfv", "bubble"); F.rp.t = null; F.rp.u = null; renderList(); mfPlay(true); return; }
+  if (d.mv) { F.instFocus = null; F.view = d.mv; if (d.mv !== "bubble") mfPlay(false); store.set(IA_B ? "nav:v1:flowv" : "watch:mfv", d.mv === "bubble" ? "bubble" : d.mv); renderList(); return; }
   else if (d.mq) F.q = d.mq; else if (d.mrk) F.rk = d.mrk;
   else if (d.mset) {
     if (d.mset === "bw") {
@@ -5476,11 +5476,14 @@ $("#lx").addEventListener("click", e => { const b = e.target.closest("[data-mk]"
   if (k === "goRankT") { W.rankType = v; store.set("watch:rank", v); setLt("rank"); loadHot("tw-rank"); return; }
   if (k === "goList") { W.scrG = "hot"; W.scrOpen = v; store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", "hot"); setLt("screen"); return; }
   if (k === "goInst") {
-    W.mf.instFocus = ["foreign", "trust", "dealer", "total"].includes(v) ? v : "total";
     if (IA_B) {
+      W.mf.instFocus = ["foreign", "trust", "dealer", "total"].includes(v) ? v : "total";
+      W.mf._keepFocus = true;
       if (EMBED) post({ type: "watch-go", route: "market/flow/inst/sum" });
       else applyIaRoute("market", "flow", ["inst", "sum"]);
-    } else { W.afView = "sum"; store.set("watch:af", "sum"); setLt("after"); }
+    } else if (v === "foreign" || v === "trust") {
+      W.rankType = v; store.set("watch:rank", v); setLt("rank"); loadHot("tw-rank");
+    } else { W.tdPh = { d: twDay(), ph: "post" }; setLt("today"); }
     return;
   }
   if (k === "goSec") { mktSector(v); return; }
@@ -6988,6 +6991,7 @@ function applyIaRoute(a, b, rest) {
     const r0 = (rest[0] || "").toLowerCase(), r1 = (rest[1] || "").toLowerCase();
     if (!s || s === "today") return goLt("today");
     if (s === "flow") {
+      if (W.mf._keepFocus) W.mf._keepFocus = false; else W.mf.instFocus = null;
       if (r0 === "inst") { W.mf.view = "inst"; if (["sum", "inst", "margin", "fr"].includes(r1)) { W.mf.instSub = r1; if (IA_B) store.set("nav:v1:flowInst", r1); } if (IA_B) store.set("nav:v1:flowv", "inst"); return goLt("money"); }
       if (r0 === "chips") { W.mf.view = "chips"; if (["overview", "broker", "block"].includes(r1)) { W.mf.chipsSub = r1; if (IA_B) store.set("nav:v1:flowChips", r1); } else if (!r1) { W.mf.chipsSub = "overview"; if (IA_B) store.set("nav:v1:flowChips", "overview"); } if (IA_B) store.set("nav:v1:flowv", "chips"); return goLt("money"); }
       return rest.length ? applyRoute("radar" + tail) : goLt("money");
