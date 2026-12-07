@@ -5144,6 +5144,9 @@ const NAV_EXTRA = [
   ["資料備份與雲端同步", "watch/tools/sync", "備份同步 備份 同步 同步碼 匯出 匯入 雲端"], ["Telegram 與瀏覽器推播", "watch/tools/sync", "推播 通知 Telegram"],
   ["價格與指標提醒", "watch/monitor/alert", "提醒 到價 通知 我的提醒"], ["多股同看", "watch/tools/multi", "多股 比較 同看"], ["個股筆記", "watch/tools/notes", "筆記 備忘"],
   ["三大法人", "market/flow/inst", "外資 投信 自營商 買賣超"], ["官方開放資料", "market/official/oapi", "OpenAPI 開放資料"],
+  ["興櫃行情與 EPS", "market/tw/otc/esb", "興櫃 櫃買 月營收 EPS"], ["券商進出", "market/flow/chips/broker", "券商 上櫃 熱門股 分點"],
+  ["鉅額交易", "market/flow/chips/block", "鉅額 上櫃 大額"], ["定期定額熱門排行", "asset/savings/dca", "定期定額 戶數 存股 排行"],
+  ["集保千張大戶", "research/congress/tdcc", "千張大戶 集保 TDCC 股權分散"],
   ["融資維持率與追繳", "asset/risk/margin", "維持率 融資 質押 追繳 斷頭 擔保品"], ["年度報稅彙整", "asset/dividend/tax", "報稅 稅務 所得稅 申報 二代健保"],
 ];
 function iaIndex() {
@@ -5205,10 +5208,22 @@ function resolveSavedRoute() {
   const oldTab = store.get("tab", null);
   return oldTab != null ? resolveLegacyPref(oldTab) : "market/today"; // 新訪客預設進入「市場 → 今日市場」
 }
+const SAV_SECS = new Set(["sim", "ms", "risk", "etf", "div", "hold", "tax", "hist", "ret", "mon", "dca"]);
 function resolveRoute(raw) {
   const clean = String(raw || "").replace(/^#/, "").trim();
   if (!clean) return null;
-  const parts = clean.split("/"), a = parts[0].toLowerCase(), b = (parts[1] || "").toLowerCase(), c = (parts[2] || "").toLowerCase();
+  const parts = clean.split("/"), a = parts[0].toLowerCase(), b = (parts[1] || "").toLowerCase(), c = (parts[2] || "").toLowerCase(), d = (parts[3] || "").toLowerCase();
+  // B-26／B-27 舊路由轉址：官方公告只留公告類、上市移除純轉址「籌碼」頁，舊網址一律導向新位置
+  if (a === "market" && b === "official") {
+    if (c === "esb") return { zone: "market", sub: "tw", watchRoute: "market/tw/otc/esb", hash: "market/tw/otc/esb" };
+    if (c === "margin") return { zone: "market", sub: "flow", watchRoute: "market/flow/inst/margin", hash: "market/flow/inst/margin" };
+    if (c === "broker") return { zone: "market", sub: "flow", watchRoute: "market/flow/chips/broker", hash: "market/flow/chips/broker" };
+    if (c === "block") return { zone: "market", sub: "flow", watchRoute: "market/flow/chips/block", hash: "market/flow/chips/block" };
+    if (c === "dca") return { zone: "asset", sub: "savings", watchRoute: "", savSec: "dca", hash: "asset/savings/dca" };
+  }
+  if (a === "market" && b === "tw" && c === "lst" && d === "chip") {
+    return { zone: "market", sub: "flow", watchRoute: "market/flow/inst", hash: "market/flow/inst" };
+  }
   // 新五區標準路由：#market/*、#watch/*、#research/*、#asset/*、#school/*
   if (ZONES[a]) {
     if (a === "school") {
@@ -5218,8 +5233,12 @@ function resolveRoute(raw) {
       return { zone: "school", sub, hash: sub };
     }
     const sub = b && ZONES[a].items.some(x => x.id === b) ? b : subMem(a);
+    if (a === "asset" && sub === "savings") {
+      const sec = c && SAV_SECS.has(c) ? c : "";
+      return { zone: "asset", sub: "savings", watchRoute: "", ...(sec ? { savSec: sec } : {}), hash: sec ? `asset/savings/${sec}` : "asset/savings" };
+    }
     const watchRoute = b ? clean : `${a}/${sub}`;
-    return { zone: a, sub, watchRoute: sub === "savings" ? "" : watchRoute, hash: b ? clean : `${a}/${sub}` };
+    return { zone: a, sub, watchRoute, hash: b ? clean : `${a}/${sub}` };
   }
   // 舊路由完整相容別名
   if (a === "intel") return { zone: "market", sub: "today", watchRoute: "market/today", hash: "market/today" };
@@ -5230,12 +5249,12 @@ function resolveRoute(raw) {
     return { zone: "market", sub: "flow", watchRoute: clean, hash: clean };
   }
   if (a === "earnings" || a === "supply" || a === "congress" || a === "podcast") return { zone: "research", sub: a, watchRoute: clean, hash: clean };
-  if (a === "savings") return { zone: "asset", sub: "savings", watchRoute: "", hash: "asset/savings" };
+  if (a === "savings") return { zone: "asset", sub: "savings", watchRoute: "", ...(b && SAV_SECS.has(b) ? { savSec: b } : {}), hash: b && SAV_SECS.has(b) ? `asset/savings/${b}` : "asset/savings" };
   if (a === "practice") { const sub = PRACTICE_MODES.includes(b) ? b : practiceMem(); return { zone: "school", sub, hash: sub }; }
   if (SCHOOL.includes(a)) return { zone: "school", sub: a, hash: a };
   return null;
 }
-let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUE = [], SAV_READY = false;
+let CUR_ZONE = "market", CUR_SUB = "today", CUR_TAB = "market", CUR_ROUTE = "market/today", WATCH_SEQ = 0, WATCH_READY = false, WATCH_QUEUE = [], SAV_READY = false, SAV_PENDING_SEC = "";
 const curView = () => (CUR_ZONE === "school" ? CUR_SUB : CUR_SUB === "savings" ? "savings" : "watch");
 const inited = {};
 const sendWatch = msg => {
@@ -5250,7 +5269,13 @@ $("#watchFrame")?.addEventListener("load", () => {
     for (const m of q) try { $("#watchFrame").contentWindow.postMessage(m, location.origin); } catch {}
   }
 });
-$("#savingsFrame")?.addEventListener("load", () => { SAV_READY = true; });
+$("#savingsFrame")?.addEventListener("load", () => {
+  SAV_READY = true;
+  if (SAV_PENDING_SEC) {
+    const sec = SAV_PENDING_SEC; SAV_PENDING_SEC = "";
+    try { $("#savingsFrame").contentWindow.postMessage({ type: "savings-go", sec }, location.origin); } catch {}
+  }
+});
 // 存股模擬器回報自己的高度，外框跟著調整（隱藏時回報的 0 高度不覆寫，與 watch-height 一致）
 addEventListener("message", e => { const f = $("#savingsFrame"); if (f && f.offsetParent && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height" && +e.data.h > 0) f.style.height = Math.max(400, Math.min(20000, +e.data.h)) + "px"; });
 addEventListener("message", e => { const f = $("#savingsFrame"); if (!f || e.origin !== location.origin || e.source !== f.contentWindow || e.data?.type !== "savings-nav") return; // 存股頁的「到資產 → 股利現金流」（#457 B-12）：只接受資產區路由
@@ -5323,6 +5348,10 @@ function switchTab(t, opts = {}) {
   if (view === "watch" && inited.watch && !opts.fromFrame) {
     sendWatch({ type: "watch-mode", mode: CUR_ZONE, route: r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`, seq: ++WATCH_SEQ });
   }
+  if (view === "savings" && inited.savings && r.savSec) {
+    if (SAV_READY) try { $("#savingsFrame")?.contentWindow?.postMessage({ type: "savings-go", sec: r.savSec }, location.origin); } catch {}
+    else SAV_PENDING_SEC = r.savSec;
+  }
   if (opts.save !== false) saveNavPref(CUR_ZONE, CUR_SUB);
   if (!$("#chatPanel").hidden) chatRender();
   if (!inited[view]) {
@@ -5337,7 +5366,11 @@ function switchTab(t, opts = {}) {
       $("#watchFrame").src = `watch.html?embed=1&ia=b&mode=${CUR_ZONE}&seq=${seq}&theme=` + (document.documentElement.dataset.theme || "dark") + (GS_PENDING ? "&gs=1" : "") + h;
       GS_PENDING = false; WATCH_PENDING = null;
     }
-    if (view === "savings") $("#savingsFrame").src = buildSavingsUrl(SAV_PENDING);
+    if (view === "savings") {
+      const q = SAV_PENDING || (r.savSec ? `sec=${encodeURIComponent(r.savSec)}` : "");
+      $("#savingsFrame").src = buildSavingsUrl(q);
+      SAV_PENDING = "";
+    }
     if (CUR_SUB === "shot") makeSampleShot().then(s => { if (!shot.img && !REAL.cur) shotLoad(s.blob, s); }); // 已經載入真實個股（例如從看盤頁帶過來）就不蓋掉
   }
   if (!opts.keepScroll) window.scrollTo({ top: 0 });
@@ -5653,8 +5686,7 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   dlg.addEventListener("pointerup", e => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
 }
 // 看盤 ETF「年化排行」按「存股試算」、股利與稅務按「試算實拿股息與稅負」：切到「資產 → 存股規劃」並帶入白名單參數（ChatGPT 審查 PR #453 P2）
-var SAV_PENDING = ""; // var：switchTab 在頁面一開始就會用到
-const SAV_SECS = new Set(["sim", "ms", "risk", "etf", "div", "hold", "tax", "hist", "ret", "mon", "dca"]);
+var SAV_PENDING = ""; // var：switchTab 在頁面一開始就會用到（SAV_SECS 定義於 resolveRoute 上方）
 function parseSavingsQuery(raw) {
   const s = String(raw || "").trim();
   if (!s || s.length > 200 || /[?#\r\n]/.test(s)) return null;

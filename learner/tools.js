@@ -1106,15 +1106,27 @@ function txoHtml(T) {
 document.addEventListener("click", e => { const b = e.target.closest("[data-txo]"); if (!b || typeof W === "undefined") return; W.txoI = +b.dataset.txo; renderList(); });
 // 籌碼動向：大戶週變化排行、借券賣出最多、當沖比例最高、選擇權 Put/Call 比
 function chipxHtml() {
-  const X = W.chipx, T = W.tdccR; const re = () => (W.lt === "after" || (W.lt === "money" && W.mf?.view === "chips")) && renderList(); if (!X) chipxLoad().then(re); if (!T) tdccRank().then(re);
+  const isIa = typeof IA_B !== "undefined" && IA_B && W.lt === "money" && W.mf?.view === "chips";
+  const sub = isIa && ["overview", "broker", "block"].includes(W.mf?.chipsSub) ? W.mf.chipsSub : "overview";
+  const seg = isIa ? `<div class="cochips afchips flow-sub" role="group" aria-label="籌碼動向項目">${[["overview", "籌碼總覽"], ["broker", "券商進出"], ["block", "鉅額交易"]].map(([k, t]) => `<button type="button" data-flowchips="${k}" aria-pressed="${sub === k}">${t}</button>`).join("")}</div>` : "";
+  if (isIa && (sub === "broker" || sub === "block")) {
+    let body = "";
+    if (typeof offFlowPanel === "function") body = offFlowPanel(sub);
+    else if (typeof lazy === "function") { lazy("mkx").then(() => { if (W.lt === "money" && W.mf?.view === "chips") renderList(); }); body = skel(sub === "broker" ? "載入券商進出…" : "載入鉅額交易…"); }
+    return `<div class="after flow-chips">${seg}${body}</div>`;
+  }
+  const X = W.chipx, T = W.tdccR; const re = () => (W.lt === "after" || (W.lt === "money" && W.mf?.view === "chips")) && renderList(); if (!X) chipxLoad().then(re); if (!isIa && !T) tdccRank().then(re);
   const a = (c, extra = "") => `<button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button>${extra}`;
   const lend = Object.entries(X?.lend || {}).filter(([, v]) => v[0] > 0).sort((p, q) => q[1][0] - p[1][0]).slice(0, 25);
   const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25), pcr = (X?.pcr || []).slice(-20).reverse();
   const tb = (head, rows) => `<div class="ctbl"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="note">還沒有資料</td></tr>`}</tbody></table></div>`;
-  return `<section class="csec"><h3>籌碼動向 <span class="note">${X?.date ? "資料日 " + X.date : ""}</span></h3>
-    <h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
+  const tdccBlock = isIa
+    ? `<div class="watch-xref"><span class="note"><b>集保千張大戶每週動向</b>（多週期排行、自選篩選與主題熱圖）已整合於「研究 → 大戶國會」：</span><button type="button" class="linkbtn" data-iago="research/congress/tdcc">前往千張大戶排行 ›</button></div>`
+    : `<h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
     ${T?.up ? `<div class="tgrid"><div>${tb(["增加最多", "週變化", "千張%"], T.up.slice(0, 15).map(r => `<tr><td>${a(r[0])}</td><td class="up">+${r[1]}</td><td>${r[2]}%</td></tr>`).join(""))}</div><div>${tb(["減少最多", "週變化", "千張%"], T.down.slice(0, 15).map(r => `<tr><td>${a(r[0])}</td><td class="down">${r[1]}</td><td>${r[2]}%</td></tr>`).join(""))}</div></div>` : T ? `<p class="note">${esc(T.err || "還沒有排行（集保每週公布一次，累積兩週後才算得出週變化）")}</p>` : skel("載入千張大戶排行…", 6)}
-    <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>
+    <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>`;
+  return `${seg}<section class="csec"><h3>籌碼動向 <span class="note">${X?.date ? "資料日 " + X.date : ""}</span></h3>
+    ${tdccBlock}
     <h4>選擇權 Put/Call 比（臺指選擇權）</h4>${tb(["日期", "成交量 P/C", "未平倉 P/C"], pcr.map(r => `<tr><td>${r[0]}</td><td>${r[1] ?? "—"}%</td><td><b>${r[2] ?? "—"}%</b></td></tr>`).join(""))}
     <p class="note">未平倉 Put/Call 比＞100% 代表賣權（看跌保護）未平倉比買權多；常見的解讀是比例偏高時市場有支撐、偏低時過熱，但只是情緒參考。</p>
     <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}

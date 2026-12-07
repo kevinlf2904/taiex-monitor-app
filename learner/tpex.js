@@ -14,9 +14,18 @@ const MKX = {
     ixNote: "台灣 50：市值最大的 50 家；寶島指數：上市加上櫃一起算；中型 100、高股息、公司治理 100、就業 99、高薪 100、永續是證交所依市值、股利、治理評鑑、聘僱、薪資、ESG 挑的成分股，只有排程開始後每天記下的收盤（報酬指數只有加權、台灣 50、寶島）。" },
 };
 const OTC_RNG = [["20", "1 個月"], ["60", "3 個月"], ["120", "半年"], ["250", "1 年"], ["all", "全部"]];
+const otcIsIa = () => typeof IA_B !== "undefined" && IA_B;
+const otcViews = X => {
+  if (!otcIsIa()) return X.views;
+  return X.views.filter(([k]) => k !== "chip").map(([k, t]) => (k === "esb" ? ["esb", "興櫃"] : [k, t]));
+};
 const mkxKey = () => (W.mkReg === "lst" ? "lst" : "otc"), mkx = () => MKX[mkxKey()];
-const OTC = (k = mkxKey()) => (W[k] ||= { view: "ix", rng: "60", tr: "p", ym: "", ind: "", esb: "top", ...(store.get("watch:" + k, null) || {}), data: null, loading: false });
-const otcSave = () => { const O = OTC(); store.set("watch:" + mkxKey(), { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); };
+const OTC = (k = mkxKey()) => {
+  const O = (W[k] ||= { view: "ix", rng: "60", tr: "p", ym: "", ind: "", esb: "top", ...(store.get("watch:" + k, null) || {}), ...(otcIsIa() ? store.get("nav:v1:mkx:" + k, null) || {} : {}), data: null, loading: false });
+  if (W._otcPendingView?.k === k) { O.view = W._otcPendingView.v; W._otcPendingView = null; store.set(otcIsIa() ? "nav:v1:mkx:" + k : "watch:" + k, { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); }
+  return O;
+};
+const otcSave = () => { const k = mkxKey(), O = OTC(k); store.set(otcIsIa() ? "nav:v1:mkx:" + k : "watch:" + k, { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); };
 async function otcLoad(force = false) {
   const k = mkxKey(), O = OTC(k); if (O.loading || (!force && O.data && Date.now() - O.data.got < 30 * 60e3)) return;
   O.loading = true;
@@ -47,8 +56,17 @@ const otcNone = t => `<p class="note" style="padding:4px 2px">${t}</p>`;
 
 function renderOtc(top) {
   const O = OTC(), D = O.data;
-  const X = mkx(), V = X.views.some(([k]) => k === O.view) ? O.view : "ix";
-  const bar = `<div class="mn-days mkseg otcv">${X.views.map(([k, t]) => `<button type="button" data-mk="otcV" data-v="${k}" aria-pressed="${V === k}">${t}</button>`).join("")}</div>`;
+  const X = mkx(), views = otcViews(X), V = views.some(([k]) => k === O.view) ? O.view : "ix";
+  const bar = `<div class="mn-days mkseg otcv">${views.map(([k, t]) => `<button type="button" data-mk="otcV" data-v="${k}" aria-pressed="${V === k}">${t}</button>`).join("")}</div>`;
+  if (otcIsIa() && V === "esb") {
+    const qHtml = typeof offFlowPanel === "function" ? offFlowPanel("esb") : "";
+    let epsHtml = "";
+    if (!D) { epsHtml = skel(`載入${X.org}興櫃 EPS…`); otcLoad(); }
+    else if (D.err) epsHtml = `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`;
+    else epsHtml = otcEsbHtml(D);
+    $("#lx").innerHTML = top + bar + `<div class="otcbox">${qHtml}${epsHtml}</div><p class="note" style="padding:4px 12px 12px">資料：${X.org} OpenAPI、公開資訊觀測站；行情約 15 分鐘更新，EPS 排程每個交易日 ${X.upd} 更新${D?.updated ? `（整理於 ${new Date(Date.parse(D.updated) + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ")}）` : ""}。不是投資建議。</p>`;
+    return;
+  }
   if (!D) { $("#lx").innerHTML = top + bar + skel(`載入${X.org}資料…`); otcLoad(); return; }
   if (D.err) { $("#lx").innerHTML = top + bar + `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`; return; }
   const f = { ix: otcIxHtml, vol: otcVolHtml, rev: otcRevHtml, hi: otcHiHtml, fc: otcFcHtml, dir: otcDirHtml, wt: otcWtHtml, sus: otcSusHtml, esb: otcEsbHtml, gold: otcGoldHtml, cb: otcCbHtml, sec: otcSecHtml, chip: otcChipHtml }[V] || otcIxHtml;
