@@ -21,8 +21,9 @@ for (const width of [390, 1280]) test(`新手指引條：載入熱門自選範�
   await p.waitForSelector("#onbBar:not([hidden]) .onb");
   assert.match(await p.textContent("#onbBar"), /初次使用[\s\S]*個股抽屜[\s\S]*一鍵載入台美股熱門自選範例[\s\S]*只看我的自選/);
   assert.ok(await noHOverflow(p), "沒有橫向溢出");
+  const lt0 = await p.evaluate(() => W.lt);
   await p.click('[data-onb="demo"]');
-  assert.deepEqual(await p.evaluate(() => [W.groups[0].list.includes("2330"), W.groups[1].list.includes("NVDA"), W.mine, W.lt, store.get("watch:onbOff")]), [true, true, true, "earn", true]);
+  assert.deepEqual(await p.evaluate(() => [W.groups[0].list.includes("2330"), W.groups[1].list.includes("NVDA"), W.mine, W.lt, store.get("watch:onbOff")]), [true, true, true, lt0, true]); // 留在原頁，不再強制跳到財報（#457 B-20）
   assert.equal(await p.isHidden("#onbBar"), true, "載入後收起");
   await p.reload(); await p.waitForTimeout(600); assert.equal(await p.isHidden("#onbBar"), true, "重新整理不再出現（自選已經存過）");
   await ctx.close(); assert.deepEqual(errs, []);

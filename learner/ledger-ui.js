@@ -425,7 +425,7 @@ function renderLedger() {
     const leg = lgLegacyOpen();
     if (((hasTx || hasSnap) && W.hsrcLegacy) || leg.open.length || leg.skipped.length) return renderDiv(null, { ...leg, hasTx: hasTx || hasSnap });
     if (typeof IA_B !== "undefined" && IA_B && !S0 && !hasSnap && !hasOpenConf && !hasHalted) {
-      $("#lx").innerHTML = lgViewSeg() + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">目前沒有持股。到「交易紀錄」新增買進、匯入庫存快照，或在「持股損益」加入庫存後，這裡會預估未來 12 個月的台股現金股利與二代健保補充保費。</p><div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax">試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button><button type="button" class="btn sm" data-lg="view" data-v="tx">到交易紀錄建立帳本</button></div></section>`;
+      $("#lx").innerHTML = lgViewSeg() + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">目前沒有持股。到「交易紀錄」新增買進、匯入庫存快照，或在「持股損益」加入庫存後，這裡會預估未來 12 個月的台股現金股利與二代健保補充保費。</p><div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax">試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-gosav="hold">我的庫存股息（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button><button type="button" class="btn sm" data-lg="view" data-v="tx">到交易紀錄建立帳本</button></div></section>`;
       return;
     }
   }
@@ -506,6 +506,7 @@ function lgIntroHtml() {
   const n = Object.keys(W.hold || {}).length;
   return `<div class="lgintro"><h4>交易紀錄</h4><p class="note">記下每一筆買進、賣出、股息、配股、拆股、入金出金，系統會算出平均成本（或先進先出）、已實現損益、股息與費用。資料只存在這台裝置（有開雲端同步的話會一起同步）。</p>
     ${n ? `<button type="button" class="btn primary" data-lg="preview">從現有庫存建立（先預覽，不會馬上改動）</button>` : ""}<button type="button" class="btn" data-lg="imp">${typeof ico === "function" ? ico("cam") : ""}截圖匯入（庫存快照／交易明細）</button><button type="button" class="btn" data-lg="blank">從空白開始</button>
+    ${!n && !W.holdLg ? `<p class="note">只是想先看看？<button type="button" class="linkbtn" data-hdemo="load" data-hdemogo="pnl">✨ 載入範例投資組合體驗</button>（放到「持股損益」，可以一鍵清除）</p>` : ""}
     <p class="note">從現有庫存建立：每一檔變成一筆「股票轉入」，成本用你記的平均成本；舊的庫存資料會保留，不會刪除。</p></div>`;
 }
 function lgPreviewHtml(P) {

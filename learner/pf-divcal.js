@@ -32,7 +32,7 @@ function renderDivView(S, leg = null) {
   }
   const tw = open.filter(p => p.market === "tw").map(p => p.symbol);
   const ia = typeof IA_B !== "undefined" && IA_B;
-  const iaBar = total => ia ? `<div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax"${total > 0 ? ` data-div="${Math.round(total)}"` : ""}>試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button></div>` : "";
+  const iaBar = total => ia ? `<div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax"${total > 0 ? ` data-div="${Math.round(total)}"` : ""}>試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button><button type="button" class="btn sm" data-gosav="hold" title="同一份持股、同一個配息資料來源，改看每年每月領多少與距離目標">我的庫存股息（存股規劃）›</button></div>` : ""; // #457 B-12：和存股「我的庫存股息」互連
   if (!open.length) return ($("#lx").innerHTML = head + reconAlert + `<p class="note" style="padding:12px">目前沒有持股。到「交易紀錄」新增買進、匯入庫存快照，或在「持股」頁加入庫存後，這裡會預估未來 12 個月的股利。</p>${iaBar(0)}`);
   if (!tw.length) return ($("#lx").innerHTML = head + reconAlert + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">目前只有美股持股；美股的配息資料這裡還沒有，所以不估。</p>${iaBar(0)}</section>`);
   if (W.off) return ($("#lx").innerHTML = head + reconAlert + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">需要部署到網站才能查配息紀錄。</p>${iaBar(0)}</section>`);
@@ -53,7 +53,8 @@ function renderDivView(S, leg = null) {
     ${miss.length ? `<ul class="note lgwarn alissues">${miss.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}
     <h5 class="pfh">每月</h5>${bars}<h5 class="pfh">每次配息</h5>${ev}
     ${iaBar(P.total)}
-    <p class="note">已公告：除權息預告表的金額與除息日。預估：過去 12 個月每一次配息，照「明年同一天、同樣金額」往後推，不估成長或減少；同一檔 45 天內已經公告的就不再估。股數用今天持有的。依除息日排，實際入帳通常晚 3～6 週。只估現金股利；股票股利、所得稅另計。不是投資建議。</p></section>`;
+    <p class="note">已公告：除權息預告表的金額與除息日。預估：過去 12 個月每一次配息，照「明年同一天、同樣金額」往後推，不估成長或減少；同一檔 45 天內已經公告的就不再估。股數用今天持有的。依除息日排，實際入帳通常晚 3～6 週。只估現金股利；股票股利、所得稅另計。不是投資建議。</p>
+    <p class="note">存股規劃的「我的庫存股息」讀的是同一份持股、同一個配息資料來源（證交所／櫃買中心配息紀錄），改看每年、每月大概領多少和距離目標還差多少。</p></section>`;
 }
 (function () {
   if (document.getElementById("dvcss")) return; const st = document.createElement("style"); st.id = "dvcss";

@@ -37,7 +37,7 @@
   const notes = document.querySelector("details.notes-d"); if (!notes) return;
   const sec = (id, title, lead, body) => `<section class="sec" id="${id}"><div class="sec-h"><h2 class="h2">${title}</h2><p class="lead">${lead}</p></div><div class="panel dc">${body}</div></section>`;
   notes.insertAdjacentHTML("beforebegin",
-    sec("sec-hold", "我的庫存股息", "讀你的台股持股（有交易紀錄就用交易紀錄，沒有才用看盤庫存），用近 12 個月的配息算每年、每月大概領多少，以及距離你的目標還差多少。", `<div class="dc-in">${field("hx-goal", "目標：每月股息（元）", 30000, 'type="number" min="0" step="1000" inputmode="numeric"')}<div class="dc-f"><span class="lbl">&nbsp;</span><button type="button" class="btn" id="hx-go">抓庫存配息</button></div></div><div id="hx-out"><p class="hint">按「抓庫存配息」開始。</p></div>`)
+    sec("sec-hold", "我的庫存股息", "讀你的台股持股（有交易紀錄就用交易紀錄，沒有才用看盤庫存），用近 12 個月的配息算每年、每月大概領多少，以及距離你的目標還差多少。同一份持股、同一個配息資料來源：想看未來 12 個月逐月、逐次的入帳預估，到 <a href='index.html#asset/dividend/div' data-sxnav='asset/dividend/div'>資產 → 股利現金流</a>。", `<div class="dc-in">${field("hx-goal", "目標：每月股息（元）", 30000, 'type="number" min="0" step="1000" inputmode="numeric"')}<div class="dc-f"><span class="lbl">&nbsp;</span><button type="button" class="btn" id="hx-go">抓庫存配息</button></div></div><div id="hx-out"><p class="hint">按「抓庫存配息」開始。</p></div>`)
     + sec("sec-tax", "實拿股息試算", "股息要扣二代健保、併入所得稅，美股還有預扣稅。填你的狀況，看實際拿到多少、合併還是分開計稅比較划算。", `<div class="dc-in">
       ${field("tx-div", "台股年股息（元）", 300000, 'type="number" min="0" step="1000" inputmode="numeric"')}
       <div class="dc-f"><label for="tx-n">每年配息次數</label><select id="tx-n">${[1, 2, 4, 12].map(n => `<option value="${n}" ${+(S["tx-n"] || 4) === n ? "selected" : ""}>${n} 次</option>`).join("")}</select></div>
@@ -228,6 +228,8 @@
   }
   document.addEventListener("click", e => { const b = e.target.closest("[data-dcabt]"); if (!b) return; $("hs-code").value = b.dataset.dcabt; S["hs-code"] = b.dataset.dcabt; save(); sxGo("hist", true); histRun(); });
   document.addEventListener("click", e => { const b = e.target.closest("[data-sxg]"); if (b) sxGo(b.dataset.sxg, true); });
+  // 嵌在主站時，到資產區的連結交給外層切頁（不在 iframe 裡再開一份主站）；獨立開啟時照一般連結走（#457 B-12）
+  document.addEventListener("click", e => { const a = e.target.closest("a[data-sxnav]"); if (!a || !isEmbed || parent === window) return; e.preventDefault(); parent.postMessage({ type: "savings-nav", route: a.dataset.sxnav }, location.origin); });
   // 網址帶 ?sec=tax&div=60000 或 #sec-tax 就直接打開那一個功能；嵌入模式另接收父層 savings-go 訊息
   const fromHash = () => { const id = location.hash.slice(1), g = ALL.find(x => x[3].includes(id)); return g?.[0]; };
   const sp = new URLSearchParams(location.search), qSec = sp.get("sec"), qDiv = sp.get("div");
