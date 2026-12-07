@@ -7,6 +7,18 @@ import { chromium, serve, open, watchFrame, noHOverflow } from "./_harness.mjs";
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
 
+async function waitWatchMode(f, action) {
+  const prevSeq = await f.evaluate(() => IA_SEQ);
+  await action();
+  await f.waitForFunction(s => IA_SEQ > s, prevSeq, { timeout: 10000 });
+}
+
+async function openStock(f, code, dtab) {
+  await f.evaluate(([c, dt]) => { select(c); setDtab(dt, false); }, [code, dtab]);
+  await f.waitForFunction(([c, dt]) => W.sel === c && W.dtab === dt && $("#main").classList.contains("show-detail"), [code, dtab], { timeout: 10000 });
+  await f.waitForSelector("#learnLink", { state: "visible", timeout: 10000 });
+}
+
 test("D-02：從個股點 AI 診斷進學堂，返回同一檔股票、原分頁與子分頁且不重設上下文（390／1280）", async () => {
   for (const [width, touch] of [[390, true], [1280, false]]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html#watch/list", { width, touch });
@@ -40,8 +52,8 @@ test("D-02：從個股點 AI 診斷進學堂，返回同一檔股票、原分頁
     }
     assert.ok(await noHOverflow(p), `${width}px 學堂 AI 診斷不可橫向溢位`);
 
-    // 點頂部返回鈕：回到原分區、同一檔 2330、原 chips 分頁與子分頁，且不重設上下文
-    await p.click("#navBackFab");
+    // 點頂部返回鈕：等待 iframe 處理完 watch-mode，確認回到原分區、同一檔 2330、原 chips 分頁與子分頁且不重設上下文
+    await waitWatchMode(f, () => p.click("#navBackFab"));
     await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "list" && !$("#view-watch").hidden, null, { timeout: 10000 });
     await f.waitForFunction(([sub]) => {
       return $("#main").classList.contains("show-detail")
@@ -63,14 +75,14 @@ test("D-02：連續切換不同股票與分頁（2330 → 2317 → 2454）不會
   await f.waitForSelector("#wl li", { timeout: 10000 });
 
   // 第 1 檔：2330 籌碼分頁 → AI 診斷 → 返回 2330
-  await f.evaluate(() => { select("2330"); setDtab("chips", false); });
+  await openStock(f, "2330", "chips");
   await f.click("#learnLink");
   await p.waitForFunction(() => CUR_SUB === "shot" && /回2330/.test($("#navBackFab").textContent), null, { timeout: 10000 });
-  await p.click("#navBackFab");
+  await waitWatchMode(f, () => p.click("#navBackFab"));
   await f.waitForFunction(() => W.sel === "2330" && W.dtab === "chips" && $("#main").classList.contains("show-detail"), null, { timeout: 10000 });
 
   // 第 2 檔：切到 2317 財務分頁（指定子分頁）→ AI 診斷 → 返回 2317（不可誤回 2330）
-  await f.evaluate(() => { select("2317"); setDtab("fin", false); });
+  await openStock(f, "2317", "fin");
   const finSub = await f.evaluate(() => {
     const btns = [...document.querySelectorAll("#sxNav [data-dsub]")];
     const target = btns[1]?.dataset.dsub || btns[0]?.dataset.dsub || null;
@@ -79,7 +91,7 @@ test("D-02：連續切換不同股票與分頁（2330 → 2317 → 2454）不會
   });
   await f.click("#learnLink");
   await p.waitForFunction(() => CUR_SUB === "shot" && $("#realCode").value === "2317" && /回2317/.test($("#navBackFab").textContent), null, { timeout: 10000 });
-  await p.click("#navBackFab");
+  await waitWatchMode(f, () => p.click("#navBackFab"));
   await f.waitForFunction(([sub]) => {
     return $("#main").classList.contains("show-detail") && W.sel === "2317" && W.dtab === "fin" && (!sub || dSub("fin") === sub);
   }, [finSub], { timeout: 10000 });
@@ -87,12 +99,13 @@ test("D-02：連續切換不同股票與分頁（2330 → 2317 → 2454）不會
   // 第 3 檔：進 AI 診斷後不點返回，直接點主導覽回看盤換 2454 技術分頁 → 再進 AI 診斷 → 返回 2454
   await f.click("#learnLink");
   await p.waitForFunction(() => CUR_SUB === "shot" && /回2317/.test($("#navBackFab").textContent), null, { timeout: 10000 });
-  await p.click("#tab-btn-watch");
+  await waitWatchMode(f, () => p.click("#tab-btn-watch"));
   await p.waitForFunction(() => CUR_ZONE === "watch" && !NAV_RET, null, { timeout: 10000 });
-  await f.evaluate(() => { select("2454"); setDtab("tech", false); });
+  await f.waitForFunction(() => !$("#main").classList.contains("show-detail"), null, { timeout: 10000 });
+  await openStock(f, "2454", "tech");
   await f.click("#learnLink");
   await p.waitForFunction(() => CUR_SUB === "shot" && $("#realCode").value === "2454" && /回2454/.test($("#navBackFab").textContent), null, { timeout: 10000 });
-  await p.click("#navBackFab");
+  await waitWatchMode(f, () => p.click("#navBackFab"));
   await f.waitForFunction(() => $("#main").classList.contains("show-detail") && W.sel === "2454" && W.dtab === "tech", null, { timeout: 10000 });
 
   await ctx.close(); assert.deepEqual(errs, []);
@@ -103,18 +116,18 @@ test("D-02：從非看盤區（研究 → 選股）進 AI 診斷返回原區與�
   const { ctx, p, errs } = await open(B, S.url, "index.html#research/screen", { width: 1280 });
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "screen", null, { timeout: 10000 });
-  await f.evaluate(() => { select("2330"); setDtab("ovw", false); });
+  await openStock(f, "2330", "ovw");
   await f.click("#learnLink");
   await p.waitForFunction(() => CUR_ZONE === "school" && CUR_SUB === "shot" && /回2330/.test($("#navBackFab").textContent), null, { timeout: 10000 });
-  await p.click("#navBackFab");
+  await waitWatchMode(f, () => p.click("#navBackFab"));
   await p.waitForFunction(() => CUR_ZONE === "research" && CUR_SUB === "screen", null, { timeout: 10000 });
   await f.waitForFunction(() => $("#main").classList.contains("show-detail") && W.sel === "2330" && W.dtab === "ovw", null, { timeout: 10000 });
 
   // 加權指數 T00 技術分頁 → AI 診斷 → 顯示「‹ 回加權」→ 瀏覽器上一頁返回 T00 技術分頁
-  await f.evaluate(() => { select("T00"); setDtab("tech", false); });
+  await openStock(f, "T00", "tech");
   await f.click("#learnLink");
   await p.waitForFunction(() => CUR_SUB === "shot" && $("#realCode").value === "加權" && /回加權/.test($("#navBackFab").textContent), null, { timeout: 10000 });
-  await p.goBack();
+  await waitWatchMode(f, () => p.goBack());
   await p.waitForFunction(() => CUR_ZONE === "research" && CUR_SUB === "screen", null, { timeout: 10000 });
   await f.waitForFunction(() => $("#main").classList.contains("show-detail") && W.sel === "T00" && W.dtab === "tech", null, { timeout: 10000 });
   await ctx.close(); assert.deepEqual(errs, []);
