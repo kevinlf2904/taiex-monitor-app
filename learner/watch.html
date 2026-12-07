@@ -291,6 +291,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .gs-list [data-gs] .cd { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 4.5em; }
 .gs-list [data-gs] .gm { margin-left: auto; color: var(--muted); font-size: 12px; }
 .gs-list li.on [data-gs], .gs-list [data-gs]:hover { color: var(--accent); }
+.gs-list li.gs-sec { border-bottom: 0; padding: 14px 4px 4px; color: var(--muted); font-size: 12px; } /* 「功能」「課程」小標（#457 B-05） */
 .gs-hint { margin: 2px 4px 6px; }
 .ltabs .gsbtn { flex: none; padding: 0 10px; }
 .today { margin: 8px 12px 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 13px; } .today > summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; list-style: none; min-height: 28px; align-items: center; } .today > summary::-webkit-details-marker { display: none; } .today > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; } .today:not([open]) > summary::after { transform: rotate(-90deg); }
@@ -1832,14 +1833,28 @@ function gsRender() {
   const rec = q.trim() ? null : (store.get("watch:recent", []) || []).filter(okCode).map(c => [c, nameOf(c), ""]);
   const hits = rec || gsHits(q);
   $("#gsHint").textContent = (W.gsAdd ? "點一檔加入「" + (W.groups[W.gi]?.name || "自選") + "」並打開。" : "") + (rec ? (rec.length ? "最近看過" : "輸入代號或名稱（例如 2330、台積、0050、NVDA）") : hits.length ? "" : "找不到，請改用代號（例如 2330、NVDA）");
-  $("#gsList").innerHTML = hits.map(([c, n, m], i) => `<li class="${i === W.gsK ? "on" : ""}"><button type="button" role="option" data-gs="${c}"><span class="cd">${c === "T00" ? "加權" : c === "O00" ? "櫃買" : c}</span><span>${esc(n || "")}</span><span class="gm">${esc(m || "")}</span></button>${isIdx(c) ? "" : inAny(c) ? '<span class="note">已在自選</span>' : `<button type="button" class="btn sm" data-gsadd="${c}">＋自選</button>`}</li>`).join("");
+  const nav = !rec && !W.gsAdd ? gsNavHits(q) : [], fn = nav.filter(x => !x.l), ls = nav.filter(x => x.l), k0 = hits.length;
+  if (!hits.length && nav.length) $("#gsHint").textContent = "";
+  const navLi = (x, i) => `<li class="${i === W.gsK ? "on" : ""}"><button type="button" role="option" data-gs="" data-gsnav="${esc(x.r || "")}" data-gsles="${esc(x.l || "")}"><span class="cd">${esc(x.p)}</span><span>${esc(x.t)}</span><span class="gm">${x.l ? "課程" : "功能"}</span></button></li>`;
+  $("#gsList").innerHTML = hits.map(([c, n, m], i) => `<li class="${i === W.gsK ? "on" : ""}"><button type="button" role="option" data-gs="${c}"><span class="cd">${c === "T00" ? "加權" : c === "O00" ? "櫃買" : c}</span><span>${esc(n || "")}</span><span class="gm">${esc(m || "")}</span></button>${isIdx(c) ? "" : inAny(c) ? '<span class="note">已在自選</span>' : `<button type="button" class="btn sm" data-gsadd="${c}">＋自選</button>`}</li>`).join("")
+    + (fn.length ? '<li class="gs-sec" aria-hidden="true">功能</li>' + fn.map((x, i) => navLi(x, k0 + i)).join("") : "")
+    + (ls.length ? '<li class="gs-sec" aria-hidden="true">課程</li>' + ls.map((x, i) => navLi(x, k0 + fn.length + i)).join("") : "");
 }
+// 功能與課程（外層五區送來的索引，只有新版導覽有）：名稱、別名都比對，功能最多 6 筆、課程最多 5 筆
+function gsNavHits(q) {
+  q = q.trim().toUpperCase(); if (!q || !IA_B || !Array.isArray(W.iaIdx)) return [];
+  const m = W.iaIdx.filter(x => (x.t + " " + (x.k || "")).toUpperCase().includes(q)), score = x => x.t.toUpperCase().startsWith(q) ? 0 : x.t.toUpperCase().includes(q) ? 1 : 2;
+  const by = a => a.sort((x, y) => score(x) - score(y));
+  return [...by(m.filter(x => !x.l)).slice(0, 6), ...by(m.filter(x => x.l)).slice(0, 5)];
+}
+function gsNav(b) { gsHide(); navPush("replace"); post(b.dataset.gsles ? { type: "watch-go", lesson: b.dataset.gsles } : { type: "watch-go", route: b.dataset.gsnav }); }
 // 搜尋面板也算一頁：打開時記一筆，按「返回」（App 或瀏覽器的返回）就關掉，不會一直蓋在看盤上
 function gsOpen(q = "", add = false) {
-  W.gsAdd = add; $("#gsHint").dataset.mode = add ? "add" : ""; const box = $("#gsearch"); if (box.hidden) { box.hidden = false; navPush(); } W.gsK = 0; $("#gsInput").value = q; $("#gsClear").hidden = !q; goY(0);
+  W.gsAdd = add; $("#gsHint").dataset.mode = add ? "add" : ""; $("#gsInput").placeholder = IA_B && !add ? "代號、名稱或功能：2330、台積、法人、存股" : "代號或名稱：2330、台積、0050、NVDA"; const box = $("#gsearch"); if (box.hidden) { box.hidden = false; navPush(); } W.gsK = 0; $("#gsInput").value = q; $("#gsClear").hidden = !q; goY(0);
   loadStocks().then(gsRender); gsRender(); setTimeout(() => $("#gsInput").focus(), 30);
 }
 function gsHide() { $("#gsearch").hidden = true; $("#gsInput").blur(); }
+const gsDrop = () => { if (!$("#gsearch").hidden) gsHide(); }; // 換分頁或外層切換路由時收起搜尋，不讓它蓋住新頁面（#457 B-18）
 function gsClose() { if ($("#gsearch").hidden) return; if (history.state?.nav?.gs) history.back(); else { gsHide(); navPush("replace"); } }
 function gsGo(c) {
   if (W.gsAdd) { gsHide(); navPush("replace"); W.gsAdd = false; return pick(c); } // 從自選的「加入自選」打開：加進目前的群組並打開
@@ -1853,15 +1868,16 @@ $("#gsInput").addEventListener("input", () => { W.gsK = 0; gsRender(); });
   $("#gsClear").addEventListener("click", () => { $("#gsInput").value = ""; sync(); W.gsK = 0; gsRender(); $("#gsInput").focus(); });
   // 鍵盤高度（visualViewport 比整個視窗矮的部分）：給搜尋頁底部留空間
   const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); $("#gsearch").style.setProperty("--gs-kb", h > 80 ? h + "px" : "0px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } }
-$("#gsInput").addEventListener("keydown", e => { const n = $("#gsList").children.length; if (!n) return;
+$("#gsInput").addEventListener("keydown", e => { const n = $("#gsList").querySelectorAll("[data-gs]").length; if (!n) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); W.gsK = ((W.gsK || 0) + (e.key === "ArrowDown" ? 1 : -1) + n) % n; gsRender(); }
   else if (e.key === "Escape") gsClose(); });
-$("#gsForm").addEventListener("submit", e => { e.preventDefault(); const b = $("#gsList").children[W.gsK || 0]?.querySelector("[data-gs]"), raw = $("#gsInput").value.trim().toUpperCase();
+$("#gsForm").addEventListener("submit", e => { e.preventDefault(); const b = $("#gsList").querySelectorAll("[data-gs]")[W.gsK || 0], raw = $("#gsInput").value.trim().toUpperCase();
+  if (b && (b.dataset.gsnav || b.dataset.gsles)) return gsNav(b);
   const c = b ? b.dataset.gs : okCode(raw) ? raw : null; if (c) gsGo(c); else toast("找不到這檔，請輸入代號（例如 2330、NVDA）"); });
 $("#gsearch").addEventListener("click", e => { const t = e.target;
   if (t.closest("[data-gsclose]")) return gsClose();
   const a = t.closest("[data-gsadd]"); if (a) { const c = a.dataset.gsadd, n = W.stocks?.find(s => s[0] === c) || US_HINT.find(s => s[0] === c); if (n) W.names[c] = n[1]; const gi = addTo(c); if (gi >= 0) { addToast(c, gi); saveGroups(); renderList(); } gsRender(); return; }
-  const g = t.closest("[data-gs]"); if (g) gsGo(g.dataset.gs); });
+  const g = t.closest("[data-gs]"); if (g && (g.dataset.gsnav || g.dataset.gsles)) return gsNav(g); if (g) gsGo(g.dataset.gs); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-wstar]"); if (!b) return; e.preventDefault(); e.stopPropagation();
   const c = b.dataset.wstar; if (inWatch(c)) unwatch(c, `已把 ${nameOf(c)} 移出自選`); else addToast(c, addTo(c));
   saveGroups(); kick(); const on = inWatch(c); document.querySelectorAll(`[data-wstar="${CSS.escape(c)}"]`).forEach(x => { x.setAttribute("aria-pressed", on); x.textContent = on ? "★" : "☆"; x.setAttribute("aria-label", `${on ? "移出自選" : "加入自選"} ${c}`); x.title = on ? "移出自選" : "加入自選"; });
@@ -2090,7 +2106,7 @@ document.addEventListener("scroll", e => { if (e.target.matches?.(".groups, .dju
 W.scrollMem = {};
 // keepY：按分頁列切回來時回到上次捲到的位置；從別處的連結跳過來（題材、板塊、排行…）一律從頂端開始
 function setLt(lt, keepY = false) {
-  W.scrollMem[W.lt] = curY();
+  W.scrollMem[W.lt] = curY(); gsDrop();
   if (!inMode(lt)) { MODE = ltMode(lt); post({ type: "watch-mode-req", mode: MODE }); modeUi(); } // 從看盤連到情報局的分頁（或反過來）：請外層切換頂部分頁
   W.lt = lt; store.set(ltKey(ltMode(lt)), lt); W.editing = false; if (tabCfg().hide.length) modeUi(); // 藏起來的分頁離開後再藏
   if (wideMode()) $("#main").classList.remove("show-detail"); // 換到全寬分頁時先把個股抽屜關起來
@@ -6851,6 +6867,7 @@ if (EMBED) {
     else if (e.data.type === "watch-ind" && Array.isArray(e.data.ids)) { // K線學堂「在 K 線圖打開」：打開這一課的指標，副圖訊號對應到 K 線
       const c = String(e.data.code || "").toUpperCase(); if (okCode(c) && c !== W.sel) select(c, "replace");
       e.data.ids.forEach(id => dBar.set(id, true)); Chart.setPref("sig", true); setDtab("tech"); drawK(); renderAna(); ksetSummary(); goKChart(); }
+    else if (e.data.type === "ia-index" && Array.isArray(e.data.items)) { W.iaIdx = e.data.items.slice(0, 600); if (!$("#gsearch").hidden) gsRender(); }
     else if (e.data.type === "watch-home") { if (!$("#gsearch").hidden) gsClose(); else if ($("#main").classList.contains("show-detail")) showList(); else goY(0); }
     else if (e.data.type === "watch-lt" && e.data.l) {
       if (e.data.l === "__search") gsOpen();
@@ -6858,14 +6875,14 @@ if (EMBED) {
     }
     else if (e.data.type === "watch-mode" && /^(intel|watch|market|research|asset)$/.test(e.data.mode)) {
       if (e.data.seq != null) { if (+e.data.seq < IA_SEQ) return; IA_SEQ = +e.data.seq || IA_SEQ; }
-      IA_BOOT_ROUTE = false;
+      IA_BOOT_ROUTE = false; gsDrop();
       setTimeout(kick, 0);
       const nm = IA_B && e.data.mode === "intel" ? "market" : e.data.mode;
       if (e.data.route && applyRoute(e.data.route)) return;
       if (MODE !== nm) { MODE = nm; modeUi(); if (!inMode(W.lt)) setLt(ltStart()); else { renderDJump(); postTabs(); postIaAt(); } }
     }
-    else if (e.data.type === "watch-route" && e.data.route) { IA_BOOT_ROUTE = false; applyRoute(e.data.route); }
-    else if (e.data.type === "watch-select" && e.data.code) { IA_BOOT_ROUTE = false; select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace"); }
+    else if (e.data.type === "watch-route" && e.data.route) { IA_BOOT_ROUTE = false; gsDrop(); applyRoute(e.data.route); }
+    else if (e.data.type === "watch-select" && e.data.code) { IA_BOOT_ROUTE = false; gsDrop(); select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace"); }
   });
   $("#learnLink").addEventListener("click", e => { e.preventDefault(); post({ type: "open-shot", code: W.sel === "T00" ? "加權" : W.sel }); });
 }

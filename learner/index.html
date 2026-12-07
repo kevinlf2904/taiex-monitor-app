@@ -5106,6 +5106,34 @@ const ZONES = {
   },
 };
 const ZONE_KEYS = ["market", "watch", "research", "asset", "school"];
+// 全站搜尋的「功能」「課程」索引（#457 B-05）：五區 L2 名稱＋常用別名＋課程標題，送進看盤 iframe 的搜尋面板
+const NAV_SYN = {
+  "market/today": "大盤 盤勢 今日 晨報", "market/tw": "加權 櫃買 上市 上櫃 指數", "market/global": "美股 國際 總經 匯率 原物料",
+  "market/flow": "法人 外資 投信 自營 融資 融券 籌碼 板塊", "market/official": "公告 重訊 處置 注意股 除權息 新股",
+  "watch/list": "自選 清單 我的股票", "watch/monitor": "監控 盤中 異動 警示", "watch/rank": "排行 漲幅 跌幅 成交量 熱門",
+  "watch/etf": "ETF 指數基金", "watch/tools": "工具 提醒 筆記 備份",
+  "research/screen": "選股 篩選 條件", "research/earnings": "財報 EPS 營收 法說", "research/supply": "供應鏈 產業 族群",
+  "research/congress": "大戶 國會 議員 13F", "research/podcast": "節目 Podcast 財經節目",
+  "asset/overview": "持股 庫存 投資組合 損益 總覽", "asset/risk": "績效 風控 報酬 回撤 壓力測試", "asset/dividend": "股利 配息 稅 二代健保",
+  "asset/journal": "交易紀錄 論點 日誌 模擬交易", "asset/savings": "存股 定期定額 複利",
+  learn: "課程 學習 教學", lab: "圖表 實驗室 指標", shot: "截圖 AI 診斷", practice: "練習 挑戰 測驗 畫線",
+};
+const NAV_EXTRA = [
+  ["資料備份與雲端同步", "watch/tools/sync", "備份同步 備份 同步 同步碼 匯出 匯入 雲端"], ["Telegram 與瀏覽器推播", "watch/tools/sync", "推播 通知 Telegram"],
+  ["價格與指標提醒", "watch/tools/alert", "提醒 到價 通知"], ["多股同看", "watch/tools/multi", "多股 比較 同看"], ["個股筆記", "watch/tools/notes", "筆記 備忘"],
+  ["三大法人", "market/flow/inst", "外資 投信 自營商 買賣超"], ["官方開放資料", "market/official/oapi", "OpenAPI 開放資料"],
+  ["融資維持率與追繳", "asset/risk/margin", "維持率 融資 質押 追繳 斷頭 擔保品"], ["年度報稅彙整", "asset/dividend/tax", "報稅 稅務 所得稅 申報 二代健保"],
+];
+function iaIndex() {
+  const out = [];
+  for (const z of ZONE_KEYS) for (const it of ZONES[z].items) {
+    const r = z === "school" ? it.id : `${z}/${it.id}`;
+    out.push({ t: it.label, p: ZONES[z].label, k: [it.label, it.short || "", NAV_SYN[r] || ""].join(" "), r });
+  }
+  for (const [t, r, k] of NAV_EXTRA) out.push({ t, p: ZONES[r.split("/")[0]].label, k: t + " " + k, r });
+  const lessons = LESSONS.map(l => ({ t: l.title.split("：")[0], p: l.group || "課程", k: `${l.title} ${l.tag || ""}`, l: l.id }));
+  return out.concat(lessons);
+}
 const navSubs = () => { const v = store.get("nav:v1:subs", null); return v && typeof v === "object" ? v : {}; };
 const practiceMem = () => {
   const p = store.get("nav:v1:practice", null);
@@ -5194,6 +5222,7 @@ const sendWatch = msg => {
 };
 $("#watchFrame")?.addEventListener("load", () => {
   WATCH_READY = true;
+  try { $("#watchFrame").contentWindow.postMessage({ type: "ia-index", items: iaIndex() }, location.origin); } catch {}
   if (WATCH_QUEUE.length) {
     const q = WATCH_QUEUE.splice(0);
     for (const m of q) try { $("#watchFrame").contentWindow.postMessage(m, location.origin); } catch {}
@@ -5320,11 +5349,26 @@ document.fonts?.ready?.then(() => { subnavEdge($("#zoneNav")); subnavEdge($("#sc
 // 看盤裡的畫面（個股、題材、盤後…）由 watch.html 自己記；這裡只記分頁與外層頁面的捲動位置。
 const PNAV = { y: 0, yt: 0, wd: 0, ready: false };
 function pnavFlush() { clearTimeout(PNAV.yt); PNAV.yt = 0; const st = history.state; if (st?.tab && st.y !== PNAV.y) try { history.replaceState({ ...st, y: PNAV.y }, "", location.href); } catch {} }
+// 從學堂、存股或設定被帶到看盤時，記住原頁，頂部顯示「‹ 回到原頁」（#457 B-03／B-04）；使用者自己點導覽就清掉
+let NAV_RET = null;
+function markReturn(fromSettings = false) {
+  // 看盤區裡互相切換通常不需要（內層有自己的返回）；但從「設定」跳到盯盤工具（備份同步、提醒）時要能回原本的子頁（Antigravity #459 審查）
+  if (curView() === "watch" && CUR_ZONE === "watch" && !(fromSettings && CUR_SUB !== "tools")) return;
+  const z = ZONES[CUR_ZONE], it = CUR_ZONE === "watch" ? z?.items.find(x => x.id === CUR_SUB) : null;
+  const short = CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : it ? it.short || it.label : z?.label || "";
+  NAV_RET = { route: CUR_ZONE === "school" ? CUR_SUB : `${CUR_ZONE}/${CUR_SUB}`, zone: CUR_ZONE, sub: CUR_SUB, label: short };
+}
+function navRetActive() {
+  if (!NAV_RET) return false;
+  if (CUR_ZONE === NAV_RET.zone && CUR_SUB === NAV_RET.sub) { NAV_RET = null; return false; }
+  return true;
+}
 function pnavBackUi() {
-  // 市場／看盤／研究／資產（除存股外）由 watch.html 內層提供「← 返回」，外層不再疊一顆返回鈕
-  const on = (history.state?.d || 0) > 0 && curView() !== "watch";
+  // 市場／看盤／研究／資產（除存股外）由 watch.html 內層提供「← 返回」，外層不再疊一顆返回鈕；有記住原頁時改顯示「‹ 回到原頁」
+  const ret = navRetActive(), on = ret || ((history.state?.d || 0) > 0 && curView() !== "watch");
   const top = $(".top-inner"); let b = $("#navBackFab");
-  if (!b && on && top) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.textContent = "‹ 返回"; b.setAttribute("aria-label", "回上一頁"); b.addEventListener("click", () => history.back()); top.prepend(b); }
+  if (!b && on && top) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.addEventListener("click", () => { if (navRetActive()) { const r = NAV_RET.route; NAV_RET = null; goTab(r); } else history.back(); }); top.prepend(b); }
+  if (b) { b.textContent = ret ? `‹ 回${NAV_RET.label}` : "‹ 返回"; b.setAttribute("aria-label", ret ? `回到${NAV_RET.label}原本的頁面` : "回上一頁"); }
   if (b) b.hidden = !on;
   top?.classList.toggle("navback-on", on); // 手機：返回出現時品牌文字收起來讓位（見 CSS）
 }
@@ -5347,12 +5391,12 @@ $(".tabs").addEventListener("click", e => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
   // 已在同一個 watch.html 區再點一次頂部主選單：關閉搜尋或個股抽屜、回到列表頂端（像 App 分頁鍵）
   if (b.dataset.tab === CUR_ZONE && curView() === "watch") { try { $("#watchFrame").contentWindow.postMessage({ type: "watch-home" }, location.origin); } catch {} return; }
-  goTab(b.dataset.tab);
+  NAV_RET = null; goTab(b.dataset.tab);
 });
-$("#zoneNav").addEventListener("click", e => { const b = e.target.closest("[data-zsub]"); if (b) goTab(`${CUR_ZONE}/${b.dataset.zsub}`); });
+$("#zoneNav").addEventListener("click", e => { const b = e.target.closest("[data-zsub]"); if (b) { NAV_RET = null; goTab(`${CUR_ZONE}/${b.dataset.zsub}`); } });
 $("#lessonLab").addEventListener("click", () => goTab("lab")); // 課程最後：直接到圖表實驗室，用同樣的指標自己試
 $("#lessonPractice")?.addEventListener("click", () => goTab("practice"));
-$("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
+$("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { NAV_RET = null; goTab(b.dataset.tab); } });
 $("#practiceNav")?.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
 
 // 看盤分頁（watch.html?embed=1&ia=b）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
@@ -5361,19 +5405,22 @@ let WATCH_PENDING = null, GS_PENDING = false;
 function topSearch() {
   if ($("#settingsDialog")?.open) $("#settingsDialog").close();
   const wasInit = inited.watch;
-  if (curView() !== "watch") { if (!wasInit) GS_PENDING = true; goTab("watch"); }
+  if (curView() !== "watch") { markReturn(); if (!wasInit) GS_PENDING = true; goTab("watch"); }
   if (wasInit) sendWatch({ type: "watch-lt", l: "__search" });
 }
 $("#gsTop").addEventListener("click", topSearch);
 document.addEventListener("keydown", e => { if (e.key === "/" && !e.metaKey && !e.ctrlKey && !$("#settingsDialog")?.open && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable) { e.preventDefault(); topSearch(); } });
 function openWatch(code) {
   const c = code ? (code === "加權" ? "T00" : code) : null, wasInit = inited.watch;
+  // 市場／看盤／研究／資產（看盤 iframe 正在顯示）：原地打開個股，不切區（#457 B-04）
+  if (c && curView() === "watch") { sendWatch({ type: "watch-select", code: c }); return; }
+  markReturn();
   if (!wasInit) WATCH_PENDING = c;
   goTab("watch/list");
   if (c && wasInit) sendWatch({ type: "watch-select", code: c });
 }
 function openWatchTab(lt) {
-  if (lt === "tools") { goTab("watch/tools"); return; }
+  if (lt === "tools" || lt.startsWith("tools/")) { goTab("watch/" + lt); return; }
   const send = () => sendWatch({ type: "watch-lt", l: lt });
   goTab("watch");
   if (WATCH_READY) setTimeout(send, 40); else send();
@@ -5416,6 +5463,10 @@ addEventListener("message", e => {
   else if (e.data.type === "watch-mode-req") { const z = ZONES[e.data.mode] ? e.data.mode : e.data.mode === "intel" ? "market" : "watch"; if (CUR_ZONE !== z) { pnavFlush(); syncFromFrame(z, subMem(z), null); } }
   else if (e.data.type === "watch-at") { if (curView() === "watch" && e.data.route) { const shareRefining = /^#(daily|today|monitor|radar|congress|supply|podcast|earnings)(\/|$)/i.test(location.hash); if (shareRefining) { CUR_ROUTE = e.data.route; const h = "#" + CUR_ROUTE; if (location.hash !== h) try { history.replaceState({ ...history.state, tab: CUR_ROUTE }, "", location.pathname + h); } catch {} } } }
   else if (e.data.type === "watch-nav") { PNAV.wd = +e.data.d || 0; pnavBackUi(); }
+  else if (e.data.type === "watch-go") { // 搜尋面板點了「功能」或「課程」：直接前往（#457 B-05）
+    if (e.data.lesson) { const i = lessonIndex(String(e.data.lesson)); if (i >= 0) { goTab("learn"); showLesson(i); window.scrollTo({ top: 0 }); } }
+    else if (typeof e.data.route === "string" && resolveRoute(e.data.route)) goTab(e.data.route);
+  }
   else if (e.data.type === "watch-tabs") { WT.items = Array.isArray(e.data.items) ? e.data.items : []; WT.y = +e.data.y || 0; wtRender(); }
   else if (e.data.type === "open-shot" && e.data.code) { goTab("shot"); $("#realCode").value = e.data.code; loadRealCode(e.data.code, +$("#realMonths").value); }
 });
@@ -5496,9 +5547,19 @@ function renderSettings(focusSel = null) {
       <div class="set-row"><span class="set-lbl">按鈕大小</span><div class="seg" role="group" aria-label="按鈕大小">${[["0", "一般"], ["1", "大按鈕"]].map(([v, n]) => `<button type="button" data-spb="${v}" aria-pressed="${(v === "1") === big}">${n}</button>`).join("")}</div></div>
       <div class="set-styles">${KL_STYLES.map(([id, name, desc, pv]) => `<button type="button" class="sp" data-sps="${id}" aria-pressed="${cur === id}">${sw(dark ? pv.d : pv.l)}<span class="sp-t"><b>${name}</b><small>${desc}</small></span><span class="sp-ok" aria-hidden="true">${cur === id ? "✓" : ""}</span></button>`).join("")}</div>
     </div>
-    <div class="set-sec"><h3>同步、推播與安裝</h3>
+    <div class="set-sec"><h3>資料與同步</h3>
       <div class="set-actions">
-        <button type="button" class="set-act" data-setgo="tools"><span><b>備份、雲端同步與推播</b><br><small>匯出備份檔、同步碼、Telegram 與瀏覽器推播（前往看盤工具）</small></span><span aria-hidden="true">›</span></button>
+        <button type="button" class="set-act" data-setgo="tools/sync"><span><b>資料備份與雲端同步</b><br><small>匯出／匯入備份檔（自選、資產帳本、設定）、同步碼；完成後可按「‹ 回到」返回原頁</small></span><span aria-hidden="true">›</span></button>
+      </div>
+    </div>
+    <div class="set-sec"><h3>通知</h3>
+      <div class="set-actions">
+        <button type="button" class="set-act" data-setgo="tools/sync"><span><b>Telegram 與瀏覽器推播</b><br><small>收盤提醒、盤中警示要推到哪裡</small></span><span aria-hidden="true">›</span></button>
+        <button type="button" class="set-act" data-setgo="tools/alert"><span><b>價格與指標提醒</b><br><small>設定個股到價、指標條件提醒</small></span><span aria-hidden="true">›</span></button>
+      </div>
+    </div>
+    <div class="set-sec"><h3>安裝</h3>
+      <div class="set-actions">
         <a class="set-act" href="watch.html" target="_blank" rel="noopener"><span><b>獨立看盤終端</b><br><small>在新分頁開啟獨立 PWA 看盤介面</small></span><span aria-hidden="true">↗</span></a>
       </div>
       <details class="set-pwa"><summary>加入主畫面（安裝為 App）</summary><p>iPhone／iPad：以 Safari 分享按鈕選擇「加入主畫面」。Android：Chrome 右上角選單選擇「安裝應用程式」。從主畫面開啟可全螢幕顯示，亦支援瀏覽器推播通知。</p></details>
@@ -5518,7 +5579,7 @@ $("#settingsDialog").addEventListener("click", e => {
   else if (t) { applyThemeState(t.dataset.spt); renderSettings(`[data-spt="${CSS.escape(t.dataset.spt)}"]`); }
   else if (f) { applyFontState(f.dataset.spf); renderSettings(`[data-spf="${CSS.escape(f.dataset.spf)}"]`); }
   else if (b) { applyBig(b.dataset.spb === "1"); renderSettings(`[data-spb="${CSS.escape(b.dataset.spb)}"]`); }
-  else if (go) { dlg.close(); openWatchTab(go.dataset.setgo); }
+  else if (go) { dlg.close(); markReturn(true); openWatchTab(go.dataset.setgo); }
   else if (e.target.closest('[data-sp="x"]')) dlg.close();
 });
 // Safari 尚不支援 <dialog closedby="any"> 時的輕點背景關閉備援（必須按下與放開都在對話框外，避免選字拖曳誤關）
