@@ -18,6 +18,10 @@ test("B-14：390 手機的 AI 助手鈕貼邊縮小，不蓋到自選與大盤�
     // 點擊範圍：外觀 24px 窄條＋::before 往左撐，合計 ≥ 44px，而且不蓋到數值（Antigravity #461 審查 P2）
     const fab = await p.evaluate(() => { const r = $("#chatFab").getBoundingClientRect(), a = getComputedStyle($("#chatFab"), "::before"); return { left: r.left + parseFloat(a.left), width: r.width - parseFloat(a.left) }; });
     assert.ok(fab.width >= 44, `AI 助手鈕點擊寬度 ${fab.width} 要 ≥ 44`);
+    // 窄條裡的圖示要看得到（後面 .chat-fab 的 padding 會把內容寬壓成 0；Antigravity 驗證 #461 P1）
+    const ico = await p.evaluate(() => { const r = $("#chatFab svg").getBoundingClientRect(), b = $("#chatFab").getBoundingClientRect(); return { w: r.width, h: r.height, l: r.left - b.left, r: b.right - r.right }; });
+    assert.ok(ico.w >= 16 && ico.h >= 16, `AI 助手鈕圖示 ${ico.w}×${ico.h} 要看得到`);
+    assert.ok(ico.l >= 0 && ico.r >= 0, "圖示在窄條裡面");
     assert.ok(right + fx <= fab.left, `${route} 數值右緣 ${right + fx} 不可伸到 AI 助手鈕點擊範圍（${fab.left}）底下`);
     assert.ok(await noHOverflow(p), `${route} 不可橫向溢位`);
     await ctx.close(); assert.deepEqual(errs, []);
@@ -101,12 +105,15 @@ test("B-12：存股「我的庫存股息」與資產「股利現金流」互相�
   await p.waitForFunction(() => CUR_ZONE === "asset" && CUR_SUB === "dividend", null, { timeout: 10000 });
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "hold" && W.lg?.view === "div", null, { timeout: 10000 });
+  // 反方向：股利現金流（新訪客、還沒建帳本的空卡片也要有）按鈕列有「我的庫存股息（存股規劃）」（沿用 data-gosav 開存股；Antigravity 驗證 #461 P2）
+  await f.waitForSelector('#lx [data-gosav="hold"]', { timeout: 10000 });
+  assert.match(await f.textContent('#lx [data-gosav="hold"]'), /我的庫存股息（存股規劃）›/);
   // 外層只接受資產區路由
   await sf.evaluate(() => parent.postMessage({ type: "savings-nav", route: "research/earnings" }, location.origin));
   await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => CUR_ZONE), "asset");
   await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
-  // 反方向：股利現金流的按鈕列有「我的庫存股息（存股規劃）」（沿用 data-gosav 開存股）
+  // 有持股時的股利頁（pf-divcal）也一樣
   const src = await import("node:fs").then(fs => fs.readFileSync(new URL("../../learner/pf-divcal.js", import.meta.url), "utf8"));
   assert.match(src, /data-gosav="hold"[^>]*>我的庫存股息（存股規劃）›/);
 });

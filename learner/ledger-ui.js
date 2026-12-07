@@ -425,7 +425,7 @@ function renderLedger() {
     const leg = lgLegacyOpen();
     if (((hasTx || hasSnap) && W.hsrcLegacy) || leg.open.length || leg.skipped.length) return renderDiv(null, { ...leg, hasTx: hasTx || hasSnap });
     if (typeof IA_B !== "undefined" && IA_B && !S0 && !hasSnap && !hasOpenConf && !hasHalted) {
-      $("#lx").innerHTML = lgViewSeg() + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">目前沒有持股。到「交易紀錄」新增買進、匯入庫存快照，或在「持股損益」加入庫存後，這裡會預估未來 12 個月的台股現金股利與二代健保補充保費。</p><div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax">試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button><button type="button" class="btn sm" data-lg="view" data-v="tx">到交易紀錄建立帳本</button></div></section>`;
+      $("#lx").innerHTML = lgViewSeg() + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">目前沒有持股。到「交易紀錄」新增買進、匯入庫存快照，或在「持股損益」加入庫存後，這裡會預估未來 12 個月的台股現金股利與二代健保補充保費。</p><div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax">試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-gosav="hold">我的庫存股息（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button><button type="button" class="btn sm" data-lg="view" data-v="tx">到交易紀錄建立帳本</button></div></section>`;
       return;
     }
   }
