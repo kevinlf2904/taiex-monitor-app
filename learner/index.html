@@ -1047,10 +1047,10 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
     <div class="quiz" id="quiz"></div>
   </section>
 </main>
-<button class="chat-fab" id="chatFab" aria-expanded="false" aria-controls="chatPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg><span>問問題</span></button>
-<section class="chat-panel panel" id="chatPanel" role="dialog" aria-label="問助教" hidden>
+<button class="chat-fab" id="chatFab" aria-expanded="false" aria-controls="chatPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg><span>AI 助手</span></button>
+<section class="chat-panel panel" id="chatPanel" role="dialog" aria-label="AI 助手" hidden>
   <header class="chat-head">
-    <div><strong>問助教</strong><span class="note" id="chatCtxNote">會參考你目前看的畫面</span></div>
+    <div><strong>AI 助手</strong><span class="note" id="chatCtxNote">會參考你目前看的畫面</span></div>
     <div class="row"><button class="btn sm" id="chatClear" type="button">清除對話</button><button class="icon-btn" id="chatClose" type="button" aria-label="關閉對話框">✕</button></div>
   </header>
   <div class="chat-log" id="chatLog" aria-live="polite"></div>
@@ -4951,7 +4951,7 @@ function chatContext() {
     let txt = ""; try { const d = $("#savingsFrame").contentDocument; txt = [d.getElementById("ledger-lead"), d.getElementById("kpis"), d.getElementById("ledger"), d.getElementById("verdict")].filter(Boolean).map(x => x.innerText.replace(/\s+/g, " ")).join("\n"); } catch {}
     out.push("使用者正在用「存股與槓桿模擬器」比較定期定額、核心衛星、借錢槓桿三種長期投資做法。年化報酬是使用者自己填的假設，不是預測；回答時說明複利、成本、追繳風險等觀念，不要推薦特定標的。", txt ? `畫面摘要：${txt.slice(0, 1800)}` : "");
   } else if (t === "watch" || t === "market" || t === "research" || t === "asset") {
-    let txt = ""; try { const w = $("#watchFrame").contentWindow, d = w.document; txt = [d.getElementById("secQuote"), w.W?.dtab === "tech" ? d.getElementById("secAna") : w.W?.dtab === "chips" ? d.getElementById("secChips") : w.W?.dtab === "fund" ? d.getElementById("secFund") : null].filter(x => x && x.offsetParent).map(x => x.innerText.replace(/\s+/g, " ").slice(0, 1500)).join("\n"); } catch {}
+    let txt = ""; try { const w = $("#watchFrame").contentWindow, d = w.document; txt = [d.getElementById("secQuote"), w.W?.dtab === "tech" ? d.getElementById("secAna") : w.W?.dtab === "chips" ? d.getElementById("secChips") : w.W?.dtab === "fin" ? d.getElementById("secFund") : null].filter(x => x && x.offsetParent).map(x => x.innerText.replace(/\s+/g, " ").slice(0, 1500)).join("\n"); } catch {}
     out.push(`使用者正在「${TAB_NAMES[t] || t}」區塊瀏覽行情、研究或資產資訊。回答時用客觀數據與技術分析觀念解釋畫面，不要給買賣建議。`, txt ? `畫面摘要：${txt}` : "");
   } else if (t === "challenge") {
     out.push("使用者正在做判讀挑戰（看圖猜之後漲跌）。不要直接說出答案，請引導他從趨勢、均線、指標、量能去判斷。", `畫面：${strip($("#view-challenge")).slice(0, 900)}`);
@@ -4978,6 +4978,11 @@ function chatSuggestions() {
   if (t === "draw") return ["支撐線和壓力線要連哪些點？", "趨勢線要碰幾次才算有效？"];
   if (t === "savings") return ["槓桿版為什麼會被追繳？", "IRR 和年化報酬差在哪？", "核心衛星的比例怎麼決定？"];
   if (t === "shot") return shot.D ? ["這張圖現在偏多還是偏空？為什麼？", "聰明錢的判讀怎麼看？", "模擬的範圍為什麼這麼寬？"] : ["截圖要怎麼拍才辨識得準？", "可以查哪些股票的真實數據？"];
+  // 市場／看盤／研究／資產：依所在區給建議題，不出現學堂的測驗類題目（#457 B-10）
+  if (t === "market") return ["今天大盤的漲跌重點是什麼？", "法人買賣超該怎麼解讀？", "加權指數和櫃買指數差在哪？"];
+  if (t === "watch") return ["這檔股票現在的技術面在說什麼？", "成交量放大代表什麼？", "盤中警示該怎麼看？"];
+  if (t === "research") return ["這份財報應該先看哪些數字？", "營收成長和 EPS 要怎麼一起看？", "選股條件怎麼設比較合理？"];
+  if (t === "asset") return ["我的持股集中度要注意什麼？", "報酬率和年化報酬差在哪？", "融資維持率低於多少會被追繳？"];
   return ["幫我釐清這題的觀念", "這個觀念在哪一課？"];
 }
 // 對話框標題下方顯示由誰回答：網站版問伺服器（GET /api/chat，不花額度），Claude 裡開啟則是檢視者自己的 Claude
@@ -4997,7 +5002,7 @@ const msgBy = m => m.by ? `<div class="msg-by">— ${esc(PROVIDER_NAMES[m.by.pro
 function chatRender() {
   const log = $("#chatLog");
   log.innerHTML = chat.msgs.length ? chat.msgs.map(m => `<div class="msg ${m.role === "user" ? "user" : "bot"}${m.err ? " err" : ""}">${m.role === "user" ? `<p>${esc(m.content)}</p>` : mdToHtml(m.content) + msgBy(m)}</div>`).join("")
-    : `<div class="chat-empty"><strong>有什麼想問的嗎？</strong><span>助教會參考你現在看的畫面回答：課程內容、指標讀數、截圖或個股的判讀、模擬結果都可以問。</span></div>`;
+    : `<div class="chat-empty"><strong>有什麼想問的嗎？</strong><span>AI 助手會參考你現在看的畫面回答：課程內容、指標讀數、截圖或個股的判讀、模擬結果都可以問。</span></div>`;
   if (chat.busy) log.insertAdjacentHTML("beforeend", `<div class="msg bot wait" id="chatPending">思考中…</div>`);
   $("#chatSugg").innerHTML = chat.busy || !aiMode ? "" : chatSuggestions().map(q => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("");
   $("#chatCtxNote").textContent = `${chatWho()}・會參考你目前看的「${TAB_NAMES[curTab()]}」畫面`;
