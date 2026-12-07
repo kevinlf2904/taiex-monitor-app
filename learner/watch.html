@@ -6943,13 +6943,35 @@ if (EMBED) {
       IA_BOOT_ROUTE = false; gsDrop();
       setTimeout(kick, 0);
       const nm = IA_B && e.data.mode === "intel" ? "market" : e.data.mode;
-      if (e.data.route && applyRoute(e.data.route)) return;
+      const st = e.data.stock && typeof e.data.stock === "object" ? e.data.stock : null;
+      const sc = st && typeof st.code === "string" ? (st.code.toUpperCase() === "加權" ? "T00" : st.code.toUpperCase()) : "";
+      const hasStock = !!(sc && okCode(sc));
+      const restoreStock = () => {
+        if (!hasStock) return;
+        const dt = typeof st.dtab === "string" && ["trend", "tech", "ovw", "chips", "fin", "news"].includes(st.dtab) ? st.dtab : null;
+        const ds = typeof st.dsub === "string" ? st.dsub : null;
+        if (W.sel === sc && $("#main").classList.contains("show-detail")) {
+          if (dt && ds && DSUB[dt] && dSubs(dt).some(x => x[0] === ds) && dSub(dt) !== ds) { W.dsub = { ...W.dsub, [dt]: ds }; store.set("watch:dsub", W.dsub); setDtab(dt, false); }
+          else if (dt && dt !== W.dtab) setDtab(dt, false);
+          else postHeight();
+          return;
+        }
+        const prevNav = W.navList;
+        if (dt) { W.dtab = dt; store.set("watch:dtab", dt); }
+        select(sc, "replace");
+        if (prevNav) W.navList = prevNav;
+        if (dt && ds && DSUB[dt] && dSubs(dt).some(x => x[0] === ds) && dSub(dt) !== ds) { W.dsub = { ...W.dsub, [dt]: ds }; store.set("watch:dsub", W.dsub); setDtab(dt, false); }
+      };
+      // 從學堂 AI 診斷返回原個股（#457 D-02）：若仍在原分區且該個股抽屜本就開啟，原地還原避免 applyRoute → showList(false) 重設上下文
+      if (hasStock && MODE === nm && W.sel === sc && $("#main").classList.contains("show-detail")) { restoreStock(); return; }
+      if (e.data.route && applyRoute(e.data.route)) { restoreStock(); return; }
       if (MODE !== nm) { MODE = nm; modeUi(); if (!inMode(W.lt)) setLt(ltStart()); else { renderDJump(); postTabs(); postIaAt(); } }
+      restoreStock();
     }
     else if (e.data.type === "watch-route" && e.data.route) { IA_BOOT_ROUTE = false; gsDrop(); applyRoute(e.data.route); }
     else if (e.data.type === "watch-select" && e.data.code) { IA_BOOT_ROUTE = false; gsDrop(); select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace"); }
   });
-  $("#learnLink").addEventListener("click", e => { e.preventDefault(); post({ type: "open-shot", code: W.sel === "T00" ? "加權" : W.sel }); });
+  $("#learnLink").addEventListener("click", e => { e.preventDefault(); post({ type: "open-shot", code: W.sel === "T00" ? "加權" : W.sel, sel: W.sel, dtab: W.dtab, dsub: DSUB[W.dtab] ? dSub() : null }); });
 }
 
 /* ---------- 分享情報圖卡的內容（sharecard.js 畫圖） ---------- */
