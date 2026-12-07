@@ -7,13 +7,14 @@ import { chromium, serve, open, watchFrame, noHOverflow } from "./_harness.mjs";
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
 
-test("B-14：390 手機四主區維持滿版不偏左，AI 助手純浮動貼邊且往下捲淡出；桌機不變", async () => {
+test("B-14（#466）：390 手機五主區維持滿版不偏左，AI 助手停靠底欄最右側不遮擋行情數字且熱區 ≥ 44×44px；桌機不變", async () => {
   for (const route of ["market/today", "market/tw", "watch/list", "research/supply", "asset/overview"]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width: 390, touch: true });
     const f = await watchFrame(p);
     await f.waitForSelector(".w-main .w-list", { timeout: 10000 }); await p.waitForTimeout(500);
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("fab-dock")), true);
-    // 滿版布局：不對 .w-main 加右側 32px 留白，主內容區左右對稱佔滿 390px
+
+    // 1. 滿版布局：不對 .w-main 加右側 32px 留白，主內容區左右對稱佔滿 390px
     const layout = await f.evaluate(() => {
       const m = document.querySelector(".w-main"), wl = document.querySelector(".w-list");
       const cs = getComputedStyle(m), wr = wl.getBoundingClientRect();
@@ -24,29 +25,87 @@ test("B-14：390 手機四主區維持滿版不偏左，AI 助手純浮動貼邊
     assert.equal(layout.left, 0, `${route} .w-list 左緣應貼齊 0`);
     assert.equal(layout.right, layout.vw, `${route} .w-list 右緣應佔滿視窗寬 ${layout.vw}`);
     assert.ok(layout.sw <= layout.vw, `${route} iframe 不可橫向溢位（${layout.sw} > ${layout.vw}）`);
-    // AI 助手純浮動貼右緣：外觀 24px 窄條＋::before 往左撐合計 ≥ 44px，圖示清楚可見
-    const fab = await p.evaluate(() => {
-      const el = $("#chatFab"), r = el.getBoundingClientRect(), cs = getComputedStyle(el), a = getComputedStyle(el, "::before");
-      return { pos: cs.position, rightGap: Math.round(innerWidth - r.right), visualW: Math.round(r.width), hitW: r.width - parseFloat(a.left) };
+
+    // 2. AI 助手停靠於底欄最右側：≥ 44×44px 熱區、無外溢透明 ::before、圖示與文字可見、與 .tabs 及 #toTop 不重疊
+    const chrome = await p.evaluate(() => {
+      const fab = $("#chatFab"), fr = fab.getBoundingClientRect(), fcs = getComputedStyle(fab);
+      const before = getComputedStyle(fab, "::before");
+      const svg = $("#chatFab svg").getBoundingClientRect(), lbl = $("#chatFab span").getBoundingClientRect();
+      const tabs = $(".tabs").getBoundingClientRect();
+      const tabRects = [...document.querySelectorAll(".tabs [role=tab]")].map(b => b.getBoundingClientRect());
+      const topBtn = $("#toTop");
+      const wasHidden = topBtn.hidden;
+      topBtn.hidden = false;
+      const toTopR = topBtn.getBoundingClientRect();
+      topBtn.hidden = wasHidden;
+      return {
+        pos: fcs.position,
+        rightGap: Math.round(innerWidth - fr.right),
+        bottomGap: Math.round(innerHeight - fr.bottom),
+        fabW: Math.round(fr.width), fabH: Math.round(fr.height),
+        fabTop: Math.round(fr.top), fabLeft: Math.round(fr.left),
+        beforeContent: before.content,
+        svgW: svg.width, svgH: svg.height, svgIn: svg.left >= fr.left && svg.right <= fr.right,
+        lblW: lbl.width, lblH: lbl.height, lblIn: lbl.left >= fr.left && lbl.right <= fr.right,
+        tabsRight: Math.round(tabs.right), tabsTop: Math.round(tabs.top),
+        minTabW: Math.min(...tabRects.map(r => r.width)), minTabH: Math.min(...tabRects.map(r => r.height)),
+        toTopBottom: Math.round(toTopR.bottom),
+      };
     });
-    assert.equal(fab.pos, "fixed", `${route} AI 助手鈕應維持 fixed 浮動定位`);
-    assert.equal(fab.rightGap, 0, `${route} AI 助手鈕應貼齊右緣`);
-    assert.equal(fab.visualW, 24, `${route} AI 助手鈕外觀寬度應為 24px 窄條`);
-    assert.ok(fab.hitW >= 44, `AI 助手鈕點擊寬度 ${fab.hitW} 要 ≥ 44`);
-    // 窄條裡的圖示要看得到（後面 .chat-fab 的 padding 會把內容寬壓成 0；Antigravity 驗證 #461 P1）
-    const ico = await p.evaluate(() => { const r = $("#chatFab svg").getBoundingClientRect(), b = $("#chatFab").getBoundingClientRect(); return { w: r.width, h: r.height, l: r.left - b.left, r: b.right - r.right }; });
-    assert.ok(ico.w >= 16 && ico.h >= 16, `AI 助手鈕圖示 ${ico.w}×${ico.h} 要看得到`);
-    assert.ok(ico.l >= 0 && ico.r >= 0, "圖示在窄條裡面");
-    // 沿用 fab-quiet 淡出機制：加上 fab-quiet 後（待 0.2s transition）透明且不可點，不干擾捲動瀏覽
-    await p.evaluate(() => document.documentElement.classList.add("fab-quiet"));
-    await p.waitForFunction(() => { const cs = getComputedStyle($("#chatFab")); return cs.opacity === "0" && cs.pointerEvents === "none"; }, null, { timeout: 2000 });
-    await p.evaluate(() => document.documentElement.classList.remove("fab-quiet"));
+    assert.equal(chrome.pos, "fixed", `${route} AI 助手應維持 fixed 定位`);
+    assert.equal(chrome.rightGap, 0, `${route} AI 助手應貼齊右緣`);
+    assert.equal(chrome.bottomGap, 0, `${route} AI 助手應停靠底部`);
+    assert.ok(chrome.fabW >= 44 && chrome.fabH >= 44, `${route} AI 助手熱區 ${chrome.fabW}×${chrome.fabH} 要 ≥ 44×44px`);
+    assert.equal(chrome.beforeContent, "none", `${route} AI 助手不可有透明 ::before 外溢點擊區遮擋內容`);
+    assert.ok(chrome.svgW >= 18 && chrome.svgH >= 18 && chrome.svgIn, `${route} AI 助手圖示應完整可見`);
+    assert.ok(chrome.lblW > 0 && chrome.lblH > 0 && chrome.lblIn, `${route} AI 助手文字應完整可見`);
+    assert.ok(chrome.tabsRight <= chrome.fabLeft + 1, `${route} .tabs（右緣 ${chrome.tabsRight}）不可與 AI 助手（左緣 ${chrome.fabLeft}）重疊`);
+    assert.ok(Math.abs(chrome.tabsTop - chrome.fabTop) <= 1, `${route} .tabs 與 AI 助手應等高齊平`);
+    assert.ok(chrome.minTabW >= 43.5 && chrome.minTabH >= 43.5, `${route} 五區底欄按鈕須 ≥ 44×44px（實測 ${chrome.minTabW}×${chrome.minTabH}）`);
+    assert.ok(chrome.toTopBottom < chrome.fabTop, `${route} #toTop（底緣 ${chrome.toTopBottom}）不可遮擋 AI 助手（頂緣 ${chrome.fabTop}）`);
+
+    // 3. 重要行情數字不得被 AI 助手遮擋，且點擊最右側可見數字不會觸發 AI 助手
+    const frameBox = await p.evaluate(() => { const r = $("#watchFrame").getBoundingClientRect(); return { left: r.left, top: r.top }; });
+    const rightMostPt = await f.evaluate(([fx, fy, barTop]) => {
+      const sels = [...document.querySelectorAll("#wl li b, #wl li .num, #wl li .pc, #lx b, #lx .num, #lx td, #lx .pc, .w-list b, .w-list .num")];
+      let best = null;
+      for (const el of sels) {
+        const txt = (el.textContent || "").trim();
+        if (!txt || !/\d/.test(txt)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        const vx = fx + r.left + r.width / 2, vy = fy + r.top + r.height / 2;
+        if (vy < 60 || vy > barTop - 4 || vx < 0 || vx > 390) continue;
+        if (!best || (fx + r.right) > best.right) best = { x: vx, y: vy, right: fx + r.right, text: txt };
+      }
+      return best;
+    }, [frameBox.left, frameBox.top, chrome.fabTop]);
+    if (rightMostPt) {
+      const hitTag = await p.evaluate(({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        return el ? (el.closest("#chatFab") ? "CHAT_FAB" : el.id || el.tagName) : "NONE";
+      }, rightMostPt);
+      assert.notEqual(hitTag, "CHAT_FAB", `${route} 最右側數字「${rightMostPt.text}」座標 (${Math.round(rightMostPt.x)},${Math.round(rightMostPt.y)}) 不可被 AI 助手攔截`);
+      await p.mouse.click(rightMostPt.x, rightMostPt.y);
+      await p.waitForTimeout(150);
+      assert.equal(await p.evaluate(() => $("#chatPanel").hidden), true, `${route} 點擊最右側行情數字「${rightMostPt.text}」不應開啟 AI 助手`);
+    }
+
+    // 4. AI 助手本身可正常開啟與關閉
+    await p.click("#chatFab");
+    await p.waitForFunction(() => !$("#chatPanel").hidden && $("#chatFab").getAttribute("aria-expanded") === "true", null, { timeout: 5000 });
+    await p.click("#chatClose");
+    await p.waitForFunction(() => $("#chatPanel").hidden && $("#chatFab").getAttribute("aria-expanded") === "false", null, { timeout: 5000 });
+
     assert.ok(await noHOverflow(p), `${route} 不可橫向溢位`);
     await ctx.close(); assert.deepEqual(errs, []);
   }
+
+  // 1280 桌機確認無回歸：仍為右下角浮動膠囊
   const { ctx, p, errs } = await open(B, S.url, "index.html#watch/list", { width: 1280 });
   const f = await watchFrame(p);
-  assert.ok(await p.evaluate(() => $("#chatFab").getBoundingClientRect().width) > 40, "桌機維持原本大小");
+  const deskFab = await p.evaluate(() => { const r = $("#chatFab").getBoundingClientRect(); return { w: r.width, h: r.height, rightGap: Math.round(innerWidth - r.right), bottomGap: Math.round(innerHeight - r.bottom) }; });
+  assert.ok(deskFab.w > 70 && deskFab.rightGap >= 16 && deskFab.bottomGap >= 16, `1280 桌機 AI 助手應維持右下角浮動膠囊（實測 ${JSON.stringify(deskFab)}）`);
   assert.ok(await noHOverflow(p), "1280 桌機不可橫向溢位");
   assert.ok(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "1280 iframe 不可橫向溢位");
   await ctx.close(); assert.deepEqual(errs, []);

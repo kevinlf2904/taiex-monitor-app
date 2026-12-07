@@ -74,9 +74,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
    手機標題列不固定，捲下去時按鈕跟著捲走；平板與桌面標題列固定在頂端。 */
 #navBackFab { flex: none; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 @media (max-width: 640px) { .top-inner.navback-on .brand .bl-t { display: none; } }
-/* 手機上往下捲時浮動按鈕（回到最上面、問問題）先淡出，不蓋住正在看的報價、圖表；停下來或往上捲就回來 */
+/* 手機上往下捲時浮動「回到最上面」先淡出，不蓋住正在看的報價、圖表；停下來或往上捲就回來 */
 :is(#toTop, .chat-fab) { transition: opacity .2s, transform .2s; }
-@media (max-width: 640px) { html.fab-quiet :is(#toTop, .chat-fab) { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
+@media (max-width: 640px) { html.fab-quiet #toTop { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
 .tabs { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px; overflow-x: auto; max-width: 100%; }
 .tabs button {
   position: relative; border: 0; background: transparent; padding: 5px 11px; border-radius: 3px; cursor: pointer;
@@ -85,8 +85,8 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .tabs button:focus-visible, .subnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tabs svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 640px) {
-  /* 手機：五區主選單固定於畫面底部，單指可達 */
-  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); justify-content: space-around; max-width: none; overflow: visible; }
+  /* 手機：五區主選單固定於底部左側，右側預留 58px 給 AI 助手專屬停靠格，完全不進入內容視窗、不遮擋滿版行情數字（#466） */
+  .tabs { position: fixed; left: 0; right: 58px; bottom: 0; z-index: 20; box-sizing: border-box; height: calc(57px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); justify-content: space-around; max-width: none; overflow: visible; }
   .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; min-height: 48px; font-size: 11px; flex: 1; border-radius: 4px; }
   .tabs svg { display: block; }
   .tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
@@ -101,14 +101,23 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .top-inner { flex-wrap: nowrap; }
   #progChip .pt { display: none; }
   #progChip .prog-bar { width: 36px; }
-  /* 問問題改成圓形圖示按鈕，少擋一點內容 */
-  .chat-fab { width: 52px; height: 52px; padding: 0; justify-content: center; }
-  .chat-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .chat-fab svg { width: 24px; height: 24px; }
-  /* 看盤 iframe（市場、看盤、研究、資產）顯示時：AI 助手縮成貼右緣 24px 的純浮動窄條，不推擠主內容版面，並沿用 fab-quiet 往下捲動淡出（#457 B-14） */
-  html.fab-dock .chat-fab { right: 0; box-sizing: border-box; width: 24px; height: 52px; padding: 0; border-radius: 12px 0 0 12px; } /* padding 要明寫 0：後面 .chat-fab 的 10px 14px 會把 24px 窄條的內容寬壓成 0、圖示消失（Antigravity 驗證 #461 P1） */
-  html.fab-dock .chat-fab svg { flex: none; width: 18px; height: 18px; }
-  html.fab-dock .chat-fab::before { content: ""; position: absolute; top: -4px; bottom: -4px; right: 0; left: -20px; } /* 外觀 24px 窄條，點擊範圍往左撐 20px、合計 44px，純浮動不縮窄主內容（Antigravity #461 審查 P2） */
+  /* 手機 AI 助手固定停靠於底部列最右側（58×57px 熱區，與 .tabs 等高齊平、零透明外溢區、全 7 種風格不覆蓋行情數字；#466） */
+  :root #chatFab.chat-fab.chat-fab {
+    position: fixed; right: 0; bottom: 0; z-index: 21;
+    box-sizing: border-box; width: 58px; height: calc(57px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px)); margin: 0;
+    border: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 0;
+    box-shadow: none; opacity: 1;
+    background: color-mix(in srgb, var(--surface-2) 96%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  :root #chatFab.chat-fab.chat-fab[aria-expanded="true"] { display: none; }
+  :root #chatFab.chat-fab.chat-fab::before { content: none; }
+  :root #chatFab.chat-fab.chat-fab svg { flex: none; width: 22px; height: 22px; }
+  :root #chatFab.chat-fab.chat-fab span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 11px; font-weight: 500; line-height: 1.1; white-space: nowrap; }
+  :root #chatFab.chat-fab.chat-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 /* 五區一致的二級導覽列（平板與桌面黏在頂部列下方，手機黏於視窗頂端） */
 .subnav {
@@ -361,7 +370,7 @@ details.verdict summary { cursor: pointer; list-style-position: outside; }
 /* 回到最上面：往下捲超過大半個畫面才出現，疊在「問問題」上方 */
 #toTop { position: fixed; right: 20px; bottom: 84px; z-index: 30; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: opacity .2s, transform .2s; }
 #toTop[hidden] { display: grid; opacity: 0; transform: translateY(8px); pointer-events: none; } #toTop svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 640px) { #toTop { right: 20px; bottom: calc(136px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 640px) { #toTop { right: 14px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
 @media (min-width: 641px) { .chat-fab { padding: 10px 16px; font-size: 14px; } }
 .chat-panel { position: fixed; right: 20px; bottom: 20px; z-index: 31; width: min(420px, calc(100vw - 32px)); height: min(620px, calc(100vh - 100px)); display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.22); overflow: hidden; }
 .chat-panel[hidden] { display: none; }
@@ -386,7 +395,6 @@ details.verdict summary { cursor: pointer; list-style-position: outside; }
 .chat-form textarea { flex: 1; resize: none; max-height: 120px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-3); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.4; }
 .chat-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 @media (max-width: 640px) {
-  .chat-fab { right: 14px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); padding: 10px 14px; font-size: 14px; }
   .chat-panel { right: 0; left: 0; bottom: 0; top: 0; width: auto; height: auto; border-radius: 0; border: 0; z-index: 40; }
 }
 @media print { .chat-fab, .chat-panel { display: none !important; } }
