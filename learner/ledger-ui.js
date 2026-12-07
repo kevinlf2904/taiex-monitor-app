@@ -103,7 +103,7 @@ function lgReconWrite(nextRecon, opts = {}) {
   if (!vr.ok) return { ok: false, code: vr.code, errors: [vr.error || vr.code] };
   const pr = KLRecon.pruneStore(nextRecon, KLRecon.MAX_BYTES);
   if (!pr.ok) {
-    const msg = `對帳核心資料超過 ${Math.round(pr.maxBytes / 1024)}KB 上限（目前 ${Math.round(pr.bytes / 1024)}KB），本次未覆蓋寫入；請先結案待對帳項目或到「工具 → 備份同步」匯出 JSON 備份`;
+    const msg = `對帳核心資料超過 ${Math.round(pr.maxBytes / 1024)}KB 上限（目前 ${Math.round(pr.bytes / 1024)}KB），本次未覆蓋寫入；請先結案待對帳項目或到「盯盤工具 → 備份同步」匯出 JSON 備份`;
     return { ok: false, code: pr.code, bytes: pr.bytes, maxBytes: pr.maxBytes, errors: [msg] };
   }
   let wrote = false;
@@ -756,7 +756,7 @@ document.addEventListener("click", async e => {
   if (a === "mgclose") { L.mgForm = null; renderList(); return; }
   if (a === "mgedit") { const A = mgLoad().accounts.find(x => x.id === b.dataset.id); if (A) L.mgForm = { id: A.id, v: A }; renderList(); return; }
   if (a === "mgdel") { const S2 = mgLoad(), A = S2.accounts.find(x => x.id === b.dataset.id); if (A && confirm(`刪除「${A.name || "帳戶"}」的融資資料？（只刪這個試算，不影響券商）`)) { const r = mgSave({ ...S2, accounts: S2.accounts.filter(x => x.id !== A.id) }); L.msg = r.ok ? "已刪除。" : "刪除失敗：資料檢查沒有通過。"; } renderList(); return; }
-  if (a === "csv") { const S = lgLoad(); if (!S) return; if (!S.transactions.length) { L.msg = "還沒有交易，沒有東西可以匯出。"; renderList(); return; } const url = URL.createObjectURL(new Blob([KLLedger.toCSV(S.transactions)], { type: "text/csv;charset=utf-8" })), el = document.createElement("a"); el.href = url; el.download = `交易紀錄-${lgToday()}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); L.msg = `已匯出 ${S.transactions.length} 筆交易（CSV）。完整備份（可以匯回）請用「工具 → 備份同步 → 匯出備份檔」。`; renderList(); return; }
+  if (a === "csv") { const S = lgLoad(); if (!S) return; if (!S.transactions.length) { L.msg = "還沒有交易，沒有東西可以匯出。"; renderList(); return; } const url = URL.createObjectURL(new Blob([KLLedger.toCSV(S.transactions)], { type: "text/csv;charset=utf-8" })), el = document.createElement("a"); el.href = url; el.download = `交易紀錄-${lgToday()}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); L.msg = `已匯出 ${S.transactions.length} 筆交易（CSV）。完整備份（可以匯回）請用「盯盤工具 → 備份同步 → 匯出備份檔」。`; renderList(); return; }
   if (a === "pos") { L.open = L.open === b.dataset.c ? null : b.dataset.c; renderList(); return; }
   if (a === "edit") { const t = lgLoad()?.transactions.find(x => x.id === b.dataset.id); if (t) L.form = { id: t.id, orig: t, type: t.type, v: { ...t } }; renderList(); return; }
   if (a === "tag-init") {

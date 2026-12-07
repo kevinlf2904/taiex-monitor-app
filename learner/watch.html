@@ -102,6 +102,8 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .l-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .l-ix { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 :root[data-embed="1"] .l-ix { display: flex; }
+/* IA-B 研究、資產區不重複顯示大盤報價列（外層頂部已有加權膠囊；#457 B-09） */
+:root[data-ia="b"]:is([data-ia-mode="research"], [data-ia-mode="asset"]) .l-ix { display: none; }
 .groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 .groups button { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); border-radius: 3px; padding: 3px 12px; font-size: 13px; cursor: pointer; }
 .groups button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); font-weight: 500; }
@@ -1175,7 +1177,7 @@ tr.on td { background: var(--surface-2); }
   <section class="w-list panel" aria-label="清單" id="listPane">
     <div class="l-head">
       <div class="l-ix" id="ix2"></div>
-      <div class="seg full ltabs" role="group" aria-label="清單" id="lTabs"><button type="button" class="gsbtn" data-gsearch aria-label="搜尋個股"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin:0" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button data-l="watch">自選</button><button data-l="hold">庫存</button><button data-l="tools">工具</button><button data-l="mkt">大盤</button><button data-l="screen">選股</button><button data-l="today">今日市場</button><button type="button" data-l="mon">盤中監控</button><button data-l="money">資金雷達</button><button data-l="earn">財報</button><button data-l="ind">供應鏈</button><button data-l="etf">ETF</button><button data-l="pod">節目</button><button data-l="cong">大戶國會</button><button data-l="rank">排行</button><button type="button" class="ltedit" data-tabcfg aria-label="編輯分頁（順序、隱藏）" title="編輯分頁">⚙ 自訂</button></div>
+      <div class="seg full ltabs" role="group" aria-label="清單" id="lTabs"><button type="button" class="gsbtn" data-gsearch aria-label="搜尋個股"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin:0" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button data-l="watch">自選</button><button data-l="hold">資產</button><button data-l="tools">盯盤工具</button><button data-l="mkt">大盤</button><button data-l="screen">選股</button><button data-l="today">今日市場</button><button type="button" data-l="mon">盤中監控</button><button data-l="money">資金籌碼</button><button data-l="earn">財報</button><button data-l="ind">供應鏈</button><button data-l="etf">ETF</button><button data-l="pod">財經節目</button><button data-l="cong">大戶國會</button><button data-l="rank">熱門排行</button><button type="button" class="ltedit" data-tabcfg aria-label="編輯分頁（順序、隱藏）" title="編輯分頁">⚙ 自訂</button></div>
       <div class="groups" id="groups"></div>
       <div class="search" id="searchBox">
         <button type="button" class="gsadd" data-gsearch-add><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜尋代號或名稱，加入自選</button>
@@ -1870,6 +1872,7 @@ document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTARE
 // 分頁自訂：順序與隱藏記在這個瀏覽器（watch:tabcfg，開了雲端同步會一起備份）；目前所在的分頁不會被藏起來
 const tabCfg = () => ({ order: [], hide: [], ...(store.get("watch:tabcfg", null) || {}) });
 function modeUi() {
+  if (IA_B) document.documentElement.dataset.iaMode = MODE || "";
   const C = tabCfg(), t = $("#lTabs"), B = [...t.querySelectorAll("[data-l]")], D = (modeUi.def ||= B.map(b => b.dataset.l)), rank = l => { const i = C.order.indexOf(l); if (i < 0 && l === "mon" && C.order.includes("today")) return C.order.indexOf("today") + 0.5; return i < 0 ? 99 + D.indexOf(l) : i; }; // 新分頁「盤中監控」：排在今日市場後面（不改寫使用者存的順序） // D：原本的順序（第一次記下來）
   B.sort((a, b) => rank(a.dataset.l) - rank(b.dataset.l)).forEach(b => t.insertBefore(b, t.querySelector("[data-tabcfg]")));
   B.forEach(b => (b.hidden = !inMode(b.dataset.l) || (C.hide.includes(b.dataset.l) && b.dataset.l !== W.lt)));
@@ -2069,7 +2072,7 @@ function placeTabs() {
 }
 placeTabs(); matchMedia("(max-width: 900px)").addEventListener("change", () => { placeTabs(); ltabsUi(true); });
 // 台股熱門、美股熱門併進「排行」分頁（清單上方切換）；大盤的台股、美股頁也各有熱門前 8 名
-const ltTab = () => (W.lt === "tw" || W.lt === "us" || W.lt === "after" ? "rank" : W.lt); // 熱門、盤後資料都在「排行」裡
+const ltTab = () => (W.lt === "tw" || W.lt === "us" || W.lt === "after" ? "rank" : W.lt); // 熱門、盤後資料都在「熱門排行」裡
 const rankHub = () => `<div class="seg" role="group" aria-label="排行種類" id="rkHub">${[["rank", "台股排行"], ["tw", "台股熱門"], ["us", "美股熱門"], ["after", "盤後資料"]].map(([k, t]) => `<button type="button" data-l="${k}" aria-pressed="${W.lt === k}">${t}</button>`).join("")}</div>`;
 $("#lTools").addEventListener("click", e => { const b = e.target.closest("#rkHub [data-l]"); if (b) setLt(b.dataset.l, true); });
 function ltabsUi(center = false) {
@@ -2259,7 +2262,7 @@ function renderList0() {
     // 報價先成功、後來一直失敗（盤中超過 15 秒沒更新）：清單照舊顯示最後的價格，但上方註明暫停更新與時間，不讓舊價格看起來像即時
     const qStale = !qErr && !W.editing && !W.off && W.err && anyOpen() && W.lastOk && Date.now() - W.lastOk > 15000 && L.some(x => x.c && W.quotes.get(x.c)?.price != null) ? `<li class="empty note err wl-stale">⚠︎ 報價暫停更新（${esc(W.err)}），價格停在 ${new Date(W.lastOk + 8 * 3600e3).toISOString().slice(11, 19)}。<button type="button" class="btn sm" data-wlretry>重試</button></li>` : "";
     $("#wl").innerHTML = qErr + qStale + (L.length ? L.map(({ h, c, q }, k) => (h ? `<li class="sec-h">${h}</li>` : W.editing ? editRow(c, k) : rowHtml(c, q))).join("")
-      : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從${IA_B ? "「熱門排行」" : "「台股熱門」「美股熱門」「排行」"}按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
+      : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「熱門排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
     note = `${curList().length} 檔・${anyOpen() ? "盤中每秒自動更新" : "收盤後每 5 分鐘確認一次"}`;
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
@@ -2281,7 +2284,7 @@ function renderList0() {
     if (HOLD_TOOL.has(W.holdView)) { $("#wl").innerHTML = ""; const r = toolsBody(W.holdView); $("#lx").innerHTML = r.h; holdToolNote = r.note; }
     else if (W.holdView === "ana") renderHoldAna(); else if (W.holdView === "risk") renderHoldRisk(); else if (W.holdView === "macro") lazyRun("earn", () => renderHoldMacro()); else if (W.holdView === "tx") lazyRun("ledger", () => renderLedger()); else renderHold();
     // 交易紀錄頁的說明：依實際會不會同步分開寫（和 tools.js 的 syncBoot 同一套條件：有同步碼、沒關自動同步、雲端服務可用），不斷言一定已經同步
-    const bkPath = IA_B ? "「看盤 → 盯盤工具 → 備份與推播」" : "「工具 → 備份同步」";
+    const bkPath = IA_B ? "「看盤 → 盯盤工具 → 備份與推播」" : "「盯盤工具 → 備份同步」";
     note = W.holdView === "tx" ? (() => { let S = {}; try { S = JSON.parse(localStorage.getItem("kline-sync") || "{}") || {}; } catch {}
       const pre = "投資組合的資料（交易紀錄、融資帳戶）", bk = `換手機或清除瀏覽資料前，請到${bkPath}匯出備份檔`;
       if (!S.id) return `${pre}只存在這個瀏覽器；這台裝置沒有開雲端同步，不會上傳。${bk}，或開啟雲端同步。`;
@@ -2515,7 +2518,7 @@ function holdSrcBar() {
   return has && W.hsrcLegacy ? `<span class="note hsrc">目前看的是<b>舊庫存</b>（不是${hasTx ? "交易紀錄" : "交易帳本"}）</span><button type="button" class="btn sm" data-hsrc="ledger">改看${hasTx ? "交易紀錄" : "交易帳本"}</button>` : "";
 }
 // 交易紀錄模式下要改持股：提示到交易紀錄，不改舊庫存
-const holdLgBlock = () => { if (!W.holdLg) return false; toast("持股來自交易紀錄：請到「庫存 → 交易紀錄」新增買賣或匯入快照（舊庫存不會被改動）", 3500); return true; };
+const holdLgBlock = () => { if (!W.holdLg) return false; toast("持股來自交易紀錄：請到「資產 → 交易紀錄」新增買賣或匯入快照（舊庫存不會被改動）", 3500); return true; };
 function holdRows(m) {
   return Object.entries(W.hold).filter(([c, h]) => +h?.sh > 0 && +h?.cost > 0 && Number.isFinite(+h.sh) && Number.isFinite(+h.cost) && mktOf(c) === m).map(([c, h]) => { // 股數、成本要是大於 0 的數字（壞資料略過，不改動存檔）
     const q = W.quotes.get(c) || (c === W.sel ? W.detailQ : null), p = holdPnL(c, q), cost = h.sh * h.cost;
@@ -3075,7 +3078,7 @@ function renderScreen() {
     if (!W.mf.days.length && !W.mf.loading && !W.mf.err) setTimeout(() => loadMoney(10), 0);
     const L = [...(W.kdata || new Map())].map(([c, D]) => ({ c, S: stockScore(c, D) })).filter(x => x.S).sort((a, b) => (W.scoreDir === "weak" ? a.S.total - b.S.total : b.S.total - a.S.total)).slice(0, 40);
     h += `<div class="seg scrseg" role="group" aria-label="排序"><button type="button" data-sdir="strong" aria-pressed="${W.scoreDir !== "weak"}">強勢排行</button><button type="button" data-sdir="weak" aria-pressed="${W.scoreDir === "weak"}">弱勢排行</button></div>`
-      + `<p class="note gnote">規則計分（不是 AI 預測）：技術 30%、籌碼 30%、題材 20%、基本 20%，範圍是自選、庫存與熱門股。${W.cscan?.running ? `掃描中 ${W.cscan.done}/${W.cscan.total}…` : ""}${W.mf.loading ? "　籌碼與題材資料載入中…" : !W.mf.days.length ? `　籌碼、題材分數要等${IA_B ? "「市場 → 資金籌碼」" : "「資金」"}資料載入。` : ""}</p>`
+      + `<p class="note gnote">規則計分（不是 AI 預測）：技術 30%、籌碼 30%、題材 20%、基本 20%，範圍是自選、庫存與熱門股。${W.cscan?.running ? `掃描中 ${W.cscan.done}/${W.cscan.total}…` : ""}${W.mf.loading ? "　籌碼與題材資料載入中…" : !W.mf.days.length ? `　籌碼、題材分數要等${IA_B ? "「市場 → 資金籌碼」" : "「資金籌碼」"}資料載入。` : ""}</p>`
       + (L.length ? L.map((x, i) => { const q = W.quotes.get(x.c), S = x.S; return `<section class="scard scc"><button type="button" class="scrow" data-sel="${x.c}"><span class="srk${i < 3 && W.scoreDir !== "weak" ? " top" : ""}">${i + 1}</span><span class="nm">${x.c} ${esc(nameOf(x.c))}<small class="${cls(q?.chg)}">${q?.price != null ? `${fmtPx(q.price, x.c)} ${q.chgPct >= 0 ? "+" : ""}${q.chgPct}%` : ""}</small></span><b class="stot" style="color:${S.total >= 60 ? "var(--up)" : S.total <= 40 ? "var(--down)" : "var(--ink)"}">${S.total}</b></button>${scoreBars(S)}</section>`; }).join("") : `<p class="note gnote">${W.cscan?.running || !W.cscan ? "掃描中…" : "沒有可以計分的股票"}</p>`);
     $("#lx").innerHTML = h; return;
   }
@@ -3131,11 +3134,11 @@ function stockScore(c, D) {
   let chips = 50; const M = W.mf.model, st = M?.stocks.get(c);
   if (st) { const t = M.T - 1; let a = 0, v = 0; for (let k = Math.max(0, t - 4); k <= t; k++) { a += st.amt[k] || 0; v += ((st.v[k] || 0) * (st.px[k] || 0)) / 1e5; }
     const r = v ? a / v : 0; chips = Math.round(50 + 50 * Math.tanh(r * 8)); why.chips = `近 5 日法人 ${flowFmt(a)}，佔成交金額 ${(r * 100).toFixed(1)}%`; }
-  else why.chips = W.mf.days.length ? "沒有這檔的法人資料" : `到${IA_B ? "「市場 → 資金籌碼」" : "「資金」分頁"}載入後才有`;
+  else why.chips = W.mf.days.length ? "沒有這檔的法人資料" : `到${IA_B ? "「市場 → 資金籌碼」" : "「資金籌碼」分頁"}載入後才有`;
   // 題材：所屬板塊的資金象限取最好的
   let theme = 50; if (M) { const A = new Map(flowAt(M).map(x => [x.id, x])), mine = M.secs.filter(S => S.codes.includes(c)).map(S => A.get(S.id)).filter(Boolean);
     if (mine.length) { const best = mine.sort((a, b) => Q_SCORE[b.q] - Q_SCORE[a.q])[0]; theme = Q_SCORE[best.q]; why.theme = `${best.name}：${FLOW_Q[best.q][0]}${mine.length > 1 ? `（另有 ${mine.length - 1} 個板塊）` : ""}`; } else why.theme = "不在任何板塊"; }
-  else why.theme = `到${IA_B ? "「市場 → 資金籌碼」" : "「資金」分頁"}載入後才有`;
+  else why.theme = `到${IA_B ? "「市場 → 資金籌碼」" : "「資金籌碼」分頁"}載入後才有`;
   // 基本：選股清單的營收、獲利條件
   let fund = 50; const hit = id => (W.scr?.lists || []).some(L => L.id === id && L.rows.some(r => r.code === c)), got = [];
   for (const [id, w, t] of [["revYoy", 15, "月營收年增"], ["revBoth", 10, "營收雙增"], ["revCum", 10, "累計營收年增"], ["eps5", 10, "EPS > 5"], ["gm30", 8, "毛利率 > 30%"], ["om10", 7, "營益率 > 10%"], ["loss", -25, "虧損"], ["revDown", -15, "營收年減"], ["pb1", 5, "淨值比 < 1"]]) if (hit(id)) { fund += w; got.push(t); }
@@ -5825,7 +5828,7 @@ function tagsHtml(c, q, lim) {
 }
 $("#favBtn").addEventListener("click", () => { const c = W.sel; if (!c) return; if (W.groups.some(g => g.list.includes(c))) { W.groups.forEach(g => (g.list = g.list.filter(x => x !== c))); toast("已移出自選", 1500); } else addToast(c, addTo(c)); saveGroups(); renderList(); renderDetailHead(); kick(); });
 $("#holdBtn").addEventListener("click", () => { $("#holdBox").hidden = !$("#holdBox").hidden; $("#alertBox").hidden = true; if (!$("#holdBox").hidden) $("#hSh").focus(); });
-$("#hSave").addEventListener("click", () => { if (W.holdLg) { $("#hNote").textContent = "持股來自交易紀錄：請到「庫存 → 交易紀錄」新增買賣。"; return; } const sh = Math.round(+$("#hSh").value), cost = +$("#hCost").value; if (!(sh > 0 && cost > 0)) { $("#hNote").textContent = "請填股數與平均成本"; return; } const d = $("#hDate").value; for (const k of Object.keys(W.hold)) if (W.hold[k].demo) delete W.hold[k]; /* 記了真的持股就把範例清掉 */ W.hold[W.sel] = { sh, cost, ...(/^\d{4}-\d{2}-\d{2}$/.test(d) ? { d } : {}) }; store.set("watch:hold", W.hold); if (W.hdivs) delete W.hdivs[W.sel]; if (!W.groups.some(g => g.list.includes(W.sel))) { addTo(W.sel); } $("#hNote").textContent = "已儲存"; renderDetailHead(); renderList(); });
+$("#hSave").addEventListener("click", () => { if (W.holdLg) { $("#hNote").textContent = "持股來自交易紀錄：請到「資產 → 交易紀錄」新增買賣。"; return; } const sh = Math.round(+$("#hSh").value), cost = +$("#hCost").value; if (!(sh > 0 && cost > 0)) { $("#hNote").textContent = "請填股數與平均成本"; return; } const d = $("#hDate").value; for (const k of Object.keys(W.hold)) if (W.hold[k].demo) delete W.hold[k]; /* 記了真的持股就把範例清掉 */ W.hold[W.sel] = { sh, cost, ...(/^\d{4}-\d{2}-\d{2}$/.test(d) ? { d } : {}) }; store.set("watch:hold", W.hold); if (W.hdivs) delete W.hdivs[W.sel]; if (!W.groups.some(g => g.list.includes(W.sel))) { addTo(W.sel); } $("#hNote").textContent = "已儲存"; renderDetailHead(); renderList(); });
 // 範例投資組合：新訪客一鍵看庫存、損益、風險分析的樣子（標記 demo，清除時只刪範例）
 const HOLD_DEMO = { "2330": { sh: 1000, cost: 820, d: "2025-03-10" }, "0050": { sh: 3000, cost: 150, d: "2024-11-05" }, "2317": { sh: 2000, cost: 160, d: "2025-06-02" }, "2454": { sh: 200, cost: 1150, d: "2025-01-15" }, "2884": { sh: 5000, cost: 26, d: "2024-08-20" },
   AAPL: { sh: 20, cost: 190, d: "2025-02-03" }, NVDA: { sh: 30, cost: 120, d: "2025-04-08" }, VOO: { sh: 10, cost: 480, d: "2025-01-02" } };
@@ -5833,7 +5836,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-hdem
   if (b.dataset.hdemo === "load") { if (Object.keys(W.hold).length) return; for (const [c, h] of Object.entries(HOLD_DEMO)) W.hold[c] = { ...h, demo: true }; toast("已載入範例投資組合，可以切台股／美股、看風險分析", 2500); }
   else { for (const c of Object.keys(W.hold)) if (W.hold[c].demo) delete W.hold[c]; toast("已清除範例", 1500); }
   store.set("watch:hold", W.hold); renderList(); kick(); });
-$("#hClear").addEventListener("click", () => { if (W.holdLg) { $("#hNote").textContent = "持股來自交易紀錄：請到「庫存 → 交易紀錄」新增買賣。"; return; } delete W.hold[W.sel]; store.set("watch:hold", W.hold); $("#hNote").textContent = "已清除"; renderDetailHead(); renderList(); });
+$("#hClear").addEventListener("click", () => { if (W.holdLg) { $("#hNote").textContent = "持股來自交易紀錄：請到「資產 → 交易紀錄」新增買賣。"; return; } delete W.hold[W.sel]; store.set("watch:hold", W.hold); $("#hNote").textContent = "已清除"; renderDetailHead(); renderList(); });
 function renderBook() {
   const c = W.sel, q = W.detailQ || W.quotes.get(c), B = q?.bids || [], A = q?.asks || [];
   if (!B.length && !A.length) { $("#book").innerHTML = `<p class="note" style="margin:0;padding:12px">${W.off ? "需要部署到網站才有五檔。" : isFut(c) ? "台指期沒有提供五檔。" : isIdx(c) ? "指數沒有五檔。" : isUS(c) ? "美股沒有提供五檔。" : "目前沒有五檔資料（收盤後或試撮前）。"}</p>`; $("#bookNote").textContent = ""; return; }

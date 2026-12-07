@@ -115,6 +115,10 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .subnav::-webkit-scrollbar { display: none; }
+/* 還能左右滑時，邊緣淡出提示（捲軸已隱藏，避免項目在畫面外卻看不出來；#457 B-01） */
+.subnav[data-ovr] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.subnav[data-ovl] { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
+.subnav[data-ovl][data-ovr] { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .subnav button {
   position: relative; flex: none; scroll-snap-align: start; border: 0; background: none;
   color: var(--muted); font: 500 14px var(--font-body); padding: 7px 12px; min-height: 36px;
@@ -130,6 +134,10 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 }
 @media (max-width: 640px) {
   .subnav { top: 0; margin: -16px -16px 10px; padding: max(4px, env(safe-area-inset-top, 0px)) 12px 4px; }
+  .subnav button { padding-inline: 10px; }
+  /* 手機改顯示短標籤（完整名稱保留在 aria-label 與文字內容），讓 390px 一列放得下五個二級入口 */
+  .subnav button[data-short] { font-size: 0; }
+  .subnav button[data-short]::before { content: attr(data-short); font-size: 14px; }
 }
 /* 學堂「實戰練習」3 合 1 子模式切換（判讀挑戰／觀念測驗／畫線練習；採無框底色＋底線，與 minimal.css 一致） */
 .practice-nav {
@@ -597,8 +605,8 @@ footer .ver { margin-left: 8px; font-family: var(--font-mono); opacity: .7; whit
 .hero-bar .hero-x { position: static; width: 26px; height: 26px; font-size: 16px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .hero.open .hero-bar { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; }
 .hero-collapse { border: 1px solid var(--line); border-top: 0; border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; overflow: hidden; transition: max-height .25s ease, opacity .2s ease; }
-.hero:not(.open) .hero-collapse { max-height: 0; opacity: 0; border-color: transparent; pointer-events: none; }
-.hero.open .hero-collapse { max-height: 1200px; opacity: 1; }
+.hero:not(.open) .hero-collapse { max-height: 0; opacity: 0; border-color: transparent; pointer-events: none; visibility: hidden; transition: max-height .25s ease, opacity .2s ease, visibility 0s linear .25s; } /* 收合時按鈕不留在 Tab 順序、也不算可點（#457 B-09） */
+.hero.open .hero-collapse { max-height: 1200px; opacity: 1; visibility: visible; }
 .hero-collapse .hero-in { border-top-left-radius: 0; border-top-right-radius: 0; border: 0; }
 @media (max-width: 640px) {
   .hero-bar-sub { display: none; }
@@ -717,14 +725,14 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
   <!-- 五區一致的二級導覽列（市場／看盤／研究／資產共用 #zoneNav；學堂使用 #schoolNav） -->
   <nav class="subnav" id="zoneNav" role="tablist" aria-label="市場子分類">
     <button type="button" role="tab" data-zsub="today" aria-selected="true">今日市場</button>
-    <button type="button" role="tab" data-zsub="tw" aria-selected="false">台股大盤</button>
-    <button type="button" role="tab" data-zsub="global" aria-selected="false">國際總經</button>
+    <button type="button" role="tab" data-zsub="tw" aria-selected="false" data-short="大盤" aria-label="台股大盤">台股大盤</button>
+    <button type="button" role="tab" data-zsub="global" aria-selected="false" data-short="國際" aria-label="國際總經">國際總經</button>
     <button type="button" role="tab" data-zsub="flow" aria-selected="false">資金籌碼</button>
     <button type="button" role="tab" data-zsub="official" aria-selected="false">官方公告</button>
   </nav>
   <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="practice" id="tab-btn-practice">實戰練習</button></nav>
   <nav class="practice-nav" id="practiceNav" role="tablist" aria-label="實戰練習模式" hidden><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge" aria-selected="true">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz" aria-selected="false">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw" aria-selected="false">畫線練習</button></nav>
-  <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機版預設收合） -->
+  <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機與平板預設收合） -->
   <section class="hero" id="hero" aria-label="KLineLab K線情報局">
     <div class="hero-bar" id="heroBar" role="button" tabindex="0" aria-expanded="false" aria-controls="heroCollapse" aria-label="切換首頁簡介">
       <div class="hero-bar-title">
@@ -5051,8 +5059,8 @@ const ZONES = {
     label: "市場", def: "today",
     items: [
       { id: "today", label: "今日市場" },
-      { id: "tw", label: "台股大盤" },
-      { id: "global", label: "國際總經" },
+      { id: "tw", label: "台股大盤", short: "大盤" },
+      { id: "global", label: "國際總經", short: "國際" },
       { id: "flow", label: "資金籌碼" },
       { id: "official", label: "官方公告" },
     ],
@@ -5080,11 +5088,11 @@ const ZONES = {
   asset: {
     label: "資產", def: "overview",
     items: [
-      { id: "overview", label: "總覽與持股" },
-      { id: "risk", label: "績效與風控" },
-      { id: "dividend", label: "股利與稅務" },
-      { id: "journal", label: "交易與論點" },
-      { id: "savings", label: "存股規劃" },
+      { id: "overview", label: "總覽與持股", short: "持股" },
+      { id: "risk", label: "績效與風控", short: "績效風控" },
+      { id: "dividend", label: "股利與稅務", short: "股利稅務" },
+      { id: "journal", label: "交易與論點", short: "交易論點" },
+      { id: "savings", label: "存股規劃", short: "存股" },
     ],
   },
   school: {
@@ -5204,11 +5212,19 @@ function renderZoneNav() {
   nav.setAttribute("aria-label", `${z.label}子分類`);
   if (nav.dataset.zone !== CUR_ZONE) {
     nav.dataset.zone = CUR_ZONE;
-    nav.innerHTML = z.items.map(it => `<button type="button" role="tab" data-zsub="${it.id}" aria-selected="${it.id === CUR_SUB}">${esc(it.label)}</button>`).join("");
+    nav.innerHTML = z.items.map(it => `<button type="button" role="tab" data-zsub="${it.id}" aria-selected="${it.id === CUR_SUB}"${it.short ? ` data-short="${esc(it.short)}" aria-label="${esc(it.label)}"` : ""}>${esc(it.label)}</button>`).join("");
   } else {
     nav.querySelectorAll("[data-zsub]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.zsub === CUR_SUB)));
   }
   scrollActiveTab(nav);
+  subnavEdge(nav);
+}
+// 二級導覽列是否還能往左／右滑（給邊緣淡出提示用）
+function subnavEdge(nav) {
+  if (!nav || nav.hidden) return;
+  const max = nav.scrollWidth - nav.clientWidth, x = Math.abs(nav.scrollLeft);
+  nav.toggleAttribute("data-ovl", max > 2 && x > 2);
+  nav.toggleAttribute("data-ovr", max > 2 && x < max - 2);
 }
 function updateNavChrome() {
   const view = curView(), pnav = $("#practiceNav");
@@ -5221,6 +5237,7 @@ function updateNavChrome() {
     $("#schoolNav").hidden = false;
     ["learn", "lab", "shot", "practice"].forEach(x => $("#tab-btn-" + x)?.setAttribute("aria-selected", String(x === activeSchool)));
     scrollActiveTab($("#schoolNav"));
+    subnavEdge($("#schoolNav"));
     if (pnav) {
       pnav.hidden = !inPrac;
       if (inPrac) {
@@ -5295,6 +5312,9 @@ function bindTablistKbd(el) {
   });
 }
 bindTablistKbd($(".tabs")); bindTablistKbd($("#zoneNav")); bindTablistKbd($("#schoolNav")); bindTablistKbd($("#practiceNav"));
+["#zoneNav", "#schoolNav"].forEach(id => $(id)?.addEventListener("scroll", () => subnavEdge($(id)), { passive: true }));
+addEventListener("resize", () => { subnavEdge($("#zoneNav")); subnavEdge($("#schoolNav")); });
+document.fonts?.ready?.then(() => { subnavEdge($("#zoneNav")); subnavEdge($("#schoolNav")); });
 
 // 上一頁：換分頁也進瀏覽器的上一頁紀錄（例如從看盤按「判讀」再返回，會回到原本那一檔、原本的位置）。
 // 看盤裡的畫面（個股、題材、盤後…）由 watch.html 自己記；這裡只記分頁與外層頁面的捲動位置。
@@ -5404,7 +5424,7 @@ document.addEventListener("click", e => { const a = e.target.closest('a[href^="w
 // 深色（黑底）／淺色切換：預設黑底，記在瀏覽器
 // 社群入口：core.js 的 SOCIAL 有填網址才顯示
 { const L = [["telegram", "Telegram"], ["threads", "Threads"]].filter(([k]) => SOCIAL[k]); if (L.length) { const b = $("#socialBtn"); b.innerHTML = "加入盤後情報" + L.map(([k, t]) => `<a href="${esc(SOCIAL[k])}" target="_blank" rel="noopener">${t} ↗</a>`).join(""); b.hidden = false; } }
-// Hero：可收合抽屜邏輯；手機版預設收合、桌面版可展開
+// Hero：可收合抽屜邏輯；手機與平板（< 1024px）預設收合，避免新訪客首屏只看到簡介（#457 B-09）；桌面預設展開，使用者切換過就照記
 const heroEl = $("#hero");
 const heroBar = $("#heroBar");
 const heroCollapse = $("#heroCollapse");
@@ -5420,11 +5440,11 @@ function setHeroOpen(open, save = true) {
 }
 
 if (heroEl) {
-  const isMobile = window.innerWidth <= 640;
+  const wide = window.innerWidth >= 1024;
   if (store.get("heroHide", false)) {
     heroEl.hidden = true;
   } else {
-    const initOpen = store.get("heroOpen", !isMobile);
+    const initOpen = store.get("heroOpen", wide);
     setHeroOpen(initOpen, false);
   }
 

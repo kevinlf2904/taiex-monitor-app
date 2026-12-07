@@ -83,7 +83,7 @@ function exTurn(E, D, keep) {
 // 我的持股健檢：自選＋庫存的台股，一次看營收、EPS、三率、連續成長，轉弱的標紅排前面
 function exMy(E, D) {
   const mine = exMine().filter(isTW), H = exH(), RW = exMap(D.rows), ST = exMap(H?.streak?.rows), PM = exMap(H?.pm?.rows);
-  if (!mine.length) return `<p class="note gnote">還沒有自選或庫存的台股。到「自選」加股票，或在「庫存」輸入持股，這裡就會一次健檢。</p>`;
+  if (!mine.length) return `<p class="note gnote">還沒有自選或庫存的台股。到「自選」加股票，或在「資產」輸入持股，這裡就會一次健檢。</p>`;
   const rows = mine.map(c => { const r = RW.get(c), s = ST.get(c), p = PM.get(c), warn = [], good = [];
     if (r?.[6] != null) (r[6] < 0 ? warn : r[6] >= 20 ? good : []).push(`月營收年增 ${erPct(r[6])}`);
     if (r?.[8] != null && r[8] < 0) warn.push("本季虧損"); if (p?.[7] != null) (p[7] <= -2 ? warn : p[7] >= 2 ? good : []).push(`毛利率季${p[7] > 0 ? "增" : "減"} ${Math.abs(p[7]).toFixed(1)} 點`);

@@ -832,7 +832,7 @@ async function syncPrepareCloudData(data) {
   const localRecon = syncParseRecon(snapRecon);
   if (!hasCloudPair) return { ok: true, hasPair: false, snapPf, snapRecon };
   if (localRecon.pending) {
-    return { ok: false, error: "本機存在未完成的對帳提交，已暫停雲端投資組合同步（請先至「庫存 → 交易紀錄」處理）" };
+    return { ok: false, error: "本機存在未完成的對帳提交，已暫停雲端投資組合同步（請先至「資產 → 交易紀錄」處理）" };
   }
   if (localRecon.exists && !localRecon.ok) {
     return { ok: false, error: "本機對帳資料格式異常，已暫停雲端投資組合同步以免覆蓋現場" };
@@ -882,7 +882,7 @@ async function syncPush(quiet, force = false) {
   const S = syncGet(); if (!S.id) return;
   let rawRecon = null; try { rawRecon = localStorage.getItem("kline:pf:recon:v1"); } catch {}
   if (syncParseRecon(rawRecon).pending) {
-    W.syncErr = "存在未完成的對帳提交，暫停雲端上傳；請先至「庫存 → 交易紀錄」處理";
+    W.syncErr = "存在未完成的對帳提交，暫停雲端上傳；請先至「資產 → 交易紀錄」處理";
     if (!quiet) toast(W.syncErr, 4000);
     syncShow();
     return;
@@ -932,8 +932,8 @@ async function syncImport(file) {
     if (pfKeys.length) {
       if (hasImportPair) {
         const localRecon = syncParseRecon(snapRecon);
-        if (localRecon.pending) throw new Error("本機存在未完成的對帳提交，請先至「庫存 → 交易紀錄」處理後再匯入備份檔");
-        if (!hasImportRecon && localRecon.exists && !localRecon.ok) throw new Error("本機對帳資料格式異常，請先至「庫存 → 交易紀錄」處理後再匯入備份檔");
+        if (localRecon.pending) throw new Error("本機存在未完成的對帳提交，請先至「資產 → 交易紀錄」處理後再匯入備份檔");
+        if (!hasImportRecon && localRecon.exists && !localRecon.ok) throw new Error("本機對帳資料格式異常，請先至「資產 → 交易紀錄」處理後再匯入備份檔");
       }
       if (typeof KLLedger === "undefined" && typeof lazy === "function") await lazy("ledger");
       // 有對帳快照（備份含 recon 或本機已有 recon 需配對檢查）：先載入對帳模組，用它的完整檢查；載不到就整份不匯入

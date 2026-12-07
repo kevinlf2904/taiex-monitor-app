@@ -22,7 +22,7 @@ test("首頁：品牌、碳黑配色、Hero 可收起、頁尾免責聲明", asy
     await p.evaluate(() => goTab("school")); await p.waitForTimeout(200);
     assert.equal(await p.evaluate(() => [CUR_TAB, $("#hero").hidden].join()), "learn,true", "學堂第一個畫面就是課程");
     await p.evaluate(() => goTab("intel")); await p.waitForTimeout(300);
-    const hero = await p.evaluate(() => $("#hero").innerText);
+    const hero = await p.evaluate(() => $("#hero").textContent);  // 收合時內容 visibility:hidden（不進 Tab 順序），文案檢查改讀 textContent
     assert.match(hero, /把台美股公開資料[\s\S]*看得懂的研究工具[\s\S]*政府公開資料與市場行情[\s\S]*不是投資建議/);
     assert.doesNotMatch(hero, /突破訊號|全部來自政府公開資料/, "不誇大、不寫成交易訊號");
     assert.ok(await p.evaluate(() => !!document.querySelector('#hero a[href="pro.html"]')));
@@ -53,7 +53,7 @@ test("公開測試版 (Beta) 頁：沒有價格方案、收更新通知、免責
 test("去識別化：量價動能矩陣、節目頭像、供應鏈說明與籌碼標籤、大戶與國會情報", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
   await ctx.route("**/data/podcast/**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ shows: [{ feed: "f1", name: "測試節目", author: "主持人", art: "https://example.com/cover.jpg" }], eps: [] }) }));
-  const tabs = await p.evaluate(() => $("#lTabs").innerText); assert.match(tabs, /資金雷達[\s\S]*供應鏈[\s\S]*節目[\s\S]*大戶國會/); assert.doesNotMatch(tabs, /名人/);
+  const tabs = await p.evaluate(() => $("#lTabs").innerText); assert.match(tabs, /資金籌碼[\s\S]*供應鏈[\s\S]*財經節目[\s\S]*大戶國會/); assert.doesNotMatch(tabs, /名人/);
   assert.deepEqual(await p.evaluate(() => Object.values(FLOW_Q).map(x => x[0])), ["強勢突破區", "高檔調節區", "主力吸籌區", "量縮整理區"]);
   await p.evaluate(() => { setLt("money"); W.mf.view = "bubble"; renderList(); });
   assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /潮汐|漲潮|退潮|泡泡/);

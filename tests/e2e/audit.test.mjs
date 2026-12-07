@@ -28,10 +28,10 @@ for (const width of [390, 1280]) test(`新手指引條：載入熱門自選範�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("新手指引第 3 步到庫存；空自選、★ 只看我的自選卻沒有股票時能一鍵載入範例（Gemini DEF-10）390", async () => {
+test("新手指引第 3 步到資產（庫存）；空自選、★ 只看我的自選卻沒有股票時能一鍵載入範例（Gemini DEF-10）390", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true, onboard: true });
   await p.waitForSelector("#onbBar:not([hidden]) .onb");
-  assert.match(await p.textContent("#onbBar"), /三步上手[\s\S]*③[\s\S]*庫存/);
+  assert.match(await p.textContent("#onbBar"), /三步上手[\s\S]*③[\s\S]*到「資產」載入範例投資組合/);
   await p.click('[data-onb="hold"]');
   assert.deepEqual(await p.evaluate(() => [W.lt, store.get("watch:onbOff")]), ["hold", true]);
   await p.waitForSelector('[data-hdemo="load"]'); // 第 3 步帶到庫存的「載入範例投資組合」
