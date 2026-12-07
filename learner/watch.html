@@ -6901,7 +6901,7 @@ if (EMBED) {
       if (MODE !== nm) { MODE = nm; modeUi(); if (!inMode(W.lt)) setLt(ltStart()); else { renderDJump(); postTabs(); postIaAt(); } }
     }
     else if (e.data.type === "watch-route" && e.data.route) { IA_BOOT_ROUTE = false; gsDrop(); applyRoute(e.data.route); }
-    else if (e.data.type === "watch-select" && e.data.code) { IA_BOOT_ROUTE = false; select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace"); }
+    else if (e.data.type === "watch-select" && e.data.code) { IA_BOOT_ROUTE = false; gsDrop(); select(String(e.data.code).toUpperCase() === "加權" ? "T00" : e.data.code, "replace"); }
   });
   $("#learnLink").addEventListener("click", e => { e.preventDefault(); post({ type: "open-shot", code: W.sel === "T00" ? "加權" : W.sel }); });
 }
