@@ -176,11 +176,11 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 }
 .practice-paper:hover { background: rgba(245, 158, 11, 0.24); }
 .practice-paper:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
-:root[data-theme="light"] .practice-paper { color: #78350f; background: #fef3c7; border-bottom-color: #b45309; }
-:root[data-theme="light"] .practice-paper:hover { background: #fde68a; }
+:root[data-theme="light"]:not([data-style="chalk"]) .practice-paper { color: #78350f; background: #fef3c7; border-bottom-color: #b45309; }
+:root[data-theme="light"]:not([data-style="chalk"]) .practice-paper:hover { background: #fde68a; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .practice-paper { color: #78350f; background: #fef3c7; border-bottom-color: #b45309; }
-  :root:not([data-theme="dark"]) .practice-paper:hover { background: #fde68a; }
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) .practice-paper { color: #78350f; background: #fef3c7; border-bottom-color: #b45309; }
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) .practice-paper:hover { background: #fde68a; }
 }
 @media (pointer: coarse), (max-width: 760px) {
   .practice-nav button, .practice-paper { min-height: 44px; padding: 8px 14px; }

@@ -173,7 +173,8 @@ test("D-01：模擬成交沿用看盤報價、寫入交易日記且絕不污染�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("D-01（#467）：模擬交易與學堂捷徑在淺色／深色主題對比 ≥ 4.5:1、表單按鈕與輸入框可見邊框、無重複日記文案（390／1280）", async () => {
+test("D-01（#467）：7 種風格 × 深淺色對比 ≥ 4.5:1、輸入框採無框底線＋鍵盤焦點外框、390px 買賣按鈕不拆行、無重複日記文案", async () => {
+  const STYLES = ["lab", "minimal", "layout", "pro", "blue", "paper", "chalk"];
   // 在瀏覽器內用 1×1 canvas 混合出實際合成 RGB，精準計算含透明度背景的 WCAG 對比度
   const measureInFrame = target => target.evaluate(() => {
     const cv = document.createElement("canvas");
@@ -197,12 +198,17 @@ test("D-01（#467）：模擬交易與學堂捷徑在淺色／深色主題對比
       const cs = getComputedStyle(el);
       const bg = toRgb(cs.backgroundColor, pageBg);
       const fg = toRgb(cs.color, `rgb(${bg.join(",")})`);
-      const bdSides = ["Top", "Right", "Bottom", "Left"].filter(k => cs[`border${k}Width`] !== "0px" && cs[`border${k}Style`] !== "none" && !/rgba?\(0,\s*0,\s*0,\s*0\)/.test(cs[`border${k}Color`])).length;
+      const sideOn = k => cs[`border${k}Width`] !== "0px" && cs[`border${k}Style`] !== "none" && !/rgba?\(0,\s*0,\s*0,\s*0\)/.test(cs[`border${k}Color`]);
+      const bdMask = ["Top", "Right", "Bottom", "Left"].map(k => sideOn(k) ? "1" : "0").join("");
+      const bdSides = [...bdMask].filter(c => c === "1").length;
       const diffBg = Math.abs(bg[0] - pageRgb[0]) + Math.abs(bg[1] - pageRgb[1]) + Math.abs(bg[2] - pageRgb[2]) >= 8;
-      return { cr: cr(fg, bg), bdSides, diffBg };
+      return { cr: cr(fg, bg), bdSides, bdMask, diffBg };
     };
+    const buyR = document.querySelector('#paForm [data-paside="buy"]')?.getBoundingClientRect();
+    const sellR = document.querySelector('#paForm [data-paside="sell"]')?.getBoundingClientRect();
     return {
       theme: document.documentElement.dataset.theme || "",
+      style: document.documentElement.dataset.style || "minimal",
       badge: check("#lx .pa-badge"),
       banner: check("#lx .pa-banner"),
       pill: check("#lx .pa-pill"),
@@ -210,45 +216,78 @@ test("D-01（#467）：模擬交易與學堂捷徑在淺色／深色主題對比
       typeSel: check("#paType"),
       buyBtn: check('#paForm [data-paside="buy"]'),
       sellBtn: check('#paForm [data-paside="sell"]'),
+      sameRowActs: !!buyR && !!sellR && Math.abs(buyR.top - sellR.top) < 2,
       dupJournalCopy: (document.querySelector("#lx")?.textContent.match(/自動記到交易日記|自動寫入交易日記/g) || []).length,
     };
   });
 
-  for (const theme of ["light", "dark"]) {
-    for (const [width, touch] of [[390, true], [1280, false]]) {
-      const { ctx, p, errs } = await openWithSeed("index.html#asset/journal/paper", { width, touch, seed: { theme } });
-      const f = await watchFrame(p);
-      await f.waitForSelector("#paForm", { timeout: 10000 });
-      const m = await measureInFrame(f);
-      assert.equal(m.theme, theme, `${theme}/${width} iframe 主題應同步為 ${theme}`);
-      for (const [name, item] of [["badge", m.badge], ["banner", m.banner], ["pill", m.pill], ["codeIn", m.codeIn], ["typeSel", m.typeSel], ["buyBtn", m.buyBtn], ["sellBtn", m.sellBtn]]) {
-        assert.ok(item && item.cr >= 4.5, `${theme}/${width} ${name} 對比度 ${item?.cr} 應 ≥ 4.5`);
-      }
-      assert.ok(m.codeIn.bdSides === 4 && m.typeSel.bdSides === 4, `${theme}/${width} 輸入框與下拉選單應有清晰邊框`);
-      assert.ok(m.badge.diffBg && m.banner.diffBg && m.banner.bdSides === 1 && m.pill.diffBg, `${theme}/${width} 練習標示與橫幅應採無四邊框＋高對比色底／單邊強調條`);
-      assert.ok(m.buyBtn.diffBg && m.sellBtn.diffBg && m.buyBtn.bdSides === 0 && m.sellBtn.bdSides === 1, `${theme}/${width} 模擬買進／賣出按鈕應有清晰色底且符合無四邊框設計`);
-      assert.equal(m.dupJournalCopy, 1, "交易日記自動寫入說明應只保留一處（不重複）");
-      assert.ok(await noHOverflow(p), `${theme}/${width} 模擬交易不可橫向溢位`);
+  const measurePracticeBtn = page => page.evaluate(() => {
+    const el = $("#practicePaperBtn"), cs = getComputedStyle(el);
+    const cv = document.createElement("canvas"); cv.width = cv.height = 1; const g = cv.getContext("2d");
+    const toRgb = (css, base) => { g.clearRect(0, 0, 1, 1); g.fillStyle = base; g.fillRect(0, 0, 1, 1); g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+    const lum = ([r, gr, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gr) + 0.0722 * f(b); };
+    const pageBg = getComputedStyle(document.body).backgroundColor, pageRgb = toRgb(pageBg, "rgb(255,255,255)");
+    const bg = toRgb(cs.backgroundColor, pageBg);
+    const fg = toRgb(cs.color, `rgb(${bg.join(",")})`);
+    const a = lum(fg), b = lum(bg);
+    const sideOn = k => cs[`border${k}Width`] !== "0px" && cs[`border${k}Style`] !== "none" && !/rgba?\(0,\s*0,\s*0,\s*0\)/.test(cs[`border${k}Color`]);
+    const bdMask = ["Top", "Right", "Bottom", "Left"].map(k => sideOn(k) ? "1" : "0").join("");
+    const bdSides = [...bdMask].filter(c => c === "1").length;
+    return { cr: +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2), bdSides, bdMask, diffBg: Math.abs(bg[0] - pageRgb[0]) + Math.abs(bg[1] - pageRgb[1]) + Math.abs(bg[2] - pageRgb[2]) >= 8 };
+  });
 
-      // 切到學堂實戰練習檢查捷徑在同主題下的對比度與無框強調設計
-      await p.evaluate(() => goTab("school/practice"));
-      await p.waitForSelector("#practicePaperBtn", { state: "visible", timeout: 10000 });
-      const prac = await p.evaluate(() => {
-        const el = $("#practicePaperBtn"), cs = getComputedStyle(el);
-        const cv = document.createElement("canvas"); cv.width = cv.height = 1; const g = cv.getContext("2d");
-        const toRgb = (css, base) => { g.clearRect(0, 0, 1, 1); g.fillStyle = base; g.fillRect(0, 0, 1, 1); g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
-        const lum = ([r, gr, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gr) + 0.0722 * f(b); };
-        const pageBg = getComputedStyle(document.body).backgroundColor, pageRgb = toRgb(pageBg, "rgb(255,255,255)");
-        const bg = toRgb(cs.backgroundColor, pageBg);
-        const fg = toRgb(cs.color, `rgb(${bg.join(",")})`);
-        const a = lum(fg), b = lum(bg);
-        const bdSides = ["Top", "Right", "Bottom", "Left"].filter(k => cs[`border${k}Width`] !== "0px" && cs[`border${k}Style`] !== "none" && !/rgba?\(0,\s*0,\s*0,\s*0\)/.test(cs[`border${k}Color`])).length;
-        return { cr: +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2), bdSides, diffBg: Math.abs(bg[0] - pageRgb[0]) + Math.abs(bg[1] - pageRgb[1]) + Math.abs(bg[2] - pageRgb[2]) >= 8 };
-      });
-      assert.ok(prac.cr >= 4.5, `${theme}/${width} 學堂模擬交易捷徑對比度 ${prac.cr} 應 ≥ 4.5`);
-      assert.ok(prac.diffBg && prac.bdSides === 1, `${theme}/${width} 學堂模擬交易捷徑應有高對比底色與底線且無四邊框`);
-      assert.ok(await noHOverflow(p), `${theme}/${width} 學堂實戰練習不可橫向溢位`);
-      await ctx.close(); assert.deepEqual(errs, []);
+  // 390px 與 1280px 完整覆蓋全部 7 種風格 × 深淺色（共 14 組配色）
+  for (const [width, touch] of [[390, true], [1280, false]]) {
+    const { ctx, p, errs } = await openWithSeed("index.html#asset/journal/paper", { width, touch });
+    const f = await watchFrame(p);
+    await f.waitForSelector("#paForm", { timeout: 10000 });
+
+    for (const style of STYLES) {
+      for (const theme of ["light", "dark"]) {
+        await p.evaluate(({ s, t }) => { applyStyle(s); applyThemeState(t); }, { s: style, t: theme });
+        await f.waitForFunction(({ s, t }) => document.documentElement.dataset.theme === t && (document.documentElement.dataset.style || "minimal") === s, { s: style, t: theme }, { timeout: 5000 });
+        const m = await measureInFrame(f);
+        const tag = `${style}/${theme}/${width}`;
+        assert.equal(m.theme, theme, `${tag} iframe 主題應同步為 ${theme}`);
+        assert.equal(m.style, style, `${tag} iframe 風格應同步為 ${style}`);
+        for (const [name, item] of [["badge", m.badge], ["banner", m.banner], ["pill", m.pill], ["codeIn", m.codeIn], ["typeSel", m.typeSel], ["buyBtn", m.buyBtn], ["sellBtn", m.sellBtn]]) {
+          assert.ok(item && item.cr >= 4.5, `${tag} ${name} 對比度 ${item?.cr} 應 ≥ 4.5`);
+        }
+        assert.equal(m.codeIn.bdMask, "0010", `${tag} 代號輸入框應只留底線（符合全站無框設計），實測 ${m.codeIn.bdMask}`);
+        assert.equal(m.typeSel.bdMask, "0010", `${tag} 委託別下拉選單應只留底線（符合全站無框設計），實測 ${m.typeSel.bdMask}`);
+        assert.ok(m.badge.diffBg && m.banner.diffBg && m.banner.bdSides === 1 && m.pill.diffBg, `${tag} 練習標示與橫幅應採無四邊框＋高對比色底／單邊強調條`);
+        assert.ok(m.buyBtn.diffBg && m.sellBtn.diffBg && m.buyBtn.bdSides === 0 && m.sellBtn.bdSides === 1, `${tag} 模擬買進／賣出按鈕應有清晰色底且符合無四邊框設計`);
+        assert.equal(m.sameRowActs, true, `${tag} 模擬買進與模擬賣出按鈕應維持同一列不拆行`);
+        assert.equal(m.dupJournalCopy, 1, `${tag} 交易日記自動寫入說明應只保留一處（不重複）`);
+        assert.ok(await noHOverflow(p), `${tag} 模擬交易不可橫向溢位`);
+      }
     }
+
+    // 鍵盤焦點可見性（#paCode Tab 聚焦後必須顯示 outline）
+    await f.focus("#paCode");
+    await p.keyboard.press("Tab");
+    await p.keyboard.press("Shift+Tab");
+    const focusStyle = await f.evaluate(() => {
+      const el = document.querySelector("#paCode");
+      const cs = getComputedStyle(el);
+      return { focused: document.activeElement === el, matchesFV: el.matches(":focus-visible"), outlineStyle: cs.outlineStyle, outlineWidth: parseFloat(cs.outlineWidth) || 0 };
+    });
+    assert.equal(focusStyle.focused, true, `${width}px #paCode 應可被鍵盤聚焦`);
+    assert.ok(focusStyle.matchesFV && focusStyle.outlineStyle !== "none" && focusStyle.outlineWidth >= 2, `${width}px #paCode 鍵盤聚焦時應有 ≥2px 清晰外框（實測 ${JSON.stringify(focusStyle)}）`);
+
+    // 切到學堂實戰練習檢查捷徑在全部 7 種風格 × 深淺色下的對比度與無框設計
+    await p.evaluate(() => goTab("school/practice"));
+    await p.waitForSelector("#practicePaperBtn", { state: "visible", timeout: 10000 });
+    for (const style of STYLES) {
+      for (const theme of ["light", "dark"]) {
+        await p.evaluate(({ s, t }) => { applyStyle(s); applyThemeState(t); }, { s: style, t: theme });
+        const prac = await measurePracticeBtn(p);
+        const tag = `${style}/${theme}/${width}`;
+        assert.ok(prac.cr >= 4.5, `${tag} 學堂模擬交易捷徑對比度 ${prac.cr} 應 ≥ 4.5`);
+        assert.ok(prac.diffBg && prac.bdMask === "0010", `${tag} 學堂模擬交易捷徑應有高對比底色與底線且無四邊框（實測 ${prac.bdMask}）`);
+        assert.ok(await noHOverflow(p), `${tag} 學堂實戰練習不可橫向溢位`);
+      }
+    }
+    await ctx.close(); assert.deepEqual(errs, []);
   }
 });
