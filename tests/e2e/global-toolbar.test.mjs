@@ -55,10 +55,10 @@ test("統一設定 <dialog>：主題、字體、大按鈕、版面風格即套�
 
   // 透過設定快捷進入看盤工具（備份同步與推播）
   await p.click("#settingsBtn");
-  await p.click('#settingsDialog [data-setgo="tools"]');
+  await p.click('#settingsDialog [data-setgo="tools/sync"]');
   assert.equal(await p.evaluate(() => $("#settingsDialog").open), false);
-  await f.waitForFunction(() => W.lt === "tools", null, { timeout: 10000 });
-  assert.equal(await f.evaluate(() => W.lt), "tools");
+  await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
+  assert.deepEqual(await f.evaluate(() => [W.lt, W.tv]), ["tools", "sync"]);
 
   // 切回 K線學堂時 #progChip 正常顯示
   await p.click("#tab-btn-school");

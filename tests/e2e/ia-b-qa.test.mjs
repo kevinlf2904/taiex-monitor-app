@@ -196,12 +196,12 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、open-savings 嚴格白名�
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "today", null, { timeout: 10000 });
 
-  // 1. index → watchFrame：#mktChip 導向 T00，且在同區再點一次 #tab-btn-watch 觸發 watch-home 關個股抽屜
+  // 1. index → watchFrame：#mktChip 原地打開 T00、不換區（#457 B-04），且在同區再點一次 #tab-btn-market 觸發 watch-home 關個股抽屜
   await p.waitForSelector("#mktChip:not([hidden])", { timeout: 10000 });
   await p.click("#mktChip");
-  await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "list", null, { timeout: 10000 });
   await f.waitForFunction(() => W.sel === "T00" && $("#main").classList.contains("show-detail"), null, { timeout: 10000 });
-  await p.click("#tab-btn-watch");
+  assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB]), ["market", "today"]);
+  await p.click("#tab-btn-market");
   await f.waitForFunction(() => !$("#main").classList.contains("show-detail"), null, { timeout: 10000 });
 
   // 2. watchFrame → index：open-shot 帶個股代號進 AI 截圖診斷
@@ -297,6 +297,7 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、open-savings 嚴格白名�
     assert.equal(await qp.evaluate(() => WATCH_READY), false, "放行前 watchFrame 必須維持尚未就緒");
     const queued = await qp.evaluate(() => {
       openWatchTab("tools");
+      goTab("watch/list"); // 看盤區已顯示：openWatch 原地開個股、不再自行切區（#457 B-04），所以先明確切到自選
       openWatch("2330");
       topSearch();
       return {
