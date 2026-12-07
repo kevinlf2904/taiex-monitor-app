@@ -3,14 +3,27 @@
    另外提供：個股徽章（offFlags，watch.html 的 intelData 用）、節目頁的「異常推介個股」提醒（offAbnHtml，podcast.js 用）。
    點擊用 data-mk="off…"，watch.html 的 data-mk 處理交給 offMk()。用到 watch.html 的 W、esc、cls、store、renderList、getJ、mkSeg、nameOf、allWatched，tools.js 的 rkList、rkCards，congx.js 的 cxQ。 */
 const OFF_VIEWS = [["news", "重大訊息"], ["risk", "風險警示"], ["ipo", "新股"], ["esb", "興櫃"], ["dca", "定期定額"], ["margin", "融資融券"], ["broker", "券商進出"], ["block", "鉅額交易"], ["holiday", "休市日"]];
-const OFFS = () => (W.offs ||= { view: "news", scope: "all", esb: "up", mg: "up", ...(store.get("watch:off", null) || {}) });
-const offSave = () => { const O = OFFS(); store.set("watch:off", { view: O.view, scope: O.scope, esb: O.esb, mg: O.mg }); };
+// IA-B 嵌入模式（#457 B-26／B-27）：官方公告只留公告類；興櫃、融資融券、券商進出、鉅額交易與定期定額改歸對應專區並保留舊路由轉址
+const OFF_VIEWS_IA = [["news", "重大訊息"], ["risk", "風險警示"], ["ipo", "新股"], ["holiday", "休市日"]];
+const offIsIa = () => typeof IA_B !== "undefined" && IA_B;
+const offViews = () => (offIsIa() ? OFF_VIEWS_IA : OFF_VIEWS);
+const OFFS = () => {
+  const O = (W.offs ||= { view: "news", scope: "all", esb: "up", mg: "up", ...(store.get("watch:off", null) || {}), ...(offIsIa() ? store.get("nav:v1:off", null) || {} : {}) });
+  if (W._offPendingView && OFF_VIEWS.some(([k]) => k === W._offPendingView)) { O.view = W._offPendingView; W._offPendingView = null; offSave(); }
+  if (offIsIa() && !OFF_VIEWS_IA.some(([k]) => k === O.view)) O.view = "news";
+  return O;
+};
+const offSave = () => { const O = OFFS(); store.set(offIsIa() ? "nav:v1:off" : "watch:off", { view: O.view, scope: O.scope, esb: O.esb, mg: O.mg }); };
 async function offLoad(force = false) {
   if (W.off || W.offBusy || (!force && W.offc && Date.now() - W.offc.got < (W.offc.err ? 30e3 : 15 * 60e3))) return W.offc; // 失敗的 30 秒後可以再試
   W.offBusy = true;
   try { const j = await getJ("/api/oapi?official=1"); // 缺的清單補成空的，畫面不用到處判斷
     W.offc = { ...j, ...Object.fromEntries(["news", "abn", "fines", "ctrl", "short3", "alt", "dca", "broker", "block", "holiday"].map(k => [k, Array.isArray(j[k]) ? j[k] : []])), ipo: j.ipo || {}, esb: j.esb || {}, margin: j.margin || {}, got: Date.now() }; } catch (e) { W.offc = { err: e.message, got: Date.now() }; } finally { W.offBusy = false; }
-  if ((W.lt === "mkt" && W.mkReg === "off") || W.lt === "pod") renderList(); if (W.sel && typeof renderIntel === "function") renderIntel();
+  const onOff = W.lt === "mkt" && W.mkReg === "off" && !(offIsIa() && W.offMode === "oapi");
+  const onEsb = offIsIa() && W.lt === "mkt" && W.mkReg === "otc" && typeof OTC === "function" && OTC("otc").view === "esb";
+  const onFlow = offIsIa() && W.lt === "money" && ((W.mf?.view === "inst" && W.mf?.instSub === "margin") || (W.mf?.view === "chips" && ["broker", "block"].includes(W.mf?.chipsSub)));
+  if (onOff || onEsb || onFlow || W.lt === "pod") renderList();
+  if (W.sel && typeof renderIntel === "function") renderIntel();
   return W.offc;
 }
 function offMk(k, v) {
@@ -27,15 +40,26 @@ function offFilter(rows, ci = 0, ni = 1) {
   const O = OFFS(), q = (W.offQ || "").trim().toUpperCase(), mine = O.scope === "mine" ? new Set([...allWatched(), ...Object.keys(W.hold || {})]) : null;
   return rows.filter(r => (!mine || mine.has(r[ci])) && (!q || String(r[ci]).startsWith(q) || String(r[ni] || "").toUpperCase().includes(q)));
 }
+// IA-B 移往資金籌碼／櫃買興櫃的共用面板（融資融券個股增減、券商進出、鉅額交易、興櫃行情）
+function offFlowPanel(kind) {
+  const O = OFFS(), D = W.offc;
+  if (!D) { if (!W.off) setTimeout(offLoad, 0); return W.off ? `<p class="note" style="padding:12px">需要部署到網站才有資料。</p>` : skel("載入證交所、櫃買中心資料…"); }
+  if (D.err || !D.ok) return `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err || D.error || "暫時拿不到資料")}</p>`;
+  const filt = `<div class="cx-row" style="padding:8px 12px 0"><span class="cx-lab">篩選</span><div class="cx-body">${mkSeg("offScope", O.scope, [["all", "全部"], ["mine", "自選＋庫存"]])}${cxQ("offQ", "搜尋代號或名稱")}</div></div>`;
+  const fn = { esb: offEsbHtml, margin: offMarginHtml, broker: offBrokerHtml, block: offBlockHtml }[kind];
+  return fn ? `${filt}<div class="offbox">${fn(D)}</div>` : "";
+}
 
 function renderOff(top) {
-  const O = OFFS(), D = W.offc;
-  const bar = `<div class="mn-days mkseg otcv">${OFF_VIEWS.map(([k, t]) => `<button type="button" data-mk="offV" data-v="${k}" aria-pressed="${O.view === k}">${t}</button>`).join("")}</div>`;
+  const O = OFFS(), D = W.offc, views = offViews();
+  const cur = views.some(([k]) => k === O.view) ? O.view : "news";
+  const bar = `<div class="mn-days mkseg otcv">${views.map(([k, t]) => `<button type="button" data-mk="offV" data-v="${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
   if (!D) { $("#lx").innerHTML = top + bar + (W.off ? `<p class="note" style="padding:12px">需要部署到網站才有官方公告。</p>` : skel("載入證交所、櫃買中心公告…")); offLoad(); return; }
   if (D.err || !D.ok) { $("#lx").innerHTML = top + bar + `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err || D.error || "暫時拿不到資料")}</p>`; return; }
-  const filt = !["dca", "holiday"].includes(O.view) ? `<div class="cx-row" style="padding:0 12px"><span class="cx-lab">篩選</span><div class="cx-body">${mkSeg("offScope", O.scope, [["all", "全部"], ["mine", "自選＋庫存"]])}${cxQ("offQ", "搜尋代號或名稱")}</div></div>` : "";
-  const f = { news: offNewsHtml, risk: offRiskHtml, ipo: offIpoHtml, esb: offEsbHtml, dca: offDcaHtml, margin: offMarginHtml, broker: offBrokerHtml, block: offBlockHtml, holiday: offHolHtml }[O.view] || offNewsHtml;
-  $("#lx").innerHTML = top + bar + filt + `<div class="offbox">${f(D)}</div><p class="note" style="padding:4px 12px 12px">資料：證交所、櫃買中心開放資料（${D.at ? `整理於 ${new Date(Date.parse(D.at) + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ")}` : ""}，約 15 分鐘更新）${D.miss?.length ? `；這次有 ${D.miss.length} 份暫時抓不到` : ""}。以官方公告為準。</p>`;
+  const filt = !["dca", "holiday"].includes(cur) ? `<div class="cx-row" style="padding:0 12px"><span class="cx-lab">篩選</span><div class="cx-body">${mkSeg("offScope", O.scope, [["all", "全部"], ["mine", "自選＋庫存"]])}${cxQ("offQ", "搜尋代號或名稱")}</div></div>` : "";
+  const f = { news: offNewsHtml, risk: offRiskHtml, ipo: offIpoHtml, esb: offEsbHtml, dca: offDcaHtml, margin: offMarginHtml, broker: offBrokerHtml, block: offBlockHtml, holiday: offHolHtml }[cur] || offNewsHtml;
+  const iaLinks = offIsIa() ? `<p class="note" style="padding:4px 12px">行情、籌碼與存股排行已歸類至對應專區：<button type="button" class="linkbtn" data-iago="market/tw/otc/esb">興櫃行情與 EPS ›</button>、<button type="button" class="linkbtn" data-iago="market/flow/inst/margin">融資融券 ›</button>、<button type="button" class="linkbtn" data-iago="market/flow/chips/broker">券商進出 ›</button>、<button type="button" class="linkbtn" data-iago="market/flow/chips/block">鉅額交易 ›</button>、<button type="button" class="linkbtn" data-iago="asset/savings/dca">定期定額熱門（存股規劃）›</button>。</p>` : "";
+  $("#lx").innerHTML = top + bar + filt + `<div class="offbox">${f(D)}</div>${iaLinks}<p class="note" style="padding:4px 12px 12px">資料：證交所、櫃買中心開放資料（${D.at ? `整理於 ${new Date(Date.parse(D.at) + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ")}` : ""}，約 15 分鐘更新）${D.miss?.length ? `；這次有 ${D.miss.length} 份暫時抓不到` : ""}。以官方公告為準。</p>`;
 }
 
 // 重大訊息：時間、公司、主旨，點開看說明

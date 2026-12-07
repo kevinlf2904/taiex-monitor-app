@@ -8,6 +8,23 @@
 // ["|", "名稱"] 是分組標籤：子頁籤多，分成幾段比較好找
 const ER_VIEWS = { tw: [["sum", "總覽"], ["cal", "行事曆"], ["|", "排行"], ["rev", "月營收"], ["streak", "連續成長"], ["eps", "EPS"], ["pm", "獲利能力"], ["turn", "三率轉折"], ["ind", "產業比較"], ["|", "比較"], ["my", "我的持股"], ["cmp", "同業比較"], ["map", "估值地圖"], ["|", "研究"], ["evt", "事件回測"], ["learn", "小學堂"]],
   us: [["recent", "最近公布"], ["up", "即將公布"], ["week", "財報週"], ["|", "驚喜"], ["beat", "優於預期"], ["miss", "低於預期"], ["rev", "營收驚喜"], ["guide", "財測"], ["|", "研究"], ["learn", "小學堂"]] };
+// IA-B 嵌入模式：將台股 13 頁與美股 8 頁收斂為「4／3 主分組＋該組子頁」，減少單列過度橫滑
+const ER_IA_GROUPS = {
+  tw: [
+    ["ovw", "總覽行事曆", ["sum", "cal"]],
+    ["rank", "業績排行", ["rev", "streak", "eps", "pm", "turn", "ind"]],
+    ["cmp", "持股與比較", ["my", "cmp", "map"]],
+    ["study", "進階研究", ["evt", "learn"]],
+  ],
+  us: [
+    ["cal", "財報行事曆", ["recent", "up", "week"]],
+    ["surp", "驚喜與財測", ["beat", "miss", "rev", "guide"]],
+    ["study", "小學堂", ["learn"]],
+  ],
+};
+const erIsIa = () => typeof IA_B !== "undefined" && IA_B;
+const erLabelMap = reg => Object.fromEntries(ER_VIEWS[reg].filter(([k]) => k !== "|"));
+const erGrpOf = (reg, v) => (ER_IA_GROUPS[reg] || ER_IA_GROUPS.tw).find(([, , L]) => L.includes(v)) || (ER_IA_GROUPS[reg] || ER_IA_GROUPS.tw)[0];
 const ER_K = { c: 0, n: 1, i: 2, m: 3, rev: 4, mom: 5, yoy: 6, cum: 7, eps: 8, qrev: 9, ni: 10, gm: 11, om: 12, nm: 13 };
 // 排行：[鍵, 標題, 欄位, 由大到小?, 說明]
 const ER_RANKS = {
@@ -15,8 +32,8 @@ const ER_RANKS = {
   eps: [["eps", "EPS 最高", "eps", 1, "本季基本每股盈餘（元）"], ["loss", "虧損", "eps", 0, "本季 EPS 為負"], ["ni", "淨利最大", "ni", 1, "本季稅後淨利（億）"]],
   pm: [["gm", "毛利率最高", "gm", 1, "營業毛利 ÷ 營業收入"], ["om", "營益率最高", "om", 1, "營業利益 ÷ 營業收入"], ["nm", "淨利率最高", "nm", 1, "稅後純益 ÷ 營業收入"]],
 };
-const ER = () => (W.er ||= { reg: "tw", view: "sum", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ...(store.get("watch:er", null) || {}), ...(store.get("watch:erx", null) || {}), data: null, us: null, tr: {}, open: null });
-const erSave = () => { const E = ER(); store.set("watch:er", { reg: E.reg, view: E.view, usv: E.usv, rk: E.rk, mk: E.mk, min: E.min, big: E.big, ind: E.ind || "" }); };
+const ER = () => (W.er ||= { reg: "tw", view: "sum", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ...(store.get("watch:er", null) || {}), ...(erIsIa() ? store.get("nav:v1:earn", null) || {} : {}), ...(store.get("watch:erx", null) || {}), data: null, us: null, tr: {}, open: null, gm: {} });
+const erSave = () => { const E = ER(); store.set(erIsIa() ? "nav:v1:earn" : "watch:er", { reg: E.reg, view: E.view, usv: E.usv, rk: E.rk, mk: E.mk, min: E.min, big: E.big, ind: E.ind || "" }); };
 const erYm = s => (s && s.length >= 5 ? `${+s.slice(0, s.length - 2) + 1911} 年 ${+s.slice(-2)} 月` : "");
 const erYq = s => { const m = String(s || "").match(/^(\d+)Q(\d)$/); return m ? `${+m[1] + 1911} 年第 ${m[2]} 季` : ""; };
 async function erLoad(force = false) {
@@ -59,7 +76,7 @@ function erTrend(c, us) {
 function erList(L, k, sub) {
   const mx = Math.max(...L.map(r => Math.abs(r[ER_K[k]] || 0)), 1e-9), E = ER();
   return `<ol class="erlist">${L.map((r, i) => { const v = r[ER_K[k]], op = E.open === r[0];
-    return `<li${op ? ' class="on"' : ""}><button data-ertr="${esc(r[0])}" aria-expanded="${op}"><span class="rk">${i + 1}</span><span class="nm">${esc(r[1])}<small>${esc(r[0])}・${esc(r[2] || "")}${r[3] === "上櫃" ? "・櫃" : ""}</small></span><i class="${v < 0 ? "neg" : ""}" style="--w:${(Math.abs(v || 0) / mx * 100).toFixed(1)}%"></i><b class="${["yoy", "mom", "cum", "eps", "ni"].includes(k) ? cls(v) : ""}">${erFmt(k, v)}</b><small class="ersub"><span class="ercode">${esc(r[0])}・</span>${sub(r)}</small></button>${op ? erTrend(r[0], false) : ""}</li>`; }).join("")}</ol>`;
+    return `<li${op ? ' class="on"' : ""}><button type="button" data-ertr="${esc(r[0])}" aria-expanded="${op}"><span class="rk">${i + 1}</span><span class="nm">${esc(r[1])}<small>${esc(r[0])}・${esc(r[2] || "")}${r[3] === "上櫃" ? "・櫃" : ""}</small></span><i class="${v < 0 ? "neg" : ""}" style="--w:${(Math.abs(v || 0) / mx * 100).toFixed(1)}%"></i><b class="${["yoy", "mom", "cum", "eps", "ni"].includes(k) ? cls(v) : ""}">${erFmt(k, v)}</b><small class="ersub"><span class="ercode">${esc(r[0])}・</span>${sub(r)}</small></button>${op ? erTrend(r[0], false) : ""}</li>`; }).join("")}</ol>`;
 }
 // 產業彙總：月營收年增（合計）、平均 EPS、平均毛利率
 function erInd(rows) {
@@ -74,7 +91,7 @@ function erIndBars(I) {
 }
 // 查一檔的走勢（不在排行裡的公司也能看）
 const erLookup = us => { const E = ER(), c = E.look?.[us ? "us" : "tw"];
-  return `<section class="mk erlook"><h3>查一檔的營收、EPS 走勢</h3><form class="oaq" data-erlook="${us ? "us" : "tw"}"><input name="c" placeholder="${us ? "美股代號（例 NVDA）" : "股票代號（例 2330）"}" value="${esc(c || "")}" aria-label="股票代號" autocapitalize="characters"><button class="btn sm primary">看走勢</button></form>${c ? erTrend(c, us) : ""}</section>`; };
+  return `<section class="mk erlook"><h3>查一檔的營收、EPS 走勢</h3><form class="oaq" data-erlook="${us ? "us" : "tw"}"><input name="c" placeholder="${us ? "美股代號（例 NVDA）" : "股票代號（例 2330）"}" value="${esc(c || "")}" aria-label="股票代號" autocapitalize="characters"><button type="submit" class="btn sm primary">看走勢</button></form>${c ? erTrend(c, us) : ""}</section>`; };
 // 財測（scripts/us-earn.mjs 從公布後的英文新聞標題判斷）：[12] 1 上修、-1 下修、0 維持
 const erGuide = r => (r[12] == null ? "" : `・<b class="${r[12] > 0 ? "up" : r[12] < 0 ? "down" : ""}">財測${r[12] > 0 ? "上修" : r[12] < 0 ? "下修" : "維持"}</b>`);
 function renderEarnUs(E) {
@@ -85,7 +102,7 @@ function renderEarnUs(E) {
   const V = E.usv, L = V === "up" ? next.slice().sort((a, b) => a[0].localeCompare(b[0]) || b[3] - a[3]) : V === "beat" ? past.filter(r => r[6] != null).sort((a, b) => b[6] - a[6]) : V === "miss" ? past.filter(r => r[6] != null).sort((a, b) => a[6] - b[6]) : V === "guide" ? past.filter(r => r[12] != null).sort((a, b) => b[12] - a[12] || b[3] - a[3]) : past.slice().sort((a, b) => b[0].localeCompare(a[0]) || b[3] - a[3]);
   const mx = Math.max(...L.map(r => Math.abs(r[6] || 0)), 1);
   const row = (r, i) => { const op = E.open === r[1], up = V === "up";
-    return `<li${op ? ' class="on"' : ""}><button data-ertr="${esc(r[1])}" data-erus="1" aria-expanded="${op}"><span class="rk">${i + 1}</span><span class="nm">${esc(r[2])}<small>${esc(r[1])}</small></span>${up ? `<i style="--w:0%"></i><b>${md(r[0])}</b>` : `<i class="${r[6] < 0 ? "neg" : ""}" style="--w:${Math.min(100, Math.abs(r[6] || 0) / mx * 100).toFixed(1)}%"></i><b class="${cls(r[6])}">${r[6] == null ? "—" : erPct(r[6])}</b>`}
+    return `<li${op ? ' class="on"' : ""}><button type="button" data-ertr="${esc(r[1])}" data-erus="1" aria-expanded="${op}"><span class="rk">${i + 1}</span><span class="nm">${esc(r[2])}<small>${esc(r[1])}</small></span>${up ? `<i style="--w:0%"></i><b>${md(r[0])}</b>` : `<i class="${r[6] < 0 ? "neg" : ""}" style="--w:${Math.min(100, Math.abs(r[6] || 0) / mx * 100).toFixed(1)}%"></i><b class="${cls(r[6])}">${r[6] == null ? "—" : erPct(r[6])}</b>`}
       <small class="ersub"><span class="ercode">${esc(r[1])}・</span>${up ? `${r[7] || "時間未定"}・預估 EPS ${erNum(r[5])}${r[9] != null ? `・去年同期 ${erNum(r[9])}` : ""}` : `${md(r[0])} ${r[7]}・實際 ${erNum(r[4])} vs 預估 ${erNum(r[5])}${r[6] == null ? "（驚喜% 待確認）" : ""}${erGuide(r)}`}・市值 ${erNum(r[3] * 10, 0)} 億美元${V === "guide" && r[13] ? `<br>${esc(r[13])}` : ""}</small></button>${op ? erTrend(r[1], true) : ""}</li>`; };
   const beat = past.filter(r => r[6] != null && r[6] > 0).length, withS = past.filter(r => r[6] != null).length;
   return `<p class="note gnote">${esc(U.source || "")}・${md(U.from)}～${md(U.to)}・${new Date(Date.parse(U.at) + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")} 更新</p>
@@ -94,20 +111,30 @@ function renderEarnUs(E) {
       <p class="note">EPS 優於預期（驚喜）的比例常被拿來看整體財報季的好壞；個股財報公布後，股價反應多半看「和預估比」與財測，而不是數字本身。</p></section>
     ${V === "guide" ? `<p class="note gnote">財測（公司對下一季、全年的展望）常比當季數字更影響股價。這裡依公布後的英文新聞標題判斷上修／下修／維持，只是粗略分類，每家下面列出判斷依據的新聞標題。${past.some(r => r[12] !== undefined) ? "" : "排程下一次執行後才會有資料。"}</p>` : ""}${V === "week" ? exWeek(E, U) : V === "rev" ? exUsRev(E, U, past) : V === "learn" ? exLearn() : `<section class="mk"><h3>${ER_VIEWS.us.find(x => x[0] === V)?.[1] || ""}<span class="note">${L.length} 家・點公司看營收、EPS 走勢</span></h3>${L.length ? `<ol class="erlist">${L.slice(0, 80).map(row).join("")}</ol>` : `<p class="note">沒有符合的公司</p>`}</section>`}${erLookup(true)}`;
 }
-function renderEarn() {
-  const E = ER(), us = E.reg === "us";
-  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="台股或美股">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button data-erreg="${k}" aria-pressed="${E.reg === k}">${t}</button>`).join("")}</div>
-    <div class="seg" role="group" aria-label="財報">${ER_VIEWS[E.reg].map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button data-erv="${k}" aria-pressed="${(us ? E.usv : E.view) === k}">${t}</button>`)).join("")}</div>${mineBtn()}`;
+// IA-B（#457 B-08）：財報控制列只留「一列篩選＋一列檢視」。篩選列＝台股／美股、只看自選，再把內容裡的市場別、排除小型公司等勾選搬上來；
+// 檢視列＝原本「分組＋子頁」兩排攤成一排（分組名稱當小標籤），手機太長時用既有的「▾ 全部」網格。功能數不變。
+function renderEarn() { const r = renderEarnBody(); if (erIsIa()) { const f = $("#erFilt"); if (f) document.querySelectorAll("#lx .erbar").forEach(bar => { bar.classList.add("er-filt-x"); f.appendChild(bar); }); } return r; }
+function renderEarnBody() {
+  const E = ER(), us = E.reg === "us", ia = erIsIa(), curV = us ? E.usv : E.view;
+  let subBar = "";
+  if (ia) {
+    const grps = ER_IA_GROUPS[E.reg] || ER_IA_GROUPS.tw, curG = erGrpOf(E.reg, curV), names = erLabelMap(E.reg);
+    $("#lTools").innerHTML = `<div class="ia-filt" role="group" aria-label="篩選" id="erFilt"><div class="seg" role="group" aria-label="台股或美股" id="erRegSeg">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button type="button" data-erreg="${k}" aria-pressed="${E.reg === k}">${t}</button>`).join("")}</div>${mineBtn()}</div>
+      <div class="seg" role="group" aria-label="財報檢視" id="erViewSeg">${grps.map(([gk, gt, L]) => `<span class="tgrp" data-ergrp-lab="${gk}"${curG[0] === gk ? ' data-on=""' : ""}>${gt}</span>` + L.map(k => `<button type="button" data-erv="${k}" aria-pressed="${curV === k}">${names[k] || k}</button>`).join("")).join("")}</div>`;
+  } else {
+    $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="台股或美股">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button type="button" data-erreg="${k}" aria-pressed="${E.reg === k}">${t}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="財報">${ER_VIEWS[E.reg].map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button type="button" data-erv="${k}" aria-pressed="${curV === k}">${t}</button>`)).join("")}</div>${mineBtn()}`;
+  }
   const box = $("#lx"), foot = us ? "美股財報行事曆來自 Nasdaq（每天整理兩次），走勢來自 SEC 財報與 Finnhub；只整理公開數字，不構成投資建議。" : "月營收、EPS、營益分析來自證交所與櫃買中心開放資料（公開資訊觀測站彙整），每天更新；點公司看營收、EPS 走勢。只整理公開數字，不構成投資建議。";
-  if (W.off) { box.innerHTML = `<p class="note gnote">需要部署到網站才有財報資料。</p>`; return ""; }
-  if (us) { box.innerHTML = `<div class="earn us">${renderEarnUs(E)}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`; return ""; }
+  if (W.off) { box.innerHTML = `${subBar}<p class="note gnote">需要部署到網站才有財報資料。</p>`; return ""; }
+  if (us) { box.innerHTML = `<div class="earn us">${subBar}${renderEarnUs(E)}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`; return ""; }
   const D = E.data; if (!D || (!D.loading && Date.now() - D.at > 30 * 60e3)) setTimeout(erLoad, 0);
-  if (!D || D.err) { box.innerHTML = D?.err ? `<p class="note gnote">⚠︎ ${esc(D.err)}</p>` : skel("向證交所、櫃買中心抓最新月營收與財報…", 6); return ""; }
+  if (!D || D.err) { box.innerHTML = `${subBar}${D?.err ? `<p class="note gnote">⚠︎ ${esc(D.err)}</p>` : skel("向證交所、櫃買中心抓最新月營收與財報…", 6)}`; return ""; }
   const mk = E.mk, mf = mineF(), all = D.rows.filter(r => (mk === "全部" || r[3] === mk) && mf(r[0])), big = r => !E.min || (r[4] ?? 0) >= 1 || (r[9] ?? 0) >= 3; // 排除營收很小的公司（基期小，年增率容易失真）
-  const seg = `<div class="erbar"><span class="mkseg">${["全部", "上市", "上櫃"].map(k => `<button data-ermk="${k}" aria-pressed="${mk === k}">${k}</button>`).join("")}</span>
+  const seg = `<div class="erbar"><span class="mkseg">${["全部", "上市", "上櫃"].map(k => `<button type="button" data-ermk="${k}" aria-pressed="${mk === k}">${k}</button>`).join("")}</span>
     <label class="erchk"><input type="checkbox" data-ermin ${E.min ? "checked" : ""}> 排除小型公司（月營收 1 億以下）</label></div>`;
   const head = `<p class="note gnote">最新月營收：${erYm(D.ym)}・最新季報：${erYq(D.yq)}・${esc(D.source || "")}</p>`;
-  let h = head + seg;
+  let h = subBar + head + seg;
   // 排行：先算全部公司的排序，記下每家在自己產業裡第幾名；選了產業就只列那個產業（全部列出）
   const rank = (grp, key, ind = "") => { const R = ER_RANKS[grp].find(x => x[0] === key) || ER_RANKS[grp][0], [, , f, desc] = R, k = ER_K[f];
     let L = all.filter(r => r[k] != null && big(r)); if (R[0] === "loss") L = L.filter(r => r[k] < 0); if (R[0] === "yoyd") L = L.filter(r => r[k] < 0);
@@ -116,33 +143,39 @@ function renderEarn() {
   const inds = [...all.reduce((m, r) => (r[2] ? m.set(r[2], (m.get(r[2]) || 0) + 1) : m), new Map())].sort((a, b) => b[1] - a[1]), ind = inds.some(x => x[0] === E.ind) ? E.ind : "";
   const indSel = `<label class="erind-sel"><span class="note">產業</span><select data-erind aria-label="選產業排名"><option value="">全部產業</option>${inds.map(([n, c]) => `<option value="${esc(n)}" ${n === ind ? "selected" : ""}>${esc(n)}（${c}）</option>`).join("")}</select></label>`;
   const withIr = (sub, ir) => r => { const x = ir.get(r[0]); return `${x && !ind && r[2] ? `${esc(r[2])}第 ${x[0]}／${x[1]}・` : ""}${sub(r)}`; };
-  const tabs = (grp, cur) => `<div class="ichips erchips">${ER_RANKS[grp].map(([k, t]) => `<button class="ichip" data-errk="${grp}:${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
+  const tabs = (grp, cur) => `<div class="ichips erchips">${ER_RANKS[grp].map(([k, t]) => `<button type="button" class="ichip" data-errk="${grp}:${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
   const subRev = r => `營收 ${erNum(r[4], 1)} 億・年增 ${erPct(r[6])}・月增 ${erPct(r[5])}`, subEps = r => `EPS ${erNum(r[8])}・淨利 ${erNum(r[10], 1)} 億・毛利率 ${r[11] == null ? "—" : r[11] + "%"}`, subPm = r => `毛利率 ${r[11] ?? "—"}%・營益率 ${r[12] ?? "—"}%・淨利率 ${r[13] ?? "—"}%`;
   if (E.view === "sum") {
     const withY = all.filter(r => r[6] != null && big(r)), up = withY.filter(r => r[6] > 0).length, epsN = all.filter(r => r[8] != null), loss = epsN.filter(r => r[8] < 0).length, I = erInd(all);
-    const t = (grp, key, n) => { const { R, L } = rank(grp, key); return `<section class="mk"><h3>${R[1]}<span class="note">${R[4]}</span><button class="linkbtn" data-errk="${grp}:${key}" data-ergo="${grp}">看前 50 名 ›</button></h3>${erList(L.slice(0, n), R[2], grp === "rev" ? subRev : grp === "eps" ? subEps : subPm)}</section>`; };
+    const t = (grp, key, n) => { const { R, L } = rank(grp, key); return `<section class="mk"><h3>${R[1]}<span class="note">${R[4]}</span><button type="button" class="linkbtn" data-errk="${grp}:${key}" data-ergo="${grp}">看前 50 名 ›</button></h3>${erList(L.slice(0, n), R[2], grp === "rev" ? subRev : grp === "eps" ? subEps : subPm)}</section>`; };
     h += exOverallTw(D, all, big) + `<section class="mk"><h3>重點<span class="note">產業以月營收年增排序</span></h3><div class="d-kv sxkv"><div><span>營收年增家數</span><b class="up">${withY.length ? Math.round(up / withY.length * 100) : "—"}%</b></div><div><span>年增≥30%</span><b>${withY.filter(r => r[6] >= 30).length} 家</b></div>
       <div><span>本季虧損</span><b class="down">${loss} 家</b></div><div><span>最強產業</span><b>${esc(I[0]?.n || "—")}</b></div><div><span>最弱產業</span><b>${esc(I.at(-1)?.n || "—")}</b></div></div>
       <p class="note">月營收每月 10 號前公布、季報在季後 45 天內（第 4 季與年報在隔年 3 月底前）；月營收年增連續成長、EPS 創新高的公司常是法人追蹤的重點。點公司可以展開營收、EPS 走勢圖。</p></section>`
       + erLookup(false) + t("rev", "yoy", 10) + t("eps", "eps", 10) + t("pm", "gm", 10)
-      + `<section class="mk"><h3>產業營收年增<span class="note">各產業當月營收合計和去年同月比</span><button class="linkbtn" data-ergo="ind">看全部產業 ›</button></h3>${erIndBars(I.slice(0, 8))}</section>`;
+      + `<section class="mk"><h3>產業營收年增<span class="note">各產業當月營收合計和去年同月比</span><button type="button" class="linkbtn" data-ergo="ind">看全部產業 ›</button></h3>${erIndBars(I.slice(0, 8))}</section>`;
   } else if (EX_TW_VIEWS[E.view]) {
     const ok = new Set(all.filter(big).map(r => r[0])); h += EX_TW_VIEWS[E.view](E, D, r => ok.has(r[0]));
   } else if (E.view === "ind") {
     h += `<section class="mk"><h3>產業比較<span class="note">各產業當月營收合計年增率；點產業看產業內排名</span></h3>${erIndBars(erInd(all))}</section>`;
   } else {
     const grp = E.view, key = E.rk[grp] || ER_RANKS[grp][0][0], { R, L, ir } = rank(grp, key, ind);
-    h += `<div class="erbar">${tabs(grp, key)}${indSel}</div><section class="mk"><h3>${ind ? `${esc(ind)}・` : ""}${R[1]}<span class="note">${R[4]}・${ind ? `產業內 ${L.length} 家` : `前 ${L.length} 名`}</span>${ind ? `<button class="linkbtn" data-erindset="">看全部產業 ›</button>` : ""}</h3>${L.length ? erList(L, R[2], withIr(grp === "rev" ? subRev : grp === "eps" ? subEps : subPm, ir)) : `<p class="note">沒有符合的公司</p>`}</section>`;
+    h += `<div class="erbar">${tabs(grp, key)}${indSel}</div><section class="mk"><h3>${ind ? `${esc(ind)}・` : ""}${R[1]}<span class="note">${R[4]}・${ind ? `產業內 ${L.length} 家` : `前 ${L.length} 名`}</span>${ind ? `<button type="button" class="linkbtn" data-erindset="">看全部產業 ›</button>` : ""}</h3>${L.length ? erList(L, R[2], withIr(grp === "rev" ? subRev : grp === "eps" ? subEps : subPm, ir)) : `<p class="note">沒有符合的公司</p>`}</section>`;
   }
   box.innerHTML = `<div class="earn tw">${h}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`;
   return "";
 }
 $("#lx").addEventListener("click", e => { if (W.lt !== "earn") return; const E = ER();
+  const ev = e.target.closest("[data-erv]"); if (ev) { const v = ev.dataset.erv; if (E.reg === "us") E.usv = v; else E.view = v; (E.gm ||= {})[E.reg + ":" + erGrpOf(E.reg, v)[0]] = v; E.open = null; erSave(); return renderList(); }
   const tr = e.target.closest("[data-ertr]"); if (tr) { E.open = E.open === tr.dataset.ertr ? null : tr.dataset.ertr; return renderList(); }
   const s = e.target.closest("[data-erindset]"); if (s) { E.ind = s.dataset.erindset; if (E.ind && !["rev", "eps", "pm"].includes(E.view)) E.view = "rev"; erSave(); renderList(); return goY(0); }
   const b = e.target.closest("[data-errk],[data-ermk],[data-ergo]"); if (!b) return; const d = b.dataset;
   if (d.errk) { const [g, k] = d.errk.split(":"); E.rk[g] = k; } if (d.ergo) E.view = d.ergo; if (d.ermk) E.mk = d.ermk; erSave(); renderList(); });
-$("#lx").addEventListener("change", e => { if (W.lt !== "earn") return; if (e.target.matches("[data-erind]")) ER().ind = e.target.value; else if (e.target.matches("[data-ermin]")) ER().min = e.target.checked; else if (e.target.matches("[data-erbig]")) ER().big = e.target.checked; else return; erSave(); renderList(); });
+const erChange = e => { if (W.lt !== "earn") return; if (e.target.matches("[data-erind]")) ER().ind = e.target.value; else if (e.target.matches("[data-ermin]")) ER().min = e.target.checked; else if (e.target.matches("[data-erbig]")) ER().big = e.target.checked; else return; erSave(); renderList(); };
+$("#lx").addEventListener("change", erChange); $("#lTools").addEventListener("change", erChange);
 $("#lx").addEventListener("submit", e => { const f = e.target.closest?.("[data-erlook]"); if (!f || W.lt !== "earn") return; e.preventDefault(); const E = ER(), c = String(f.c.value || "").trim().toUpperCase(); if (!c) return; (E.look ||= {})[f.dataset.erlook] = c; delete E.tr[c]; renderList(); });
-$("#lTools").addEventListener("click", e => { if (W.lt !== "earn") return; const E = ER(), b = e.target.closest("[data-erv],[data-erreg]"); if (!b) return;
-  if (b.dataset.erreg) E.reg = b.dataset.erreg; else if (E.reg === "us") E.usv = b.dataset.erv; else E.view = b.dataset.erv; E.open = null; erSave(); renderList(); });
+$("#lTools").addEventListener("click", e => { if (W.lt !== "earn") return; const E = ER(), b = e.target.closest("[data-erv],[data-erreg],[data-ergrp],[data-ermk],[data-errk]"); if (!b) return;
+  if (b.dataset.ermk || b.dataset.errk) { const d = b.dataset; if (d.errk) { const [g, k] = d.errk.split(":"); E.rk[g] = k; } if (d.ermk) E.mk = d.ermk; erSave(); return renderList(); } // IA-B：市場別、排行方式搬到篩選列
+  if (b.dataset.erreg) E.reg = b.dataset.erreg;
+  else if (b.dataset.ergrp) { const grps = ER_IA_GROUPS[E.reg] || ER_IA_GROUPS.tw, g = grps.find(x => x[0] === b.dataset.ergrp); if (g) { const mem = (E.gm ||= {})[E.reg + ":" + g[0]], v = g[2].includes(mem) ? mem : g[2][0]; if (E.reg === "us") E.usv = v; else E.view = v; } }
+  else if (E.reg === "us") E.usv = b.dataset.erv; else E.view = b.dataset.erv;
+  E.open = null; erSave(); renderList(); });

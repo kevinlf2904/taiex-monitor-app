@@ -204,6 +204,35 @@ body { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .qx-heat td.c { font-family: var(--font-num); text-align: center; color: var(--ink); }
 .qx-w { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 6px 0; } .qx-w label { display: grid; grid-template-columns: 3.5em 1fr 2.4em; gap: 6px; align-items: center; font-size: 13px; } .qx-w input { width: 100%; }
 .jrules { padding: 8px 12px; border-radius: 10px; background: var(--surface-3); margin: 8px 0; font-size: 13.5px; } .jrules > b { font-weight: 500; } .jrules ol { margin: 4px 0; padding-left: 1.3em; line-height: 1.7; }
+/* 模擬交易「練習（不計入真實庫存）」標示與持續可見狀態橫幅（#457 D-01／#467 全風格深淺色優化，對齊全站無框設計） */
+.pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pa-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 0; font-size: 12px; font-weight: 600; line-height: 1.4; color: #fde68a; background: rgba(245, 158, 11, 0.18); white-space: nowrap; }
+.pa-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 9px 12px; margin: 8px 0 10px; border-radius: 6px; border: 0; border-inline-start: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.09); font-size: 13px; line-height: 1.55; color: var(--ink); }
+.pa-banner b { font-weight: 600; }
+.pa-pill { flex: none; padding: 1px 7px; border-radius: 4px; border: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; background: rgba(245, 158, 11, 0.24); color: #fde68a; }
+.pa-acts { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+#paForm input, #paForm select { box-sizing: border-box; min-height: 36px; padding: 6px 8px; border: 0; border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 38%, transparent); border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
+#paForm input:focus, #paForm select:focus { box-shadow: none; border-bottom-color: var(--gold, #f59e0b); }
+#paForm input:focus-visible, #paForm select:focus-visible { outline: 2px solid var(--accent, #f59e0b); outline-offset: 2px; border-bottom-color: var(--gold, #f59e0b); }
+#paForm .btn { border: 0; border-radius: 6px; padding: 6px 14px; box-shadow: none; font-weight: 500; white-space: nowrap; }
+#paForm .btn.primary { background: #f59e0b; color: #1c1917; font-weight: 600; }
+#paForm .btn.primary:hover { filter: brightness(1.06); }
+#paForm .btn:not(.primary) { background: color-mix(in srgb, var(--ink) 9%, var(--bg)); color: var(--ink); border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 38%, transparent); }
+#paForm .btn:not(.primary):hover { background: color-mix(in srgb, var(--ink) 15%, var(--bg)); }
+#paForm .btn:focus-visible { outline: 2px solid var(--accent, #f59e0b); outline-offset: 2px; }
+/* 淺色主題微調：排除 chalk（黑板風格深淺色均為深綠底，維持深底高對比配色） */
+:root[data-theme="light"]:not([data-style="chalk"]) .pa-badge { color: #78350f; background: #fef3c7; }
+:root[data-theme="light"]:not([data-style="chalk"]) .pa-banner { color: var(--ink); background: rgba(245, 158, 11, 0.11); border-inline-start-color: #b45309; }
+:root[data-theme="light"]:not([data-style="chalk"]) .pa-pill { color: #78350f; background: #fde68a; }
+:root[data-theme="light"]:not([data-style="chalk"]) #paForm .btn.primary { background: #92400e; color: #ffffff; }
+:root[data-theme="light"]:not([data-style="chalk"]) #paForm .btn:not(.primary) { border-bottom-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) .pa-badge { color: #78350f; background: #fef3c7; }
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) .pa-banner { color: var(--ink); background: rgba(245, 158, 11, 0.11); border-inline-start-color: #b45309; }
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) .pa-pill { color: #78350f; background: #fde68a; }
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) #paForm .btn.primary { background: #92400e; color: #ffffff; }
+  :root:not([data-theme="dark"]):not([data-style="chalk"]) #paForm .btn:not(.primary) { border-bottom-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+}
 .newsai:empty { display: none; } .newsai .qx-ai { margin: 4px 14px 8px; }
 .qx-list.tight li { grid-template-columns: 2.6em 1fr; } @media (max-width: 480px) { .qx-list.tight li { grid-template-columns: 2.6em 1fr; gap: 6px; } }
 .qx-sep { height: 1px; background: var(--line); margin: 14px 0 6px; }
@@ -584,9 +613,9 @@ u.conf { background: var(--up); } u.div { background: var(--down); } u.etf { bac
 /* 觸控熱區（UI/UX 稽核方案 A）：手機上這幾顆小按鈕外觀不變，用透明 ::after 把點擊範圍往外擴到約 44px 高；
    左右只擴到和鄰居間距的一半，不會點到隔壁按鈕（::after 從邊框內算起，所以上下多 1px）。只在觸控螢幕或窄螢幕生效，桌面滑鼠操作不受影響 */
 @media (pointer: coarse), (max-width: 760px) {
-  #themeBtn, #fontBtn, #gsTop, #mktChip, #backBtn, #menuBtn { position: relative; }
-  #themeBtn::after, #fontBtn::after, #gsTop::after, #mktChip::after, #backBtn::after, #menuBtn::after { content: ""; position: absolute; }
-  #themeBtn::after, #fontBtn::after { inset: -8px -2px; }  /* 30×30 → 34×44（左右間距只有 4px） */
+  #themeBtn, #fontBtn, #settingsBtn, #gsTop, #mktChip, #backBtn, #menuBtn { position: relative; }
+  #themeBtn::after, #fontBtn::after, #settingsBtn::after, #gsTop::after, #mktChip::after, #backBtn::after, #menuBtn::after { content: ""; position: absolute; }
+  #themeBtn::after, #fontBtn::after, #settingsBtn::after { inset: -8px -2px; }  /* 30×30 → 34×44（左右間距只有 4px） */
   #gsTop::after { inset: -7px -2px; }                      /* 24×32 → 28×44 */
   #mktChip::after { inset: -10px -2px; }                    /* 高 26 → 44 */
   #backBtn::after { inset: -8px -5px -8px -4px; }          /* 77×31 → 86×45（右邊間距 10px） */

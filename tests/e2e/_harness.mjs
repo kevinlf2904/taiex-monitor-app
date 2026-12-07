@@ -18,7 +18,8 @@ export async function mock(ctx) {
   await ctx.route("https://**/*", r => r.abort()); // 測試一律離線；字型、連結或意外請求都不可連到外部服務
   const K = days("2024-06-05", "2026-10-05");
   await ctx.route("**/api/**", r => J(r, { ok: false, error: "mock" }));
-  await ctx.route("**/api/quote**", r => { const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean); J(r, { ok: true, source: "t", session: "open", today: "2026-10-05", quotes: codes.map((c, i) => ({ code: c, name: "股" + c, price: 100 + i, prev: 99, open: 99, high: 101, low: 98, vol: 2000, chg: (i % 3) - 1, chgPct: (i % 5) - 2, date: "2026-10-05", time: "10:30:05", market: "上市", bids: [], asks: [] })) }); });
+  await ctx.route("**/api/quote**", r => { const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean); J(r, { ok: true, source: "t", session: "open", today: "2026-10-05", quotes: codes.map((c, i) => c === "T00" ? { code: c, name: "加權指數", price: 23450, prev: 23692, open: 23690, high: 23710, low: 23401, vol: 2000, chg: -242, chgPct: -1.02, date: "2026-10-05", time: "10:30:05", market: "上市", bids: [], asks: [] } // 加權用真實的 5 位數，頂列寬度才測得到（#457 B-19）
+    : ({ code: c, name: "股" + c, price: 100 + i, prev: 99, open: 99, high: 101, low: 98, vol: 2000, chg: (i % 3) - 1, chgPct: (i % 5) - 2, date: "2026-10-05", time: "10:30:05", market: "上市", bids: [], asks: [] })) }); });
   await ctx.route("**/api/kline**", r => { const c = new URL(r.request().url()).searchParams.get("code") || "x", seed = [...c].reduce((a, x) => a + x.charCodeAt(0), 0);
     J(r, { ok: true, code: c, name: c, market: "上市", source: "t", data: K.map((x, i) => { const cc = +(x.c * (1 + Math.sin(i / (7 + (seed % 5))) * 0.08)).toFixed(1); return { ...x, c: cc, h: +(Math.max(x.o, cc) * 1.01).toFixed(1), l: +(Math.min(x.o, cc) * 0.99).toFixed(1), v: 15000 + (i % 17 === 0 ? 60000 : 0) }; }) }); });
   await ctx.route("**/api/chat", r => J(r, { ok: true, text: "測試回覆" }));

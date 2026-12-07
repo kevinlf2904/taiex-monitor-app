@@ -103,7 +103,7 @@ function lgReconWrite(nextRecon, opts = {}) {
   if (!vr.ok) return { ok: false, code: vr.code, errors: [vr.error || vr.code] };
   const pr = KLRecon.pruneStore(nextRecon, KLRecon.MAX_BYTES);
   if (!pr.ok) {
-    const msg = `對帳核心資料超過 ${Math.round(pr.maxBytes / 1024)}KB 上限（目前 ${Math.round(pr.bytes / 1024)}KB），本次未覆蓋寫入；請先結案待對帳項目或到「工具 → 備份同步」匯出 JSON 備份`;
+    const msg = `對帳核心資料超過 ${Math.round(pr.maxBytes / 1024)}KB 上限（目前 ${Math.round(pr.bytes / 1024)}KB），本次未覆蓋寫入；請先結案待對帳項目或到「盯盤工具 → 備份同步」匯出 JSON 備份`;
     return { ok: false, code: pr.code, bytes: pr.bytes, maxBytes: pr.maxBytes, errors: [msg] };
   }
   let wrote = false;
@@ -424,13 +424,30 @@ function renderLedger() {
   if (L.view === "div" && (!(hasTx || hasSnap) || W.hsrcLegacy)) { // 股利：只有舊庫存（或這次切換看舊庫存）也能估（#300 第 3 組）
     const leg = lgLegacyOpen();
     if (((hasTx || hasSnap) && W.hsrcLegacy) || leg.open.length || leg.skipped.length) return renderDiv(null, { ...leg, hasTx: hasTx || hasSnap });
+    if (typeof IA_B !== "undefined" && IA_B && !S0 && !hasSnap && !hasOpenConf && !hasHalted) {
+      $("#lx").innerHTML = lgViewSeg() + `<section class="pfcard" data-nofold><h4>股利現金流</h4><p class="note">目前沒有持股。到「交易紀錄」新增買進、匯入庫存快照，或在「持股損益」加入庫存後，這裡會預估未來 12 個月的台股現金股利與二代健保補充保費。</p><div class="lgbar dvact"><button type="button" class="btn sm primary" data-gosav="tax">試算實拿股息與稅負（存股規劃）›</button><button type="button" class="btn sm" data-gosav="hold">我的庫存股息（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tax">年度報稅彙整 ›</button><button type="button" class="btn sm" data-lg="view" data-v="tx">到交易紀錄建立帳本</button></div></section>`;
+      return;
+    }
   }
   if (L.view === "alloc") {
     if ((hasTx || hasSnap) && !W.hsrcLegacy) return renderAlloc(S0 || lgStoreOrEmpty());
     const leg = lgLegacyOpen();
     if (((hasTx || hasSnap) && W.hsrcLegacy) || leg.open.length || leg.skipped.length) return renderAllocLegacy(leg, hasTx || hasSnap);
   }
-  if (!S0 && !hasSnap && !hasOpenConf && !hasHalted) return ($("#lx").innerHTML = L.prev ? lgPreviewHtml(L.prev) : lgIntroHtml());
+  if (L.view === "tax") {
+    if (!S0 && !hasSnap && !hasOpenConf && !hasHalted) {
+      $("#lx").innerHTML = lgViewSeg() + `<section class="pfcard" data-nofold><h4>年度報稅彙整</h4><p class="note">年度報稅彙整會統計你在「交易紀錄」記下的台股／美股股利、扣款與已實現損益（供核對扣繳憑單用，不是報稅建議）。目前還沒有交易紀錄。</p><div class="lgbar"><button type="button" class="btn sm primary" data-gosav="tax">先用實拿股息試算（存股規劃）›</button><button type="button" class="btn sm" data-lg="view" data-v="tx">到交易紀錄建立帳本</button></div></section>`;
+      return;
+    }
+    return renderTax(S0 || lgStoreOrEmpty());
+  }
+  if (!S0 && !hasSnap && !hasOpenConf && !hasHalted) {
+    if (L.view === "tx" && L.form) {
+      $("#lx").innerHTML = lgViewSeg() + (L.msg ? `<p class="note lgmsg" role="status">${esc(L.msg)}</p>` : "") + lgFormHtml(L.form, lgStoreOrEmpty()) + lgIntroHtml();
+      return;
+    }
+    return ($("#lx").innerHTML = L.prev ? lgPreviewHtml(L.prev) : lgIntroHtml());
+  }
   const S = S0 || lgStoreOrEmpty();
   if (!L.view || L.view === "home") return renderHome(S); // 總覽（預設）：畫面在 pf-home.js，用到時才載入
   if (L.view === "thesis") return renderThesis(S); // 投資論點與近期事件：thesis.js＋pf-thesis.js，用到時才載入
@@ -495,6 +512,7 @@ function lgIntroHtml() {
   const n = Object.keys(W.hold || {}).length;
   return `<div class="lgintro"><h4>交易紀錄</h4><p class="note">記下每一筆買進、賣出、股息、配股、拆股、入金出金，系統會算出平均成本（或先進先出）、已實現損益、股息與費用。資料只存在這台裝置（有開雲端同步的話會一起同步）。</p>
     ${n ? `<button type="button" class="btn primary" data-lg="preview">從現有庫存建立（先預覽，不會馬上改動）</button>` : ""}<button type="button" class="btn" data-lg="imp">${typeof ico === "function" ? ico("cam") : ""}截圖匯入（庫存快照／交易明細）</button><button type="button" class="btn" data-lg="blank">從空白開始</button>
+    ${!n && !W.holdLg ? `<p class="note">只是想先看看？<button type="button" class="linkbtn" data-hdemo="load" data-hdemogo="pnl">✨ 載入範例投資組合體驗</button>（放到「持股損益」，可以一鍵清除）</p>` : ""}
     <p class="note">從現有庫存建立：每一檔變成一筆「股票轉入」，成本用你記的平均成本；舊的庫存資料會保留，不會刪除。</p></div>`;
 }
 function lgPreviewHtml(P) {
@@ -700,13 +718,14 @@ document.addEventListener("click", async e => {
     if (typeof closeImport === "function") closeImport();
     L.view = a === "view-conflicts" ? "tx" : b.dataset.v;
     L.form = null;
+    if (typeof assetIaSave === "function") assetIaSave(L.view);
     renderList();
     if (a === "view-conflicts") setTimeout(() => document.querySelector(".lgrecon-center")?.scrollIntoView?.({ block: "nearest" }), 30);
     return;
   }
   if (!inLx) return;
   if (a === "view-conflicts") {
-    L.view = "tx"; L.form = null; renderList();
+    L.view = "tx"; L.form = null; if (typeof assetIaSave === "function") assetIaSave("tx"); renderList();
     setTimeout(() => document.querySelector(".lgrecon-center")?.scrollIntoView?.({ block: "nearest" }), 30);
     return;
   }
@@ -730,7 +749,7 @@ document.addEventListener("click", async e => {
   if (a === "add") { L.form = { type: "buy", v: { date: lgToday() } }; renderList(); return; }
   if (a === "imp") return lgOpenImport();
   if (a === "close") { L.form = null; renderList(); return; }
-  if (a === "view") { L.view = b.dataset.v; L.form = null; renderList(); return; }
+  if (a === "view") { L.view = b.dataset.v; L.form = null; if (typeof assetIaSave === "function") assetIaSave(L.view); renderList(); return; }
   if (a === "hsrcLedger") { W.hsrcLegacy = false; if (typeof holdSrcApply === "function") holdSrcApply(); renderList(); return; }
   if (a === "range") { L.pfRange = b.dataset.v; renderList(); return; }
   if (a === "mkt") { L.mkt = b.dataset.v; renderList(); return; }
@@ -744,7 +763,7 @@ document.addEventListener("click", async e => {
   if (a === "mgclose") { L.mgForm = null; renderList(); return; }
   if (a === "mgedit") { const A = mgLoad().accounts.find(x => x.id === b.dataset.id); if (A) L.mgForm = { id: A.id, v: A }; renderList(); return; }
   if (a === "mgdel") { const S2 = mgLoad(), A = S2.accounts.find(x => x.id === b.dataset.id); if (A && confirm(`刪除「${A.name || "帳戶"}」的融資資料？（只刪這個試算，不影響券商）`)) { const r = mgSave({ ...S2, accounts: S2.accounts.filter(x => x.id !== A.id) }); L.msg = r.ok ? "已刪除。" : "刪除失敗：資料檢查沒有通過。"; } renderList(); return; }
-  if (a === "csv") { const S = lgLoad(); if (!S) return; if (!S.transactions.length) { L.msg = "還沒有交易，沒有東西可以匯出。"; renderList(); return; } const url = URL.createObjectURL(new Blob([KLLedger.toCSV(S.transactions)], { type: "text/csv;charset=utf-8" })), el = document.createElement("a"); el.href = url; el.download = `交易紀錄-${lgToday()}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); L.msg = `已匯出 ${S.transactions.length} 筆交易（CSV）。完整備份（可以匯回）請用「工具 → 備份同步 → 匯出備份檔」。`; renderList(); return; }
+  if (a === "csv") { const S = lgLoad(); if (!S) return; if (!S.transactions.length) { L.msg = "還沒有交易，沒有東西可以匯出。"; renderList(); return; } const url = URL.createObjectURL(new Blob([KLLedger.toCSV(S.transactions)], { type: "text/csv;charset=utf-8" })), el = document.createElement("a"); el.href = url; el.download = `交易紀錄-${lgToday()}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); L.msg = `已匯出 ${S.transactions.length} 筆交易（CSV）。完整備份（可以匯回）請用「盯盤工具 → 備份同步 → 匯出備份檔」。`; renderList(); return; }
   if (a === "pos") { L.open = L.open === b.dataset.c ? null : b.dataset.c; renderList(); return; }
   if (a === "edit") { const t = lgLoad()?.transactions.find(x => x.id === b.dataset.id); if (t) L.form = { id: t.id, orig: t, type: t.type, v: { ...t } }; renderList(); return; }
   if (a === "tag-init") {
@@ -826,7 +845,7 @@ document.addEventListener("submit", async e => {
   if (e.target.id !== "lgForm") return; e.preventDefault();
   const L = W.lg, F = L.form;
   const rawPf = lgRawGet(LG_RAW_PF), rawRecon = lgRawGet(LG_RAW_RECON);
-  const S = lgParseRaw(rawPf), recon = lgReconLoad();
+  const S = lgParseRaw(rawPf) || (!F?.id && rawPf == null ? { v: 1, method: "avg", transactions: [], at: new Date().toISOString() } : null), recon = lgReconLoad();
   if (!F || !S) return;
   const { legacyEstAmbiguous, ...rawTx } = lgFromForm(e.target, F), cRes = KLLedger.checkTx(rawTx, { today: lgToday(), rules: lgRules() });
   const tx = !cRes.errors.length && cRes.tx ? {
@@ -1225,7 +1244,7 @@ function lgAllocData(P, opts = {}) {
     // 匯率：這次沒拿到就沿用上一次的並標示
     const fxv = last ? { rate: last.c, date: String(last.d).slice(0, 10) } : prev?.fx ? { ...prev.fx, kept: true } : null;
     W.lgAl = { key, hadFxReq: needFx, busy: false, at: Date.now(), tok, px: pfKeep(prev?.px, fresh, syms), fx: fxv, etf, items, meta, failed: syms.length ? !cur.ok : false, retried: retry };
-    pfRetryLater(W.lgAl); if (W.lt === "hold" && W.holdView === "tx" && ["alloc", "home", "thesis", "report", undefined].includes(W.lg?.view)) renderList(); // 配置、總覽、論點（停損停利）、報告共用
+    pfRetryLater(W.lgAl); if (W.lt === "hold" && W.holdView === "tx" && ["alloc", "home", "thesis", "report", "tax", undefined].includes(W.lg?.view)) renderList(); // 配置、總覽、論點（停損停利）、報告、年度報稅彙整共用
   });
   return W.lgAl;
 }
@@ -1335,6 +1354,14 @@ function renderThesis(S) {
 function renderReport(S) {
   if (typeof renderReportView === "function" && typeof KLReport !== "undefined" && typeof KLOverview !== "undefined" && typeof KLThesis !== "undefined" && typeof KLTaxRpt !== "undefined") return renderReportView(S);
   $("#lx").innerHTML = lgViewSeg() + skel("載入報告…");
+  const one = f => new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = f; sc.onload = ok; sc.onerror = () => no(new Error(`${f} 載入失敗`)); document.body.appendChild(sc); });
+  const need = [["KLOverview", "overview.js"], ["KLThesis", "thesis.js"], ["KLReport", "report.js"], ["KLTaxRpt", "taxrpt.js"]].filter(([g]) => typeof window[g] === "undefined").map(([, f]) => f);
+  (W.lgRpP ||= need.reduce((p, f) => p.then(() => one(f)), Promise.resolve()).then(() => (typeof renderReportView === "function" ? null : one("pf-report.js"))).catch(e => { W.lgRpP = null; throw e; }))
+    .then(() => renderList(), e => { $("#lx").innerHTML = lgViewSeg() + `<p class="note" style="padding:12px">⚠︎ ${esc(e.message)}</p>`; });
+}
+function renderTax(S) {
+  if (typeof renderTaxView === "function" && typeof KLTaxRpt !== "undefined") return renderTaxView(S);
+  $("#lx").innerHTML = lgViewSeg() + skel("載入年度報稅彙整…");
   const one = f => new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = f; sc.onload = ok; sc.onerror = () => no(new Error(`${f} 載入失敗`)); document.body.appendChild(sc); });
   const need = [["KLOverview", "overview.js"], ["KLThesis", "thesis.js"], ["KLReport", "report.js"], ["KLTaxRpt", "taxrpt.js"]].filter(([g]) => typeof window[g] === "undefined").map(([, f]) => f);
   (W.lgRpP ||= need.reduce((p, f) => p.then(() => one(f)), Promise.resolve()).then(() => (typeof renderReportView === "function" ? null : one("pf-report.js"))).catch(e => { W.lgRpP = null; throw e; }))

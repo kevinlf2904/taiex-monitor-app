@@ -179,9 +179,6 @@ main{display:grid;gap:22px;min-width:0}
 .console-h b{font-size:13px;letter-spacing:.08em;color:var(--muted);font-weight:500}
 .linkbtn{font:inherit;font-size:12px;border:0;background:transparent;color:var(--accent);cursor:pointer;padding:2px 4px}
 .console summary small{max-width:60%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--f-num);font-size:11px}
-.jump{position:sticky;top:env(safe-area-inset-top,0px);z-index:4;display:flex;gap:4px;overflow-x:auto;padding:8px 0;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:none}
-.jump a{font-size:12.5px;color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:3px;white-space:nowrap}
-.jump a:hover,.jump a:focus-visible{color:var(--ink);background:var(--panel)}
 .sec,.two{scroll-margin-top:56px}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .dc{display:grid;gap:14px;padding:16px;min-width:0} .dc>*{min-width:0} .dc-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px 16px;align-items:end}
@@ -216,7 +213,6 @@ input.num,select,.arow input,.mrow input{background:var(--field)}
 :root[data-embed="1"],:root[data-embed="1"] body{overflow:hidden;overscroll-behavior:none}
 :root[data-embed="1"] header h1{display:none}
 :root[data-embed="1"] .console{position:static;max-height:none}
-:root[data-embed="1"] .jump{top:0}
 /* 和 K線學堂「版心留白」一致：近黑／米白底、金色重點；無框設計——面板、卡片、按鈕都不加框，只靠留白分隔 */
 :root{--bg:#f5f4f0;--panel:#f5f4f0;--ink:#161616;--muted:#77746d;--line:#e4e1da;--accent:#9b7b2f;--accent-soft:rgba(155,123,47,.1);--field:transparent}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e0e;--panel:#0e0e0e;--ink:#ececea;--muted:#a8a8a4;--line:#242424;--accent:#cfae62;--accent-soft:rgba(207,174,98,.12);--field:transparent}}
@@ -343,7 +339,6 @@ input.num:focus,select:focus,.arow input:focus,.mrow input:focus{outline:none;bo
     </form>
 
     <main>
-      <nav class="jump" aria-label="跳到區塊"><a href="#sec-sum">總覽</a><a href="#sec-pos">部位明細</a><a href="#sec-chart">淨值走勢</a><a href="#sec-ms">里程碑</a><a href="#sec-risk">壓力測試與配置</a><a href="#sec-etf">標的比較</a><a href="#sec-div">股息計算機</a></nav>
       <section class="sec" id="sec-sum">
         <p style="margin:0 0 8px;text-align:right"><button type="button" class="sharebtn" data-sharecard="savings"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>分享情報圖卡</button></p><div class="kpis" id="kpis"></div>
       </section>
@@ -879,8 +874,14 @@ if(_added){try{$("g-asset").value=G.main}catch(e){}save();try{history.replaceSta
 /* 嵌入模式：把頁面高度告訴 K線學堂，讓外框跟著長高；接收主題切換 */
 (() => {
   if (document.documentElement.dataset.embed !== "1" || parent === window) return;
-  let last = 0;
-  const wrap = document.querySelector(".wrap"), send = () => { const h = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY); if (h !== last) { last = h; parent.postMessage({ type: "savings-height", h }, location.origin); } };
+  let last = 0, wasZero = false;
+  const wrap = document.querySelector(".wrap"), send = () => {
+    const r = wrap.getBoundingClientRect(), h = Math.ceil(r.bottom + scrollY);
+    if (r.width <= 0 || h <= 0) { wasZero = true; return; }
+    if (wasZero) { wasZero = false; try { renderAll(); } catch {} }
+    const h2 = Math.ceil(wrap.getBoundingClientRect().bottom + scrollY);
+    if (h2 > 0 && h2 !== last) { last = h2; parent.postMessage({ type: "savings-height", h: h2 }, location.origin); }
+  };
   new ResizeObserver(send).observe(wrap); addEventListener("load", send); send();
   addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.type === "kline-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.dataset.theme = e.data.theme; renderAll(); } });
   // 外層（情報局）按字型鈕：跟著換黑體／宋體（圖表文字也重畫）

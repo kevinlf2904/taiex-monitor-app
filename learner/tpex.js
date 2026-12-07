@@ -14,9 +14,19 @@ const MKX = {
     ixNote: "台灣 50：市值最大的 50 家；寶島指數：上市加上櫃一起算；中型 100、高股息、公司治理 100、就業 99、高薪 100、永續是證交所依市值、股利、治理評鑑、聘僱、薪資、ESG 挑的成分股，只有排程開始後每天記下的收盤（報酬指數只有加權、台灣 50、寶島）。" },
 };
 const OTC_RNG = [["20", "1 個月"], ["60", "3 個月"], ["120", "半年"], ["250", "1 年"], ["all", "全部"]];
+const otcIsIa = () => typeof IA_B !== "undefined" && IA_B;
+const otcViews = X => {
+  if (!otcIsIa()) return X.views;
+  return X.views.filter(([k]) => k !== "chip").map(([k, t]) => (k === "esb" ? ["esb", "興櫃"] : [k, t]));
+};
 const mkxKey = () => (W.mkReg === "lst" ? "lst" : "otc"), mkx = () => MKX[mkxKey()];
-const OTC = (k = mkxKey()) => (W[k] ||= { view: "ix", rng: "60", tr: "p", ym: "", ind: "", esb: "top", ...(store.get("watch:" + k, null) || {}), data: null, loading: false });
-const otcSave = () => { const O = OTC(); store.set("watch:" + mkxKey(), { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); };
+const OTC = (k = mkxKey()) => {
+  const O = (W[k] ||= { view: "ix", rng: "60", tr: "p", ym: "", ind: "", esb: "top", ...(store.get("watch:" + k, null) || {}), ...(otcIsIa() ? store.get("nav:v1:mkx:" + k, null) || {} : {}), data: null, loading: false });
+  if (W._otcPendingView?.k === k) { O.view = W._otcPendingView.v; W._otcPendingView = null; store.set(otcIsIa() ? "nav:v1:mkx:" + k : "watch:" + k, { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); }
+  if (otcIsIa() && MKX[k] && !otcViews(MKX[k]).some(([x]) => x === O.view)) O.view = "ix";
+  return O;
+};
+const otcSave = () => { const k = mkxKey(), O = OTC(k); store.set(otcIsIa() ? "nav:v1:mkx:" + k : "watch:" + k, { view: O.view, rng: O.rng, tr: O.tr, esb: O.esb }); };
 async function otcLoad(force = false) {
   const k = mkxKey(), O = OTC(k); if (O.loading || (!force && O.data && Date.now() - O.data.got < 30 * 60e3)) return;
   O.loading = true;
@@ -27,7 +37,14 @@ async function otcLoad(force = false) {
 // data-mk="otc…" 的點擊
 function otcMk(k, v) {
   const O = OTC();
-  if (k === "otcGo") { W.afView = v; store.set("watch:af", v); setLt("after"); return true; } // 籌碼：到「盤後資料」的那一頁
+  if (k === "otcGo") {
+    if (typeof IA_B !== "undefined" && IA_B) {
+      if (v === "chipx") { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); }
+      else { W.mf.view = "inst"; W.mf.instSub = ["sum", "inst", "margin", "fr"].includes(v) ? v : "sum"; store.set("nav:v1:flowv", "inst"); store.set("nav:v1:flowInst", W.mf.instSub); }
+      setLt("money"); return true;
+    }
+    W.afView = v; store.set("watch:af", v); setLt("after"); return true;
+  } // 籌碼：IA-B 到「市場 → 資金籌碼」，獨立版到「盤後資料」
   if (k === "otcV") { O.view = v; O.ind = ""; } else if (k === "otcRng") O.rng = v; else if (k === "otcTr") O.tr = v; else if (k === "otcYm") O.ym = v; else if (k === "otcInd") O.ind = O.ind === v ? "" : v; else if (k === "otcEsb") O.esb = v; else return false;
   otcSave(); renderList(); return true;
 }
@@ -40,8 +57,17 @@ const otcNone = t => `<p class="note" style="padding:4px 2px">${t}</p>`;
 
 function renderOtc(top) {
   const O = OTC(), D = O.data;
-  const X = mkx(), V = X.views.some(([k]) => k === O.view) ? O.view : "ix";
-  const bar = `<div class="mn-days mkseg otcv">${X.views.map(([k, t]) => `<button type="button" data-mk="otcV" data-v="${k}" aria-pressed="${V === k}">${t}</button>`).join("")}</div>`;
+  const X = mkx(), views = otcViews(X), V = views.some(([k]) => k === O.view) ? O.view : "ix";
+  const bar = `<div class="mn-days mkseg otcv">${views.map(([k, t]) => `<button type="button" data-mk="otcV" data-v="${k}" aria-pressed="${V === k}">${t}</button>`).join("")}</div>`;
+  if (otcIsIa() && V === "esb") {
+    const qHtml = typeof offFlowPanel === "function" ? offFlowPanel("esb") : "";
+    let epsHtml = "";
+    if (!D) { epsHtml = skel(`載入${X.org}興櫃 EPS…`); otcLoad(); }
+    else if (D.err) epsHtml = `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`;
+    else epsHtml = otcEsbHtml(D);
+    $("#lx").innerHTML = top + bar + `<div class="otcbox">${qHtml}${epsHtml}</div><p class="note" style="padding:4px 12px 12px">資料：${X.org} OpenAPI、公開資訊觀測站；行情約 15 分鐘更新，EPS 排程每個交易日 ${X.upd} 更新${D?.updated ? `（整理於 ${new Date(Date.parse(D.updated) + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ")}）` : ""}。不是投資建議。</p>`;
+    return;
+  }
   if (!D) { $("#lx").innerHTML = top + bar + skel(`載入${X.org}資料…`); otcLoad(); return; }
   if (D.err) { $("#lx").innerHTML = top + bar + `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`; return; }
   const f = { ix: otcIxHtml, vol: otcVolHtml, rev: otcRevHtml, hi: otcHiHtml, fc: otcFcHtml, dir: otcDirHtml, wt: otcWtHtml, sus: otcSusHtml, esb: otcEsbHtml, gold: otcGoldHtml, cb: otcCbHtml, sec: otcSecHtml, chip: otcChipHtml }[V] || otcIxHtml;
@@ -157,7 +183,7 @@ function otcSecHtml(D) {
 // 籌碼（上市）：三大法人、融資融券、外資持股已經在「盤後資料」，這裡直接帶過去
 function otcChipHtml() {
   const L = [["inst", "大盤三大法人買賣超金額", "外資、投信、自營商每天買賣超（億元）和走勢"], ["margin", "大盤融資融券餘額", "融資、融券餘額與增減，看散戶槓桿"], ["fr", "外資持股", "各類股外資持股比率、持股前 20 名、增減"], ["chipx", "籌碼動向", "千張大戶、借券、當沖、Put/Call"], ["sum", "法人資料總表", "上市、上櫃三大法人一覽"]];
-  return otcSec("上市籌碼", "在「盤後資料」", `<ul class="afmenu">${L.map(([k, t, s]) => `<li><button type="button" data-mk="otcGo" data-v="${k}"><div>${t}<small class="note" style="display:block;font-size:12px">${s}</small></div><span>›</span></button></li>`).join("")}</ul>`);
+  return otcSec("上市籌碼", typeof IA_B !== "undefined" && IA_B ? "在「資金籌碼」" : "在「盤後資料」", `<ul class="afmenu">${L.map(([k, t, s]) => `<li><button type="button" data-mk="otcGo" data-v="${k}"><div>${t}<small class="note" style="display:block;font-size:12px">${s}</small></div><span>›</span></button></li>`).join("")}</ul>`);
 }
 
 // 暫停當沖、暫停融券預告：同一段期間、同一個原因的合併成一條時間軸

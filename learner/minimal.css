@@ -232,7 +232,7 @@ img.logo { display: block; width: 34px; height: 34px; border-radius: 8px; object
 :is(:root[data-style="layout"], :root[data-style="lab"]) main:not(.w-main) { max-width: 1080px; padding-top: var(--g4); }
 :is(:root[data-style="layout"], :root[data-style="lab"]) .lesson { gap: var(--g4); }
 :is(:root[data-style="layout"], :root[data-style="lab"]) .lesson p, :is(:root[data-style="layout"], :root[data-style="lab"]) .panel p { line-height: 1.85; }
-@media (min-width: 900px) { :is(:root[data-style="layout"], :root[data-style="lab"]) .top-inner { max-width: 1080px; } }
+@media (min-width: 900px) { :is(:root[data-style="layout"], :root[data-style="lab"]) .top-inner { max-width: 1120px; } } /* 比版心寬 40px：5 位數加權＋各種回退字型下頂列仍留餘裕，不換行（#457 B-19、Antigravity #461 審查） */
 @media (max-width: 480px) {
   :is(:root[data-style="layout"], :root[data-style="lab"]) .top-tools { gap: 6px; }
   :is(:root[data-style="layout"], :root[data-style="lab"]) .prog-bar { display: none; }

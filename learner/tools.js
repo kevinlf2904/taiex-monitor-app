@@ -3,6 +3,9 @@
    資料都存在這台裝置的瀏覽器（localStorage）；指標用日 K 判斷，日 K 每 5 分鐘重抓一次。 */
 
 const TOOLS_VIEWS = [["alert", "提醒"], ["notes", "筆記追蹤"], ["paper", "模擬交易"], ["journal", "交易日記"], ["multi", "多圖並排"], ["oapi", "官方資料"], ["sync", "備份同步"]];
+// IA-B：提醒移到「看盤 → 監控與提醒 → 我的提醒」（#457 B-07），盯盤工具保留多圖並排、筆記追蹤、備份與推播，並留捷徑
+const WATCH_TOOLS_VIEWS = [["multi", "多圖並排"], ["notes", "筆記追蹤"], ["sync", "備份與推播"]];
+const monAlertOn = () => W.lt === "mon" && typeof IA_B !== "undefined" && IA_B && W.monPane === "alert";
 const toolsDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 // 日 K（6 個月）：5 分鐘內重複用
 async function dailyFresh(c) {
@@ -57,7 +60,7 @@ async function irCheck(manual = false) {
     const D = await dailyFresh(r.code), msg = condCheck(r, D); r.now = msg; r.chk = Date.now();
     if (msg) { hits.push({ r, msg }); if (r.last !== day) { r.last = day; notify(`${nameOf(r.code)} ${r.code}：${condName(r.cond, r.p)}`, msg); (W.irLog ||= store.get("watch:irlog", []) || []).unshift({ d: day, t: new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16), code: r.code, cond: r.cond, msg }); W.irLog.length = Math.min(W.irLog.length, 60); store.set("watch:irlog", W.irLog); } }
   }
-  irSave(); if (W.lt === "tools") renderList(); if (manual) toast(hits.length ? `有 ${hits.length} 條成立` : "目前沒有條件成立");
+  irSave(); if (W.lt === "tools" || monAlertOn()) renderList(); if (manual) toast(hits.length ? `有 ${hits.length} 條成立` : "目前沒有條件成立");
 }
 function irStart() { if (W.irTimer) return; W.irTimer = setInterval(() => { if (document.visibilityState === "visible") irCheck(); }, 300000); setTimeout(() => irCheck(), 8000); }
 
@@ -96,7 +99,7 @@ function paEquity() {
   const d = toolsDay(), last = A.eqh[A.eqh.length - 1], row = [d, Math.round(tw), +us.toFixed(2)];
   if (last?.[0] === d) A.eqh[A.eqh.length - 1] = row; else A.eqh.push(row); if (A.eqh.length > 400) A.eqh.shift(); return { tw, us };
 }
-function paStart() { if (W.paTimer) return; W.paTimer = setInterval(() => { if (document.visibilityState === "visible" && PA().orders.length && paperFill() && W.lt === "tools" && W.tv === "paper") renderList(); }, 20000); }
+function paStart() { if (W.paTimer) return; W.paTimer = setInterval(() => { if (document.visibilityState === "visible" && PA().orders.length && paperFill() && ((W.lt === "tools" && W.tv === "paper") || (W.lt === "hold" && W.holdView === "paper"))) renderList(); }, 20000); }
 // 資產曲線（%）vs 加權指數、S&P 500（SPY）：小型 SVG
 async function paCurve() {
   const el = $("#paCurve"), A = PA(); if (!el || A.eqh.length < 2) { if (el) el.innerHTML = `<p class="note">累積兩天以上才畫得出資產曲線（每天打開模擬交易會記一次）。</p>`; return; }
@@ -121,7 +124,7 @@ async function jSnap(code, d) {
 async function jAdd(e, quiet = false) {
   const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...e, px: +e.px, sh: +e.sh, tags: e.tags || [] };
   JR().unshift(x); jSave(); if (!quiet) toast("已記到交易日記");
-  x.snap = await jSnap(x.code, x.d).catch(() => null); jSave(); if (W.lt === "tools") renderList();
+  x.snap = await jSnap(x.code, x.d).catch(() => null); jSave(); if (W.lt === "tools" || (W.lt === "hold" && W.holdView === "journal")) renderList();
 }
 // 先進先出配對買賣 → 已實現的每一筆
 function jClosed(list = JR()) {
@@ -286,15 +289,27 @@ function calDeadlines(a, b) {
 
 /* ---------- 畫面 ---------- */
 // 這些畫面也被別的分頁借用：條件選股、相對強弱在「選股」，內部人申報在「申報」
-const toolsOn = () => W.lt === "tools" || W.lt === "today" || (W.lt === "after" && afView() === "chipx") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
+const toolsOn = () => W.lt === "tools" || monAlertOn() || W.lt === "today" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")) || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
 const scanVis = () => W.lt === "screen" && W.scrG === "custom", rsVis = () => W.lt === "screen" && W.scrG === "rs", insVis = () => W.lt === "cong" && W.cv === "ins";
 function renderTools() {
-  if (W.tv === "chipx") { W.tv = "alert"; W.afView = "chipx"; store.set("watch:af", "chipx"); setTimeout(() => setLt("after"), 0); return ""; } // 籌碼動向搬到排行 → 盤後資料
+  const ia = typeof IA_B !== "undefined" && IA_B;
+  if (W.tv === "chipx") {
+    W.tv = "alert";
+    if (ia) { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); setTimeout(() => setLt("money"), 0); return ""; }
+    W.afView = "chipx"; store.set("watch:af", "chipx"); setTimeout(() => setLt("after"), 0); return "";
+  } // 籌碼動向：IA-B 在市場 → 資金籌碼，獨立版在排行 → 盤後資料
   if (["today", "brief", "sum"].includes(W.tv)) { W.tv = "alert"; setTimeout(() => setLt("today"), 0); return ""; } // 早報、每日摘要合併成情報局的「今日重點」：舊的分頁記錄、連結都帶過去
-  if (!TOOLS_VIEWS.some(x => x[0] === W.tv)) W.tv = TOOLS_VIEWS[0][0];
+  if (ia && W.tv === "oapi") { W.tv = "alert"; W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); setTimeout(() => setLt("mkt"), 0); return ""; } // IA-B 官方開放資料已併入「市場 → 官方公告」
+  if (ia && (W.tv === "paper" || W.tv === "journal")) { const target = W.tv; W.tv = "alert"; setTimeout(() => { W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }, 0); return ""; } // IA-B 模擬交易與交易日記已併入「資產 → 交易與論點」
+  if (ia && (!W.tv || W.tv === "alert")) { const m = store.get("nav:v1:watchTool", "multi"); W.tv = WATCH_TOOLS_VIEWS.some(x => x[0] === m) ? m : "multi"; } // 舊的「提醒」記憶（nav:v1:watchTool=alert）不改寫；盯盤工具改開多圖並排，提醒到監控與提醒
+  const views = ia ? WATCH_TOOLS_VIEWS : TOOLS_VIEWS;
+  const allow = views.map(x => x[0]);
+  if (!allow.includes(W.tv)) W.tv = views[0][0];
   const v = W.tv;
-  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="工具">${TOOLS_VIEWS.map(([k, t]) => `<button data-tv="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div>`;
-  const r = toolsBody(v); $("#lx").innerHTML = r.h; return r.note;
+  $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="${ia ? "盯盤工具" : "工具"}" id="toolsSeg">${views.map(([k, t]) => `<button type="button" data-tv="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div>`;
+  const r = toolsBody(v);
+  const xref = ia ? `<div class="watch-xref"><span class="note">其他工具與資料：</span><button type="button" class="linkbtn" data-tv="alert">價格與指標提醒（看盤 › 監控與提醒）›</button><button type="button" class="linkbtn" data-tx="gopaper">模擬交易（資產 › 交易與論點）›</button><button type="button" class="linkbtn" data-tx="gojournal">交易日記（資產 › 交易與論點）›</button><button type="button" class="linkbtn" data-tx="gooapi">官方 OpenAPI 原始表（市場 › 官方公告）›</button></div>` : "";
+  $("#lx").innerHTML = r.h + xref; return r.note;
 }
 // 法人資金資料還沒有時：只自動抓一次，抓完還是沒資料（證交所連不到）就說明，不然 loadMoney 畫完又回來抓，整頁一直重畫、按鈕按不到
 function flowWaitNote() {
@@ -353,43 +368,45 @@ function toolsBody(v) {
   } else if (v === "sync") {
     h = syncHtml(); note = "雲端同步只存同步碼的雜湊與你的設定，不需要帳號；同步碼遺失就無法取回雲端資料，記得也匯出一份備份檔。";
   } else if (v === "alert") {
-    const L = IR(), opt = COND.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("");
-    h = `<section class="csec"><h3>提醒 <button class="btn sm" data-tx="irnow">立即檢查</button></h3><h4>技術指標與策略訊號</h4>
+    const L = IR(), opt = COND.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(""), ia = typeof IA_B !== "undefined" && IA_B;
+    h = `<section class="csec"><h3>提醒 <button type="button" class="btn sm" data-tx="irnow">立即檢查</button> <button type="button" class="btn sm" data-tv="sync">推播與同步設定 ›</button></h3><h4>技術指標與策略訊號</h4>
       <p class="note">看盤開著時每 5 分鐘用日 K 檢查一次，條件成立會跳通知（同一條件一天通知一次）。iPad／iPhone 要把網站「加入主畫面」再允許通知，才收得到系統通知；關掉網頁就不會檢查。</p>
       <form class="irform" id="irForm"><input id="irCode" placeholder="代號，例如 2330" value="${esc(W.sel && isTW(W.sel) ? W.sel : "")}" autocomplete="off"><select id="irCond">${opt}</select><input id="irP" type="number" step="any" placeholder="參數" style="width:80px"><button class="btn sm primary">＋ 新增</button></form>
       <div class="ctbl"><table><thead><tr><th>股票</th><th>條件</th><th>目前</th><th>上次通知</th><th></th></tr></thead><tbody>
-      ${L.map((r, i) => `<tr><td><button class="linkbtn" data-tsel="${r.code}">${esc(nameOf(r.code))} ${r.code}</button></td><td>${esc(condName(r.cond, r.p))}${condOf(r.cond)?.[2] && !/\bN\b/.test(condOf(r.cond)[1]) ? `（${condOf(r.cond)[2]} ${r.p ?? condOf(r.cond)[3]}）` : ""}</td><td>${r.chk ? (r.now ? `<b class="up">成立</b>：${esc(r.now)}` : `<span class="note">未成立</span>`) : `<span class="note">尚未檢查</span>`}</td><td class="note">${r.last || "—"}</td><td><label class="note"><input type="checkbox" data-iron="${i}" ${r.on ? "checked" : ""}> 開</label> <button class="linkbtn" data-irdel="${i}">刪除</button></td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有條件。上面輸入代號、選條件就能新增。</td></tr>`}</tbody></table></div>
-      <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
+      ${L.map((r, i) => `<tr><td><button type="button" class="linkbtn" data-tsel="${r.code}">${esc(nameOf(r.code))} ${r.code}</button></td><td>${esc(condName(r.cond, r.p))}${condOf(r.cond)?.[2] && !/\bN\b/.test(condOf(r.cond)[1]) ? `（${condOf(r.cond)[2]} ${r.p ?? condOf(r.cond)[3]}）` : ""}</td><td>${r.chk ? (r.now ? `<b class="up">成立</b>：${esc(r.now)}` : `<span class="note">未成立</span>`) : `<span class="note">尚未檢查</span>`}</td><td class="note">${r.last || "—"}</td><td><label class="note"><input type="checkbox" data-iron="${i}" ${r.on ? "checked" : ""}> 開</label> <button type="button" class="linkbtn" data-irdel="${i}">刪除</button></td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有條件。上面輸入代號、選條件就能新增。</td></tr>`}</tbody></table></div>
+      <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button type="button" class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button type="button" class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
       ${evaHtml()}
       <h4>最近的提醒紀錄</h4><ul class="tlist">${(W.irLog ||= store.get("watch:irlog", []) || []).slice(0, 20).map(x => `<li><span class="note">${x.d} ${x.t}</span> ${esc(nameOf(x.code))} ${x.code}：${esc(x.msg)}</li>`).join("") || "<li class='note'>沒有</li>"}</ul></section>`;
-    note = "技術指標提醒與價格提醒都在這裡管理；在「備份同步」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。";
+    note = `技術指標提醒與價格提醒都在這裡管理；在「${ia ? "備份與推播" : "備份同步"}」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。`;
   } else if (v === "paper") {
     paperFill(); const A = PA(), E = paEquity(); paSave(); if (A.orders.length) paStart();
     const pos = Object.entries(A.pos).map(([c, p]) => { const px = paPx(c) ?? p.cost / p.sh; return { c, ...p, px, mv: px * p.sh, us: paUS(c) }; }), m = (v, us) => (us ? "$" + (+v.toFixed(2)).toLocaleString() : Math.round(v).toLocaleString());
     const kv = (t, eq, init, cash, us) => `<div><span>${t}</span><b class="${cls(eq - init)}">${m(eq, us)}</b><small>報酬 ${((eq / init - 1) * 100).toFixed(2)}%・現金 ${m(cash, us)}</small></div>`;
     const sel = W.sel && (isTW(W.sel) || isUS(W.sel)) && !isIdx(W.sel) ? W.sel : "";
-    h = `<section class="csec"><h3>模擬交易 <span class="note">紙上帳戶・台股＋美股</span> <button class="linkbtn" data-tx="pareset">重設帳戶</button></h3>
+    const ia = typeof IA_B !== "undefined" && IA_B;
+    h = `<section class="csec"><h3 class="pa-head"><span>模擬交易</span><span class="pa-badge">練習（不計入真實庫存）</span><span class="note">紙上帳戶・台股＋美股</span> <button type="button" class="linkbtn" data-tx="pareset">重設帳戶</button></h3>
+      <div class="pa-banner" role="note"><span class="pa-pill">練習模式</span><span>此處為虛擬紙上帳戶，所有下單與持股均<b>不計入真實庫存與真實交易統計</b>；市價沿用看盤即時報價，成交自動寫入交易日記（標「模擬」）。</span></div>
       <div class="cokv three">${kv("台股帳戶（台幣）", E.tw, A.init, A.cash)}${kv("美股帳戶（美元）", E.us, A.initUsd, A.usd, true)}<div><span>持股</span><b>${pos.length} 檔</b><small>掛單 ${A.orders.length} 筆</small></div></div>
       <div id="paCurve" class="pacurve"></div>
       ${jRulesHtml(false)}
-      <form class="irform" id="paForm"><input id="paCode" placeholder="代號（台股或美股）" value="${esc(sel)}" autocomplete="off" style="width:120px"><input id="paSh" type="number" min="1" step="1" value="${sel && paUS(sel) ? 10 : 1000}" style="width:90px"><span class="note">股</span>
+      <form class="irform" id="paForm"><input id="paCode" type="text" placeholder="代號（台／美股）" value="${esc(sel)}" autocomplete="off" style="width:130px"><input id="paSh" type="number" min="1" step="1" value="${sel && paUS(sel) ? 10 : 1000}" style="width:90px"><span class="note">股</span>
         <select id="paType"><option value="mkt">市價</option><option value="limit">限價</option><option value="stop">停損／突破</option></select><input id="paPx" type="number" step="any" placeholder="掛單價" style="width:90px">
-        <button class="btn sm primary" data-paside="buy">買進</button><button class="btn sm" data-paside="sell">賣出</button></form>
-      <p class="note">市價用目前的即時報價成交。限價：買進在價格跌到限價以下、賣出在漲到限價以上時成交；停損／突破：賣出在跌破觸發價、買進在突破觸發價時成交（看盤開著時每 20 秒檢查）。台股手續費 0.1425%（最低 20 元）＋賣出證交稅（股票 0.3%、ETF 0.1%）；美股不收手續費、只算美元。每筆會自動記到交易日記（標「模擬」）。</p>
-      ${A.orders.length ? `<h4>掛單中</h4><div class="ctbl"><table><tbody>${A.orders.map((o, i) => `<tr><td>${esc(nameOf(o.c))} ${o.c}</td><td>${o.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} ${o.sh.toLocaleString()} 股</td><td>${o.type === "limit" ? "限價" : "停損／突破"} ${fmtP(o.px)}</td><td class="note">現價 ${fmtP(paPx(o.c))}${o.err ? "・⚠︎ " + esc(o.err) : ""}</td><td><button class="linkbtn" data-paodel="${i}">取消</button></td></tr>`).join("")}</tbody></table></div>` : ""}
-      <div class="ctbl"><table><thead><tr><th>股票</th><th>股數</th><th>平均成本</th><th>現價</th><th>未實現損益</th></tr></thead><tbody>${pos.map(x => `<tr><td><button class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${x.sh.toLocaleString()}</td><td>${fmtP(x.cost / x.sh)}</td><td>${fmtP(x.px)}</td><td class="${cls(x.mv - x.cost)}">${m(x.mv - x.cost, x.us)}（${((x.mv / x.cost - 1) * 100).toFixed(2)}%）</td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有持股</td></tr>`}</tbody></table></div>
+        <span class="pa-acts"><button type="button" class="btn sm primary" data-paside="buy">模擬買進</button><button type="button" class="btn sm" data-paside="sell">模擬賣出</button></span></form>
+      <p class="note">市價用目前的即時報價成交。限價：買進在價格跌到限價以下、賣出在漲到限價以上時成交；停損／突破：賣出在跌破觸發價、買進在突破觸發價時成交（看盤開著時每 20 秒檢查）。台股手續費 0.1425%（最低 20 元）＋賣出證交稅（股票 0.3%、ETF 0.1%）；美股不收手續費、只算美元。</p>
+      ${A.orders.length ? `<h4>掛單中</h4><div class="ctbl"><table><tbody>${A.orders.map((o, i) => `<tr><td>${esc(nameOf(o.c))} ${o.c}</td><td>${o.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} ${o.sh.toLocaleString()} 股</td><td>${o.type === "limit" ? "限價" : "停損／突破"} ${fmtP(o.px)}</td><td class="note">現價 ${fmtP(paPx(o.c))}${o.err ? "・⚠︎ " + esc(o.err) : ""}</td><td><button type="button" class="linkbtn" data-paodel="${i}">取消</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="ctbl"><table><thead><tr><th>股票</th><th>股數</th><th>平均成本</th><th>現價</th><th>未實現損益</th></tr></thead><tbody>${pos.map(x => `<tr><td><button type="button" class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${x.sh.toLocaleString()}</td><td>${fmtP(x.cost / x.sh)}</td><td>${fmtP(x.px)}</td><td class="${cls(x.mv - x.cost)}">${m(x.mv - x.cost, x.us)}（${((x.mv / x.cost - 1) * 100).toFixed(2)}%）</td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有持股</td></tr>`}</tbody></table></div>
       <h4>成交紀錄</h4><div class="ctbl"><table><tbody>${A.hist.slice(0, 40).map(x => `<tr><td class="note">${new Date(x.t + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ")}</td><td>${esc(nameOf(x.c))} ${x.c}</td><td>${x.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} ${x.sh.toLocaleString()} 股 @ ${fmtP(x.px)} <span class="note">${esc(x.how || "市價")}</span></td><td class="note">${x.fee ? "費 " + x.fee : ""}${x.tax ? `・稅 ${x.tax}` : ""}</td><td class="${cls(x.pnl)}">${x.pnl != null ? "損益 " + x.pnl.toLocaleString() : ""}</td></tr>`).join("") || `<tr><td class="note">沒有</td></tr>`}</tbody></table></div></section>`;
-    note = "模擬交易只記在這台裝置（可以在「備份同步」同步到其他裝置），用來練習，不會真的下單。"; setTimeout(paCurve, 0);
+    note = `模擬交易只記在這台裝置（可以在「${ia ? "看盤 → 盯盤工具 → 備份與推播" : "備份同步"}」同步到其他裝置），用來練習，不會真的下單。`; setTimeout(paCurve, 0);
   } else if (v === "journal") {
     const { closed, open } = jClosed(), win = closed.filter(x => x.pnl > 0), loss = closed.filter(x => x.pnl <= 0), avg = a => (a.length ? a.reduce((s, x) => s + x.ret, 0) / a.length : 0);
-    h = `<section class="csec"><h3>交易日記 <button class="linkbtn" data-tx="jexport">匯出</button> <button class="btn sm" data-tx="jai">${ico("ai")}AI 檢討</button></h3>
-      ${W.jAI ? `<div class="caibox">${W.jAI.loading ? "AI 讀最近 20 筆交易中（約 10～30 秒）…" : W.jAI.err ? "⚠︎ " + esc(W.jAI.err) : esc(W.jAI.text).replace(/\n/g, "<br>") + (jRulesOf(W.jAI.text).length ? `<p><button class="btn sm primary" data-tx="jrsave">把這 ${jRulesOf(W.jAI.text).length} 條存成我的規則</button></p>` : "")}</div>` : ""}
+    h = `<section class="csec"><h3>交易日記 <button type="button" class="linkbtn" data-tx="jexport">匯出</button> <button type="button" class="btn sm" data-tx="jai">${ico("ai")}AI 檢討</button></h3>
+      ${W.jAI ? `<div class="caibox">${W.jAI.loading ? "AI 讀最近 20 筆交易中（約 10～30 秒）…" : W.jAI.err ? "⚠︎ " + esc(W.jAI.err) : esc(W.jAI.text).replace(/\n/g, "<br>") + (jRulesOf(W.jAI.text).length ? `<p><button type="button" class="btn sm primary" data-tx="jrsave">把這 ${jRulesOf(W.jAI.text).length} 條存成我的規則</button></p>` : "")}</div>` : ""}
       ${jRulesHtml()}
-      <form class="irform" id="jForm"><input id="jD" type="date" value="${toolsDay()}"><input id="jCode" placeholder="代號" value="${esc(W.sel && isTW(W.sel) ? W.sel : "")}" autocomplete="off" style="width:90px"><select id="jSide"><option value="buy">買進</option><option value="sell">賣出</option></select><input id="jPx" type="number" step="any" placeholder="價格" style="width:90px"><input id="jSh" type="number" step="1" placeholder="股數" style="width:90px"><select id="jTag" aria-label="理由分類">${J_TAGS.map(t => `<option>${t}</option>`).join("")}</select><input id="jWhy" placeholder="理由（例如：突破月線＋量增）" style="flex:1;min-width:160px"><button class="btn sm primary">記下</button></form>
+      <form class="irform" id="jForm"><input id="jD" type="date" value="${toolsDay()}"><input id="jCode" placeholder="代號" value="${esc(W.sel && isTW(W.sel) ? W.sel : "")}" autocomplete="off" style="width:90px"><select id="jSide"><option value="buy">買進</option><option value="sell">賣出</option></select><input id="jPx" type="number" step="any" placeholder="價格" style="width:90px"><input id="jSh" type="number" step="1" placeholder="股數" style="width:90px"><select id="jTag" aria-label="理由分類">${J_TAGS.map(t => `<option>${t}</option>`).join("")}</select><input id="jWhy" placeholder="理由（例如：突破月線＋量增）" style="flex:1;min-width:160px"><button type="submit" class="btn sm primary">記下</button></form>
       <div class="cokv three"><div><span>已實現</span><b>${closed.length} 筆</b><small>未平倉 ${open.length} 筆</small></div><div><span>勝率</span><b>${closed.length ? Math.round(win.length / closed.length * 100) + "%" : "—"}</b><small>賺 ${win.length}・賠 ${loss.length}</small></div><div><span>平均賺／賠</span><b>${win.length ? "+" + (avg(win) * 100).toFixed(1) + "%" : "—"} ／ ${loss.length ? (avg(loss) * 100).toFixed(1) + "%" : "—"}</b><small>賺賠比 ${loss.length && win.length ? Math.abs(avg(win) / avg(loss)).toFixed(2) : "—"}・總損益 ${Math.round(closed.reduce((s, x) => s + x.pnl, 0)).toLocaleString()}</small></div></div>
       ${jTagStats(closed)}
       ${closed.length ? `<h4>已實現（先進先出）</h4><div class="ctbl"><table><thead><tr><th>股票</th><th>進場</th><th>出場</th><th>報酬</th><th>同期買進持有</th></tr></thead><tbody>${closed.slice(-30).reverse().map((x, k) => `<tr><td>${esc(nameOf(x.code))} ${x.code}</td><td>${x.in} @ ${fmtP(x.buy)}</td><td>${x.out} @ ${fmtP(x.sell)}</td><td class="${cls(x.ret)}">${(x.ret * 100).toFixed(2)}%</td><td class="note" data-jbh="${x.code}|${x.in}|${x.out}">—</td></tr>`).join("")}</tbody></table></div>` : ""}
-      <h4>每一筆</h4><ul class="tlist">${JR().slice(0, 60).map(e => `<li><span class="note">${e.d}</span> ${e.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} <button class="linkbtn" data-tsel="${e.code}">${esc(nameOf(e.code))} ${e.code}</button> ${e.sh ? e.sh.toLocaleString() + " 股" : ""} @ ${fmtP(e.px)} ${e.tags?.length ? `<span class="ctag one">${e.tags.map(esc).join("・")}</span>` : ""}<br><span>${esc(e.reason || "")}</span>${e.snap ? `<br><span class="note">當天：K ${e.snap.kd[0]}／D ${e.snap.kd[1]}・RSI ${e.snap.rsi}・${esc(e.snap.macd)}・${esc(e.snap.ma)}</span>` : ""} <button class="linkbtn" data-jdel="${e.id}">刪除</button></li>`).join("") || `<li class="note">還沒有紀錄。每次買賣記下理由，之後回頭看哪些理由真的賺錢。</li>`}</ul></section>`;
+      <h4>每一筆</h4><ul class="tlist">${JR().slice(0, 60).map(e => `<li><span class="note">${e.d}</span> ${e.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} <button type="button" class="linkbtn" data-tsel="${e.code}">${esc(nameOf(e.code))} ${e.code}</button> ${e.sh ? e.sh.toLocaleString() + " 股" : ""} @ ${fmtP(e.px)} ${e.tags?.length ? `<span class="ctag one">${e.tags.map(esc).join("・")}</span>` : ""}<br><span>${esc(e.reason || "")}</span>${e.snap ? `<br><span class="note">當天：K ${e.snap.kd[0]}／D ${e.snap.kd[1]}・RSI ${e.snap.rsi}・${esc(e.snap.macd)}・${esc(e.snap.ma)}</span>` : ""} <button type="button" class="linkbtn" data-jdel="${e.id}">刪除</button></li>`).join("") || `<li class="note">還沒有紀錄。每次買賣記下理由，之後回頭看哪些理由真的賺錢。</li>`}</ul></section>`;
     note = "日記只存在這台裝置（可以匯出備份）；「當天」是記錄日期那根日 K 的指標，「同期買進持有」是同一段期間抱著不動的報酬。";
     setTimeout(jBH, 0);
   } else if (v === "notes") { // 筆記追蹤（brief.js）
@@ -424,11 +441,11 @@ async function jAI() {
     `同期的日記（含當天技術面）：`, ...L.map(e => `${e.d} ${e.side === "buy" ? "買" : "賣"} ${nameOf(e.code)} ${e.code} @${e.px} 分類:${(e.tags || []).join("/") || "無"} 理由:${e.reason || "無"}${e.snap ? ` 當天K${e.snap.kd[0]}/D${e.snap.kd[1]} RSI${e.snap.rsi} ${e.snap.macd} ${e.snap.ma}` : ""}`)].join("\n");
   try { W.jAI = { text: await aiChat(txt, "請只根據上面的交易紀錄分析：1) 反覆出現的錯誤（例如追高、指標過熱時買、停損太慢、虧損時加碼）2) 錯過的機會（賣出後又大漲、太早停利）3) 可能影響決策的行為偏誤（例如處分效應、過度自信、近因偏誤），每點都要指出是哪幾筆。最後一段用「【規則】」開頭，列出 3 條可以立刻執行、具體到數字的個人交易規則（例如「RSI 超過 75 不追買」「單筆虧損 7% 一定停損」），每條一行、用 1. 2. 3. 編號。用繁體中文，不要給個股買賣建議。") }; }
   catch (e) { W.jAI = { err: e.message }; }
-  if (W.lt === "tools") renderList();
+  if (W.lt === "tools" || (W.lt === "hold" && W.holdView === "journal")) renderList();
 }
 // 從 AI 回覆抓出「【規則】」後面編號的 3 條
 const jRulesOf = t => { const m = String(t || "").split("【規則】")[1]; return m ? m.split("\n").map(x => x.replace(/^\s*(\d+[.、)）]|[-•＊*])\s*/, "").replace(/\*\*/g, "").trim()).filter(x => x.length >= 4).slice(0, 3) : []; };
-const jRulesHtml = (edit = true) => { const R = JRULES(); return R.length || edit ? `<div class="jrules"><b>我的交易規則</b>${R.length ? `<ol>${R.map((r, i) => `<li>${esc(r.t)}${edit ? ` <button class="linkbtn" data-jrdel="${i}">刪除</button>` : ""}</li>`).join("")}</ol>` : `<p class="note">還沒有規則。按「AI 檢討」產生，或自己寫一條。</p>`}${edit ? `<form class="irform" id="jrForm"><input id="jrIn" placeholder="例如：單筆虧損 7% 一定停損" style="flex:1;min-width:180px"><button class="btn sm">＋ 加規則</button></form>` : ""}</div>` : ""; };
+const jRulesHtml = (edit = true) => { const R = JRULES(); return R.length || edit ? `<div class="jrules"><b>我的交易規則</b>${R.length ? `<ol>${R.map((r, i) => `<li>${esc(r.t)}${edit ? ` <button type="button" class="linkbtn" data-jrdel="${i}">刪除</button>` : ""}</li>`).join("")}</ol>` : `<p class="note">還沒有規則。按「AI 檢討」產生，或自己寫一條。</p>`}${edit ? `<form class="irform" id="jrForm"><input id="jrIn" placeholder="例如：單筆虧損 7% 一定停損" style="flex:1;min-width:180px"><button type="submit" class="btn sm">＋ 加規則</button></form>` : ""}</div>` : ""; };
 async function jBH() {
   for (const el of document.querySelectorAll("#lx [data-jbh]")) { const [c, a, b] = el.dataset.jbh.split("|"), D = await dailyFresh(c); if (!D?.length) continue;
     const p = d => { let x = null; for (const k of D) { if (String(k.d).slice(0, 10) <= d) x = k.c; else break; } return x; }, pa = p(a), pb = p(b); if (pa && pb && el.isConnected) { el.textContent = ((pb / pa - 1) * 100).toFixed(2) + "%"; el.className = cls(pb - pa); } }
@@ -449,7 +466,13 @@ function toolsClick(e) {
   if (d.mfu != null) { MF().uni = d.mfu; store.set("watch:mfu", d.mfu); W.mfRes = W.mfBt = null; return renderList(); }
   if (b.hasAttribute("data-mfrun")) return mfRun();
   if (b.hasAttribute("data-mfbt")) return mfBacktest();
-  if (d.tv && W.lt === "tools") { W.tv = d.tv; renderList(); navPush(); }
+  if (d.tv && (W.lt === "tools" || monAlertOn())) { // 監控與提醒的「我的提醒」裡按「推播設定」等：到盯盤工具對應頁
+    const ia = typeof IA_B !== "undefined" && IA_B;
+    if (ia && d.tv === "alert") { W.monPane = "alert"; store.set("nav:v1:monPane", "alert"); if (W.lt !== "mon") setLt("mon"); else { renderList(); navPush(); } return; }
+    W.tv = d.tv; if (ia && WATCH_TOOLS_VIEWS.some(x => x[0] === d.tv)) store.set("nav:v1:watchTool", d.tv);
+    if (W.lt !== "tools") setLt("tools"); else { renderList(); navPush(); } }
+  else if (d.tx === "gooapi") { W.mkReg = "off"; W.offMode = "oapi"; if (typeof IA_B !== "undefined" && IA_B) store.set("nav:v1:offMode", "oapi"); else store.set("watch:mkReg", "off"); setLt("mkt"); }
+  else if (d.tx === "gopaper" || d.tx === "gojournal") { const target = d.tx === "gopaper" ? "paper" : "journal"; W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }
   else if (d.tsel) W.lt === "cong" ? cxOpenTw(d.tsel) : select(d.tsel); // 大戶國會（內部人）裡點股票：先到台股個股頁看大戶全貌
   else if (d.mshare) mfShare(d.mshare);
   else if (d.tx === "irnow") irCheck(true);
@@ -816,7 +839,7 @@ async function syncPrepareCloudData(data) {
   const localRecon = syncParseRecon(snapRecon);
   if (!hasCloudPair) return { ok: true, hasPair: false, snapPf, snapRecon };
   if (localRecon.pending) {
-    return { ok: false, error: "本機存在未完成的對帳提交，已暫停雲端投資組合同步（請先至「庫存 → 交易紀錄」處理）" };
+    return { ok: false, error: "本機存在未完成的對帳提交，已暫停雲端投資組合同步（請先至「資產 → 交易紀錄」處理）" };
   }
   if (localRecon.exists && !localRecon.ok) {
     return { ok: false, error: "本機對帳資料格式異常，已暫停雲端投資組合同步以免覆蓋現場" };
@@ -866,7 +889,7 @@ async function syncPush(quiet, force = false) {
   const S = syncGet(); if (!S.id) return;
   let rawRecon = null; try { rawRecon = localStorage.getItem("kline:pf:recon:v1"); } catch {}
   if (syncParseRecon(rawRecon).pending) {
-    W.syncErr = "存在未完成的對帳提交，暫停雲端上傳；請先至「庫存 → 交易紀錄」處理";
+    W.syncErr = "存在未完成的對帳提交，暫停雲端上傳；請先至「資產 → 交易紀錄」處理";
     if (!quiet) toast(W.syncErr, 4000);
     syncShow();
     return;
@@ -916,8 +939,8 @@ async function syncImport(file) {
     if (pfKeys.length) {
       if (hasImportPair) {
         const localRecon = syncParseRecon(snapRecon);
-        if (localRecon.pending) throw new Error("本機存在未完成的對帳提交，請先至「庫存 → 交易紀錄」處理後再匯入備份檔");
-        if (!hasImportRecon && localRecon.exists && !localRecon.ok) throw new Error("本機對帳資料格式異常，請先至「庫存 → 交易紀錄」處理後再匯入備份檔");
+        if (localRecon.pending) throw new Error("本機存在未完成的對帳提交，請先至「資產 → 交易紀錄」處理後再匯入備份檔");
+        if (!hasImportRecon && localRecon.exists && !localRecon.ok) throw new Error("本機對帳資料格式異常，請先至「資產 → 交易紀錄」處理後再匯入備份檔");
       }
       if (typeof KLLedger === "undefined" && typeof lazy === "function") await lazy("ledger");
       // 有對帳快照（備份含 recon 或本機已有 recon 需配對檢查）：先載入對帳模組，用它的完整檢查；載不到就整份不匯入
@@ -1084,15 +1107,27 @@ function txoHtml(T) {
 document.addEventListener("click", e => { const b = e.target.closest("[data-txo]"); if (!b || typeof W === "undefined") return; W.txoI = +b.dataset.txo; renderList(); });
 // 籌碼動向：大戶週變化排行、借券賣出最多、當沖比例最高、選擇權 Put/Call 比
 function chipxHtml() {
-  const X = W.chipx, T = W.tdccR; const re = () => W.lt === "after" && renderList(); if (!X) chipxLoad().then(re); if (!T) tdccRank().then(re);
+  const isIa = typeof IA_B !== "undefined" && IA_B && W.lt === "money" && W.mf?.view === "chips";
+  const sub = isIa && ["overview", "broker", "block"].includes(W.mf?.chipsSub) ? W.mf.chipsSub : "overview";
+  const seg = isIa ? `<div class="cochips afchips flow-sub" role="group" aria-label="籌碼動向項目">${[["overview", "籌碼總覽"], ["broker", "券商進出"], ["block", "鉅額交易"]].map(([k, t]) => `<button type="button" data-flowchips="${k}" aria-pressed="${sub === k}">${t}</button>`).join("")}</div>` : "";
+  if (isIa && (sub === "broker" || sub === "block")) {
+    let body = "";
+    if (typeof offFlowPanel === "function") body = offFlowPanel(sub);
+    else if (typeof lazy === "function") { lazy("mkx").then(() => { if (W.lt === "money" && W.mf?.view === "chips") renderList(); }); body = skel(sub === "broker" ? "載入券商進出…" : "載入鉅額交易…"); }
+    return `<div class="after flow-chips">${seg}${body}</div>`;
+  }
+  const X = W.chipx, T = W.tdccR; const re = () => (W.lt === "after" || (W.lt === "money" && W.mf?.view === "chips")) && renderList(); if (!X) chipxLoad().then(re); if (!isIa && !T) tdccRank().then(re);
   const a = (c, extra = "") => `<button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button>${extra}`;
   const lend = Object.entries(X?.lend || {}).filter(([, v]) => v[0] > 0).sort((p, q) => q[1][0] - p[1][0]).slice(0, 25);
   const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25), pcr = (X?.pcr || []).slice(-20).reverse();
   const tb = (head, rows) => `<div class="ctbl"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="note">還沒有資料</td></tr>`}</tbody></table></div>`;
-  return `<section class="csec"><h3>籌碼動向 <span class="note">${X?.date ? "資料日 " + X.date : ""}</span></h3>
-    <h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
+  const tdccBlock = isIa
+    ? `<div class="watch-xref"><span class="note"><b>集保千張大戶每週動向</b>（多週期排行、自選篩選與主題熱圖）已整合於「研究 → 大戶國會」：</span><button type="button" class="linkbtn" data-iago="research/congress/tdcc">前往千張大戶排行 ›</button></div>`
+    : `<h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
     ${T?.up ? `<div class="tgrid"><div>${tb(["增加最多", "週變化", "千張%"], T.up.slice(0, 15).map(r => `<tr><td>${a(r[0])}</td><td class="up">+${r[1]}</td><td>${r[2]}%</td></tr>`).join(""))}</div><div>${tb(["減少最多", "週變化", "千張%"], T.down.slice(0, 15).map(r => `<tr><td>${a(r[0])}</td><td class="down">${r[1]}</td><td>${r[2]}%</td></tr>`).join(""))}</div></div>` : T ? `<p class="note">${esc(T.err || "還沒有排行（集保每週公布一次，累積兩週後才算得出週變化）")}</p>` : skel("載入千張大戶排行…", 6)}
-    <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>
+    <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>`;
+  return `${seg}<section class="csec"><h3>籌碼動向 <span class="note">${X?.date ? "資料日 " + X.date : ""}</span></h3>
+    ${tdccBlock}
     <h4>選擇權 Put/Call 比（臺指選擇權）</h4>${tb(["日期", "成交量 P/C", "未平倉 P/C"], pcr.map(r => `<tr><td>${r[0]}</td><td>${r[1] ?? "—"}%</td><td><b>${r[2] ?? "—"}%</b></td></tr>`).join(""))}
     <p class="note">未平倉 Put/Call 比＞100% 代表賣權（看跌保護）未平倉比買權多；常見的解讀是比例偏高時市場有支撐、偏低時過熱，但只是情緒參考。</p>
     <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}
@@ -1111,7 +1146,7 @@ function usHoldersHtml(c) {
   let h = `<h3 class="sxh">機構持股（13F）<span class="note">${F?.funds?.length ? `追蹤的 ${F.funds.length} 家機構` : ""}</span></h3>`;
   h += !F ? `<p class="note">載入中…</p>` : rows.length ? `<div class="cotbl-wrap"><table class="tbl sxtbl"><thead><tr><th>機構</th><th>占該機構</th><th>股數</th><th>本季</th></tr></thead><tbody>${rows.map(({ f, r }) => `<tr><td>${esc(f.who)}<div class="note">${f.period}</div></td><td>${r.chg === "sold" ? "—" : r.pct + "%"}</td><td>${r.sh ? Math.round(r.sh).toLocaleString() : "0"}</td><td>${f13Tag(r.chg)}${r.psh && r.chg !== "same" && r.chg !== "sold" ? ` <span class="note">${retPct(r.sh / r.psh - 1)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">追蹤的知名機構最近一季都沒有申報持有 ${esc(c)}。</p>`;
   h += `<h3 class="sxh">國會議員交易 <span class="note">近 180 天・依交易日</span></h3>`;
-  h += !W.cong ? `<p class="note">載入中…</p>` : T.length ? `<p>買進 <b class="up">${new Set(b.map(t => t.pid)).size} 人／${b.length} 筆</b>、賣出 <b class="down">${new Set(s.map(t => t.pid)).size} 人／${s.length} 筆</b>。最近：${T.slice().sort((x, y) => y.traded.localeCompare(x.traded)).slice(0, 4).map(t => `${esc(pName(t.pid))} ${t.k === "buy" ? "買" : t.k === "sell" ? "賣" : "換"}（${t.traded}，${amtTxt(t.amount)}）`).join("、")}</p><p class="note">完整明細在「國會」分頁點這檔股票。</p>` : `<p class="note">近 180 天沒有議員申報交易 ${esc(c)}。</p>`;
+  h += !W.cong ? `<p class="note">載入中…</p>` : T.length ? `<p>買進 <b class="up">${new Set(b.map(t => t.pid)).size} 人／${b.length} 筆</b>、賣出 <b class="down">${new Set(s.map(t => t.pid)).size} 人／${s.length} 筆</b>。最近：${T.slice().sort((x, y) => y.traded.localeCompare(x.traded)).slice(0, 4).map(t => `${esc(pName(t.pid))} ${t.k === "buy" ? "買" : t.k === "sell" ? "賣" : "換"}（${t.traded}，${amtTxt(t.amount)}）`).join("、")}</p><p class="note">完整明細在「大戶國會」分頁點這檔股票。</p>` : `<p class="note">近 180 天沒有議員申報交易 ${esc(c)}。</p>`;
   return h + `<p class="note">13F 是上一季底的部位、國會申報最晚交易後 45 天才公開，都不是即時動向。</p>`;
 }
 function chipsExtra(c) {

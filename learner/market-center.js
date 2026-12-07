@@ -4,8 +4,8 @@
 
   const WORKSPACES = Object.freeze([
     { id: "overview", label: "市場總覽", title: "市場總覽", description: "先看加權走勢、個股廣度與族群資金，再查看自己的持倉。" },
-    { id: "capital", label: "資金籌碼", title: "資金籌碼", description: "先核對法人資料日期，再看流入、流出與近五日輪動；金額為估算。" },
-    { id: "global", label: "全球總經", title: "全球總經", description: "整合美股與國際市場行情；每個標的分別標示日期、來源時間與資料狀態。" },
+    { id: "capital", label: "法人動向", title: "法人動向", description: "先核對法人資料日期，再看流入、流出與近五日輪動；金額為估算。" },
+    { id: "global", label: "國際盤勢", title: "國際盤勢", description: "整合美股與國際市場行情；每個標的分別標示日期、來源時間與資料狀態。" },
     { id: "research", label: "AI 研究", title: "AI 研究室", description: "集中查看 AI 整理結果；資料不足或尚未產生時會明確標示。" },
     { id: "technical", label: "技術攻防", title: "技術攻防", description: "盤前關鍵位階、盤中確認與盤後驗證；模型推估不等於即時報價。" }
   ]);
@@ -30,7 +30,7 @@
   };
 
   // 依時段變化的預設分頁（#210 第 2 項）：盤前看全球（美股、期貨）、盤中看總覽（走勢、廣度、族群資金）、
-  // 收盤後到 15:00 看技術攻防（隔日推估）、15:00 以後看資金籌碼（法人資料這時才陸續出來）、休市看全球。
+  // 收盤後到 15:00 看技術攻防（隔日推估）、15:00 以後看法人動向（法人資料這時才陸續出來）、休市看全球。
   // 只在這次打開頁面第一次建立狀態時套用；使用者點了其他分頁就照使用者的（state.auto 變 false），不自動跳走。
   const PHASE_WS = { pre: ["global", "盤前"], live: ["overview", "盤中"], post: ["technical", "收盤後"], postChips: ["capital", "收盤後"], closed: ["global", "休市"] };
   function autoWorkspace(W, now = Date.now()) {
@@ -172,7 +172,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
   }
 
   // 總覽的「美元／台幣」核心卡與總經摘要也讀國際行情（W.gl）：全球工作區改成按需載入後，總覽要自己補抓，
-  // 否則沒切過全球總經就一直空著。沒有資料或超過 5 分鐘才抓，同一分鐘只問一次。
+  // 否則沒切過國際盤勢就一直空著。沒有資料或超過 5 分鐘才抓，同一分鐘只問一次。
   const OVERVIEW_GLOBAL_MS = 5 * 60_000;
   function refreshOverviewGlobal(W, state) {
     if (!W || !state || W.lt !== "today" || W.off || state.workspace !== "overview" || W.glLoading || typeof loadGlobal !== "function") return;
@@ -211,6 +211,21 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       else main.appendChild(coreGrid);
     }
     if (side && !side.children.length) side.remove();
+    // AI 研究摘要卡（#457 B-10）：只顯示狀態，不自動呼叫 AI；按了切到「AI 研究」工作區，在預設首頁 1 次點擊可到
+    let teaser = panel.querySelector(".mc-ai-teaser");
+    if (!teaser) {
+      teaser = page.ownerDocument.createElement("section");
+      teaser.className = "mc-panel mc-ai-teaser";
+      panel.appendChild(teaser);
+    }
+    const ai = W && W.tdAI;
+    const aiState = !ai ? "尚未產生今日 AI 摘要；整理一次約 10～30 秒，資料不足時會標示不確定。"
+      : ai.loading ? "AI 整理中…（約 10～30 秒）"
+      : ai.err || (ai.parsed && ai.parsed.ok === false) ? "AI 暫時不能用（額度用完或離線），可先看技術攻防與市場廣度。"
+      : "今日 AI 摘要已整理好：多空論點、情境推演與風險。";
+    teaser.innerHTML = '<div class="mc-panel-head"><div><span class="mc-eyebrow">AI RESEARCH</span><h4>AI 市場研究</h4></div></div>' +
+      '<p class="mc-ai-teaser-note">' + escapeHtml(aiState) + '</p>' +
+      '<p class="mc-more"><button type="button" class="linkbtn" data-mc-goto="research">到 AI 研究室 ›</button></p>';
     const sectorMount = panel.querySelector(".mc-overview-sector");
     const list = (flow.sectors || []).filter(x => isNum(x.net1) && x.net1 !== 0).sort((a, b) => Math.abs(b.net1) - Math.abs(a.net1)).slice(0, 6);
     const max = Math.max(1, ...list.map(x => Math.abs(x.net1)));
@@ -236,7 +251,8 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       '</div><div><h5 class="down">資金流出</h5>' +
       (negative.length ? negative.map(x => flowRow(x, max)).join("") : '<p class="mc-empty">目前沒有可確認的淨流出板塊。</p>') +
       '</div></div>' +
-      '<p class="mc-data-note">單位：億元（估算）。估算方式：三大法人買賣超張數 × 1,000 股 × 收盤價 ÷ 1 億。不是逐筆成交金額；缺值不代表零買賣超。</p>';
+      '<p class="mc-data-note">單位：億元（估算）。估算方式：三大法人買賣超張數 × 1,000 股 × 收盤價 ÷ 1 億。不是逐筆成交金額；缺值不代表零買賣超。</p>' +
+      '<p class="mc-more"><button type="button" class="linkbtn" data-goflow="inst">看完整資金籌碼（法人資券、板塊排行、籌碼動向）›</button></p>';
     const panel = ensurePanel(page, ".mc-capital-panel", "mc-panel mc-capital-panel", "capital", html);
     const sectionBar = page.querySelector(".dh-secbar");
     if (sectionBar) sectionBar.before(panel);
@@ -407,7 +423,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     const emptyText = W?.glLoading ? "國際行情載入中…" :
       W?.gl?.refreshError ? "更新失敗；暫時保留上一筆有效資料，請留意資料日期。" :
       W?.gl?.err ? "目前無法取得國際行情：" + W.gl.err :
-      "尚未取得國際行情。切換到全球總經工作區後，系統會自動載入。";
+      "尚未取得國際行情。切換到國際盤勢工作區後，系統會自動載入。";
     const contents = usGroupsHtml + globalGroupsHtml;
     const panelHtml = '<div class="mc-panel-head"><div><span class="mc-eyebrow">GLOBAL MARKETS</span><h4>全球市場矩陣</h4></div>' +
       '<span class="mc-status-chip">' + escapeHtml(apiStatus) + '</span></div>' +
@@ -536,6 +552,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       ".mc-core-grid .dh-cc-head .note{display:none}.mc-core-grid .dh-cc-head b{font-size:12px;font-weight:400;color:var(--muted)}",
       ".mc-core-grid .dh-cc-sub{display:flex;align-items:center;justify-content:space-between;gap:4px}.mc-core-grid .dh-cc-sub span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mc-core-grid .dh-cc-sub .spark{flex:none;width:36px;height:14px}",
       ".mc-overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:0 0 14px}",
+      ".mc-ai-teaser{grid-column:1/-1}.mc-ai-teaser .mc-ai-teaser-note{margin:4px 0 0;color:var(--muted)}.mc-ai-teaser .mc-more{margin:6px 0 0}",
       ".mc-overview-grid .td-breadth{margin:0;padding:0;border:0;background:transparent}",
       ".mc-overview-grid .td-breadth-head{justify-content:flex-end;margin-bottom:5px}",
       ".mc-overview-grid .td-breadth-head b{display:none}",
@@ -786,6 +803,12 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
         if (aiRun) {
           event.preventDefault();
           if (!aiRun.disabled) aiRun.closest(".td-page")?.querySelector('[data-tx="tdai"]')?.click();
+          return;
+        }
+        const go = target.closest && target.closest("[data-mc-goto]");
+        if (go) {
+          const tab = go.closest(".td-page")?.querySelector('[data-mc-tab="' + go.dataset.mcGoto + '"]');
+          if (tab && stateRef) { event.preventDefault(); activateWorkspace(tab); tab.focus({ preventScroll: true }); }
           return;
         }
         const button = target.closest && target.closest("[data-mc-tab]");

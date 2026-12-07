@@ -37,7 +37,7 @@
   const notes = document.querySelector("details.notes-d"); if (!notes) return;
   const sec = (id, title, lead, body) => `<section class="sec" id="${id}"><div class="sec-h"><h2 class="h2">${title}</h2><p class="lead">${lead}</p></div><div class="panel dc">${body}</div></section>`;
   notes.insertAdjacentHTML("beforebegin",
-    sec("sec-hold", "我的庫存股息", "讀你的台股持股（有交易紀錄就用交易紀錄，沒有才用看盤庫存），用近 12 個月的配息算每年、每月大概領多少，以及距離你的目標還差多少。", `<div class="dc-in">${field("hx-goal", "目標：每月股息（元）", 30000, 'type="number" min="0" step="1000" inputmode="numeric"')}<div class="dc-f"><span class="lbl">&nbsp;</span><button type="button" class="btn" id="hx-go">抓庫存配息</button></div></div><div id="hx-out"><p class="hint">按「抓庫存配息」開始。</p></div>`)
+    sec("sec-hold", "我的庫存股息", "讀你的台股持股（有交易紀錄就用交易紀錄，沒有才用看盤庫存），用近 12 個月的配息算每年、每月大概領多少，以及距離你的目標還差多少。同一份持股、同一個配息資料來源：想看未來 12 個月逐月、逐次的入帳預估，到 <a href='index.html#asset/dividend/div' data-sxnav='asset/dividend/div'>資產 → 股利現金流</a>。", `<div class="dc-in">${field("hx-goal", "目標：每月股息（元）", 30000, 'type="number" min="0" step="1000" inputmode="numeric"')}<div class="dc-f"><span class="lbl">&nbsp;</span><button type="button" class="btn" id="hx-go">抓庫存配息</button></div></div><div id="hx-out"><p class="hint">按「抓庫存配息」開始。</p></div>`)
     + sec("sec-tax", "實拿股息試算", "股息要扣二代健保、併入所得稅，美股還有預扣稅。填你的狀況，看實際拿到多少、合併還是分開計稅比較划算。", `<div class="dc-in">
       ${field("tx-div", "台股年股息（元）", 300000, 'type="number" min="0" step="1000" inputmode="numeric"')}
       <div class="dc-f"><label for="tx-n">每年配息次數</label><select id="tx-n">${[1, 2, 4, 12].map(n => `<option value="${n}" ${+(S["tx-n"] || 4) === n ? "selected" : ""}>${n} 次</option>`).join("")}</select></div>
@@ -58,12 +58,12 @@
       <div class="dc-f dc-wide"><label for="mm-codes">代號（空白或逗號分開）</label><input id="mm-codes" value="${esc(S["mm-codes"] ?? "0056 00878 00919")}" autocomplete="off"></div>
       ${field("mm-amt", "每檔投入金額", 1000000, 'type="number" min="0" step="10000" inputmode="numeric"')}<div class="dc-f"><span class="lbl">&nbsp;</span><button type="button" class="btn" id="mm-go">算每月股息</button></div></div><div id="mm-out"><p class="hint">按「算每月股息」。</p></div>`)
     + sec("sec-dca", "定期定額熱門", "證交所每月公布：在券商設定定期定額的帳戶最多的股票與 ETF。看存股族最常買什麼，點「回測」直接用真實股價試算。", `<div id="dca-out"><p class="hint">載入中…</p></div>`));
-  document.querySelector("nav.jump")?.insertAdjacentHTML("beforeend", `<a href="#sec-hold">我的庫存</a><a href="#sec-tax">實拿試算</a><a href="#sec-hist">歷史回測</a><a href="#sec-ret">退休提領</a><a href="#sec-mon">月月配</a>`);
   document.querySelectorAll("#sec-hold input,#sec-tax input,#sec-tax select,#sec-hist input,#sec-ret input,#sec-mon input").forEach(el => el.addEventListener("input", () => { S[el.id] = el.value; save(); }));
 
   /* ---------- 我的庫存股息 ---------- */
   // 持股來源和看盤庫存、投資組合股利分頁同一套（#363，docs/portfolio/HOLD_SOURCE.md）：有交易紀錄（kline:pf:v1）或已確認的庫存快照（kline:pf:recon:v1）時，
   // 用 KLLedger.buildReconciledLedger 算出的未平倉台股；都沒有才讀舊庫存 kline:watch:hold。這裡只讀，不寫任何一個存檔（待處理的寫入只在記憶體裡恢復）。
+  const isEmbed = document.documentElement.dataset.embed === "1";
   const rd = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
   const twCode = c => /^\d{4,6}[A-Z]?$/.test(c);
   const legacyHold = () => { const H = rd("kline:watch:hold") || {}; return Object.entries(H).filter(([c, h]) => twCode(c) && h?.sh > 0).map(([c, h]) => ({ code: c, sh: +h.sh, cost: +h.cost || null })); };
@@ -87,9 +87,9 @@
   async function holdRun() {
     const out = $("hx-out"); let X;
     try { X = await holdings(); } catch (e) { out.innerHTML = `<p class="hint">⚠︎ 讀不到交易紀錄（${esc(e.message)}）。</p>`; return; }
-    if (X.src === "halted") { out.innerHTML = `<p class="hint">⚠︎ 交易紀錄有一筆沒寫完的變更需要處理，先到「看盤 → 庫存 → 交易紀錄」的對帳中心處理，再回來按一次。</p>`; return; }
+    if (X.src === "halted") { out.innerHTML = `<p class="hint">⚠︎ 交易紀錄有一筆沒寫完的變更需要處理，先到「${isEmbed ? "資產 → 交易與論點" : "看盤 → 庫存 → 交易紀錄"}」的對帳中心處理，再回來按一次。</p>`; return; }
     const H = X.H;
-    if (!H.length) { out.innerHTML = `<p class="hint">${X.src === "ledger" ? "交易紀錄裡目前沒有持有中的台股。" : "庫存裡還沒有台股。到「看盤 → 庫存」新增持股（或匯入範例庫存），再回來按一次。"}</p>`; return; }
+    if (!H.length) { out.innerHTML = `<p class="hint">${X.src === "ledger" ? "交易紀錄裡目前沒有持有中的台股。" : `庫存裡還沒有台股。到「${isEmbed ? "資產 → 總覽與持股" : "看盤 → 庫存"}」新增持股（或匯入範例庫存），再回來按一次。`}</p>`; return; }
     out.innerHTML = `<p class="hint">抓 ${H.length} 檔的配息紀錄…</p>`;
     let R; try { R = await yieldOf(H.map(h => h.code)); } catch (e) { out.innerHTML = `<p class="hint">⚠︎ ${esc(e.message)}</p>`; return; }
     const nm = names(), rows = H.map(h => { const r = R.find(x => x.code === h.code), m = r ? monthCash(r) : {}; return { ...h, r, m, year: r ? r.cash12 * h.sh : 0, mv: r?.price ? r.price * h.sh : null }; });
@@ -200,15 +200,21 @@
     ["存股工具", [["div", "股息計算機", "每年領多少、含息與不含息報酬", ["sec-div"]], ["hold", "我的庫存股息", "讀你的持股，算每月領多少", ["sec-hold"]], ["tax", "實拿股息試算", "健保、稅、手續費扣完拿多少", ["sec-tax"]], ["hist", "真實歷史回測", "真實股價定期定額到今天", ["sec-hist"]], ["ret", "退休提領試算", "每年領生活費能撐多久", ["sec-ret"]], ["mon", "月月配組合", "每個月都有股息的 ETF 組合", ["sec-mon"]], ["dca", "定期定額熱門", "大家最常定期定額買的股票、ETF", ["sec-dca"]]]]];
   const ALL = GROUPS.flatMap(([, L]) => L), CONSOLE = new Set(["sim", "ms", "risk", "etf"]), lay = document.querySelector(".layout");
   lay?.insertAdjacentHTML("beforebegin", `<nav class="sx-menu" aria-label="存股模擬選單">${GROUPS.map(([t, L]) => `<div class="sx-mg"><h2>${t}</h2><div class="sx-mi">${L.map(([k, n, d]) => `<button type="button" data-sxg="${k}"><b>${n}</b><small>${d}</small></button>`).join("")}</div></div>`).join("")}</nav>`);
-  document.querySelector("nav.jump")?.setAttribute("hidden", "");
   function sxGo(k, scroll) {
     const g = ALL.find(x => x[0] === k) || ALL[0], on = new Set(g[3]); S.grp = g[0]; save();
     ALL.flatMap(x => x[3]).forEach(id => { const el = $(id); if (el) el.hidden = !on.has(id); });
     lay?.classList.toggle("sx-noconsole", !CONSOLE.has(g[0]));
     document.querySelectorAll("[data-sxg]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sxg === g[0]));
+    const act = document.querySelector(`[data-sxg="${g[0]}"]`);
+    if (act && typeof act.scrollIntoView === "function") try { act.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch { act.scrollIntoView({ block: "nearest", inline: "nearest" }); }
     if (scroll) { const m = document.querySelector(".sx-menu"); if (m && m.getBoundingClientRect().top < 0) m.scrollIntoView({ block: "start" }); }
     window.dispatchEvent(new Event("resize")); // 圖表重新量寬度
     if (g[0] === "dca") dcaLoad();
+  }
+  function applySecQuery(sec, div) {
+    const d = Math.round(+div || 0);
+    if (d > 0 && $("tx-div")) { $("tx-div").value = String(d); S["tx-div"] = String(d); save(); taxRun(); }
+    if (sec && ALL.some(x => x[0] === sec)) sxGo(sec, true);
   }
   // 定期定額熱門：證交所 ETFReport/ETFRank（經 /api/oapi），每列 No、股票代號名稱戶數、ETF 代號名稱戶數
   let DCA = null;
@@ -222,15 +228,28 @@
   }
   document.addEventListener("click", e => { const b = e.target.closest("[data-dcabt]"); if (!b) return; $("hs-code").value = b.dataset.dcabt; S["hs-code"] = b.dataset.dcabt; save(); sxGo("hist", true); histRun(); });
   document.addEventListener("click", e => { const b = e.target.closest("[data-sxg]"); if (b) sxGo(b.dataset.sxg, true); });
-  // 網址帶 #sec-tax 之類就直接打開那一個功能
+  // 嵌在主站時，到資產區的連結交給外層切頁（不在 iframe 裡再開一份主站）；獨立開啟時照一般連結走（#457 B-12）
+  document.addEventListener("click", e => { const a = e.target.closest("a[data-sxnav]"); if (!a || !isEmbed || parent === window) return; e.preventDefault(); parent.postMessage({ type: "savings-nav", route: a.dataset.sxnav }, location.origin); });
+  // 網址帶 ?sec=tax&div=60000 或 #sec-tax 就直接打開那一個功能；嵌入模式另接收父層 savings-go 訊息
   const fromHash = () => { const id = location.hash.slice(1), g = ALL.find(x => x[3].includes(id)); return g?.[0]; };
-  sxGo(fromHash() || S.grp || "sim"); addEventListener("hashchange", () => { const k = fromHash(); if (k) sxGo(k); });
+  const sp = new URLSearchParams(location.search), qSec = sp.get("sec"), qDiv = sp.get("div");
+  if (qSec && ALL.some(x => x[0] === qSec)) applySecQuery(qSec, qDiv);
+  else sxGo(fromHash() || S.grp || "sim");
+  addEventListener("hashchange", () => { const k = fromHash(); if (k) sxGo(k); });
+  if (isEmbed && parent !== window) {
+    addEventListener("message", e => {
+      if (e.source !== parent || e.origin !== location.origin || e.data?.type !== "savings-go") return;
+      applySecQuery(e.data.sec, e.data.div);
+    });
+  }
 
-  const css = document.createElement("style"); css.textContent = `.sx-menu{display:grid;gap:10px;margin:14px 0 4px}.sx-mg h2{margin:0 0 6px;font-size:12.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
-.sx-mi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.sx-mi button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);cursor:pointer;min-width:0}
-.sx-mi button b{font-size:14px;font-weight:500}.sx-mi button small{font-size:11.5px;color:var(--muted);line-height:1.4}.sx-mi button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  const css = document.createElement("style"); css.textContent = `.sx-menu{display:grid;gap:10px;margin:14px 0 4px}.sx-mg{min-width:0}.sx-mg h2{margin:0 0 6px;font-size:12.5px;font-weight:500;color:var(--muted);letter-spacing:.04em}
+.sx-mi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.sx-mi button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);cursor:pointer;min-width:0}
+.sx-mi button b{font-size:14px;font-weight:500}.sx-mi button small{font-size:11.5px;color:var(--muted);line-height:1.4}.sx-mi button[aria-pressed="true"]{border-color:var(--accent);color:var(--ink)}
+.sx-mi button[aria-pressed="true"]::after{content:"";position:absolute;inset:auto 8px 0;border-block-end:2px solid var(--accent)}
+.sx-mi button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sec[hidden],section[hidden]{display:none!important}.layout.sx-noconsole{grid-template-columns:1fr}.layout.sx-noconsole>.console{display:none}
-@media (max-width:560px){.sx-mi{grid-template-columns:1fr 1fr}.sx-mi button{padding:8px 9px}}
+@media (max-width:640px){.sx-menu{gap:6px;margin:8px 0 6px}.sx-mg h2{margin:0 0 4px;font-size:11.5px}.sx-mi{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:none;scroll-snap-type:inline proximity;-webkit-overflow-scrolling:touch}.sx-mi::-webkit-scrollbar{display:none}.sx-mi button{flex:none;flex-direction:row;align-items:center;min-height:44px;padding:8px 12px;white-space:nowrap;scroll-snap-align:start}.sx-mi button b{font-size:13.5px}.sx-mi button small{display:none}}
 .dca-g{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}@media (max-width:640px){.dca-g{grid-template-columns:1fr}}.dca-l{list-style:none;margin:0 0 10px;padding:0}
 .dca-l li{position:relative;display:flex;align-items:center;gap:8px;padding:8px 2px 10px;border-bottom:1px solid var(--line)}.dca-l li>span:first-child{flex:1;min-width:0}.dca-l i{position:absolute;left:0;bottom:2px;height:3px;background:var(--accent);opacity:.55;border-radius:2px}
 .mm-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:120px;margin:6px 0}

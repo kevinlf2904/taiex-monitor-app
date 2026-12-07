@@ -83,7 +83,7 @@ function exTurn(E, D, keep) {
 // 我的持股健檢：自選＋庫存的台股，一次看營收、EPS、三率、連續成長，轉弱的標紅排前面
 function exMy(E, D) {
   const mine = exMine().filter(isTW), H = exH(), RW = exMap(D.rows), ST = exMap(H?.streak?.rows), PM = exMap(H?.pm?.rows);
-  if (!mine.length) return `<p class="note gnote">還沒有自選或庫存的台股。到「自選」加股票，或在「庫存」輸入持股，這裡就會一次健檢。</p>`;
+  if (!mine.length) return `<p class="note gnote">還沒有自選或庫存的台股。到「自選」加股票，或在「資產」輸入持股，這裡就會一次健檢。</p>`;
   const rows = mine.map(c => { const r = RW.get(c), s = ST.get(c), p = PM.get(c), warn = [], good = [];
     if (r?.[6] != null) (r[6] < 0 ? warn : r[6] >= 20 ? good : []).push(`月營收年增 ${erPct(r[6])}`);
     if (r?.[8] != null && r[8] < 0) warn.push("本季虧損"); if (p?.[7] != null) (p[7] <= -2 ? warn : p[7] >= 2 ? good : []).push(`毛利率季${p[7] > 0 ? "增" : "減"} ${Math.abs(p[7]).toFixed(1)} 點`);
@@ -99,9 +99,15 @@ function exMy(E, D) {
 // 同業比較：最多 4 檔並排
 function exCmp(E, D) {
   const RW = exMap(D.rows), H = exH(), ST = exMap(H?.streak?.rows), PM = exMap(H?.pm?.rows);
-  let L = (E.cmp || []).filter(c => RW.has(c));
-  if (!L.length) { const seed = RW.get(exMine().find(c => RW.has(c))) || RW.get("2330"); if (seed) L = [seed[0], ...D.rows.filter(r => r[2] === seed[2] && r[0] !== seed[0] && r[4] != null).sort((a, b) => b[4] - a[4]).slice(0, 2).map(r => r[0])]; }
-  const R = L.map(c => RW.get(c)), F = [["當月營收（億）", r => r[4], v => erNum(v, 1)], ["月營收年增", r => r[6], erPct], ["累計年增", r => r[7], erPct], ["本季 EPS", r => r[8], v => erNum(v)], ["毛利率", r => r[11], v => (v == null ? "—" : v + "%")], ["營益率", r => r[12], v => (v == null ? "—" : v + "%")], ["淨利率", r => r[13], v => (v == null ? "—" : v + "%")],
+  let L;
+  if (E.cmpSeed && isTW(E.cmpSeed)) {
+    const seed = RW.get(E.cmpSeed);
+    L = seed ? [seed[0], ...D.rows.filter(r => r[2] === seed[2] && r[0] !== seed[0] && r[4] != null).sort((a, b) => b[4] - a[4]).slice(0, 2).map(r => r[0])] : [E.cmpSeed];
+  } else {
+    L = (E.cmp || []).filter(c => RW.has(c));
+    if (!L.length) { const seed = RW.get(exMine().find(c => RW.has(c))) || RW.get("2330"); if (seed) L = [seed[0], ...D.rows.filter(r => r[2] === seed[2] && r[0] !== seed[0] && r[4] != null).sort((a, b) => b[4] - a[4]).slice(0, 2).map(r => r[0])]; }
+  }
+  const R = L.map(c => RW.get(c)).filter(Boolean), F = [["當月營收（億）", r => r[4], v => erNum(v, 1)], ["月營收年增", r => r[6], erPct], ["累計年增", r => r[7], erPct], ["本季 EPS", r => r[8], v => erNum(v)], ["毛利率", r => r[11], v => (v == null ? "—" : v + "%")], ["營益率", r => r[12], v => (v == null ? "—" : v + "%")], ["淨利率", r => r[13], v => (v == null ? "—" : v + "%")],
     ["毛利率季變化", r => PM.get(r[0])?.[7], v => (v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(1))], ["連續年增（月）", r => ST.get(r[0])?.[4] ?? 0, v => v]];
   const best = f => { const v = R.map(r => f[1](r)).filter(x => x != null); return v.length ? Math.max(...v) : null; };
   return `<section class="mk"><h3>同業比較<span class="note">最多 4 檔</span></h3><form class="oaq" data-excmp><input name="c" placeholder="輸入代號，用空白或逗號分開（例 2330 2303 5347）" value="${esc(L.join(" "))}" aria-label="比較的股票代號"><button class="btn sm primary">比較</button></form>
@@ -215,9 +221,10 @@ function exCompany(c, us, J) {
 }
 // earn.js 的分頁接進來
 const EX_TW_VIEWS = { cal: exCal, streak: exStreak, turn: exTurn, my: exMy, cmp: exCmp, learn: exLearn };
-$("#lx").addEventListener("click", e => { if (W.lt !== "earn") return; const b = e.target.closest("[data-exk]"); if (!b) return; const [k, v] = b.dataset.exk.split(/:(.*)/), E = ER();
-  if (k === "kl") return exKline(v); E[k] = v; store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); });
-$("#lx").addEventListener("submit", e => { const f = e.target.closest?.("[data-excmp]"); if (!f || W.lt !== "earn") return; e.preventDefault(); const E = ER(); E.cmp = String(f.c.value || "").toUpperCase().split(/[\s,，、]+/).filter(isTW).slice(0, 4); store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); });
+const exClick = e => { if (W.lt !== "earn") return; const b = e.target.closest("[data-exk]"); if (!b) return; const [k, v] = b.dataset.exk.split(/:(.*)/), E = ER();
+  if (k === "kl") return exKline(v); E[k] = v; store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); };
+$("#lx").addEventListener("click", exClick); $("#lTools").addEventListener("click", exClick); // IA-B 篩選列（#457 B-08）
+$("#lx").addEventListener("submit", e => { const f = e.target.closest?.("[data-excmp]"); if (!f || W.lt !== "earn") return; e.preventDefault(); const E = ER(); E.cmpSeed = null; E.cmp = String(f.c.value || "").toUpperCase().split(/[\s,，、]+/).filter(isTW).slice(0, 4); store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); });
 { const css = document.createElement("style"); css.textContent = `.extip { display: inline-block; margin-left: 6px; position: relative; font-weight: 400; } .extip > summary { list-style: none; cursor: pointer; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-size: 12px; } .extip > summary::-webkit-details-marker { display: none; }
 .extip[open] > p { position: absolute; z-index: 5; left: 0; top: 22px; width: min(300px, 80vw); margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.55; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
 .exall-pts { margin: 6px 0; padding-left: 1.2em; line-height: 1.6; } .exall .mc-tone b { margin-right: 6px; }

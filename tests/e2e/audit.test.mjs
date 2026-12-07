@@ -21,17 +21,18 @@ for (const width of [390, 1280]) test(`新手指引條：載入熱門自選範�
   await p.waitForSelector("#onbBar:not([hidden]) .onb");
   assert.match(await p.textContent("#onbBar"), /初次使用[\s\S]*個股抽屜[\s\S]*一鍵載入台美股熱門自選範例[\s\S]*只看我的自選/);
   assert.ok(await noHOverflow(p), "沒有橫向溢出");
+  const lt0 = await p.evaluate(() => W.lt);
   await p.click('[data-onb="demo"]');
-  assert.deepEqual(await p.evaluate(() => [W.groups[0].list.includes("2330"), W.groups[1].list.includes("NVDA"), W.mine, W.lt, store.get("watch:onbOff")]), [true, true, true, "earn", true]);
+  assert.deepEqual(await p.evaluate(() => [W.groups[0].list.includes("2330"), W.groups[1].list.includes("NVDA"), W.mine, W.lt, store.get("watch:onbOff")]), [true, true, true, lt0, true]); // 留在原頁，不再強制跳到財報（#457 B-20）
   assert.equal(await p.isHidden("#onbBar"), true, "載入後收起");
   await p.reload(); await p.waitForTimeout(600); assert.equal(await p.isHidden("#onbBar"), true, "重新整理不再出現（自選已經存過）");
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("新手指引第 3 步到庫存；空自選、★ 只看我的自選卻沒有股票時能一鍵載入範例（Gemini DEF-10）390", async () => {
+test("新手指引第 3 步到資產（庫存）；空自選、★ 只看我的自選卻沒有股票時能一鍵載入範例（Gemini DEF-10）390", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true, onboard: true });
   await p.waitForSelector("#onbBar:not([hidden]) .onb");
-  assert.match(await p.textContent("#onbBar"), /三步上手[\s\S]*③[\s\S]*庫存/);
+  assert.match(await p.textContent("#onbBar"), /三步上手[\s\S]*③[\s\S]*到「資產」載入範例投資組合/);
   await p.click('[data-onb="hold"]');
   assert.deepEqual(await p.evaluate(() => [W.lt, store.get("watch:onbOff")]), ["hold", true]);
   await p.waitForSelector('[data-hdemo="load"]'); // 第 3 步帶到庫存的「載入範例投資組合」

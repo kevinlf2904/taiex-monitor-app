@@ -184,7 +184,7 @@ const SX = {
     const dv = (C?.dividend || []).filter(x => x.cash > 0); if (dv.length >= 5) tags.push(["穩定配息", `近 ${dv.length} 年有配現金`]);
     const th = (typeof IND !== "undefined" ? IND.themes : []).filter(t => indCodes(t).includes(W.sel));
     return `${sxH("屬性")}<div class="sxtags">${tags.map(([t, d]) => `<span class="sxtag"><b>${t}</b><small>${esc(d)}</small></span>`).join("") || `<p class="note">${C || I ? "資料不足" : "載入中…"}</p>`}</div>
-      ${th.length ? `${sxH("題材", `${th.length} 個`)}<div class="sxtags">${th.map(t => `<button class="sxtag" data-sxind="${t.id}"><b>${esc(t.name)}</b><small>${esc(t.cat)}</small></button>`).join("")}</div>` : ""}`;
+      ${th.length ? `<h3 class="sxh">題材<span class="note">${th.length} 個</span><button type="button" class="linkbtn" data-sxind="${esc(th[0].id)}" style="margin-left:auto">題材 ›</button></h3><div class="sxtags">${th.map(t => `<button type="button" class="sxtag" data-sxind="${esc(t.id)}"><b>${esc(t.name)} ›</b><small>${esc(t.cat)}</small></button>`).join("")}</div>` : `<h3 class="sxh">題材<button type="button" class="linkbtn" data-sxind="" style="margin-left:auto">題材 ›</button></h3><p class="note">供應鏈題材地圖裡目前沒有收錄這檔，可點「題材 ›」前往研究區瀏覽全部題材。</p>`}`;
   },
   target() {
     const I = sxI(), px = sxPx(); if (!I) return sxLoad(W.info?.err);
@@ -238,8 +238,8 @@ const SX = {
   },
   chain() {
     const th = (typeof IND !== "undefined" ? IND.themes : []).filter(t => indCodes(t).includes(W.sel));
-    if (!th.length) return `${sxH("產業鏈")}<p class="note">供應鏈題材地圖裡還沒有收錄 ${esc(nameOf(W.sel))}。</p>`;
-    return `${sxH("產業鏈", `${th.length} 個題材`)}${th.slice(0, 6).map(T => { const tiers = indChainData(T);
+    if (!th.length) return `<h3 class="sxh">產業鏈<button type="button" class="linkbtn" data-sxind="" style="margin-left:auto">題材 ›</button></h3><p class="note">供應鏈題材地圖裡還沒有收錄 ${esc(nameOf(W.sel))}。</p>`;
+    return `<h3 class="sxh">產業鏈<span class="note">${th.length} 個題材</span><button type="button" class="linkbtn" data-sxind="${esc(th[0].id)}" style="margin-left:auto">題材 ›</button></h3>${th.slice(0, 6).map(T => { const tiers = indChainData(T);
       return `<div class="sxcard"><div class="sxrow"><b>${esc(T.name)}</b><span class="note">${esc(T.cat)}</span><button class="linkbtn" data-sxind="${T.id}" style="margin-left:auto">看圖解 ›</button></div>
         ${tiers.map(g => { const mine = g.items.some(it => it.c.some(x => x[0] === W.sel));
           return `<div class="sxtier ${mine ? "me" : ""}"><span class="tt">${esc(g.tier)}${g.title ? "・" + esc(g.title) : ""}</span>${g.items.map(it => `<div class="ti"><small>${esc(it.name)}</small>${it.c.slice(0, 6).map(x => `<button class="sxco ${x[0] === W.sel ? "me" : ""}" ${okCode(String(x[0]).toUpperCase()) ? `data-sel="${esc(x[0])}"` : "disabled"}>${esc(x[1] || x[0])}</button>`).join("")}</div>`).join("")}</div>`; }).join("")}</div>`; }).join("")}`;
@@ -367,7 +367,13 @@ function sxInit() {
     const s = e.target.closest("[data-sel]"); if (s) { select(s.dataset.sel); return; }
     const q = e.target.closest("[data-qstrat]"); if (q) { W.strat = q.dataset.qstrat; store.set("watch:strat", W.strat); if ($("#stratSel")) $("#stratSel").value = W.strat; stratCfgRender(); $("#klStrat").open = true; setDtab("tech"); return; }
     const g = e.target.closest("[data-sxgo]"); if (g) { if (g.dataset.sxgo === "co") setDtab("fin"), setDsub("report"); else if (g.dataset.sxgo === "mgfr") setDsub("mgfr"); else if (g.dataset.sxgo === "pod") { showList(); setLt("pod"); } return; }
-    const t = e.target.closest("[data-sxind]"); if (t) { W.indS.open = t.dataset.sxind; showList(); setLt("ind"); return; }
+    const t = e.target.closest("[data-sxind]"); if (t) {
+      const id = t.dataset.sxind;
+      if (typeof EMBED !== "undefined" && EMBED && typeof IA_B !== "undefined" && IA_B) {
+        post({ type: "watch-go", route: id ? "research/supply/theme/" + encodeURIComponent(id) : "research/supply" });
+      } else { W.indS.open = id || null; showList(); setLt("ind"); }
+      return;
+    }
     const r = e.target.closest("[data-brr]"); if (r) { W.brRange = +r.dataset.brr; store.set("watch:brr", W.brRange); sxRender(); return; }
     const sd = e.target.closest("[data-brs]"); if (sd) { W.brSide = sd.dataset.brs; sxRender(); }
   });

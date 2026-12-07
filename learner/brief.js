@@ -1624,7 +1624,7 @@ function tdAdrHtml() {
     <span class="note">TSM ${(+tsm.price).toFixed(2)} 美元 × ${(+fx).toFixed(3)} ÷ 5${tw ? ` vs 2330 ${(+tw).toLocaleString()} 元${adrNum(twq) ? "" : "（最近收盤）"}` : "；還沒有 2330 的價格"}</span>${src}${hist}</div>`;
 }
 function tdMacBody() {
-  // 國際行情由 V2「全球總經」工作區按需載入；不在今日市場初次渲染時額外抓取。
+  // 國際行情由 V2「國際盤勢」工作區按需載入；不在今日市場初次渲染時額外抓取。
   const P = tdUs(), R = tdGlRows(), U = W.bf?.us || {};
   const usStatus = ({ live: "盤中行情（供應商可能延遲 15 分鐘）", confirmed: "收盤確認", partial: "資料不完整", stale: "過期資料", holiday: "休市資料", unavailable: "無資料" })[U.dataStatus] || "狀態未提供";
   const usUpdate = ({ scheduled: "定時更新", after_close: "盤後更新" })[U.updateMode] || "更新方式未提供";
@@ -2165,7 +2165,7 @@ function tgOneHtml() {
       <div class="irform"><button class="btn sm" data-tgone-test>傳測試訊息</button><button class="linkbtn" data-tgone-more>更多設定（備份同步）›</button></div>`
     : `<div class="evopts">${opts}</div><ol class="note tgsteps"><li>按「開啟機器人」，在 Telegram 按「開始（Start）」</li><li>回到這裡按「完成綁定」</li></ol>
       <div class="irform"><a class="btn sm" href="https://t.me/${esc(C.bot || "")}?start=${esc(W.syncTok || "")}" target="_blank" rel="noopener">開啟 @${esc(C.bot || "機器人")}</a><button class="btn sm primary" data-tgone-bind>完成綁定</button></div>
-      <p class="note">已經自動建立同步碼並上傳自選、庫存（換裝置時在「工具 → 備份同步」輸入同一組就能接著用）。</p>`}</div>`;
+      <p class="note">已經自動建立同步碼並上傳自選、庫存（換裝置時在「盯盤工具 → 備份同步」輸入同一組就能接著用）。</p>`}</div>`;
 }
 async function tgOneOpen() {
   const C = await syncCfg(); if (C.kv && C.tg) { const A = EVA(); if (!syncGet().id) { syncSet({ id: syncNewId(), auto: true, at: 0, hash: 0 }); A.close = A.brief = true; evaSave(); } else if (!syncGet().tg) { A.close = true; evaSave(); }
@@ -2183,7 +2183,7 @@ document.addEventListener("click", async e => { const t = e.target;
   if (t.closest("[data-tgone-more]")) { closeSheet(); W.tv = "sync"; return setLt("tools"); } });
 document.addEventListener("change", e => { const k = e.target.dataset?.tgk; if (!k) return; EVA()[k] = e.target.checked; evaSave(); syncPush(true); renderToday(W.lt === "watch"); });
 document.addEventListener("click", e => { const g = e.target.closest("[data-tdgo]"); if (!g) return; const v = g.dataset.tdgo;
-  if (v === "mkt") { W.mkReg = "tw"; setLt("mkt"); } else if (v === "pod") setLt("pod"); else if (v === "brief") { W.tdPh = { d: twDay(), ph: "mine" }; setLt("today"); } else if (v.startsWith("mkt:")) { W.mkReg = v.slice(4); store.set("watch:mkReg", W.mkReg); setLt("mkt"); } else if (v === "radar") { if (W.mf.view === "today" || W.mf.view === "sector") W.mf.view = "bubble"; setLt("money"); }
+  if (v === "mkt") { W.mkReg = "tw"; setLt("mkt"); } else if (v === "pod") setLt("pod"); else if (v === "brief") { W.tdPh = { d: twDay(), ph: "mine" }; setLt("today"); } else if (v.startsWith("mkt:")) { W.mkReg = v.slice(4); if (typeof IA_B === "undefined" || !IA_B) store.set("watch:mkReg", W.mkReg); setLt("mkt"); } else if (v === "radar") { if (W.mf.view === "today" || W.mf.view === "sector") W.mf.view = "bubble"; setLt("money"); }
   else if (v === "replay") { W.mf.view = "bubble"; W.mf.rp.t = null; W.mf.rp.u = null; setLt("money"); setTimeout(() => mfPlay(true), 60); } });
 // 今日市場資金雷達卡的板塊：打開資金雷達的板塊細節，返回鍵回到動能矩陣
 document.addEventListener("click", e => { const b = e.target.closest("[data-tdsec]"); if (!b || W.lt !== "today") return; W.mf.back = "bubble"; setLt("money"); secOpen(b.dataset.tdsec); });
@@ -2249,13 +2249,13 @@ const ONB_DEMO = [{ name: "自選", list: ["2330", "2317", "2454", "2382", "3231
 function renderOnb() {
   const el = document.getElementById("onbBar"); if (!el) return;
   const show = !W.off && !store.get("watch:groups", null) && !store.get("watch:onbOff", false); el.hidden = !show; if (!show || el.firstChild) return;
-  el.innerHTML = `<div class="onb" role="note"><span>💡 初次使用？三步上手：① 點任一股票代號，右邊會滑出個股抽屜（同業 PK、大戶與政治人物申報）　② <button type="button" class="linkbtn" data-onb="demo">✨ 一鍵載入台美股熱門自選範例</button>，體驗「★ 只看我的自選」過濾　③ <button type="button" class="linkbtn" data-onb="hold">到「庫存」載入範例投資組合</button>，看含稅費的損益與風險分析</span><button type="button" class="onb-x" data-onb="x" aria-label="關閉新手指引" title="關閉新手指引">✕</button></div>`;
+  el.innerHTML = `<div class="onb" role="note"><span>💡 初次使用？三步上手：① 點任一股票代號，右邊會滑出個股抽屜（同業 PK、大戶與政治人物申報）　② <button type="button" class="linkbtn" data-onb="demo">✨ 一鍵載入台美股熱門自選範例</button>，體驗「★ 只看我的自選」過濾　③ <button type="button" class="linkbtn" data-onb="hold">${typeof IA_B !== "undefined" && IA_B ? "到「資產 → 總覽與持股」" : "到「資產」"}載入範例投資組合</button>，看含稅費的損益與風險分析</span><button type="button" class="onb-x" data-onb="x" aria-label="關閉新手指引" title="關閉新手指引">✕</button></div>`;
 }
 // 範例自選（空群組、★ 只看我的自選卻什麼都沒有時的「載入範例」）：只放進目前這個群組，不動其他群組
 const ONB_FILL = ["2330", "2317", "2454", "NVDA", "AAPL"];
 document.addEventListener("click", e => { const b = e.target.closest("[data-onb]"); if (!b) return;
   if (b.dataset.onb === "fill") { const g = W.groups?.[W.gi]; if (!g) return; g.list = [...new Set([...g.list, ...ONB_FILL])]; saveGroups(); toast("已放入範例自選：台積電、鴻海、聯發科、輝達、蘋果（可以隨時移除）"); return renderList(); }
   store.set("watch:onbOff", true);
-  if (b.dataset.onb === "hold") { setLt("hold"); renderOnb(); return; }
-  if (b.dataset.onb === "demo") { W.groups = ONB_DEMO.map(g => ({ ...g, list: [...g.list] })); W.gi = 0; saveGroups(); W.mine = true; store.set("watch:mine", true); toast("已載入熱門自選範例，並打開「★ 只看我的自選」"); setLt("earn"); }
+  if (b.dataset.onb === "hold") { setLt("hold"); if (!Object.keys(W.hold || {}).length && !W.holdLg && typeof holdGo === "function") holdGo("pnl"); renderOnb(); return; } // 還沒有持股：直接到看得到「載入範例投資組合」的持股損益（#457 B-20）
+  if (b.dataset.onb === "demo") { W.groups = ONB_DEMO.map(g => ({ ...g, list: [...g.list] })); W.gi = 0; saveGroups(); W.mine = true; store.set("watch:mine", true); toast("已載入熱門自選範例，並打開「★ 只看我的自選」"); } // 留在原頁，不再強制跳到財報（#457 B-20）
   renderOnb(); renderList(); });
