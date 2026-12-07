@@ -55,8 +55,9 @@ function afSumHtml(A) {
   const H = A.hist || [], L = H.at(-1), s = (n, k) => H.slice(-n).reduce((t, x) => t + (x.inst?.[k] || 0), 0), M = W.mks;
   if (!M && !W.mksLoading) loadMktStats().then(() => { if (W.lt === "after" || afFlowOn()) renderList(); });
   const yi = v => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
+  const focus = W.mf?.instFocus;
   return `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>上市（億元）</th><th>今日</th><th>近 5 日</th><th>近 20 日</th></tr></thead><tbody>
-      ${[["外資", "foreign"], ["投信", "trust"], ["自營商", "dealer"], ["合計", "total"]].map(([t, k]) => `<tr><td>${t}</td>${[L?.inst?.[k], s(5, k), s(20, k)].map(v => `<td class="${cls(v)}">${yi(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      ${[["外資", "foreign"], ["投信", "trust"], ["自營商", "dealer"], ["合計", "total"]].map(([t, k]) => `<tr${focus === k ? ' class="on" data-inst-focus="' + k + '"' : ""}><td>${t}</td>${[L?.inst?.[k], s(5, k), s(20, k)].map(v => `<td class="${cls(v)}">${yi(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       ${L?.margin ? `<h3 class="afgrp">融資融券（上市）</h3><div class="d-kv sxkv"><div><span>融資餘額</span><b>${L.margin.finBal} 億</b></div><div><span>融資增減</span><b class="${cls(L.margin.finChg)}">${yi(L.margin.finChg)} 億</b></div><div><span>融券餘額</span><b>${L.margin.shortBal?.toLocaleString()} 張</b></div><div><span>融券增減</span><b class="${cls(L.margin.shortChg)}">${signed(L.margin.shortChg)} 張</b></div></div>` : ""}
       ${M?.futures?.rows ? `<h3 class="afgrp">期貨三大法人淨未平倉（口）<span class="note">${esc(M.futures.date || "")}</span></h3><div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th></th><th>台指期</th><th>增減</th><th>小台</th><th>增減</th></tr></thead><tbody>${M.futures.rows.map(r => `<tr><td>${r.who}</td>${[r.tx, r.txChg, r.mtx, r.mtxChg].map(v => `<td class="${cls(v)}">${signed(v)}</td>`).join("")}</tr>`).join("")}${M.futures.retail ? `<tr><td>散戶（估）</td><td>—</td><td>—</td>${[M.futures.retail.mtx, M.futures.retail.mtxChg].map(v => `<td class="${cls(v)}">${signed(v)}</td>`).join("")}</tr>` : ""}</tbody></table></div>` : M?.err ? "" : `<p class="note" style="padding:0 12px">期貨法人載入中…</p>`}
       <p class="note" style="padding:0 12px">三大法人金額是證交所 BFI82U（只有上市）；期貨是期交所，散戶＝法人小台的反向（估算）。</p>`;
@@ -73,7 +74,7 @@ function afHistHtml(A, isI) {
       ${[...H].reverse().map(x => `<tr><td>${x.d.slice(5).replace("-", "/")}</td>${isI ? ["foreign", "trust", "dealer", "total"].map(k => { const n = x.inst?.[k]; return `<td class="${cls(n)}">${n == null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2)}</td>`; }).join("")
       : `<td>${x.margin?.finBal ?? "—"}</td><td class="${cls(x.margin?.finChg)}">${x.margin?.finChg == null ? "—" : (x.margin.finChg > 0 ? "+" : "") + x.margin.finChg.toFixed(2)}</td><td>${x.margin?.shortBal?.toLocaleString() ?? "—"}</td><td class="${cls(x.margin?.shortChg)}">${signed(x.margin?.shortChg)}</td>`}</tr>`).join("")}</tbody></table></div>`;
 }
-// IA-B「市場 → 資金籌碼 → 法人資券」共用視圖：重用盤後資料總表、三大法人歷史、大盤融資融券與外資持股
+// IA-B「市場 → 資金籌碼 → 法人資券」共用視圖：重用盤後資料總表、三大法人歷史、大盤與個股融資融券、外資持股
 function afFlowPanelHtml(sub = "sum") {
   const cur = ["sum", "inst", "margin", "fr"].includes(sub) ? sub : "sum";
   const A = W.af;
@@ -81,6 +82,13 @@ function afFlowPanelHtml(sub = "sum") {
   const seg = `<div class="cochips afchips flow-sub" role="group" aria-label="法人資券項目">${[["sum", "法人總表"], ["inst", "三大法人歷史"], ["margin", "融資融券"], ["fr", "外資持股"]].map(([k, t]) => `<button type="button" data-flowinst="${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
   let body = "";
   if (cur === "fr") body = afFrHtml();
+  else if (cur === "margin") {
+    const hist = !A ? `<p class="note" style="padding:12px">載入大盤融資融券資料…</p>` : A.err ? `<p class="note err" style="padding:12px">⚠︎ ${esc(A.err)}</p>` : afHistHtml(A, false);
+    let stocks = "";
+    if (typeof offFlowPanel === "function") stocks = offFlowPanel("margin");
+    else if (typeof lazy === "function") { lazy("mkx").then(() => { if (afFlowOn() && W.mf?.instSub === "margin") renderList(); }); stocks = skel("載入個股融資融券排行…"); }
+    body = hist + stocks;
+  }
   else if (!A) body = `<p class="note" style="padding:12px">載入盤後法人與資券資料…</p>`;
   else if (A.err) body = `<p class="note err" style="padding:12px">⚠︎ ${esc(A.err)}</p>`;
   else if (cur === "sum") body = afSumHtml(A);

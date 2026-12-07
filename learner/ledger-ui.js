@@ -441,7 +441,13 @@ function renderLedger() {
     }
     return renderTax(S0 || lgStoreOrEmpty());
   }
-  if (!S0 && !hasSnap && !hasOpenConf && !hasHalted) return ($("#lx").innerHTML = L.prev ? lgPreviewHtml(L.prev) : lgIntroHtml());
+  if (!S0 && !hasSnap && !hasOpenConf && !hasHalted) {
+    if (L.view === "tx" && L.form) {
+      $("#lx").innerHTML = lgViewSeg() + (L.msg ? `<p class="note lgmsg" role="status">${esc(L.msg)}</p>` : "") + lgFormHtml(L.form, lgStoreOrEmpty()) + lgIntroHtml();
+      return;
+    }
+    return ($("#lx").innerHTML = L.prev ? lgPreviewHtml(L.prev) : lgIntroHtml());
+  }
   const S = S0 || lgStoreOrEmpty();
   if (!L.view || L.view === "home") return renderHome(S); // 總覽（預設）：畫面在 pf-home.js，用到時才載入
   if (L.view === "thesis") return renderThesis(S); // 投資論點與近期事件：thesis.js＋pf-thesis.js，用到時才載入
@@ -839,7 +845,7 @@ document.addEventListener("submit", async e => {
   if (e.target.id !== "lgForm") return; e.preventDefault();
   const L = W.lg, F = L.form;
   const rawPf = lgRawGet(LG_RAW_PF), rawRecon = lgRawGet(LG_RAW_RECON);
-  const S = lgParseRaw(rawPf), recon = lgReconLoad();
+  const S = lgParseRaw(rawPf) || (!F?.id && rawPf == null ? { v: 1, method: "avg", transactions: [], at: new Date().toISOString() } : null), recon = lgReconLoad();
   if (!F || !S) return;
   const { legacyEstAmbiguous, ...rawTx } = lgFromForm(e.target, F), cRes = KLLedger.checkTx(rawTx, { today: lgToday(), rules: lgRules() });
   const tx = !cRes.errors.length && cRes.tx ? {

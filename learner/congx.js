@@ -388,6 +388,7 @@ function cxTdccHtml() {
     ${cxTabs("tdccV", view, [["up", "大戶增持榜"], ["down", "大戶減持榜"], ["high", "高度集中"], ["heat", "主題熱圖"]])}
     ${listHtml}
     <p class="note">資料來源：臺灣集中保管結算所（TDCC）集保戶股權分散表開放資料 1-5（排程每週累積，保留約 3 年；更早的週次向集保網站補，網站只保留最近一年）。變化為持股比例的百分點差額，僅供籌碼集中度分析參考，不構成買賣建議。</p>
+    ${typeof IA_B !== "undefined" && IA_B ? `<p class="note">想看借券賣出、當沖比例、券商進出與臺指選擇權未平倉：<button type="button" class="linkbtn" data-iago="market/flow/chips">前往市場 → 資金籌碼 ›</button></p>` : ""}
   </section>`;
 }
 
