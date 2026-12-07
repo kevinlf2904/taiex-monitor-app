@@ -29,6 +29,49 @@ export function session(now = new Date()) {
   return "closed";
 }
 export const todayTaipei = (now = new Date()) => new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10);
+function parseIsoUtc(iso) {
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toISOString().slice(0, 10) === iso ? dt : null;
+}
+// 台股確定休市日：週末（週六、週日）或證交所休市日表列出的國定假日（不含「開始交易日／最後交易日」）
+export function isTwNonTradingDate(iso, { isHoliday } = {}) {
+  const dt = parseIsoUtc(iso);
+  if (!dt) return false;
+  const wd = dt.getUTCDay();
+  if (wd === 0 || wd === 6) return true;
+  if (typeof isHoliday === "function") return Boolean(isHoliday(iso));
+  return holState(iso) === "closed";
+}
+// 證交所 MIS 在週末或國定假日可能回傳系統測試資料（date 為休市日、週末或未來預演交易日，價位每分鐘變動，#454）：
+// 1. q.date 為無效日曆日期（例如 2026-02-30）→ 丟棄
+// 2. q.date 本身是台股確定休市日（週末或證交所休市日表國定假日，含跨到隔日開盤前殘留）→ 丟棄
+// 3. q.date 晚於台北時間今天（週末預演下一個交易日）→ 丟棄
+// 4. 今天本身是確定休市日，但報價缺少日期（無法確認是最近交易日收盤）→ 丟棄
+export function isMisNonTradingQuote(q, { today = todayTaipei(new Date(Date.now())), isHoliday } = {}) {
+  if (!q) return true;
+  if (!q.date) return isTwNonTradingDate(today, { isHoliday });
+  if (!parseIsoUtc(q.date)) return true;
+  if (isTwNonTradingDate(q.date, { isHoliday })) return true;
+  if (parseIsoUtc(today) && q.date > today) return true;
+  return false;
+}
+// 依請求代號順序保留有效 MIS 報價，並記下只收到非交易日測試資料的代號（供退回備援來源補齊）
+export function filterMisQuotes(codes, rows, opts = {}) {
+  const quotes = [], rejected = [], rejectedDates = new Set();
+  for (const c of codes) {
+    const matches = rows.filter(q => q.code === c);
+    const good = matches.find(q => !isMisNonTradingQuote(q, opts));
+    if (good) { quotes.push(good); continue; }
+    const bad = matches.find(q => isMisNonTradingQuote(q, opts));
+    if (bad) {
+      rejected.push(c);
+      if (bad.date) rejectedDates.add(bad.date);
+    }
+  }
+  return { quotes, rejected, rejectedDates: [...rejectedDates].sort() };
+}
 export function normCodes(raw, max = 10) {
   return [...new Set(String(raw || "").split(/[,\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean).map(s => ALIAS[s] || s))]
     .filter(s => INDEX[s] || /^\d{4,6}[A-Z]?$/.test(s) || isUS(s)).slice(0, max);
@@ -69,6 +112,7 @@ async function getJSON(url, headers = {}, ms = 6000, fetchImpl = fetch) {
 let misDownUntil = 0, misNetFails = 0, misRateFails = 0;
 export const MIS = { timeoutMs: 5000, netTrip: 5, netDownMs: 30000, denyDownMs: 60000, rateTrip: 2, rateDownMs: 15000, rateMaxMs: 60000 };
 export function misReset() { misDownUntil = 0; misNetFails = 0; misRateFails = 0; misCookie = ""; } // 測試用
+export function quoteReset() { cache.clear(); fugleIdx.clear(); unknownDayCache.clear(); misReset(); } // 測試用
 // deadline：這次查詢（含換 cookie）最晚要在什麼時候結束；每個請求的逾時取「單次上限」和「剩下的時間」比較短的那個，不會超過期限
 export async function misFetch(chs, { fetchImpl = fetch, now = Date.now, timeoutMs = MIS.timeoutMs, deadline = Infinity } = {}) {
   if (now() < misDownUntil) throw retryErr("circuit", "連不上（稍後再試）");
@@ -97,14 +141,14 @@ async function misFetchRaw(chs, fetchImpl = fetch, left = () => MIS.timeoutMs) {
   if (!Array.isArray(j?.msgArray)) throw retryErr("bad_json", "MIS 回應格式不對（沒有 msgArray）");
   return j.msgArray;
 }
-async function fromMis(codes) {
+async function fromMis(codes, opts = {}) {
   // 不知道是上市還是上櫃，兩個都問，有資料的那個就是
   const chs = codes.flatMap(c => (INDEX[c] ? [INDEX[c].mis] : [`tse_${c}.tw`, `otc_${c}.tw`]));
   // 暫時性錯誤（429、5xx、逾時、空回應）最多再試 1 次、整體 3.5 秒內（每個請求的逾時也算在 3.5 秒裡）；403 不重試，直接改用備援
   const deadline = Date.now() + 3500;
-  const rows = (await withRetry(async () => { const r = await misFetch(chs, { timeoutMs: 3000, deadline }); if (!r.length) throw retryErr("empty", "MIS 沒有資料"); return r; }, { attempts: 2, deadline }))
+  const raw = (await withRetry(async () => { const r = await misFetch(chs, { timeoutMs: 3000, deadline }); if (!r.length) throw retryErr("empty", "MIS 沒有資料"); return r; }, { attempts: 2, deadline }))
     .map(parseMis).filter(q => q.code && (q.price != null || q.prev != null));
-  return codes.map(c => rows.find(q => q.code === c)).filter(Boolean);
+  return { ...filterMisQuotes(codes, raw, opts), raw };
 }
 // Yahoo Finance 備援：加權 ^TWII、櫃買 ^TWOII，個股先試上市 .TW 再試上櫃 .TWO（Yahoo 的台股報價可能延遲幾分鐘）
 const YIDX = { T00: "^TWII", O00: "^TWOII" };
@@ -125,12 +169,48 @@ async function fromYahooTw(codes) {
   await Promise.all(Array.from({ length: Math.min(8, codes.length) }, worker));
   return codes.map(c => out.find(q => q.code === c)).filter(Boolean);
 }
-// 富果只拿來補指數（清單模式最多 40 檔，全部問富果會超過每分鐘額度）；3 秒內重複使用
+// 富果只拿來補指數（清單模式最多 40 檔，全部問富果會超過每分鐘額度）；盤中 3 秒、收盤／休市 30 秒內重複使用
 const fugleIdx = new Map();
-async function fugleIndex(c, key) { const h = fugleIdx.get(c); if (h && Date.now() - h.at < 3000) return h.q; const [q] = await fromFugle([c], key); fugleIdx.set(c, { at: Date.now(), q }); return q; }
-async function fromBackup(codes, key) {
+async function fugleIndex(c, key, sess = "closed") {
+  const nowMs = Date.now(), h = fugleIdx.get(c), ttl = sess === "closed" ? 30000 : 3000;
+  if (h && nowMs - h.at >= 0 && nowMs - h.at < ttl) return h.q;
+  const [q] = await fromFugle([c], key);
+  if (q && (q.price != null || q.prev != null)) fugleIdx.set(c, { at: nowMs, q });
+  return q;
+}
+// 休市日表為 unknown（證交所休市表 API 失敗或冷啟動逾時）時，平日收到 MIS 當日報價的安全降級交叉比對：
+//   - 盤中 09:10 起可用富果 T00（即時、沿用 30 秒快取）、09:30 起可退回 Yahoo ^TWII（避開開盤初期與 Yahoo 延遲誤殺正常交易日）
+//   - 參考來源日期 === today → 確認為正常交易日（當天快取不再重查）；日期 < today → 確認休市（盤中快取 5 分鐘、13:35 後當天沿用）
+//   - 參考來源皆失敗 → 維持原狀不誤殺正常交易日，60 秒後再試
+const unknownDayCache = new Map();
+function unknownDayHit(today, nowMs) {
+  const hit = unknownDayCache.get(today);
+  if (!hit || nowMs - hit.at < 0) return null;
+  const ttl = hit.state === "trade" ? 86400e3 : hit.state === "closed" ? (hit.afterClose ? 86400e3 : 300e3) : 60e3;
+  return nowMs - hit.at < ttl ? hit.state : null;
+}
+async function probeUnknownTradingDay(today, { now, nowMs, fugleKey }) {
+  const cached = unknownDayHit(today, nowMs);
+  if (cached) return cached;
+  const tp = new Date(now.getTime() + 8 * 3600e3), tpMin = tp.getUTCHours() * 60 + tp.getUTCMinutes();
+  const canFugle = Boolean(fugleKey) && tpMin >= 9 * 60 + 10;
+  const canYahoo = tpMin >= 9 * 60 + 30;
+  if (!canFugle && !canYahoo) return "unknown";
+  let ref = null;
+  if (canFugle) {
+    try { const q = await fugleIndex("T00", fugleKey, "closed"); if (q && parseIsoUtc(q.date)) ref = q; } catch {}
+  }
+  if (!ref && canYahoo) {
+    try { const q = await yahooTw("T00"); if (q && parseIsoUtc(q.date)) ref = q; } catch {}
+  }
+  const state = !ref ? "unknown" : ref.date === today ? "trade" : ref.date < today ? "closed" : "unknown";
+  if (unknownDayCache.size > 7) unknownDayCache.clear();
+  unknownDayCache.set(today, { state, at: nowMs, afterClose: tpMin > 13 * 60 + 35 });
+  return state;
+}
+async function fromBackup(codes, key, sess = "closed") {
   const idx = key ? codes.filter(c => INDEX[c]) : [], got = [];
-  for (const c of idx) { try { got.push(await fugleIndex(c, key)); } catch {} }
+  for (const c of idx) { try { const q = await fugleIndex(c, key, sess); if (q && (q.price != null || q.prev != null)) got.push(q); } catch {} }
   const rest = codes.filter(c => !got.some(q => q.code === c));
   if (rest.length) got.push(...(await fromYahooTw(rest)));
   return codes.map(c => got.find(q => q.code === c)).filter(Boolean);
@@ -148,49 +228,92 @@ export default async function handler(req, res) {
   await holReady(); // 休市日表（12 小時更新一次；冷啟動最多等 1.5 秒，逾時照舊只看週末與時間，#405、#406）
   const misOnly = req.query?.src === "mis", all = normCodes(req.query?.codes ?? req.query?.code, misOnly ? 40 : 10);
   if (!all.length) return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?codes=2330,t00（t00 是加權指數）。" });
+  const nowMs = Date.now(), now = new Date(nowMs), today = todayTaipei(now);
+  let sess = session(now);
+  if (sess !== "closed" && holState(today) === "unknown" && unknownDayHit(today, nowMs) === "closed") sess = "closed";
   const us = all.filter(isUS), codes = all.filter(c => !isUS(c));
   // 只有美股：直接問 Yahoo
   // Yahoo 拿不到的美股個股，改問 Finnhub（有設定 FINNHUB_API_KEY 才會用；回傳的 src 標示來源）
   const usQuotes = () => Promise.allSettled(us.map(c => yahooQuote(c).catch(() => finnhubQuote(c)))).then(r => r.filter(x => x.status === "fulfilled").map(x => x.value));
   if (!codes.length) {
     const hitU = cache.get("us:" + us.join(","));
-    if (hitU && Date.now() - hitU.at < 15000) return res.status(200).json(hitU.body);
+    if (hitU && nowMs - hitU.at >= 0 && nowMs - hitU.at < 15000) return res.status(200).json(hitU.body);
     const quotes = await usQuotes();
-    if (!quotes.length) return res.status(200).json({ ok: false, session: session(), error: "暫時拿不到美股報價（Yahoo Finance），稍後再試。" });
-    const nowIso = new Date().toISOString();
+    if (!quotes.length) return res.status(200).json({ ok: false, session: sess, error: "暫時拿不到美股報價（Yahoo Finance），稍後再試。" });
+    const nowIso = now.toISOString();
     const srcName = quotes.some(q => q.src === "Finnhub") ? "Yahoo Finance（部分備援：Finnhub）" : "Yahoo Finance";
     const enriched = quotes.map(q => ({ ...q, dataDate: q.dataDate || q.date || null, sourceTime: q.sourceTime || q.time || null, fetchedAt: nowIso, source: q.src || "Yahoo Finance", updateMode: q.updateMode || "scheduled" }));
-    const body = { ok: true, source: srcName, session: session(), today: todayTaipei(), time: nowIso, fetchedAt: nowIso, updateMode: "scheduled", quotes: enriched, missing: us.filter(c => !quotes.some(q => q.code === c)) };
-    cache.set("us:" + us.join(","), { at: Date.now(), body }); res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60");
+    const body = { ok: true, source: srcName, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: "scheduled", quotes: enriched, missing: us.filter(c => !quotes.some(q => q.code === c)) };
+    cache.set("us:" + us.join(","), { at: nowMs, body }); res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60");
     return res.status(200).json(body);
   }
   const usP = us.length ? usQuotes() : Promise.resolve([]);
-  const key = (misOnly ? "mis:" : "") + all.join(","), hit = cache.get(key), sess = session();
-  if (hit && Date.now() - hit.at < (sess === "closed" ? 30000 : 900)) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=30" : "s-maxage=1"); return res.status(200).json(hit.body); }
+  const key = (misOnly ? "mis:" : "") + all.join(","), hit = cache.get(key), cacheTtl = sess === "closed" ? 30000 : 900;
+  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=30" : "s-maxage=1"); return res.status(200).json(hit.body); }
   const fugleKey = (process.env.FUGLE_API_KEY || "").trim(), errors = [];
-  for (const [source, run] of [...(fugleKey && !misOnly ? [["富果", () => fromFugle(codes, fugleKey)]] : []), ["證交所 MIS", () => fromMis(codes)], [fugleKey ? "富果指數＋Yahoo（備援）" : "Yahoo Finance（備援，可能延遲）", () => fromBackup(codes, fugleKey)]]) {
+  const backupSrc = fugleKey ? "富果指數＋Yahoo（備援）" : "Yahoo Finance（備援，可能延遲）";
+  const respond = async (source, quotes, isFallback) => {
+    const uq = await usP, allQuotes = [...quotes, ...uq], nowIso = now.toISOString();
+    const enriched = allQuotes.map(({ _src, _fb, ...q }) => ({
+      ...q,
+      dataDate: q.dataDate || q.date || null,
+      sourceTime: q.sourceTime ?? q.time ?? null,
+      fetchedAt: nowIso,
+      source: q.us ? (q.src || "Yahoo Finance") : (_src || source),
+      updateMode: q.us ? (q.updateMode || "scheduled") : (sess === "open" || sess === "pre" ? "live" : "after_close"),
+      isFallback: Boolean(_fb ?? (isFallback || q.delayed)),
+    }));
+    const body = { ok: true, source, backup: isFallback ? errors.join("；") : undefined, isFallback, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: sess === "open" || sess === "pre" ? "live" : "after_close", quotes: enriched, missing: all.filter(c => !allQuotes.some(q => q.code === c)) };
+    cache.set(key, { at: nowMs, body });
+    // 盤中只快取幾秒；收盤後快取久一點
+    res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=1, stale-while-revalidate=2"); // 盤中每秒更新
+    return res.status(200).json(body);
+  };
+  if (fugleKey && !misOnly) {
     try {
-      const quotes = await run();
-      if (quotes.length) {
-        const uq = await usP; quotes.push(...uq);
-        const nowIso = new Date().toISOString(), isFallback = errors.length > 0, today = todayTaipei();
-        const enriched = quotes.map(q => ({
-          ...q,
-          dataDate: q.dataDate || q.date || null,
-          sourceTime: q.sourceTime ?? q.time ?? null,
-          fetchedAt: nowIso,
-          source: q.us ? (q.src || "Yahoo Finance") : source,
-          updateMode: q.us ? (q.updateMode || "scheduled") : (sess === "open" || sess === "pre" ? "live" : "after_close"),
-          isFallback: Boolean(isFallback || q.delayed),
-        }));
-        const body = { ok: true, source, backup: isFallback ? errors.join("；") : undefined, isFallback, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: sess === "open" || sess === "pre" ? "live" : "after_close", quotes: enriched, missing: all.filter(c => !quotes.some(q => q.code === c)) };
-        cache.set(key, { at: Date.now(), body });
-        // 盤中只快取幾秒；收盤後快取久一點
-        res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=1, stale-while-revalidate=2"); // 盤中每秒更新
-        return res.status(200).json(body);
-      }
-      errors.push(`${source}: 沒有資料`);
-    } catch (e) { errors.push(`${source}: ${errText(e)}`); }
+      const quotes = await fromFugle(codes, fugleKey);
+      if (quotes.length) return await respond("富果", quotes, false);
+      errors.push("富果: 沒有資料");
+    } catch (e) { errors.push(`富果: ${errText(e)}`); }
   }
+  const prevFailed = errors.length > 0;
+  try {
+    let mis = await fromMis(codes, { today }), probedClosed = false;
+    if (holState(today) === "unknown" && !isTwNonTradingDate(today) && mis.raw.some(q => !q.date || q.date === today)) {
+      if ((await probeUnknownTradingDay(today, { now, nowMs, fugleKey })) === "closed") {
+        sess = "closed";
+        probedClosed = true;
+        mis = { ...filterMisQuotes(codes, mis.raw, { today, isHoliday: d => d === today || holState(d) === "closed" }), raw: mis.raw };
+      }
+    }
+    if (mis.rejected.length) {
+      const whyDate = mis.rejectedDates.length ? mis.rejectedDates.join("、") : today;
+      const whyNote = probedClosed ? `${whyDate}，休市日表暫無法取得，已由參考報價確認休市` : whyDate;
+      if (!mis.quotes.length) {
+        errors.push(`證交所 MIS: 非交易日測試資料（${whyNote}），已略過`);
+      } else {
+        // 部分代號為非交易日測試資料（例如上市測試、上櫃為前交易日收盤）：保留有效收盤，被丟棄的代號改用備援補齊
+        errors.push(`證交所 MIS: 部分代號為非交易日測試資料（${whyNote}），已改用備援（${mis.rejected.join("、")}）`);
+        let filled = [];
+        try { filled = await fromBackup(mis.rejected, fugleKey, sess); } catch (e) { errors.push(`${backupSrc}: ${errText(e)}`); }
+        const byCode = new Map([
+          ...mis.quotes.map(q => [q.code, { ...q, _src: "證交所 MIS", _fb: Boolean(prevFailed || q.delayed) }]),
+          ...filled.map(q => [q.code, { ...q, _src: backupSrc, _fb: true }]),
+        ]);
+        const merged = codes.map(c => byCode.get(c)).filter(Boolean);
+        const usedBackup = filled.length > 0, partialLabel = fugleKey ? "富果指數＋Yahoo" : "Yahoo Finance";
+        return await respond(usedBackup ? `證交所 MIS（部分備援：${partialLabel}）` : "證交所 MIS", merged, prevFailed || usedBackup);
+      }
+    } else if (mis.quotes.length) {
+      return await respond("證交所 MIS", mis.quotes, prevFailed);
+    } else {
+      errors.push("證交所 MIS: 沒有資料");
+    }
+  } catch (e) { errors.push(`證交所 MIS: ${errText(e)}`); }
+  try {
+    const quotes = await fromBackup(codes, fugleKey, sess);
+    if (quotes.length) return await respond(backupSrc, quotes, true);
+    errors.push(`${backupSrc}: 沒有資料`);
+  } catch (e) { errors.push(`${backupSrc}: ${errText(e)}`); }
   return res.status(200).json({ ok: false, session: sess, error: `暫時拿不到即時報價（${errors.join("；")}）。證交所可能暫時擋住了太頻繁的查詢，稍等一下會自動恢復。` });
 }
