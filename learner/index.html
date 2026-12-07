@@ -105,10 +105,10 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .chat-fab { width: 52px; height: 52px; padding: 0; justify-content: center; }
   .chat-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .chat-fab svg { width: 24px; height: 24px; }
-  /* 看盤 iframe（清單、個股）顯示時：AI 助手縮成貼右緣 24px 的窄條，不蓋住清單數值欄；iframe 右側已留出這段空間（#457 B-14） */
+  /* 看盤 iframe（市場、看盤、研究、資產）顯示時：AI 助手縮成貼右緣 24px 的純浮動窄條，不推擠主內容版面，並沿用 fab-quiet 往下捲動淡出（#457 B-14） */
   html.fab-dock .chat-fab { right: 0; box-sizing: border-box; width: 24px; height: 52px; padding: 0; border-radius: 12px 0 0 12px; } /* padding 要明寫 0：後面 .chat-fab 的 10px 14px 會把 24px 窄條的內容寬壓成 0、圖示消失（Antigravity 驗證 #461 P1） */
   html.fab-dock .chat-fab svg { flex: none; width: 18px; height: 18px; }
-  html.fab-dock .chat-fab::before { content: ""; position: absolute; top: -4px; bottom: -4px; right: 0; left: -20px; } /* 外觀 24px 窄條，點擊範圍往左撐 20px、合計 44px（看盤清單右側留了 32px，不會壓到數值），Antigravity #461 審查 P2 */
+  html.fab-dock .chat-fab::before { content: ""; position: absolute; top: -4px; bottom: -4px; right: 0; left: -20px; } /* 外觀 24px 窄條，點擊範圍往左撐 20px、合計 44px，純浮動不縮窄主內容（Antigravity #461 審查 P2） */
 }
 /* 五區一致的二級導覽列（平板與桌面黏在頂部列下方，手機黏於視窗頂端） */
 .subnav {
