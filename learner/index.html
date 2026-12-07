@@ -143,10 +143,15 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .subnav button[data-short] { font-size: 0; }
   .subnav button[data-short]::before { content: attr(data-short); font-size: 14px; }
 }
-/* 學堂「實戰練習」3 合 1 子模式切換（判讀挑戰／觀念測驗／畫線練習；採無框底色＋底線，與 minimal.css 一致） */
+/* 學堂「實戰練習」3 合 1 子模式切換（判讀挑戰／觀念測驗／畫線練習；採無框底色＋底線，與 minimal.css 一致）＋前往模擬交易捷徑（#457 D-01） */
+.practice-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  margin: 0 0 14px;
+}
+.practice-bar[hidden] { display: none; }
 .practice-nav {
   display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: inline proximity;
-  margin: 0 0 14px; padding: 0 0 2px;
+  margin: 0; padding: 0 0 2px; max-width: 100%;
 }
 .practice-nav::-webkit-scrollbar { display: none; }
 .practice-nav[hidden] { display: none; }
@@ -162,8 +167,17 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   content: ""; position: absolute; inset: auto 8px 0; border-block-end: 2px solid var(--gold, var(--accent));
 }
 .practice-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.practice-paper {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--gold, var(--accent)) 45%, var(--line));
+  background: color-mix(in srgb, var(--gold, var(--accent)) 12%, var(--surface-2));
+  color: var(--ink); font: 500 13.5px var(--font-body);
+  padding: 6px 12px; min-height: 36px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.practice-paper:hover { border-color: var(--accent); background: var(--surface-3); }
+.practice-paper:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (pointer: coarse), (max-width: 760px) {
-  .practice-nav button { min-height: 44px; padding: 8px 14px; }
+  .practice-nav button, .practice-paper { min-height: 44px; padding: 8px 14px; }
 }
 .social-btn { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font-body); color: var(--muted); white-space: nowrap; } .social-btn a { border-radius: 6px; background: var(--surface-2); color: var(--ink); padding: 5px 10px; text-decoration: none; }
 /* 舊看盤捲動固定副本（IA-B 改由外層 .subnav 承擔，保留樣式以相容舊模式） */
@@ -747,7 +761,10 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
   </nav>
   <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="practice" id="tab-btn-practice">實戰練習</button></nav>
   <nav class="pinbar" id="pinBar" aria-label="釘選常用" hidden></nav>
-  <nav class="practice-nav" id="practiceNav" role="tablist" aria-label="實戰練習模式" hidden><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge" aria-selected="true">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz" aria-selected="false">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw" aria-selected="false">畫線練習</button></nav>
+  <div class="practice-bar" id="practiceBar" hidden>
+    <nav class="practice-nav" id="practiceNav" role="tablist" aria-label="實戰練習模式" hidden><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge" aria-selected="true">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz" aria-selected="false">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw" aria-selected="false">畫線練習</button></nav>
+    <button type="button" class="practice-paper" id="practicePaperBtn" aria-label="模擬交易（練習）›，前往資產區交易與論點">模擬交易（練習）›</button>
+  </div>
   <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機與平板預設收合） -->
   <section class="hero" id="hero" aria-label="KLineLab K線情報局">
     <div class="hero-bar" id="heroBar" role="button" tabindex="0" aria-expanded="false" aria-controls="heroCollapse" aria-label="切換首頁簡介">
@@ -5148,6 +5165,7 @@ const NAV_EXTRA = [
   ["鉅額交易", "market/flow/chips/block", "鉅額 上櫃 大額"], ["定期定額熱門排行", "asset/savings/dca", "定期定額 戶數 存股 排行"],
   ["集保千張大戶", "research/congress/tdcc", "千張大戶 集保 TDCC 股權分散"],
   ["融資維持率與追繳", "asset/risk/margin", "維持率 融資 質押 追繳 斷頭 擔保品"], ["年度報稅彙整", "asset/dividend/tax", "報稅 稅務 所得稅 申報 二代健保"],
+  ["模擬交易（練習）", "asset/journal/paper", "模擬交易 紙上帳戶 虛擬下單 練習"],
 ];
 function iaIndex() {
   const out = [];
@@ -5305,7 +5323,7 @@ function subnavEdge(nav) {
   nav.toggleAttribute("data-ovr", max > 2 && x < max - 2);
 }
 function updateNavChrome() {
-  const view = curView(), pnav = $("#practiceNav");
+  const view = curView(), pnav = $("#practiceNav"), pbar = $("#practiceBar");
   $("#hero").hidden = !(CUR_ZONE === "market" && CUR_SUB === "today") || !!store.get("heroHide", false);
   VIEWS.forEach(x => { $("#view-" + x).hidden = x !== view; });
   ZONE_KEYS.forEach(k => $("#tab-btn-" + k)?.setAttribute("aria-selected", String(k === CUR_ZONE)));
@@ -5316,6 +5334,7 @@ function updateNavChrome() {
     ["learn", "lab", "shot", "practice"].forEach(x => $("#tab-btn-" + x)?.setAttribute("aria-selected", String(x === activeSchool)));
     scrollActiveTab($("#schoolNav"));
     subnavEdge($("#schoolNav"));
+    if (pbar) pbar.hidden = !inPrac;
     if (pnav) {
       pnav.hidden = !inPrac;
       if (inPrac) {
@@ -5325,6 +5344,7 @@ function updateNavChrome() {
     }
   } else {
     $("#schoolNav").hidden = true;
+    if (pbar) pbar.hidden = true;
     if (pnav) pnav.hidden = true;
     $("#zoneNav").hidden = false;
     renderZoneNav();
@@ -5489,6 +5509,7 @@ function pinSetHtml() {
 $("#pinBar").addEventListener("click", e => { const b = e.target.closest("[data-pin]"); if (b) { NAV_RET = null; goTab(b.dataset.pin); } });
 $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { NAV_RET = null; goTab(b.dataset.tab); } });
 $("#practiceNav")?.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
+$("#practicePaperBtn")?.addEventListener("click", () => { markReturn(); goTab("asset/journal/paper"); });
 
 // 看盤分頁（watch.html?embed=1&ia=b）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
 let WATCH_PENDING = null, GS_PENDING = false;
