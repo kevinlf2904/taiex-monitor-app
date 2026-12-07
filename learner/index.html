@@ -5368,7 +5368,7 @@ function switchTab(t, opts = {}) {
   const view = curView();
   updateNavChrome();
   if (view === "watch" && inited.watch && !opts.fromFrame) {
-    sendWatch({ type: "watch-mode", mode: CUR_ZONE, route: r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`, seq: ++WATCH_SEQ });
+    sendWatch({ type: "watch-mode", mode: CUR_ZONE, route: r.watchRoute || `${CUR_ZONE}/${CUR_SUB}`, seq: ++WATCH_SEQ, ...(opts.stock ? { stock: opts.stock } : {}) });
   }
   if (view === "savings" && inited.savings && r.savSec) {
     if (SAV_READY) try { $("#savingsFrame")?.contentWindow?.postMessage({ type: "savings-go", sec: r.savSec }, location.origin); } catch {}
@@ -5432,12 +5432,18 @@ const PNAV = { y: 0, yt: 0, wd: 0, ready: false };
 function pnavFlush() { clearTimeout(PNAV.yt); PNAV.yt = 0; const st = history.state; if (st?.tab && st.y !== PNAV.y) try { history.replaceState({ ...st, y: PNAV.y }, "", location.href); } catch {} }
 // 從學堂、存股或設定被帶到看盤時，記住原頁，頂部顯示「‹ 回到原頁」（#457 B-03／B-04）；使用者自己點導覽就清掉
 let NAV_RET = null;
-function markReturn(fromSettings = false) {
-  // 看盤區裡互相切換通常不需要（內層有自己的返回）；但從「設定」跳到盯盤工具（備份同步、提醒）時要能回原本的子頁（Antigravity #459 審查）
-  if (curView() === "watch" && CUR_ZONE === "watch" && !(fromSettings && CUR_SUB !== "tools")) return;
+function markReturn(opts = false) {
+  const fromSettings = opts === true || !!opts?.fromSettings;
+  const force = !!opts?.force;
+  const stock = opts && typeof opts === "object" && opts.stock ? opts.stock : null;
+  // 看盤區裡互相切換通常不需要（內層有自己的返回）；但從「設定」跳到盯盤工具（備份同步、提醒）或跨出看盤區（如 AI 診斷）時要能回原本的子頁／個股（#459、#457 D-02）
+  if (!force && curView() === "watch" && CUR_ZONE === "watch" && !(fromSettings && CUR_SUB !== "tools")) return;
   const z = ZONES[CUR_ZONE], it = CUR_ZONE === "watch" ? z?.items.find(x => x.id === CUR_SUB) : null;
-  const short = CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : it ? it.short || it.label : z?.label || "";
-  NAV_RET = { route: CUR_ZONE === "school" ? CUR_SUB : `${CUR_ZONE}/${CUR_SUB}`, zone: CUR_ZONE, sub: CUR_SUB, label: short };
+  const stockLabel = stock?.code ? (stock.code === "T00" ? "加權" : stock.code) : "";
+  const short = stockLabel || (CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : it ? it.short || it.label : z?.label || "");
+  const curRes = resolveRoute(CUR_ROUTE);
+  const route = CUR_ZONE === "school" ? CUR_SUB : (curRes && curRes.zone === CUR_ZONE && curRes.sub === CUR_SUB ? CUR_ROUTE : `${CUR_ZONE}/${CUR_SUB}`);
+  NAV_RET = { route, zone: CUR_ZONE, sub: CUR_SUB, label: short, ...(stock ? { stock } : {}) };
 }
 function navRetActive() {
   if (!NAV_RET) return false;
@@ -5448,13 +5454,13 @@ function pnavBackUi() {
   // 市場／看盤／研究／資產（除存股外）由 watch.html 內層提供「← 返回」，外層不再疊一顆返回鈕；有記住原頁時改顯示「‹ 回到原頁」
   const ret = navRetActive(), on = ret || ((history.state?.d || 0) > 0 && curView() !== "watch");
   const top = $(".top-inner"); let b = $("#navBackFab");
-  if (!b && on && top) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.addEventListener("click", () => { if (navRetActive()) { const r = NAV_RET.route; NAV_RET = null; goTab(r); } else history.back(); }); top.prepend(b); }
+  if (!b && on && top) { b = document.createElement("button"); b.id = "navBackFab"; b.type = "button"; b.addEventListener("click", () => { if (navRetActive()) { const r = NAV_RET; NAV_RET = null; goTab(r.route, r.stock ? { stock: r.stock } : {}); } else history.back(); }); top.prepend(b); }
   if (b) { b.textContent = ret ? `‹ 回${NAV_RET.label}` : "‹ 返回"; b.setAttribute("aria-label", ret ? `回到${NAV_RET.label}原本的頁面` : "回上一頁"); }
   if (b) b.hidden = !on;
   top?.classList.toggle("navback-on", on); // 手機：返回出現時品牌文字收起來讓位（見 CSS）
 }
-const goTab = t => {
-  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t); renderPins();
+const goTab = (t, opts = {}) => {
+  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t, opts); renderPins();
   const next = CUR_ROUTE, same = prev === next;
   try { if (same || !PNAV.ready) history.replaceState({ ...history.state, tab: next, d: history.state?.d || 0 }, "", location.pathname + "#" + next); else history.pushState({ tab: next, d: (history.state?.d || 0) + 1, y: 0 }, "", location.pathname + "#" + next); } catch {}
   pnavBackUi();
@@ -5465,7 +5471,10 @@ const goTab = t => {
 // 往下捲的時候先淡出，停下 0.7 秒（或往上捲）就回來：看東西時不擋，要按「回到最上面」時又找得到
 { let y0 = scrollY, t = 0; const de = document.documentElement; addEventListener("scroll", () => { const y = scrollY, d = y - y0; clearTimeout(t); t = setTimeout(() => de.classList.remove("fab-quiet"), 700); if (Math.abs(d) < 8 && y > 40) return; de.classList.toggle("fab-quiet", d > 0 && y > 120); y0 = y; }, { passive: true }); }
 addEventListener("scroll", () => { PNAV.y = Math.round(scrollY); clearTimeout(PNAV.yt); PNAV.yt = setTimeout(pnavFlush, 250); }, { passive: true });
-addEventListener("popstate", e => { const st = e.state; if (!st?.tab) return; switchTab(st.tab); const y = st.y || 0;
+addEventListener("popstate", e => { const st = e.state; if (!st?.tab) return;
+  const ret = navRetActive() && NAV_RET.stock && NAV_RET.route === st.tab ? NAV_RET : null;
+  if (ret) NAV_RET = null;
+  switchTab(st.tab, ret ? { stock: ret.stock } : {}); const y = st.y || 0;
   requestAnimationFrame(() => scrollTo({ top: y })); if (y > 0) [250, 700].forEach(t => setTimeout(() => { if (scrollY < y - 4) scrollTo({ top: y }); }, t)); pnavBackUi(); });
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== CUR_ROUTE) switchTab(h); });
 $(".tabs").addEventListener("click", e => {
@@ -5582,7 +5591,13 @@ addEventListener("message", e => {
     else if (typeof e.data.route === "string" && resolveRoute(e.data.route)) goTab(e.data.route);
   }
   else if (e.data.type === "watch-tabs") { WT.items = Array.isArray(e.data.items) ? e.data.items : []; WT.y = +e.data.y || 0; wtRender(); }
-  else if (e.data.type === "open-shot" && e.data.code) { goTab("shot"); $("#realCode").value = e.data.code; loadRealCode(e.data.code, +$("#realMonths").value); }
+  else if (e.data.type === "open-shot" && e.data.code) {
+    const rawCode = String(e.data.sel || e.data.code).trim();
+    const normCode = rawCode.toUpperCase() === "加權" ? "T00" : rawCode.toUpperCase();
+    const stock = normCode ? { code: normCode, ...(typeof e.data.dtab === "string" ? { dtab: e.data.dtab } : {}), ...(typeof e.data.dsub === "string" ? { dsub: e.data.dsub } : {}) } : null;
+    markReturn({ force: true, stock });
+    goTab("shot"); $("#realCode").value = e.data.code; loadRealCode(e.data.code, +$("#realMonths").value);
+  }
 });
 document.addEventListener("click", e => { const a = e.target.closest('a[href^="watch.html"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank") return; e.preventDefault(); openWatch(decodeURIComponent((a.getAttribute("href").split("#")[1] || "")).toUpperCase()); });
 
