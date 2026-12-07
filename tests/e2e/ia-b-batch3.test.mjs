@@ -141,3 +141,19 @@ test("B-08：研究區每頁可見分段列 ≤ 2 排（390），功能數不變
   await f.waitForFunction(() => W.cw === 90 && store.get("watch:cw") === 90, null, { timeout: 5000 });
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("Antigravity #460 審查 P3：同一子分頁的第三層（財報毛利率／營收）只釘一個，不出現同名按鈕", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "index.html#research/earnings/pm", { width: 1280 });
+  await watchFrame(p);
+  assert.deepEqual(await p.evaluate(() => [pinRoute("research/earnings/pm"), pinRoute("research/earnings/rev"), pinRoute("watch/tools/sync"), pinRoute("lab")]), ["research/earnings", "research/earnings", "watch/tools/sync", "lab"]);
+  await p.click("#settingsBtn");
+  await p.click("#settingsDialog [data-pinadd]");
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => goTab("research/earnings/rev"));
+  await p.click("#settingsBtn");
+  assert.equal(await p.evaluate(() => $("#settingsDialog [data-pinadd]").disabled), true, "同一子分頁已釘選");
+  await p.keyboard.press("Escape");
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:pins"))), [{ r: "research/earnings", t: "研究 › 財報" }]);
+  assert.equal(await p.getAttribute('#pinBar [data-pin="research/earnings"]', "aria-current"), "page");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
