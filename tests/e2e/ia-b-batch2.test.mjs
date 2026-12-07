@@ -78,3 +78,35 @@ test("B-05：搜尋可找功能與課程，點了直接前往；B-18：切換分
   await f.waitForFunction(() => $("#gsearch").hidden && W.lt === "screen", null, { timeout: 10000 });
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("Antigravity #459 審查：看盤區子頁從設定進備份同步也有「‹ 回」；搜尋開著時點加權膠囊會收起搜尋", async () => {
+  for (const [route, sub, label] of [["watch/rank", "rank", "熱門排行"], ["watch/list", "list", "自選"]]) {
+    const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width: 390, touch: true });
+    const f = await watchFrame(p);
+    await p.click("#settingsBtn");
+    await p.click('#settingsDialog [data-setgo="tools/sync"]');
+    await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
+    await p.waitForFunction(l => !$("#navBackFab").hidden && $("#navBackFab").textContent.includes("回" + l), label, { timeout: 5000 });
+    await p.click("#navBackFab");
+    await p.waitForFunction(s => CUR_ZONE === "watch" && CUR_SUB === s, sub, { timeout: 10000 });
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+  // 已經在盯盤工具時從設定進同步：不需要「回」（同一頁）
+  const o = await open(B, S.url, "index.html#watch/tools", { width: 1280 });
+  const g = await watchFrame(o.p);
+  await o.p.click("#settingsBtn");
+  await o.p.click('#settingsDialog [data-setgo="tools/sync"]');
+  await g.waitForFunction(() => W.tv === "sync", null, { timeout: 10000 });
+  assert.equal(await o.p.evaluate(() => !!NAV_RET), false);
+  await o.ctx.close(); assert.deepEqual(o.errs, []);
+
+  // 搜尋面板開著 → 點頂部加權膠囊：打開加權，搜尋收起
+  const { ctx, p, errs } = await open(B, S.url, "index.html#watch/list", { width: 1280 });
+  const f = await watchFrame(p);
+  await p.waitForSelector("#mktChip:not([hidden])", { timeout: 10000 });
+  await p.click("#gsTop");
+  await f.waitForFunction(() => !$("#gsearch").hidden, null, { timeout: 10000 });
+  await p.click("#mktChip");
+  await f.waitForFunction(() => W.sel === "T00" && $("#gsearch").hidden, null, { timeout: 10000 });
+  await ctx.close(); assert.deepEqual(errs, []);
+});
