@@ -37,7 +37,7 @@ test("Phase 4.1：五區 × 24 個二級入口＋實戰練習 3 子模式完整�
       subs: [["today", "today"], ["tw", "mkt"], ["global", "mkt"], ["flow", "money"], ["official", "mkt"]],
     },
     watch: {
-      labels: ["自選", "盤中監控", "熱門排行", "ETF", "盯盤工具"],
+      labels: ["自選", "監控與提醒", "熱門排行", "ETF", "盯盤工具"],
       subs: [["list", "watch"], ["monitor", "mon"], ["rank", "rank"], ["etf", "etf"], ["tools", "tools"]],
     },
     research: {

@@ -1853,6 +1853,12 @@ function gsOpen(q = "", add = false) {
   W.gsAdd = add; $("#gsHint").dataset.mode = add ? "add" : ""; $("#gsInput").placeholder = IA_B && !add ? "代號、名稱或功能：2330、台積、法人、存股" : "代號或名稱：2330、台積、0050、NVDA"; const box = $("#gsearch"); if (box.hidden) { box.hidden = false; navPush(); } W.gsK = 0; $("#gsInput").value = q; $("#gsClear").hidden = !q; goY(0);
   loadStocks().then(gsRender); gsRender(); setTimeout(() => $("#gsInput").focus(), 30);
 }
+// 監控與提醒（#457 B-07）：目前看的是盤中監控還是我的提醒；沒選過時，舊的盯盤工具偏好若是「提醒」就先開我的提醒（只讀不改寫 nav:v1:watchTool）
+function monPane() {
+  if (W.monPane !== "mon" && W.monPane !== "alert") { const m = store.get("nav:v1:monPane", null); W.monPane = m === "alert" || m === "mon" ? m : store.get("nav:v1:watchTool", null) === "alert" ? "alert" : "mon"; }
+  return W.monPane;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-monpane]"); if (!b || W.lt !== "mon") return; W.monPane = b.dataset.monpane === "alert" ? "alert" : "mon"; store.set("nav:v1:monPane", W.monPane); renderList(); navPush(); });
 function gsHide() { $("#gsearch").hidden = true; $("#gsInput").blur(); }
 const gsDrop = () => { if (!$("#gsearch").hidden) gsHide(); }; // 換分頁或外層切換路由時收起搜尋，不讓它蓋住新頁面（#457 B-18）
 function gsClose() { if ($("#gsearch").hidden) return; if (history.state?.nav?.gs) history.back(); else { gsHide(); navPush("replace"); } }
@@ -2168,7 +2174,7 @@ function renderList() {
   if (W.ticking && Date.now() - (W.lastPtr || 0) < 900) return;
   if (W.ticking && W.lt === "ind") { if (W.indLast) loadIndQuotes(W.indLast); return; } // 產業地圖（星系、圖解）每 5 秒整個重建很耗電：只重抓成員報價，有變動才重畫
   if (W.ticking && (W.lt === "money" || (W.lt === "screen" && W.scrG === "combo") || (W.lt === "hold" && (W.holdView === "risk" || W.holdView === "macro")))) return; // 資金分頁、條件組合、庫存風險與總經敏感度用收盤資料，自己載入完才重畫
-  if (W.ticking && (W.lt === "pod" || W.lt === "cong" || W.lt === "tools" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")))) return; // 名人分頁、工具與模擬交易／交易日記不用跟著報價重畫（會打斷正在播的音檔、正在輸入的表單） // 自動更新時，剛點下去的那一瞬間不重畫（點擊才不會落空）
+  if (W.ticking && (W.lt === "pod" || W.lt === "cong" || W.lt === "tools" || (W.lt === "mon" && IA_B && monPane() === "alert") || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")))) return; // 名人分頁、工具與模擬交易／交易日記不用跟著報價重畫（會打斷正在播的音檔、正在輸入的表單） // 自動更新時，剛點下去的那一瞬間不重畫（點擊才不會落空）
   const sum = d => d.querySelector("summary")?.textContent.trim(), opened = new Map([...lx.querySelectorAll("details:not([data-tdbox])")].map(d => [sum(d), d.open])); // 今日市場的區塊自己記開合（W.tdOpen），不用摘要文字對
   // 換分頁時新內容常常先是一行「載入中」，頁面一變短瀏覽器就把捲動位置拉回最上面：重畫前先撐住原本的高度，內容夠高或 0.9 秒後再放開
   const xs = hsKeep(), hold = !W.ticking && !lx.hidden && lx.offsetHeight > 0;
@@ -2348,8 +2354,10 @@ function renderList0() {
     const r = todayPage(), lx = $("#lx"); if (!(W.ticking && lx.dataset.v === "today" && lx._h === r.h)) { $("#lTools").innerHTML = ""; lx.innerHTML = r.h; lx._h = r.h; lx.dataset.v = "today"; window.KLMarketCenter?.enhance(lx, W); } note = r.note;
   } else if (W.lt === "tools") {
     note = renderTools();
-  } else if (W.lt === "mon") { // 情報局「盤中監控」（monitor.js）
-    const r = monPage(), lx = $("#lx"); if (!(W.ticking && lx.dataset.v === "mon" && lx._h === r.h)) { $("#lTools").innerHTML = ""; lx.innerHTML = r.h; lx._h = r.h; lx.dataset.v = "mon"; } note = r.note;
+  } else if (W.lt === "mon") { // 情報局「盤中監控」（monitor.js）；IA-B 是「監控與提醒」：盤中監控＋我的提醒（#457 B-07）
+    const lx = $("#lx"), seg = IA_B ? `<div class="seg" role="group" aria-label="監控與提醒" id="monPaneSeg">${[["mon", "盤中監控"], ["alert", "我的提醒"]].map(([k, t]) => `<button type="button" data-monpane="${k}" aria-pressed="${monPane() === k}">${t}</button>`).join("")}</div>` : "";
+    if (IA_B && monPane() === "alert") { const r = toolsBody("alert"); $("#lTools").innerHTML = seg; lx.innerHTML = r.h; lx._h = null; lx.dataset.v = "monalert"; note = r.note; }
+    else { const r = monPage(); if (!(W.ticking && lx.dataset.v === "mon" && lx._h === r.h)) { $("#lTools").innerHTML = seg; lx.innerHTML = r.h; lx._h = r.h; lx.dataset.v = "mon"; } note = r.note; }
   } else if (W.lt === "after") {
     note = renderAfter();
   } else if (W.lt === "tw") {
@@ -5660,7 +5668,7 @@ function select(code, how = "push") {
    換「大」畫面（上面這些）用 pushState；只換分段（個股分頁、產業地圖檢視…）用 replaceState，不多一筆上一頁。
    捲動位置：嵌在 K線學堂裡捲的是外層頁面，用 curY()／goY() 換算成看盤頁自己的座標。 */
 const NAV = { ready: false, busy: false, q: 0, mode: null, y: 0, yt: 0 };
-const NAV_MAJOR = ["lt", "sel", "io", "af", "ms", "pg", "gs", "cv", "tv"];
+const NAV_MAJOR = ["lt", "sel", "io", "af", "ms", "pg", "gs", "cv", "tv", "mp"];
 function curY() {
   if (!EMBED || parent === window) return scrollY;
   try { const P = parent, hd = P.document.querySelector(".top"), st = hd && /sticky|fixed/.test(P.getComputedStyle(hd).position) ? hd.offsetHeight : 8; return Math.round(st - frameElement.getBoundingClientRect().top); } catch { return 0; }
@@ -5674,7 +5682,7 @@ function navSnap() {
     io: lt === "ind" ? W.indS?.open || null : null, iv: lt === "ind" ? W.indS?.view || null : null,
     af: lt === "after" && typeof afView === "function" ? afView() : null,
     mv: lt === "money" ? W.mf?.view || null : null, ms: lt === "money" && W.mf?.view === "sector" ? W.mf.sec || null : null,
-    cv: lt === "cong" ? W.cv || "home" : null, tv: lt === "tools" ? W.tv || "alert" : null,
+    cv: lt === "cong" ? W.cv || "home" : null, tv: lt === "tools" ? W.tv || "alert" : null, mp: lt === "mon" && IA_B ? monPane() : null,
     pv: lt === "pod" ? P?.view || null : null, pg: lt === "pod" && P && (P.view === "ep" || P.view === "show") ? P.view + ":" + (P.view === "ep" ? P.key : P.feed) : null };
 }
 function navUrl(s) { const r = s.sel ? null : routeOf(); if (EMBED) post({ type: "watch-at", route: r, mode: MODE }); return location.pathname + location.search + (s.sel ? "#" + s.sel : r ? "#" + r : ""); }
@@ -5699,7 +5707,7 @@ function navApply(s, y) {
   try {
     if (!s.gs && !$("#gsearch").hidden) gsHide(); else if (s.gs && $("#gsearch").hidden) { $("#gsearch").hidden = false; gsRender(); }
     if (s.lt && s.lt !== W.lt) setLt(s.lt);
-    if (s.lt === "cong") W.cv = s.cv || "home"; if (s.lt === "tools") W.tv = s.tv || "alert";
+    if (s.lt === "cong") W.cv = s.cv || "home"; if (s.lt === "tools") W.tv = s.tv || "alert"; if (s.lt === "mon" && s.mp) W.monPane = s.mp;
     if (s.lt === "ind" && W.indS) { W.indS.open = s.io || null; if (s.iv) W.indS.view = s.iv; }
     if (s.lt === "after" && s.af) { W.afView = s.af; store.set(IA_B ? "nav:v1:afRank" : "watch:af", s.af); }
     if (s.lt === "money" && W.mf && s.mv && s.mv !== "replay") { W.mf.view = s.mv; if (s.ms) W.mf.sec = s.ms; }
@@ -6955,7 +6963,11 @@ function applyIaRoute(a, b, rest) {
   if (z === "watch") {
     const r0 = (rest[0] || "").toLowerCase();
     if (!s || s === "list") return goLt("watch");
-    if (s === "monitor") return applyRoute("monitor" + tail);
+    if (s === "monitor") { // 監控與提醒（#457 B-07）：#watch/monitor/alert 是我的提醒；事件代號或沒帶子頁時回到盤中監控
+      if (IA_B && r0 === "alert") { W.monPane = "alert"; store.set("nav:v1:monPane", "alert"); return goLt("mon"); }
+      if (IA_B && rest.length) { W.monPane = "mon"; store.set("nav:v1:monPane", "mon"); }
+      return applyRoute("monitor" + tail);
+    }
     if (s === "rank") {
       if (["rank", "tw", "us", "after"].includes(r0)) return goLt(r0);
       if (["gain", "loss", "volume", "value", "foreign", "trust"].includes(r0)) {
@@ -6974,12 +6986,13 @@ function applyIaRoute(a, b, rest) {
     if (s === "tools") {
       if (r0 === "oapi") return applyIaRoute("market", "official", ["oapi"]);
       if (IA_B && (r0 === "paper" || r0 === "journal")) return applyIaRoute("asset", "journal", [r0]);
+      if (IA_B && r0 === "alert") return applyIaRoute("watch", "monitor", ["alert"]); // 提醒已移到監控與提醒（#457 B-07），舊連結自動導過去
       if (["alert", "multi", "notes", "sync", "paper", "journal"].includes(r0)) {
         W.tv = r0;
-        if (IA_B && ["alert", "multi", "notes", "sync"].includes(r0)) store.set("nav:v1:watchTool", r0);
-      } else if (IA_B && (!W.tv || !["alert", "multi", "notes", "sync"].includes(W.tv))) {
-        const saved = store.get("nav:v1:watchTool", "alert");
-        W.tv = ["alert", "multi", "notes", "sync"].includes(saved) ? saved : "alert";
+        if (IA_B && ["multi", "notes", "sync"].includes(r0)) store.set("nav:v1:watchTool", r0);
+      } else if (IA_B && (!W.tv || !["multi", "notes", "sync"].includes(W.tv))) {
+        const saved = store.get("nav:v1:watchTool", "multi");
+        W.tv = ["multi", "notes", "sync"].includes(saved) ? saved : "multi";
       }
       return goLt("tools");
     }
@@ -7074,7 +7087,7 @@ function applyRoute(r) {
 function routeOf() {
   const sub = (lt, v) => { const e = Object.entries(ROUTES).find(([, R]) => R[0] === lt); if (!e) return null; const k = Object.entries(e[1][1]).find(([, x]) => x === v)?.[0]; return e[0] + (k ? "/" + k : ""); };
   if (W.lt === "today") return "daily";
-  if (W.lt === "mon") return "monitor" + (W.monSel && !$("#sheet").hidden ? "/" + W.monSel : "");
+  if (W.lt === "mon") return IA_B && monPane() === "alert" ? "watch/monitor/alert" : "monitor" + (W.monSel && !$("#sheet").hidden ? "/" + W.monSel : "");
   if (W.lt === "money") {
     if (IA_B && W.mf.view === "inst") return "market/flow/inst" + (W.mf.instSub && W.mf.instSub !== "sum" ? "/" + W.mf.instSub : "");
     if (IA_B && W.mf.view === "chips") return "market/flow/chips";
@@ -7089,7 +7102,7 @@ function routeOf() {
     if (W.lt === "watch") return "watch/list";
     if (W.lt === "rank" || W.lt === "tw" || W.lt === "us" || W.lt === "after") return "watch/rank" + (W.lt !== "rank" ? "/" + W.lt : "");
     if (W.lt === "etf") return "watch/etf" + (W.etfCat && W.etfCat !== "cap" ? "/" + W.etfCat : "");
-    if (W.lt === "tools") return "watch/tools" + (W.tv && W.tv !== "alert" ? "/" + W.tv : "");
+    if (W.lt === "tools") return "watch/tools" + (W.tv && W.tv !== "multi" && W.tv !== "alert" ? "/" + W.tv : "");
     if (W.lt === "screen") return "research/screen" + (W.scrG && W.scrG !== "smart" ? "/" + W.scrG : "");
     if (W.lt === "hold") {
       const hp = holdPage(), [asub, ag] = assetIaGroup(hp);

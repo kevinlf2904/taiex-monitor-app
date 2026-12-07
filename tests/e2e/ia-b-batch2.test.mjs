@@ -6,15 +6,15 @@ import { chromium, serve, open, watchFrame, noHOverflow } from "./_harness.mjs";
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
 
-test("B-03：設定分成資料與同步／通知／安裝，提醒直達盯盤工具的提醒頁", async () => {
+test("B-03：設定分成資料與同步／通知／安裝，提醒直達監控與提醒的我的提醒", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html#research/screen", { width: 1280 });
   const f = await watchFrame(p);
   await p.click("#settingsBtn");
   const heads = await p.evaluate(() => [...$("#settingsDialog").querySelectorAll("h3, legend, .set-h")].map(x => x.textContent.trim()).join("|"));
   for (const h of ["資料與同步", "通知", "安裝"]) assert.ok(heads.includes(h), `設定要有「${h}」區（目前：${heads}）`);
-  await p.click('#settingsDialog [data-setgo="tools/alert"]');
-  await f.waitForFunction(() => W.lt === "tools" && W.tv === "alert", null, { timeout: 10000 });
-  assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB]), ["watch", "tools"]);
+  await p.click('#settingsDialog [data-setgo="monitor/alert"]');
+  await f.waitForFunction(() => W.lt === "mon" && W.monPane === "alert", null, { timeout: 10000 });
+  await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "monitor", null, { timeout: 10000 });
   // 返回鈕帶出原處：回研究
   await p.waitForFunction(() => !$("#navBackFab").hidden && /回研究/.test($("#navBackFab").textContent), null, { timeout: 5000 });
   await p.click("#navBackFab");

@@ -3,7 +3,9 @@
    資料都存在這台裝置的瀏覽器（localStorage）；指標用日 K 判斷，日 K 每 5 分鐘重抓一次。 */
 
 const TOOLS_VIEWS = [["alert", "提醒"], ["notes", "筆記追蹤"], ["paper", "模擬交易"], ["journal", "交易日記"], ["multi", "多圖並排"], ["oapi", "官方資料"], ["sync", "備份同步"]];
-const WATCH_TOOLS_VIEWS = [["alert", "提醒"], ["multi", "多圖並排"], ["notes", "筆記追蹤"], ["sync", "備份與推播"]];
+// IA-B：提醒移到「看盤 → 監控與提醒 → 我的提醒」（#457 B-07），盯盤工具保留多圖並排、筆記追蹤、備份與推播，並留捷徑
+const WATCH_TOOLS_VIEWS = [["multi", "多圖並排"], ["notes", "筆記追蹤"], ["sync", "備份與推播"]];
+const monAlertOn = () => W.lt === "mon" && typeof IA_B !== "undefined" && IA_B && W.monPane === "alert";
 const toolsDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 // 日 K（6 個月）：5 分鐘內重複用
 async function dailyFresh(c) {
@@ -58,7 +60,7 @@ async function irCheck(manual = false) {
     const D = await dailyFresh(r.code), msg = condCheck(r, D); r.now = msg; r.chk = Date.now();
     if (msg) { hits.push({ r, msg }); if (r.last !== day) { r.last = day; notify(`${nameOf(r.code)} ${r.code}：${condName(r.cond, r.p)}`, msg); (W.irLog ||= store.get("watch:irlog", []) || []).unshift({ d: day, t: new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16), code: r.code, cond: r.cond, msg }); W.irLog.length = Math.min(W.irLog.length, 60); store.set("watch:irlog", W.irLog); } }
   }
-  irSave(); if (W.lt === "tools") renderList(); if (manual) toast(hits.length ? `有 ${hits.length} 條成立` : "目前沒有條件成立");
+  irSave(); if (W.lt === "tools" || monAlertOn()) renderList(); if (manual) toast(hits.length ? `有 ${hits.length} 條成立` : "目前沒有條件成立");
 }
 function irStart() { if (W.irTimer) return; W.irTimer = setInterval(() => { if (document.visibilityState === "visible") irCheck(); }, 300000); setTimeout(() => irCheck(), 8000); }
 
@@ -287,7 +289,7 @@ function calDeadlines(a, b) {
 
 /* ---------- 畫面 ---------- */
 // 這些畫面也被別的分頁借用：條件選股、相對強弱在「選股」，內部人申報在「申報」
-const toolsOn = () => W.lt === "tools" || W.lt === "today" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")) || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
+const toolsOn = () => W.lt === "tools" || monAlertOn() || W.lt === "today" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")) || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
 const scanVis = () => W.lt === "screen" && W.scrG === "custom", rsVis = () => W.lt === "screen" && W.scrG === "rs", insVis = () => W.lt === "cong" && W.cv === "ins";
 function renderTools() {
   const ia = typeof IA_B !== "undefined" && IA_B;
@@ -299,14 +301,14 @@ function renderTools() {
   if (["today", "brief", "sum"].includes(W.tv)) { W.tv = "alert"; setTimeout(() => setLt("today"), 0); return ""; } // 早報、每日摘要合併成情報局的「今日重點」：舊的分頁記錄、連結都帶過去
   if (ia && W.tv === "oapi") { W.tv = "alert"; W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); setTimeout(() => setLt("mkt"), 0); return ""; } // IA-B 官方開放資料已併入「市場 → 官方公告」
   if (ia && (W.tv === "paper" || W.tv === "journal")) { const target = W.tv; W.tv = "alert"; setTimeout(() => { W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }, 0); return ""; } // IA-B 模擬交易與交易日記已併入「資產 → 交易與論點」
-  if (ia && !W.tv) { const m = store.get("nav:v1:watchTool", "alert"); W.tv = WATCH_TOOLS_VIEWS.some(x => x[0] === m) ? m : "alert"; }
+  if (ia && (!W.tv || W.tv === "alert")) { const m = store.get("nav:v1:watchTool", "multi"); W.tv = WATCH_TOOLS_VIEWS.some(x => x[0] === m) ? m : "multi"; } // 舊的「提醒」記憶（nav:v1:watchTool=alert）不改寫；盯盤工具改開多圖並排，提醒到監控與提醒
   const views = ia ? WATCH_TOOLS_VIEWS : TOOLS_VIEWS;
   const allow = views.map(x => x[0]);
   if (!allow.includes(W.tv)) W.tv = views[0][0];
   const v = W.tv;
   $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="${ia ? "盯盤工具" : "工具"}" id="toolsSeg">${views.map(([k, t]) => `<button type="button" data-tv="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div>`;
   const r = toolsBody(v);
-  const xref = ia ? `<div class="watch-xref"><span class="note">其他工具與資料：</span><button type="button" class="linkbtn" data-tx="gopaper">模擬交易（資產 › 交易與論點）›</button><button type="button" class="linkbtn" data-tx="gojournal">交易日記（資產 › 交易與論點）›</button><button type="button" class="linkbtn" data-tx="gooapi">官方 OpenAPI 原始表（市場 › 官方公告）›</button></div>` : "";
+  const xref = ia ? `<div class="watch-xref"><span class="note">其他工具與資料：</span><button type="button" class="linkbtn" data-tv="alert">價格與指標提醒（看盤 › 監控與提醒）›</button><button type="button" class="linkbtn" data-tx="gopaper">模擬交易（資產 › 交易與論點）›</button><button type="button" class="linkbtn" data-tx="gojournal">交易日記（資產 › 交易與論點）›</button><button type="button" class="linkbtn" data-tx="gooapi">官方 OpenAPI 原始表（市場 › 官方公告）›</button></div>` : "";
   $("#lx").innerHTML = r.h + xref; return r.note;
 }
 // 法人資金資料還沒有時：只自動抓一次，抓完還是沒資料（證交所連不到）就說明，不然 loadMoney 畫完又回來抓，整頁一直重畫、按鈕按不到
@@ -463,7 +465,11 @@ function toolsClick(e) {
   if (d.mfu != null) { MF().uni = d.mfu; store.set("watch:mfu", d.mfu); W.mfRes = W.mfBt = null; return renderList(); }
   if (b.hasAttribute("data-mfrun")) return mfRun();
   if (b.hasAttribute("data-mfbt")) return mfBacktest();
-  if (d.tv && W.lt === "tools") { W.tv = d.tv; if (typeof IA_B !== "undefined" && IA_B && WATCH_TOOLS_VIEWS.some(x => x[0] === d.tv)) store.set("nav:v1:watchTool", d.tv); renderList(); navPush(); }
+  if (d.tv && (W.lt === "tools" || monAlertOn())) { // 監控與提醒的「我的提醒」裡按「推播設定」等：到盯盤工具對應頁
+    const ia = typeof IA_B !== "undefined" && IA_B;
+    if (ia && d.tv === "alert") { W.monPane = "alert"; store.set("nav:v1:monPane", "alert"); if (W.lt !== "mon") setLt("mon"); else { renderList(); navPush(); } return; }
+    W.tv = d.tv; if (ia && WATCH_TOOLS_VIEWS.some(x => x[0] === d.tv)) store.set("nav:v1:watchTool", d.tv);
+    if (W.lt !== "tools") setLt("tools"); else { renderList(); navPush(); } }
   else if (d.tx === "gooapi") { W.mkReg = "off"; W.offMode = "oapi"; if (typeof IA_B !== "undefined" && IA_B) store.set("nav:v1:offMode", "oapi"); else store.set("watch:mkReg", "off"); setLt("mkt"); }
   else if (d.tx === "gopaper" || d.tx === "gojournal") { const target = d.tx === "gopaper" ? "paper" : "journal"; W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }
   else if (d.tsel) W.lt === "cong" ? cxOpenTw(d.tsel) : select(d.tsel); // 大戶國會（內部人）裡點股票：先到台股個股頁看大戶全貌

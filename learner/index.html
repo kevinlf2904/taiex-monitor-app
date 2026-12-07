@@ -5074,7 +5074,7 @@ const ZONES = {
     label: "看盤", def: "list",
     items: [
       { id: "list", label: "自選" },
-      { id: "monitor", label: "盤中監控" },
+      { id: "monitor", label: "監控與提醒", short: "監控提醒" },
       { id: "rank", label: "熱門排行" },
       { id: "etf", label: "ETF" },
       { id: "tools", label: "盯盤工具" },
@@ -5115,8 +5115,8 @@ const ZONE_KEYS = ["market", "watch", "research", "asset", "school"];
 const NAV_SYN = {
   "market/today": "大盤 盤勢 今日 晨報", "market/tw": "加權 櫃買 上市 上櫃 指數", "market/global": "美股 國際 總經 匯率 原物料",
   "market/flow": "法人 外資 投信 自營 融資 融券 籌碼 板塊", "market/official": "公告 重訊 處置 注意股 除權息 新股",
-  "watch/list": "自選 清單 我的股票", "watch/monitor": "監控 盤中 異動 警示", "watch/rank": "排行 漲幅 跌幅 成交量 熱門",
-  "watch/etf": "ETF 指數基金", "watch/tools": "工具 提醒 筆記 備份",
+  "watch/list": "自選 清單 我的股票", "watch/monitor": "監控 盤中監控 異動 警示 提醒", "watch/rank": "排行 漲幅 跌幅 成交量 熱門",
+  "watch/etf": "ETF 指數基金", "watch/tools": "工具 多圖 筆記 備份",
   "research/screen": "選股 篩選 條件", "research/earnings": "財報 EPS 營收 法說", "research/supply": "供應鏈 產業 族群",
   "research/congress": "大戶 國會 議員 13F", "research/podcast": "節目 Podcast 財經節目",
   "asset/overview": "持股 庫存 投資組合 損益 總覽", "asset/risk": "績效 風控 報酬 回撤 壓力測試", "asset/dividend": "股利 配息 稅 二代健保",
@@ -5125,7 +5125,7 @@ const NAV_SYN = {
 };
 const NAV_EXTRA = [
   ["資料備份與雲端同步", "watch/tools/sync", "備份同步 備份 同步 同步碼 匯出 匯入 雲端"], ["Telegram 與瀏覽器推播", "watch/tools/sync", "推播 通知 Telegram"],
-  ["價格與指標提醒", "watch/tools/alert", "提醒 到價 通知"], ["多股同看", "watch/tools/multi", "多股 比較 同看"], ["個股筆記", "watch/tools/notes", "筆記 備忘"],
+  ["價格與指標提醒", "watch/monitor/alert", "提醒 到價 通知 我的提醒"], ["多股同看", "watch/tools/multi", "多股 比較 同看"], ["個股筆記", "watch/tools/notes", "筆記 備忘"],
   ["三大法人", "market/flow/inst", "外資 投信 自營商 買賣超"], ["官方開放資料", "market/official/oapi", "OpenAPI 開放資料"],
   ["融資維持率與追繳", "asset/risk/margin", "維持率 融資 質押 追繳 斷頭 擔保品"], ["年度報稅彙整", "asset/dividend/tax", "報稅 稅務 所得稅 申報 二代健保"],
 ];
@@ -5423,7 +5423,7 @@ function openWatch(code) {
   if (c && wasInit) sendWatch({ type: "watch-select", code: c });
 }
 function openWatchTab(lt) {
-  if (lt === "tools" || lt.startsWith("tools/")) { goTab("watch/" + lt); return; }
+  if (lt === "tools" || lt.startsWith("tools/") || lt.startsWith("monitor/")) { goTab("watch/" + lt); return; }
   const send = () => sendWatch({ type: "watch-lt", l: lt });
   goTab("watch");
   if (WATCH_READY) setTimeout(send, 40); else send();
@@ -5558,7 +5558,7 @@ function renderSettings(focusSel = null) {
     <div class="set-sec"><h3>通知</h3>
       <div class="set-actions">
         <button type="button" class="set-act" data-setgo="tools/sync"><span><b>Telegram 與瀏覽器推播</b><br><small>收盤提醒、盤中警示要推到哪裡</small></span><span aria-hidden="true">›</span></button>
-        <button type="button" class="set-act" data-setgo="tools/alert"><span><b>價格與指標提醒</b><br><small>設定個股到價、指標條件提醒</small></span><span aria-hidden="true">›</span></button>
+        <button type="button" class="set-act" data-setgo="monitor/alert"><span><b>價格與指標提醒</b><br><small>設定個股到價、指標條件提醒</small></span><span aria-hidden="true">›</span></button>
       </div>
     </div>
     <div class="set-sec"><h3>安裝</h3>
