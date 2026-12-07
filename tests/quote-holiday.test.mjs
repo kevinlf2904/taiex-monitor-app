@@ -58,3 +58,11 @@ test("交易日的 MIS 報價照常使用（不誤傷）", async () => {
   assert.equal(body.quotes[0].price, 1234);
   assert.ok(!hits.some(u => u.includes("yahoo")), "不必問備援");
 });
+
+test("MIS 資料日期缺漏或不合法（例如 2026-02-30）：無法確認是交易日，保守丟掉改用備援（ChatGPT 審查 #463 P2）", async () => {
+  for (const [codes, d] of [["2603", ""], ["2609", "20260230"], ["2615", "2026120"]]) {
+    const { body } = await call(codes, d);
+    assert.equal(body.quotes[0].price, 1010, `${codes} d=${JSON.stringify(d)}：要改用備援`);
+  }
+});
+

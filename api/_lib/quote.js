@@ -107,8 +107,12 @@ async function fromMis(codes) {
   return codes.map(c => rows.find(q => q.code === c)).filter(Boolean);
 }
 // 週末／證交所公布的休市日，MIS 會回「當天日期」的測試報價（數字一直變），不能當成收盤價：丟掉，讓 handler 改用備援的最近交易日收盤（#454）
-// 休市日表還沒載入（unknown）時只看週末
-export const misOffDay = iso => { if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return false; const wd = new Date(`${iso}T00:00:00Z`).getUTCDay(); return wd === 0 || wd === 6 || holState(iso) === "closed"; };
+// 日期缺漏或不合法（例如 2026-02-30）無法確認是交易日，也一樣丟掉（ChatGPT 審查 #463 P2）。休市日表還沒載入（unknown）時只看週末
+export const misOffDay = iso => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return true;
+  const t = new Date(`${iso}T00:00:00Z`); if (isNaN(t) || t.toISOString().slice(0, 10) !== iso) return true;
+  const wd = t.getUTCDay(); return wd === 0 || wd === 6 || holState(iso) === "closed";
+};
 // Yahoo Finance 備援：加權 ^TWII、櫃買 ^TWOII，個股先試上市 .TW 再試上櫃 .TWO（Yahoo 的台股報價可能延遲幾分鐘）
 const YIDX = { T00: "^TWII", O00: "^TWOII" };
 async function yahooTw(c) {
