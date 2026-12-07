@@ -2256,6 +2256,6 @@ const ONB_FILL = ["2330", "2317", "2454", "NVDA", "AAPL"];
 document.addEventListener("click", e => { const b = e.target.closest("[data-onb]"); if (!b) return;
   if (b.dataset.onb === "fill") { const g = W.groups?.[W.gi]; if (!g) return; g.list = [...new Set([...g.list, ...ONB_FILL])]; saveGroups(); toast("已放入範例自選：台積電、鴻海、聯發科、輝達、蘋果（可以隨時移除）"); return renderList(); }
   store.set("watch:onbOff", true);
-  if (b.dataset.onb === "hold") { setLt("hold"); renderOnb(); return; }
-  if (b.dataset.onb === "demo") { W.groups = ONB_DEMO.map(g => ({ ...g, list: [...g.list] })); W.gi = 0; saveGroups(); W.mine = true; store.set("watch:mine", true); toast("已載入熱門自選範例，並打開「★ 只看我的自選」"); setLt("earn"); }
+  if (b.dataset.onb === "hold") { setLt("hold"); if (!Object.keys(W.hold || {}).length && !W.holdLg && typeof holdGo === "function") holdGo("pnl"); renderOnb(); return; } // 還沒有持股：直接到看得到「載入範例投資組合」的持股損益（#457 B-20）
+  if (b.dataset.onb === "demo") { W.groups = ONB_DEMO.map(g => ({ ...g, list: [...g.list] })); W.gi = 0; saveGroups(); W.mine = true; store.set("watch:mine", true); toast("已載入熱門自選範例，並打開「★ 只看我的自選」"); } // 留在原頁，不再強制跳到財報（#457 B-20）
   renderOnb(); renderList(); });

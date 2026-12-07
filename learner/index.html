@@ -105,6 +105,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .chat-fab { width: 52px; height: 52px; padding: 0; justify-content: center; }
   .chat-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .chat-fab svg { width: 24px; height: 24px; }
+  /* 看盤 iframe（清單、個股）顯示時：AI 助手縮成貼右緣 24px 的窄條，不蓋住清單數值欄；iframe 右側已留出這段空間（#457 B-14） */
+  html.fab-dock .chat-fab { right: 0; box-sizing: border-box; width: 24px; height: 52px; border-radius: 12px 0 0 12px; }
+  html.fab-dock .chat-fab svg { width: 18px; height: 18px; }
 }
 /* 五區一致的二級導覽列（平板與桌面黏在頂部列下方，手機黏於視窗頂端） */
 .subnav {
@@ -672,7 +675,9 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
 .set-row .set-lbl { font-size: 13.5px; color: var(--ink); }
 .set-row .seg button { min-height: 36px; }
-@media (pointer: coarse) { .set-row .seg button, .set-head .btn, #navBackFab { height: auto; min-height: 44px; min-width: 44px; } }
+@media (pointer: coarse) { .set-row .seg button, .set-head .btn { height: auto; min-height: 44px; min-width: 44px; } }
+/* 返回鈕：外觀維持 32px 高，用透明的 ::before 把觸控範圍撐到 44px，不撐高頂列（出現／消失時頁面不跳動，#455、#457 B-15） */
+@media (pointer: coarse) { #navBackFab { position: relative; min-width: 44px; } #navBackFab::before { content: ""; position: absolute; inset: -6px 0; } }
 .set-styles { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .set-styles button.sp { display: flex; align-items: center; gap: 12px; padding: 10px 4px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; min-height: 44px; }
 .set-styles button.sp:hover { background: var(--surface-2); }
@@ -2933,7 +2938,7 @@ function labDraw() {
 const fmtMoney = v => `${v < 0 ? "−" : ""}${Math.round(Math.abs(v)).toLocaleString()} 元`;
 function renderBT(sigs) {
   const opts = Object.entries(STRATS).map(([k, v]) => `<option value="${k}" ${k === lab.strat ? "selected" : ""}>${v.name}</option>`).join("");
-  let html = `<div class="row" style="justify-content:space-between"><div><div class="eyebrow">BACKTEST</div><h3 style="margin:0">策略回測</h3></div><select id="stratSel" aria-label="策略">${opts}</select></div>`;
+  let html = `<div class="row" style="justify-content:space-between"><div><div class="eyebrow">BACKTEST</div><h3 style="margin:0">策略回測</h3><p class="note bt-scope" style="margin:2px 0 0">單一股票照策略的買賣訊號進出，算扣費後的報酬（全市場訊號統計在「研究 → 選股 → 訊號回測」）</p></div><select id="stratSel" aria-label="策略">${opts}</select></div>`;
   const S = STRATS[lab.strat];
   // 回測設定：資金、交易單位、要不要照買進／賣出訊號做
   html += `<div class="bt-set">
@@ -5247,6 +5252,8 @@ $("#watchFrame")?.addEventListener("load", () => {
 $("#savingsFrame")?.addEventListener("load", () => { SAV_READY = true; });
 // 存股模擬器回報自己的高度，外框跟著調整（隱藏時回報的 0 高度不覆寫，與 watch-height 一致）
 addEventListener("message", e => { const f = $("#savingsFrame"); if (f && f.offsetParent && e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.type === "savings-height" && +e.data.h > 0) f.style.height = Math.max(400, Math.min(20000, +e.data.h)) + "px"; });
+addEventListener("message", e => { const f = $("#savingsFrame"); if (!f || e.origin !== location.origin || e.source !== f.contentWindow || e.data?.type !== "savings-nav") return; // 存股頁的「到資產 → 股利現金流」（#457 B-12）：只接受資產區路由
+  const r = typeof e.data.route === "string" && /^asset\//.test(e.data.route) && resolveRoute(e.data.route); if (r) goTab(e.data.route); });
 const scrollActiveTab = nav => {
   const act = nav?.querySelector('[aria-selected="true"]');
   if (act && typeof act.scrollIntoView === "function") try { act.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); } catch { act.scrollIntoView({ block: "nearest", inline: "nearest" }); }
@@ -5297,6 +5304,7 @@ function updateNavChrome() {
     renderZoneNav();
   }
   $("#progChip").hidden = CUR_ZONE !== "school"; // 課堂進度只在學堂顯示，不佔其他區塊頂部空間
+  document.documentElement.classList.toggle("fab-dock", view === "watch");
   renderPins();
 }
 function saveNavPref(zone, sub) {

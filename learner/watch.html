@@ -87,6 +87,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .w-main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr); gap: 16px; padding: 16px; max-width: 1480px; margin: 0 auto; align-items: start; }
 .w-list { display: flex; flex-direction: column; } /* 清單不另外捲動，跟著整頁捲（不會出現兩層捲動條） */
 :root[data-embed="1"] .w-main { padding: 0; }
+@media (max-width: 640px) { :root[data-embed="1"][data-ia="b"] .w-main { padding-right: 16px; } } /* 手機：右側留 16px，外層「AI 助手」貼邊按鈕不蓋到數值欄（#457 B-14） */
 /* 嵌在首頁時，iframe 的高度跟著內容長（postHeight），自己不捲動：iOS 手指在 iframe 上滑時才會帶動外層頁面，不會卡在 iframe 裡回不到最上面 */
 :root[data-embed="1"], :root[data-embed="1"] body { overflow: hidden; overscroll-behavior: none; }
 :root[data-embed="1"] .w-list { position: static; max-height: none; }
@@ -337,6 +338,8 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
   .qbar button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .qbar button[aria-current="true"] { color: var(--accent); font-weight: 500; }
 }
+.w-home { flex: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); background: var(--surface-2); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; } a.w-home:hover { border-color: var(--ink); } /* 獨立開看盤頁時回主站的入口（#457 B-21）；嵌在主站時整個 .w-top 不顯示 */
+@media (pointer: coarse) { .w-home { position: relative; } .w-home::after { content: ""; position: absolute; inset: -8px -4px; } }
 @media (max-width: 480px) { .brand .bl-t small, .w-top .bl-pro { display: none; } .w-top { padding-left: 10px; padding-right: 10px; } .d-px b { font-size: 28px; } .ixc { padding: 3px 8px; gap: 4px; } }
 /* 清單分頁可以左右滑 */
 .etfseg { flex-wrap: wrap; max-width: 100%; } .etfseg button { white-space: nowrap; flex: 0 0 auto; }
@@ -621,6 +624,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .bwrap.is-zoomed .mf-zval { color: var(--accent); font-weight: 600; }
 .wheel-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 11; padding: 6px 12px; border-radius: 6px; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--line); color: var(--ink); font-size: 12.5px; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .25s; }
 .wheel-hint.on { opacity: 1; }
+.mf-demo { display: block; margin-top: 4px; } /* #457 B-16 展示頁連結：另起一行、不搶說明 */
 @media (min-width: 901px) {
   .bwrap { width: 100%; max-width: none; margin: 6px auto; }
   .bwrap.radar { width: 100%; max-width: none; margin: 0 auto; }
@@ -1170,7 +1174,7 @@ tr.on td { background: var(--surface-2); }
 </head>
 <body>
 <header class="w-top">
-  <a class="brand" href="./" aria-label="KLineLab 首頁"><img class="logo" src="logo.svg?v=4" alt="" width="34" height="34"><span class="bl-t"><b>KLineLab</b><small>看盤終端</small></span></a><a class="bl-pro" href="pro.html" title="公開測試版 (Beta)">Beta</a>
+  <a class="brand" href="./" aria-label="KLineLab 首頁"><img class="logo" src="logo.svg?v=4" alt="" width="34" height="34"><span class="bl-t"><b>KLineLab</b><small>看盤終端</small></span></a><a class="bl-pro" href="pro.html" title="公開測試版 (Beta)">Beta</a><a class="w-home" href="./#market/today" title="回 KLineLab 主站：市場、看盤、研究、資產、學堂全部功能">全部功能</a>
   <div class="ix" id="ix" aria-label="大盤指數"></div>
   <div class="tools">
     <span class="stat" id="stat"><i class="dot" id="dot"></i><span class="st-t" id="statText">連線中…</span></span>
@@ -3036,6 +3040,18 @@ function scanHit(k, D) {
 // 客戶端掃描：K 線組合（analysis.js 的 KPAT）與技術條件，抓一次日 K 就把所有條件都算完
 const CSCANS = [...KPAT.map(k => ({ id: "k:" + k.id, group: "kline", side: k.side, title: k.name, desc: k.desc, hit: D => k.hit(D) })),
   ...SCANS.map(([k, t, d]) => ({ id: "s:" + k, group: "tech", title: t, desc: d, hit: D => scanHit(k, D) }))];
+// 站內有好幾種「回測」：每個入口加一行副標，說清楚這裡測的是什麼、其他回測在哪裡（#457 B-13）
+const BT_SCOPE = {
+  sig: ["全市場的同一種訊號", "訊號出現後 N 天平均漲跌與勝率，看訊號本身準不準"],
+  cong: ["跟著國會議員的申報買進", "申報日買進、持有 30／90 天，對照大盤的超額報酬"],
+};
+const BT_LINKS = [["sig", "research/screen/sig", "選股 → 訊號回測"], ["cong", "research/congress/backtest", "大戶國會 → 申報後回測"], ["lab", "lab", "策略實驗室（單一股票照策略買賣）"]];
+function btScope(k) {
+  const [what, how] = BT_SCOPE[k];
+  return `<p class="note bt-scope"><b>這裡回測：${what}</b>・${how}。其他回測：${BT_LINKS.filter(x => x[0] !== k).map(([, r, t]) => `<button type="button" class="linkbtn" data-iago="${r}">${t}</button>`).join("、")}。</p>`;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-iago]"); if (!b) return; e.preventDefault(); const r = b.dataset.iago;
+  if (EMBED && parent !== window) post({ type: "watch-go", route: r }); else location.href = "index.html#" + r; });
 const SCR_GROUPS = [["smart", "總覽"], ["combo", "條件組合"], ["custom", "自訂條件"], ["score", "評分"], ["rs", "相對強弱"], ["sig", "訊號回測"], ["hot", "熱門"], ["kline", "K線"], ["tech", "技術"], ["fund", "基本"], ["theme", "題材"], ["chips", "籌碼"]];
 // IA-B 嵌入模式：將 12 項選股分類收斂為 5 大分組（總覽／條件選股／評分強弱／訊號回測／主題快篩）減少單列橫滑
 const SCR_IA_CATS = [
@@ -3103,7 +3119,7 @@ function renderScreen() {
     h += `<div class="seg scrseg" role="group" aria-label="選股分類">${SCR_GROUPS.map(([k, t]) => `<button type="button" data-sg="${k}" aria-pressed="${k === g}">${t}</button>`).join("")}</div>`;
   }
   if (g === "combo") { if (!lazyOk("earn")) { $("#lx").innerHTML = h + LZ_WAIT; lazy("earn").then(renderList); return; } $("#lx").innerHTML = h + cbHtml(); return; } // 財報＋籌碼條件組合（fundx.js）
-  if (g === "sig") { if (!lazyOk("sig")) { $("#lx").innerHTML = h + LZ_WAIT; lazy("sig").then(renderList, () => {}); return; } $("#lx").innerHTML = h + sgHtml(); return; } // 訊號回測：條件成立後的歷史報酬與勝率（sigstudy.js）
+  if (g === "sig") { if (!lazyOk("sig")) { $("#lx").innerHTML = h + LZ_WAIT; lazy("sig").then(renderList, () => {}); return; } $("#lx").innerHTML = h + btScope("sig") + sgHtml(); return; } // 訊號回測：條件成立後的歷史報酬與勝率（sigstudy.js）
   if (g === "custom" || g === "rs") { const r = toolsBody(g === "custom" ? "scan" : "rs"); $("#lx").innerHTML = h + r.h + (r.note ? `<p class="note gnote">${r.note}</p>` : ""); return; } // 自訂條件選股、相對強弱（程式在 tools.js）
   const client = g === "kline" || g === "tech", S = W.cscan;
   if (g === "score") { // 綜合評分排行（規則計分）或多因子排行（tools.js 的 mfHtml）
@@ -3979,7 +3995,7 @@ function renderMoney() {
     const drawPts = pool.filter(x => Math.abs(x.net5) > 0).sort((a, b) => Math.abs(b.net5) - Math.abs(a.net5));
     h += more + `<div class="mf-desk"><div class="mf-vis${isFull ? " chart-fullscreen" : ""}" id="secMf">${mfVizBar()}<div class="mtool">${bwSeg()}${bopRow()}<button class="btn sm" data-mflow="1" type="button" aria-pressed="${F.flowOn}" title="切換動態流動效果">${ico("wave")}流動</button><button class="btn sm" data-mrp="play" data-mrp-top="1" type="button" aria-pressed="${!!F.rp.playing}" title="在當前頁面直接開啟／暫停跨日雷達回放">${F.rp.playing ? "❚❚ 暫停回放" : "▶ 雷達回放"}</button><button class="btn sm exp-btn" id="mfExpandBtn" data-mexp="matrix" type="button" aria-pressed="${isFull}" title="放大動能雷達（全螢幕檢視，或按 Esc 縮小）" aria-label="放大動能雷達">${isFull ? "✕ 縮小" : "⛶ 放大"}</button>${scBtn("matrix")}</div><div class="bwrap${(W.mf.zoom?.k || 1) > 1.01 ? " is-zoomed" : ""}" data-viz="${F.viz}" style="${mfBopVars()}">${mfVizSvg(drawPts, { viz: F.viz, sel: F.bsel, flowOn: F.flowOn, M, u: uCur })}</div>`
       + `<div class="mf-rpbar"><button type="button" class="btn sm" data-mrp="prev" title="前一天">‹</button><button type="button" class="btn sm primary" data-mrp="play" aria-pressed="${!!F.rp.playing}">${F.rp.playing ? "❚❚ 暫停" : "▶ 回放"}</button><button type="button" class="btn sm" data-mrp="next" title="後一天">›</button><input type="range" class="mrp-range" min="${t0}" max="${Math.max(t0, T - 1)}" step="0.01" value="${uCur.toFixed(2)}" aria-label="日期"><span class="mrp-date">${dtLabel}</span><button type="button" class="btn sm" data-mrp="speed" title="回放速度">${F.rp.speed}x</button><select class="sel" data-mrs aria-label="選板塊" style="font-size:12.5px;padding:3px 6px"><option value="hot" ${F.rp.set === "hot" ? "selected" : ""}>熱門 30</option><option value="all" ${F.rp.set === "all" ? "selected" : ""}>全部板塊</option></select><span class="mrp-sum">${R.sum.replace("<br>", "・")}</span></div>`
-      + `<p class="note gnote"><b>${vInfo[1]}：</b>${vInfo[2]}（${F.rp.set === "all" ? "顯示全部板塊" : `只畫${wl}金額最大的 30 個板塊`}；${D1 ? "縱軸是今天比前一個交易日多買（或少買）多少，" : ""}座標用平方根縮放，點板塊可看細節。）</p></div>`
+      + `<p class="note gnote"><b>${vInfo[1]}：</b>${vInfo[2]}（${F.rp.set === "all" ? "顯示全部板塊" : `只畫${wl}金額最大的 30 個板塊`}；${D1 ? "縱軸是今天比前一個交易日多買（或少買）多少，" : ""}座標用平方根縮放，點板塊可看細節。）<span class="mf-demo">想看同一種矩陣的其他畫法：<a href="demo-matrix.html" target="_blank" rel="noopener" data-mfdemo>量價動能矩陣展示頁</a>（假資料，另開分頁）</span></p></div>`
       + `<div class="mf-side"><div class="qcards">${Object.entries(FLOW_Q).map(([k, [t, d, c]]) => `<button class="qcard" data-mq="${k}" aria-pressed="${F.q === k}" style="--qc:${c}"><span>${t}</span><b>${cnt[k]}</b><small>${d}</small></button>`).join("")}</div>${bubbleInfo(poolP.find(x => x.id === F.bsel))}`
       + mfQList(poolP) + `</div></div>`;
   } else { // 排行
@@ -5554,7 +5570,7 @@ function renderCong() {
       h += `<h4>交易人物：依交易金額（估）排序</h4>` + rkList(P.slice(0, 50).map(g => { const p = C.people?.[g.pid] || {}; return { attr: `data-cv="person:${esc(g.pid)}"`, mono: rkMono(rkInit(pName(g.pid)), RK_C[p.chamber] || RK_C.眾議院), name: esc(pName(g.pid)), sub: `${esc(p.chamber || "")}${p.state ? "・" + esc(p.state) : ""}・${g.tk.size} 檔`, val: usd(Math.round(g.amt)), vsub: `${g.n} 筆・<span class="up">買 ${g.b}</span>／<span class="down">賣 ${g.s}</span>` }; })); }
     else if (view === "lag") h += cxLagHtml({ trades: (C.trades || []).filter(hit) });
     else if (view === "heat") h += cxCongHeat(W30);
-    else if (view === "bt") h += congBtHtml(true);
+    else if (view === "bt") h += btScope("cong") + congBtHtml(true);
     else { const all = (C.trades || []).filter(hit), months = [...new Set(all.map(t => t.filed.slice(0, 7)))].sort().reverse(), mon = months.includes(W.cmon) ? W.cmon : "", recent = (mon ? all.filter(t => t.filed.startsWith(mon)) : all.filter(t => t.filed >= congFrom(30))).sort((a, b) => b.filed.localeCompare(a.filed)).slice(0, mon ? 400 : 80);
       h += `<h4>${mon ? `${mon.replace("-", "/")} 公開的交易` : "最新申報：最近 30 天才公開的交易"}（依申報日期；實際交易可能早很多）</h4><div class="mn-days mkseg"><button type="button" data-rkset="cmon:" aria-pressed="${!mon}">最近 30 天</button>${months.map(m => `<button type="button" data-rkset="cmon:${m}" aria-pressed="${mon === m}">${m.replace("-", "/")}</button>`).join("")}</div>` + rkList(recent.map(t => { const p = C.people?.[t.pid] || {}; return { no: t.filed.slice(5).replace("-", "/"), attr: `data-cv="person:${esc(t.pid)}"`, mono: rkMono(rkInit(t.ticker), t.k === "buy" ? "#3fa36b" : "#d0643f"), name: `${esc(pName(t.pid))} <span class="${t.k === "buy" ? "up" : t.k === "sell" ? "down" : ""}">${t.k === "buy" ? "買進" : t.k === "sell" ? "賣出" : "交換"}</span> ${esc(t.ticker)}`, sub: `${esc(p.chamber || "")}・交易日 ${t.traded.replace(/-/g, "/")}・隔 ${congDays(t.traded, t.filed)} 天申報${t.owner !== "本人" ? "・" + esc(t.owner) : ""}`, val: amtTxt(t.amount), vsub: esc(t.asset || "") }; }), mon ? "這個月沒有揭露" : "最近 30 天沒有新揭露"); }
     h += `</section>`;
@@ -5868,7 +5884,7 @@ $("#hSave").addEventListener("click", () => { if (W.holdLg) { $("#hNote").textCo
 const HOLD_DEMO = { "2330": { sh: 1000, cost: 820, d: "2025-03-10" }, "0050": { sh: 3000, cost: 150, d: "2024-11-05" }, "2317": { sh: 2000, cost: 160, d: "2025-06-02" }, "2454": { sh: 200, cost: 1150, d: "2025-01-15" }, "2884": { sh: 5000, cost: 26, d: "2024-08-20" },
   AAPL: { sh: 20, cost: 190, d: "2025-02-03" }, NVDA: { sh: 30, cost: 120, d: "2025-04-08" }, VOO: { sh: 10, cost: 480, d: "2025-01-02" } };
 document.addEventListener("click", e => { const b = e.target.closest("[data-hdemo]"); if (!b || holdLgBlock()) return;
-  if (b.dataset.hdemo === "load") { if (Object.keys(W.hold).length) return; for (const [c, h] of Object.entries(HOLD_DEMO)) W.hold[c] = { ...h, demo: true }; toast("已載入範例投資組合，可以切台股／美股、看風險分析", 2500); }
+  if (b.dataset.hdemo === "load") { if (Object.keys(W.hold).length) return; for (const [c, h] of Object.entries(HOLD_DEMO)) W.hold[c] = { ...h, demo: true }; toast("已載入範例投資組合，可以切台股／美股、看風險分析", 2500); if (b.dataset.hdemogo) { store.set("watch:hold", W.hold); holdGo(b.dataset.hdemogo); kick(); return; } }
   else { for (const c of Object.keys(W.hold)) if (W.hold[c].demo) delete W.hold[c]; toast("已清除範例", 1500); }
   store.set("watch:hold", W.hold); renderList(); kick(); });
 $("#hClear").addEventListener("click", () => { if (W.holdLg) { $("#hNote").textContent = "持股來自交易紀錄：請到「資產 → 交易紀錄」新增買賣。"; return; } delete W.hold[W.sel]; store.set("watch:hold", W.hold); $("#hNote").textContent = "已清除"; renderDetailHead(); renderList(); });

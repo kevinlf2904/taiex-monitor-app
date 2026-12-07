@@ -1,4 +1,4 @@
-/* ================= 證交所、櫃買中心 OpenAPI 全部資料集：「工具 → 官方資料」瀏覽、個股「財務 → 官方資料」 =================
+/* ================= 證交所、櫃買中心 OpenAPI 全部資料集：主站在「市場 → 官方公告 → OpenAPI 原始表」瀏覽（獨立看盤頁為「工具 → 官方資料」）、個股「財務 → 官方資料」 =================
    清單由 scripts/probe-live.mjs oapi（讀兩邊的 swagger）整理：[市場, 路徑, 名稱, 分類, 有沒有個股代號欄]。資料經 /api/oapi 轉抓（只連這兩個網域）。
    用到 watch.html 的 W、esc、getJ、store、renderList、select、toast，stockx.js 的 SX、sxH、sxLoad。 */
 const OAPI_CAT = [

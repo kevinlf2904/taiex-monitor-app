@@ -53,7 +53,8 @@ function renderDivView(S, leg = null) {
     ${miss.length ? `<ul class="note lgwarn alissues">${miss.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}
     <h5 class="pfh">每月</h5>${bars}<h5 class="pfh">每次配息</h5>${ev}
     ${iaBar(P.total)}
-    <p class="note">已公告：除權息預告表的金額與除息日。預估：過去 12 個月每一次配息，照「明年同一天、同樣金額」往後推，不估成長或減少；同一檔 45 天內已經公告的就不再估。股數用今天持有的。依除息日排，實際入帳通常晚 3～6 週。只估現金股利；股票股利、所得稅另計。不是投資建議。</p></section>`;
+    <p class="note">已公告：除權息預告表的金額與除息日。預估：過去 12 個月每一次配息，照「明年同一天、同樣金額」往後推，不估成長或減少；同一檔 45 天內已經公告的就不再估。股數用今天持有的。依除息日排，實際入帳通常晚 3～6 週。只估現金股利；股票股利、所得稅另計。不是投資建議。</p>
+    <p class="note">同一份持股、同一個配息資料來源（證交所／櫃買中心配息紀錄）：想看每年、每月大概領多少和距離目標還差多少，到 <button type="button" class="linkbtn" data-gosav="hold">存股規劃 → 我的庫存股息</button>。</p></section>`; // #457 B-12
 }
 (function () {
   if (document.getElementById("dvcss")) return; const st = document.createElement("style"); st.id = "dvcss";
