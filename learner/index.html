@@ -5376,9 +5376,11 @@ const PNAV = { y: 0, yt: 0, wd: 0, ready: false };
 function pnavFlush() { clearTimeout(PNAV.yt); PNAV.yt = 0; const st = history.state; if (st?.tab && st.y !== PNAV.y) try { history.replaceState({ ...st, y: PNAV.y }, "", location.href); } catch {} }
 // 從學堂、存股或設定被帶到看盤時，記住原頁，頂部顯示「‹ 回到原頁」（#457 B-03／B-04）；使用者自己點導覽就清掉
 let NAV_RET = null;
-function markReturn() {
-  if (curView() === "watch" && CUR_ZONE === "watch") return;
-  const z = ZONES[CUR_ZONE], short = CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : z?.label || "";
+function markReturn(fromSettings = false) {
+  // 看盤區裡互相切換通常不需要（內層有自己的返回）；但從「設定」跳到盯盤工具（備份同步、提醒）時要能回原本的子頁（Antigravity #459 審查）
+  if (curView() === "watch" && CUR_ZONE === "watch" && !(fromSettings && CUR_SUB !== "tools")) return;
+  const z = ZONES[CUR_ZONE], it = CUR_ZONE === "watch" ? z?.items.find(x => x.id === CUR_SUB) : null;
+  const short = CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : it ? it.short || it.label : z?.label || "";
   NAV_RET = { route: CUR_ZONE === "school" ? CUR_SUB : `${CUR_ZONE}/${CUR_SUB}`, zone: CUR_ZONE, sub: CUR_SUB, label: short };
 }
 function navRetActive() {
@@ -5630,7 +5632,7 @@ $("#settingsDialog").addEventListener("click", e => {
   else if (t) { applyThemeState(t.dataset.spt); renderSettings(`[data-spt="${CSS.escape(t.dataset.spt)}"]`); }
   else if (f) { applyFontState(f.dataset.spf); renderSettings(`[data-spf="${CSS.escape(f.dataset.spf)}"]`); }
   else if (b) { applyBig(b.dataset.spb === "1"); renderSettings(`[data-spb="${CSS.escape(b.dataset.spb)}"]`); }
-  else if (go) { dlg.close(); markReturn(); openWatchTab(go.dataset.setgo); }
+  else if (go) { dlg.close(); markReturn(true); openWatchTab(go.dataset.setgo); }
   else if (e.target.closest("[data-pinadd]")) { const P = pinsGet(); if (P.length < PIN_MAX && !P.some(x => x.r === CUR_ROUTE)) pinsSet([...P, { r: CUR_ROUTE, t: pinLabel(CUR_ROUTE) }]); renderSettings("[data-pinadd]"); }
   else if (e.target.closest("[data-pindel]")) { const i = +e.target.closest("[data-pindel]").dataset.pindel; pinsSet(pinsGet().filter((_, k) => k !== i)); renderSettings("[data-pinadd]"); }
   else if (e.target.closest('[data-sp="x"]')) dlg.close();
