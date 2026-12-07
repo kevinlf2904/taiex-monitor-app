@@ -87,7 +87,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .w-main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr); gap: 16px; padding: 16px; max-width: 1480px; margin: 0 auto; align-items: start; }
 .w-list { display: flex; flex-direction: column; } /* 清單不另外捲動，跟著整頁捲（不會出現兩層捲動條） */
 :root[data-embed="1"] .w-main { padding: 0; }
-@media (max-width: 640px) { :root[data-embed="1"][data-ia="b"] .w-main { padding-right: 16px; } } /* 手機：右側留 16px，外層「AI 助手」貼邊按鈕不蓋到數值欄（#457 B-14） */
+@media (max-width: 640px) { :root[data-embed="1"][data-ia="b"] .w-main { padding-right: 32px; } } /* 手機：右側留 32px，外層「AI 助手」貼邊按鈕（含 44px 點擊範圍）不蓋到數值欄（#457 B-14） */
 /* 嵌在首頁時，iframe 的高度跟著內容長（postHeight），自己不捲動：iOS 手指在 iframe 上滑時才會帶動外層頁面，不會卡在 iframe 裡回不到最上面 */
 :root[data-embed="1"], :root[data-embed="1"] body { overflow: hidden; overscroll-behavior: none; }
 :root[data-embed="1"] .w-list { position: static; max-height: none; }

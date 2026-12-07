@@ -15,8 +15,10 @@ test("B-14：390 手機的 AI 助手鈕貼邊縮小，不蓋到自選與大盤�
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("fab-dock")), true);
     const fx = await p.evaluate(() => $("#watchFrame").getBoundingClientRect().left);
     const right = await f.evaluate(() => Math.max(0, ...[...document.querySelectorAll("#wl li, #lx li")].slice(0, 30).flatMap(li => [...li.querySelectorAll("b, .num, span")].map(e => e.getBoundingClientRect().right))));
-    const fab = await p.evaluate(() => $("#chatFab").getBoundingClientRect().left);
-    assert.ok(right + fx <= fab, `${route} 數值右緣 ${right + fx} 不可伸到 AI 助手鈕（${fab}）底下`);
+    // 點擊範圍：外觀 24px 窄條＋::before 往左撐，合計 ≥ 44px，而且不蓋到數值（Antigravity #461 審查 P2）
+    const fab = await p.evaluate(() => { const r = $("#chatFab").getBoundingClientRect(), a = getComputedStyle($("#chatFab"), "::before"); return { left: r.left + parseFloat(a.left), width: r.width - parseFloat(a.left) }; });
+    assert.ok(fab.width >= 44, `AI 助手鈕點擊寬度 ${fab.width} 要 ≥ 44`);
+    assert.ok(right + fx <= fab.left, `${route} 數值右緣 ${right + fx} 不可伸到 AI 助手鈕點擊範圍（${fab.left}）底下`);
     assert.ok(await noHOverflow(p), `${route} 不可橫向溢位`);
     await ctx.close(); assert.deepEqual(errs, []);
   }
@@ -123,6 +125,8 @@ test("B-13：訊號回測、申報後回測、策略實驗室都有副標說清�
   await p.waitForFunction(() => CUR_ZONE === "lab" || CUR_SUB === "lab", null, { timeout: 10000 });
   await p.waitForSelector(".bt-scope", { timeout: 10000 });
   assert.match(await p.textContent(".bt-scope"), /單一股票照策略的買賣訊號進出/);
+  await p.click('.bt-scope [data-btgo="research/screen/sig"]');
+  await p.waitForFunction(() => CUR_ZONE === "research" && CUR_SUB === "screen", null, { timeout: 10000 });
   await ctx.close(); assert.deepEqual(errs, []);
 });
 

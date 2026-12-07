@@ -108,6 +108,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   /* 看盤 iframe（清單、個股）顯示時：AI 助手縮成貼右緣 24px 的窄條，不蓋住清單數值欄；iframe 右側已留出這段空間（#457 B-14） */
   html.fab-dock .chat-fab { right: 0; box-sizing: border-box; width: 24px; height: 52px; border-radius: 12px 0 0 12px; }
   html.fab-dock .chat-fab svg { width: 18px; height: 18px; }
+  html.fab-dock .chat-fab::before { content: ""; position: absolute; top: -4px; bottom: -4px; right: 0; left: -16px; } /* 外觀 24px 窄條，點擊範圍往左撐到 44px（看盤清單右側留了 32px，不會壓到數值），Antigravity #461 審查 P2 */
 }
 /* 五區一致的二級導覽列（平板與桌面黏在頂部列下方，手機黏於視窗頂端） */
 .subnav {
@@ -676,7 +677,6 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 .set-row .set-lbl { font-size: 13.5px; color: var(--ink); }
 .set-row .seg button { min-height: 36px; }
 @media (pointer: coarse) { .set-row .seg button, .set-head .btn { height: auto; min-height: 44px; min-width: 44px; } }
-/* 返回鈕：外觀維持 32px 高，用透明的 ::before 把觸控範圍撐到 44px，不撐高頂列（出現／消失時頁面不跳動，#455、#457 B-15） */
 @media (pointer: coarse) { #navBackFab { min-width: 44px; min-height: 44px; margin-block: -6px; } } /* #455：按鈕本身 44px 好點，上下負邊距抵掉多出的高度，頂列不跟著變高 */
 .set-styles { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .set-styles button.sp { display: flex; align-items: center; gap: 12px; padding: 10px 4px; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; min-height: 44px; }
@@ -2938,7 +2938,7 @@ function labDraw() {
 const fmtMoney = v => `${v < 0 ? "−" : ""}${Math.round(Math.abs(v)).toLocaleString()} 元`;
 function renderBT(sigs) {
   const opts = Object.entries(STRATS).map(([k, v]) => `<option value="${k}" ${k === lab.strat ? "selected" : ""}>${v.name}</option>`).join("");
-  let html = `<div class="row" style="justify-content:space-between"><div><div class="eyebrow">BACKTEST</div><h3 style="margin:0">策略回測</h3><p class="note bt-scope" style="margin:2px 0 0">單一股票照策略的買賣訊號進出，算扣費後的報酬（全市場訊號統計在「研究 → 選股 → 訊號回測」）</p></div><select id="stratSel" aria-label="策略">${opts}</select></div>`;
+  let html = `<div class="row" style="justify-content:space-between"><div><div class="eyebrow">BACKTEST</div><h3 style="margin:0">策略回測</h3><p class="note bt-scope" style="margin:2px 0 0">單一股票照策略的買賣訊號進出，算扣費後的報酬（全市場訊號統計在 <button type="button" class="linkbtn" data-btgo="research/screen/sig">研究 → 選股 → 訊號回測</button>）</p></div><select id="stratSel" aria-label="策略">${opts}</select></div>`;
   const S = STRATS[lab.strat];
   // 回測設定：資金、交易單位、要不要照買進／賣出訊號做
   html += `<div class="bt-set">
@@ -3016,6 +3016,7 @@ $("#btPanel").addEventListener("click", async e => {
   lab.skip = b.dataset.btAll === "1" ? new Set() : new Set(sigs.filter(x => !x.note).map(btKey)); lab.listOpen = true; labDraw();
 });
 $("#btPanel").addEventListener("toggle", e => { if (e.target.id === "btRepD") { if (lab.repOpen !== e.target.open) { lab.repOpen = e.target.open; store.set("btRep", lab.repOpen); if (lab.repOpen) labDraw(); } } else if (e.target.classList?.contains("bt-list")) lab.listOpen = e.target.open; }, true);
+document.addEventListener("click", e => { const b = e.target.closest("[data-btgo]"); if (b && resolveRoute(b.dataset.btgo)) goTab(b.dataset.btgo); }); // 策略回測副標連到訊號回測（#457 B-13、Antigravity #461 審查 P3）
 $("#labNew").addEventListener("click", () => { lab.seed = Math.floor(Math.random() * 1e6); store.set("labSeed", lab.seed); labData(); labDraw(); });
 $("#labLen").addEventListener("change", () => { labData(); labDraw(); });
 ["maA", "maB", "maC", "boll", "sr", "zz", "smcz", "fibz", "maAn", "maBn", "maCn"].forEach(id => $("#" + id).addEventListener("change", labDraw));
