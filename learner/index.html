@@ -169,13 +169,19 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .practice-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .practice-paper {
   flex: none; display: inline-flex; align-items: center; gap: 4px;
-  border: 1px solid color-mix(in srgb, var(--gold, var(--accent)) 45%, var(--line));
-  background: color-mix(in srgb, var(--gold, var(--accent)) 12%, var(--surface-2));
-  color: var(--ink); font: 500 13.5px var(--font-body);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a; font: 500 13.5px var(--font-body);
   padding: 6px 12px; min-height: 36px; border-radius: 6px; cursor: pointer; white-space: nowrap;
 }
-.practice-paper:hover { border-color: var(--accent); background: var(--surface-3); }
-.practice-paper:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.practice-paper:hover { border-color: #f59e0b; background: rgba(245, 158, 11, 0.22); }
+.practice-paper:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+:root[data-theme="light"] .practice-paper { color: #78350f; background: #fffbeb; border-color: #d97706; }
+:root[data-theme="light"] .practice-paper:hover { background: #fef3c7; border-color: #b45309; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .practice-paper { color: #78350f; background: #fffbeb; border-color: #d97706; }
+  :root:not([data-theme="dark"]) .practice-paper:hover { background: #fef3c7; border-color: #b45309; }
+}
 @media (pointer: coarse), (max-width: 760px) {
   .practice-nav button, .practice-paper { min-height: 44px; padding: 8px 14px; }
 }
