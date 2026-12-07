@@ -215,8 +215,9 @@ function exCompany(c, us, J) {
 }
 // earn.js 的分頁接進來
 const EX_TW_VIEWS = { cal: exCal, streak: exStreak, turn: exTurn, my: exMy, cmp: exCmp, learn: exLearn };
-$("#lx").addEventListener("click", e => { if (W.lt !== "earn") return; const b = e.target.closest("[data-exk]"); if (!b) return; const [k, v] = b.dataset.exk.split(/:(.*)/), E = ER();
-  if (k === "kl") return exKline(v); E[k] = v; store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); });
+const exClick = e => { if (W.lt !== "earn") return; const b = e.target.closest("[data-exk]"); if (!b) return; const [k, v] = b.dataset.exk.split(/:(.*)/), E = ER();
+  if (k === "kl") return exKline(v); E[k] = v; store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); };
+$("#lx").addEventListener("click", exClick); $("#lTools").addEventListener("click", exClick); // IA-B 篩選列（#457 B-08）
 $("#lx").addEventListener("submit", e => { const f = e.target.closest?.("[data-excmp]"); if (!f || W.lt !== "earn") return; e.preventDefault(); const E = ER(); E.cmp = String(f.c.value || "").toUpperCase().split(/[\s,，、]+/).filter(isTW).slice(0, 4); store.set("watch:erx", { xs: E.xs, xt: E.xt, cmp: E.cmp }); renderList(); });
 { const css = document.createElement("style"); css.textContent = `.extip { display: inline-block; margin-left: 6px; position: relative; font-weight: 400; } .extip > summary { list-style: none; cursor: pointer; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-size: 12px; } .extip > summary::-webkit-details-marker { display: none; }
 .extip[open] > p { position: absolute; z-index: 5; left: 0; top: 22px; width: min(300px, 80vw); margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.55; box-shadow: 0 6px 20px rgba(0,0,0,.3); }

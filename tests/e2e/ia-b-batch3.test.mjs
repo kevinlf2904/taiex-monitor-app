@@ -108,3 +108,36 @@ test("B-11：釘選常用最多 5 個、1 次點擊到達、可移除；沒釘�
     await ctx.close(); assert.deepEqual(errs, []);
   }
 });
+
+// 頁面上方的分段控制列（按鈕群組）有幾排：同一個篩選列（.ia-filt）算一排；只算第一塊內容之前的控制列
+const segRows = f => f.evaluate(() => {
+  const vis = el => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+  const groups = [...document.querySelectorAll("#lTools .seg, #lTools .ia-filt, #lx .seg, #lx .ia-filt, #lx .tw-grp, #lx .erchips")]
+    .filter(el => vis(el) && !el.parentElement.closest(".ia-filt") && el.querySelectorAll("button").length >= 2);
+  const firstContent = [...document.querySelectorAll("#lx .csec, #lx .mk, #lx .iislands, #lx .ithemes, #lx .slist")].find(vis);
+  const stop = firstContent ? firstContent.getBoundingClientRect().top + 1 : Infinity;
+  const tops = groups.map(el => Math.round(el.getBoundingClientRect().top)).filter(t => t < stop);
+  return [...new Set(tops)].length;
+});
+
+test("B-08：研究區每頁可見分段列 ≤ 2 排（390），功能數不變", async () => {
+  for (const [route, n] of [["research/earnings/pm", 2], ["research/earnings/rev", 2], ["research/supply", 2], ["research/congress", 2]]) {
+    const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width: 390, touch: true });
+    const f = await watchFrame(p);
+    await f.waitForFunction(() => ["earn", "ind", "cong"].includes(W.lt), null, { timeout: 10000 });
+    await p.waitForTimeout(800);
+    const rows = await segRows(f);
+    assert.ok(rows <= n, `${route} 分段列 ${rows} 排，應 ≤ ${n}`);
+    assert.ok(await noHOverflow(p), `${route} 不可橫向溢位`);
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+  // 大戶國會：期間改下拉，選項與記憶不變
+  const { ctx, p, errs } = await open(B, S.url, "index.html#research/congress", { width: 390, touch: true });
+  const f = await watchFrame(p);
+  await f.waitForSelector('[data-cxwsel="cong"]', { timeout: 10000 });
+  assert.equal(await f.locator('[data-cxwsel="cong"] option').count(), 8);
+  assert.equal(await f.locator("#lx [data-cxw]").count(), 0, "期間不再是一排分段按鈕");
+  await f.selectOption('[data-cxwsel="cong"]', "90");
+  await f.waitForFunction(() => W.cw === 90 && store.get("watch:cw") === 90, null, { timeout: 5000 });
+  await ctx.close(); assert.deepEqual(errs, []);
+});

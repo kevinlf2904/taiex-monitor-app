@@ -192,7 +192,7 @@ document.addEventListener("click", e => {
 { const css = document.createElement("style"); css.textContent = `.cxbar { display: grid; gap: 6px; margin: 8px 0; } .cxbar > .btn { justify-self: start; } .cxwin h4 { margin: 8px 0 4px; } .cxwin td b { display: block; font-weight: 500; } .cxwin td small { display: block; font-size: 11px; white-space: nowrap; }
 .cx-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; min-width: 0; } .cx-lab { flex: none; width: 2.6em; font-size: 12.5px; color: var(--muted); }
 .cx-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; } .cx-body > .seg { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; } .cx-body > .seg::-webkit-scrollbar { display: none; }
-.cx-body > .seg button { flex: none; } .cx-q { flex: 1 1 160px; min-width: 0; } .cx-body .cxrng { margin: 0; } .cx-how { margin: 6px 0 0; }
+.cx-body > .seg button { flex: none; } .cx-q { flex: 1 1 160px; min-width: 0; } .cx-per { font: inherit; font-size: 13.5px; min-height: 40px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--ink); } .cx-body .cxrng { margin: 0; } .cx-how { margin: 6px 0 0; }
 .cxheat td, .cxheat th { text-align: center; white-space: nowrap; } .cxheat td:first-child, .cxheat th:first-child { text-align: left; } .cxheat td:last-child { text-align: left; }`; document.head.appendChild(css); }
 
 // ---------- 自訂區間（國會、內部人、台灣政治人物）與 13F 季度區間 ----------
@@ -222,7 +222,10 @@ const cxPer = k => { const w = cxW(k); return w === -1 ? cxRng(k) : w > 0 ? { fr
 const cxWTxt = k => { const w = cxW(k); return w === -1 ? cxRngTxt(cxRng(k)) : w ? CX_PER.find(p => +p[0] === w)[1] : "全部期間"; };
 const cxRow = (lab, body) => (body ? `<div class="cx-row"><span class="cx-lab">${lab}</span><div class="cx-body">${body}</div></div>` : "");
 // 期間列：k 是 cong／ins／tw／cons／fol；13F 傳 per（季度選單）。國會、內部人期間比主檔早時，後面接「更早的資料」（cxMoreHtml）
-const cxPerRow = (k, per) => cxRow("期間", per ?? `${rkSeg("data-cxw", `${k}:${cxW(k)}`, CX_PER.map(([v, t]) => [`${k}:${v}`, t]))}${cxW(k) === -1 ? cxRngHtml(k, true, "從") : ""}${cxMoreHtml(k)}`);
+// IA-B（#457 B-08）：期間改成下拉選單，不再多佔一排分段按鈕（選項、記憶鍵都不變）
+const cxPerSel = k => `<select class="cx-per" data-cxwsel="${k}" aria-label="期間">${CX_PER.map(([v, t]) => `<option value="${v}"${+v === cxW(k) ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+const cxPerRow = (k, per) => cxRow("期間", per ?? `${typeof IA_B !== "undefined" && IA_B ? cxPerSel(k) : rkSeg("data-cxw", `${k}:${cxW(k)}`, CX_PER.map(([v, t]) => [`${k}:${v}`, t]))}${cxW(k) === -1 ? cxRngHtml(k, true, "從") : ""}${cxMoreHtml(k)}`);
+document.addEventListener("change", e => { const t = e.target.closest?.("[data-cxwsel]"); if (!t) return; const k = t.dataset.cxwsel; if (!CX_WKEY[k]) return; W[CX_WKEY[k]] = +t.value; store.set("watch:" + CX_WKEY[k], +t.value); W.twoP = null; renderList(); });
 // 搜尋框：key 是存關鍵字的 W 欄位
 const cxQ = (key, ph) => `<input class="cx-q" type="search" data-cxq="${key}" value="${esc(W[key] || "")}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
 const cxTabs = (key, cur, opts) => cxRow("看", rkSeg("data-rkset", `${key}:${cur}`, opts.map(([v, t]) => [`${key}:${v}`, t])));

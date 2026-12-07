@@ -111,16 +111,16 @@ function renderEarnUs(E) {
       <p class="note">EPS 優於預期（驚喜）的比例常被拿來看整體財報季的好壞；個股財報公布後，股價反應多半看「和預估比」與財測，而不是數字本身。</p></section>
     ${V === "guide" ? `<p class="note gnote">財測（公司對下一季、全年的展望）常比當季數字更影響股價。這裡依公布後的英文新聞標題判斷上修／下修／維持，只是粗略分類，每家下面列出判斷依據的新聞標題。${past.some(r => r[12] !== undefined) ? "" : "排程下一次執行後才會有資料。"}</p>` : ""}${V === "week" ? exWeek(E, U) : V === "rev" ? exUsRev(E, U, past) : V === "learn" ? exLearn() : `<section class="mk"><h3>${ER_VIEWS.us.find(x => x[0] === V)?.[1] || ""}<span class="note">${L.length} 家・點公司看營收、EPS 走勢</span></h3>${L.length ? `<ol class="erlist">${L.slice(0, 80).map(row).join("")}</ol>` : `<p class="note">沒有符合的公司</p>`}</section>`}${erLookup(true)}`;
 }
-function renderEarn() {
+// IA-B（#457 B-08）：財報控制列只留「一列篩選＋一列檢視」。篩選列＝台股／美股、只看自選，再把內容裡的市場別、排除小型公司等勾選搬上來；
+// 檢視列＝原本「分組＋子頁」兩排攤成一排（分組名稱當小標籤），手機太長時用既有的「▾ 全部」網格。功能數不變。
+function renderEarn() { const r = renderEarnBody(); if (erIsIa()) { const f = $("#erFilt"); if (f) document.querySelectorAll("#lx .erbar").forEach(bar => { bar.classList.add("er-filt-x"); f.appendChild(bar); }); } return r; }
+function renderEarnBody() {
   const E = ER(), us = E.reg === "us", ia = erIsIa(), curV = us ? E.usv : E.view;
   let subBar = "";
   if (ia) {
     const grps = ER_IA_GROUPS[E.reg] || ER_IA_GROUPS.tw, curG = erGrpOf(E.reg, curV), names = erLabelMap(E.reg);
-    $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="台股或美股" id="erRegSeg">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button type="button" data-erreg="${k}" aria-pressed="${E.reg === k}">${t}</button>`).join("")}</div>
-      <div class="seg" role="group" aria-label="財報分組" id="erGrpSeg">${grps.map(([gk, gt]) => `<button type="button" data-ergrp="${gk}" aria-pressed="${curG[0] === gk}">${gt}</button>`).join("")}</div>${mineBtn()}`;
-    if (curG[2].length > 1) {
-      subBar = `<div class="seg scrseg scrsub er-sub" role="group" aria-label="${curG[1]}" id="erSubSeg">${curG[2].map(k => `<button type="button" data-erv="${k}" aria-pressed="${curV === k}">${names[k] || k}</button>`).join("")}</div>`;
-    }
+    $("#lTools").innerHTML = `<div class="ia-filt" role="group" aria-label="篩選" id="erFilt"><div class="seg" role="group" aria-label="台股或美股" id="erRegSeg">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button type="button" data-erreg="${k}" aria-pressed="${E.reg === k}">${t}</button>`).join("")}</div>${mineBtn()}</div>
+      <div class="seg" role="group" aria-label="財報檢視" id="erViewSeg">${grps.map(([gk, gt, L]) => `<span class="tgrp" data-ergrp-lab="${gk}"${curG[0] === gk ? ' data-on=""' : ""}>${gt}</span>` + L.map(k => `<button type="button" data-erv="${k}" aria-pressed="${curV === k}">${names[k] || k}</button>`).join("")).join("")}</div>`;
   } else {
     $("#lTools").innerHTML = `<div class="seg" role="group" aria-label="台股或美股">${[["tw", "台股"], ["us", "美股"]].map(([k, t]) => `<button type="button" data-erreg="${k}" aria-pressed="${E.reg === k}">${t}</button>`).join("")}</div>
       <div class="seg" role="group" aria-label="財報">${ER_VIEWS[E.reg].map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button type="button" data-erv="${k}" aria-pressed="${curV === k}">${t}</button>`)).join("")}</div>${mineBtn()}`;
@@ -170,9 +170,11 @@ $("#lx").addEventListener("click", e => { if (W.lt !== "earn") return; const E =
   const s = e.target.closest("[data-erindset]"); if (s) { E.ind = s.dataset.erindset; if (E.ind && !["rev", "eps", "pm"].includes(E.view)) E.view = "rev"; erSave(); renderList(); return goY(0); }
   const b = e.target.closest("[data-errk],[data-ermk],[data-ergo]"); if (!b) return; const d = b.dataset;
   if (d.errk) { const [g, k] = d.errk.split(":"); E.rk[g] = k; } if (d.ergo) E.view = d.ergo; if (d.ermk) E.mk = d.ermk; erSave(); renderList(); });
-$("#lx").addEventListener("change", e => { if (W.lt !== "earn") return; if (e.target.matches("[data-erind]")) ER().ind = e.target.value; else if (e.target.matches("[data-ermin]")) ER().min = e.target.checked; else if (e.target.matches("[data-erbig]")) ER().big = e.target.checked; else return; erSave(); renderList(); });
+const erChange = e => { if (W.lt !== "earn") return; if (e.target.matches("[data-erind]")) ER().ind = e.target.value; else if (e.target.matches("[data-ermin]")) ER().min = e.target.checked; else if (e.target.matches("[data-erbig]")) ER().big = e.target.checked; else return; erSave(); renderList(); };
+$("#lx").addEventListener("change", erChange); $("#lTools").addEventListener("change", erChange);
 $("#lx").addEventListener("submit", e => { const f = e.target.closest?.("[data-erlook]"); if (!f || W.lt !== "earn") return; e.preventDefault(); const E = ER(), c = String(f.c.value || "").trim().toUpperCase(); if (!c) return; (E.look ||= {})[f.dataset.erlook] = c; delete E.tr[c]; renderList(); });
-$("#lTools").addEventListener("click", e => { if (W.lt !== "earn") return; const E = ER(), b = e.target.closest("[data-erv],[data-erreg],[data-ergrp]"); if (!b) return;
+$("#lTools").addEventListener("click", e => { if (W.lt !== "earn") return; const E = ER(), b = e.target.closest("[data-erv],[data-erreg],[data-ergrp],[data-ermk],[data-errk]"); if (!b) return;
+  if (b.dataset.ermk || b.dataset.errk) { const d = b.dataset; if (d.errk) { const [g, k] = d.errk.split(":"); E.rk[g] = k; } if (d.ermk) E.mk = d.ermk; erSave(); return renderList(); } // IA-B：市場別、排行方式搬到篩選列
   if (b.dataset.erreg) E.reg = b.dataset.erreg;
   else if (b.dataset.ergrp) { const grps = ER_IA_GROUPS[E.reg] || ER_IA_GROUPS.tw, g = grps.find(x => x[0] === b.dataset.ergrp); if (g) { const mem = (E.gm ||= {})[E.reg + ":" + g[0]], v = g[2].includes(mem) ? mem : g[2][0]; if (E.reg === "us") E.usv = v; else E.view = v; } }
   else if (E.reg === "us") E.usv = b.dataset.erv; else E.view = b.dataset.erv;

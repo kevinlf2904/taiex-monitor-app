@@ -96,6 +96,17 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 :root[data-ia="b"] .mkreg .mkseg button[aria-pressed="true"]::after, :root[data-ia="b"] .scrseg button[aria-pressed="true"]::after, :root[data-ia="b"] #lTools > .seg button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 6px 0; width: auto; height: 0; margin: 0; background: none; border-block-end: 2px solid var(--accent); }
 :root[data-ia="b"] .mkreg .mkseg button:focus-visible, :root[data-ia="b"] .scrseg button:focus-visible, :root[data-ia="b"] #lTools > .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .mkreg .mkseg button, :root[data-ia="b"] .scrseg button, :root[data-ia="b"] #lTools > .seg button { min-height: 44px; padding: 8px 12px; } :root[data-ia="b"] .csec .btn, :root[data-ia="b"] .watch-xref .linkbtn, :root[data-ia="b"] .lgbar .btn { min-height: 44px; } }
+/* IA-B 一列篩選（#457 B-08）：市場別、只看自選、勾選條件併成一排，太長就橫滑 */
+:root[data-ia="b"] .ia-filt { display: flex; align-items: center; gap: 6px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0 12px; }
+:root[data-ia="b"] .ia-filt::-webkit-scrollbar { display: none; }
+:root[data-ia="b"] .ia-filt > * { flex: none; }
+:root[data-ia="b"] .ia-filt .seg { margin: 0; padding: 0; }
+:root[data-ia="b"] .ia-filt .seg button, :root[data-ia="b"] .ia-filt .mkseg button { position: relative; font-weight: 500; }
+:root[data-ia="b"] .ia-filt .seg button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 6px 0; height: 0; border-block-end: 2px solid var(--accent); }
+:root[data-ia="b"] .ia-filt .erbar { display: flex; flex-wrap: nowrap; padding: 0; gap: 8px 12px; }
+:root[data-ia="b"] .ia-filt .erchk { white-space: nowrap; }
+:root[data-ia="b"] #lTools > .seg .tgrp[data-on] { color: var(--ink); }
+@media (max-width: 600px), (pointer: coarse) { :root[data-ia="b"] .ia-filt .seg button, :root[data-ia="b"] .ia-filt .mkseg button { min-height: 44px; padding: 8px 12px; } :root[data-ia="b"] .ia-filt .erchk { min-height: 44px; } }
 .watch-xref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px 14px; border-top: 1px solid var(--line); margin-top: 12px; font-size: 13px; }
 .rk-flow-link { font-size: 12.5px; white-space: nowrap; }
 :root[data-ia="b"] .scrsub { margin-top: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
@@ -4761,8 +4772,8 @@ function renderInd0() {
       <div class="igal">${G.map(t => { const F = indFig(t); return `<button type="button" class="igcard" data-iopen="${t.id}" style="--ic:${indCol(t)}">${F ? figSvg(F.fig, { id: "g-" + t.id, mini: true }) : flowSvg(t, { cols: 2, w: 200, mini: true })}<b>${esc(t.name)}<small>${MK_TAG[t.mk]}</small></b></button>`; }).join("")}</div>`;
   } else {
     const fv = S.view === "fav";
-    if (!fv) h += `<div class="seg scrseg" role="group" aria-label="市場">${Object.entries(MK_NAME).map(([k, t]) => `<button type="button" data-imk="${k}" aria-pressed="${S.mk === k}">${t}</button>`).join("")}</div>
-      <div class="seg scrseg" role="group" aria-label="類型"><button type="button" data-isub="chain" aria-pressed="${S.sub === "chain"}">產業鏈</button><button type="button" data-isub="etf" aria-pressed="${S.sub === "etf"}">ETF</button></div>`;
+    if (!fv) h += `${IA_B ? '<div class="ia-filt" role="group" aria-label="篩選">' : ""}<div class="seg scrseg" role="group" aria-label="市場">${Object.entries(MK_NAME).map(([k, t]) => `<button type="button" data-imk="${k}" aria-pressed="${S.mk === k}">${t}</button>`).join("")}</div>
+      <div class="seg scrseg" role="group" aria-label="類型"><button type="button" data-isub="chain" aria-pressed="${S.sub === "chain"}">產業鏈</button><button type="button" data-isub="etf" aria-pressed="${S.sub === "etf"}">ETF</button></div>${IA_B ? "</div>" : ""}`;
     if (!fv && S.sub === "etf") { const E = IND.etfs[S.mk] || [];
       h += E.length ? `<ul class="slist" style="margin:8px 12px">${E.map(([c, nm, d], i) => { const q = W.quotes.get(c); return `<li><button type="button" data-sel="${c}"><span class="rk">${i + 1}</span><span class="nm">${esc(nm)}<small>${c}・${esc(d)}</small></span><b class="${cls(q?.chg)}">${fmtPx(q?.price, c)}<small>${q?.chgPct != null ? (q.chgPct > 0 ? "+" : "") + q.chgPct.toFixed(2) + "%" : ""}</small></b></button></li>`; }).join("")}</ul>` : `<p class="note gnote">${MK_NAME[S.mk]}股的 ETF 暫時沒有即時報價來源。</p>`;
       loadIndQuotes(E.map(x => x[0]));

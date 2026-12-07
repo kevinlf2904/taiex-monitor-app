@@ -118,34 +118,39 @@ test("選股：IA-B 5 大分組收斂減橫滑、子頁記憶、深連結與絕�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("財報：IA-B 台股 4 組／美股 3 組兩層切換、獨立記憶 nav:v1:earn（不覆寫 watch:er）與深連結", async () => {
+test("財報：IA-B 一列篩選＋一列檢視（台股 4 組／美股 3 組攤成一排）、獨立記憶 nav:v1:earn（不覆寫 watch:er）與深連結", async () => {
   const { ctx, p, errs } = await openResearchIa("index.html#research/earnings", {
     width: 1280,
     seed: { "watch:er": { reg: "tw", view: "pm", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ind: "" } },
   });
   const f = await watchFrame(p);
-  await f.waitForFunction(() => W.lt === "earn" && document.querySelectorAll("#erGrpSeg button").length === 4, null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "earn" && document.querySelectorAll("#erViewSeg .tgrp").length === 4, null, { timeout: 10000 });
 
-  // 尊重既有 watch:er 偏好（pm → 業績排行）
-  assert.deepEqual(await f.$$eval("#erGrpSeg button", L => L.map(b => b.textContent.trim())), ["總覽行事曆", "業績排行", "持股與比較", "進階研究"]);
-  assert.equal(await f.getAttribute('#erGrpSeg [data-ergrp="rank"]', "aria-pressed"), "true");
-  assert.deepEqual(await f.$$eval("#erSubSeg button", L => L.map(b => b.textContent.trim())), ["月營收", "連續成長", "EPS", "獲利能力", "三率轉折", "產業比較"]);
-  assert.equal(await f.getAttribute('#erSubSeg [data-erv="pm"]', "aria-pressed"), "true");
+  // 尊重既有 watch:er 偏好（pm → 業績排行）；分組名稱當小標籤，子頁全部在同一排（#457 B-08）
+  assert.deepEqual(await f.$$eval("#erViewSeg .tgrp", L => L.map(b => b.textContent.trim())), ["總覽行事曆", "業績排行", "持股與比較", "進階研究"]);
+  assert.equal(await f.getAttribute('#erViewSeg [data-ergrp-lab="rank"]', "data-on"), "");
+  assert.deepEqual(await f.$$eval("#erViewSeg button[data-erv]", L => L.map(b => b.textContent.trim())), ["總覽", "行事曆", "月營收", "連續成長", "EPS", "獲利能力", "三率轉折", "產業比較", "我的持股", "同業比較", "估值地圖", "事件回測", "小學堂"]);
+  assert.equal(await f.getAttribute('#erViewSeg [data-erv="pm"]', "aria-pressed"), "true");
+  assert.equal(await f.locator("#erSubSeg").count(), 0, "不再有第二排子頁");
+  // 篩選列：台股／美股、只看自選，加上內容裡的市場別與排除小型公司
+  await f.waitForSelector("#erFilt [data-ermk]", { timeout: 10000 });
+  assert.equal(await f.locator("#lx .erbar").count(), 0, "勾選條件搬到篩選列，內容裡不再重複");
+  await f.click('#erFilt [data-ermk="上市"]');
+  await f.waitForFunction(() => ER().mk === "上市", null, { timeout: 5000 });
+  await f.click('#erFilt [data-ermk="全部"]');
 
-  // 切到總覽行事曆 → 點「看前 50 名 ›」自動切回業績排行 → 月營收
-  await f.click('#erGrpSeg [data-ergrp="ovw"]');
+  // 切到總覽 → 點「看前 50 名 ›」自動切回業績排行 → 月營收
+  await f.click('#erViewSeg [data-erv="sum"]');
   await f.waitForSelector('.earn [data-ergo="rev"]', { timeout: 10000 });
-  assert.deepEqual(await f.$$eval("#erSubSeg button", L => L.map(b => b.textContent.trim())), ["總覽", "行事曆"]);
   await f.click('.earn [data-ergo="rev"]');
-  await f.waitForFunction(() => ER().view === "rev" && document.querySelector('#erGrpSeg [data-ergrp="rank"]')?.getAttribute("aria-pressed") === "true", null, { timeout: 10000 });
+  await f.waitForFunction(() => ER().view === "rev" && document.querySelector('#erViewSeg [data-ergrp-lab="rank"]')?.hasAttribute("data-on"), null, { timeout: 10000 });
 
-  // 切到美股：3 大分組，點「小學堂」無冗餘子列
+  // 切到美股：3 組
   await f.click('#erRegSeg [data-erreg="us"]');
-  await f.waitForFunction(() => ER().reg === "us" && document.querySelectorAll("#erGrpSeg button").length === 3, null, { timeout: 10000 });
-  assert.deepEqual(await f.$$eval("#erGrpSeg button", L => L.map(b => b.textContent.trim())), ["財報行事曆", "驚喜與財測", "小學堂"]);
-  await f.click('#erGrpSeg [data-ergrp="study"]');
+  await f.waitForFunction(() => ER().reg === "us" && document.querySelectorAll("#erViewSeg .tgrp").length === 3, null, { timeout: 10000 });
+  assert.deepEqual(await f.$$eval("#erViewSeg .tgrp", L => L.map(b => b.textContent.trim())), ["財報行事曆", "驚喜與財測", "小學堂"]);
+  await f.click('#erViewSeg [data-erv="learn"]');
   await f.waitForFunction(() => ER().usv === "learn");
-  assert.equal(await f.locator("#erSubSeg").count(), 0, "美股小學堂單項不需第二列");
 
   // 驗證新鍵 nav:v1:earn 獨立寫入，且舊鍵 watch:er 維持原本的 tw / pm
   assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:earn")).reg), "us");
@@ -220,11 +225,11 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     }
 
     await p.click('#zoneNav [data-zsub="earnings"]');
-    await f.waitForFunction(() => W.lt === "earn" && document.querySelectorAll("#erGrpSeg button").length === 4, null, { timeout: 10000 });
+    await f.waitForFunction(() => W.lt === "earn" && document.querySelectorAll("#erViewSeg .tgrp").length === 4, null, { timeout: 10000 });
     assert.ok(await noHOverflow(p), `research/earnings 外層 ${width}px 不可溢位`);
     if (touch) {
-      const minH = await f.evaluate(() => Math.min(...[...document.querySelectorAll("#erGrpSeg button:not(.segall)")].map(b => Math.round(b.getBoundingClientRect().height))));
-      assert.ok(minH >= 44, `research/earnings 手機 ${width}px #erGrpSeg 觸控高須 >=44px（目前 ${minH}px）`);
+      const minH = await f.evaluate(() => Math.min(...[...document.querySelectorAll("#erViewSeg button:not(.segall), #erRegSeg button")].map(b => Math.round(b.getBoundingClientRect().height))));
+      assert.ok(minH >= 44, `research/earnings 手機 ${width}px #erViewSeg／#erRegSeg 觸控高須 >=44px（目前 ${minH}px）`);
     }
 
     await p.click('#zoneNav [data-zsub="supply"]');
@@ -262,7 +267,7 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     assert.equal(await p.locator("#lx .scrseg [data-sg]").count(), 12, "獨立 watch.html 保留完整 12 項選股分類");
     await p.evaluate(() => setLt("earn"));
     await p.waitForSelector("#lTools [data-erv]");
-    assert.equal(await p.locator("#erGrpSeg").count(), 0, "獨立 watch.html 不顯示 IA-B 財報分組列");
+    assert.equal(await p.locator("#erViewSeg").count(), 0, "獨立 watch.html 不顯示 IA-B 財報分組列");
     assert.equal(await p.locator("#lTools [data-erv]").count(), 13, "獨立 watch.html 保留完整 13 項台股財報子頁");
     await p.evaluate(() => setLt("cong"));
     await p.waitForSelector("#congSeg button");
