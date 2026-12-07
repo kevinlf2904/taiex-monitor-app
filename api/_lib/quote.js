@@ -103,9 +103,12 @@ async function fromMis(codes) {
   // 暫時性錯誤（429、5xx、逾時、空回應）最多再試 1 次、整體 3.5 秒內（每個請求的逾時也算在 3.5 秒裡）；403 不重試，直接改用備援
   const deadline = Date.now() + 3500;
   const rows = (await withRetry(async () => { const r = await misFetch(chs, { timeoutMs: 3000, deadline }); if (!r.length) throw retryErr("empty", "MIS 沒有資料"); return r; }, { attempts: 2, deadline }))
-    .map(parseMis).filter(q => q.code && (q.price != null || q.prev != null));
+    .map(parseMis).filter(q => q.code && (q.price != null || q.prev != null) && !misOffDay(q.date));
   return codes.map(c => rows.find(q => q.code === c)).filter(Boolean);
 }
+// 週末／證交所公布的休市日，MIS 會回「當天日期」的測試報價（數字一直變），不能當成收盤價：丟掉，讓 handler 改用備援的最近交易日收盤（#454）
+// 休市日表還沒載入（unknown）時只看週末
+export const misOffDay = iso => { if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return false; const wd = new Date(`${iso}T00:00:00Z`).getUTCDay(); return wd === 0 || wd === 6 || holState(iso) === "closed"; };
 // Yahoo Finance 備援：加權 ^TWII、櫃買 ^TWOII，個股先試上市 .TW 再試上櫃 .TWO（Yahoo 的台股報價可能延遲幾分鐘）
 const YIDX = { T00: "^TWII", O00: "^TWOII" };
 async function yahooTw(c) {
