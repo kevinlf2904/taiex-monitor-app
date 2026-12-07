@@ -5428,6 +5428,12 @@ function pinsGet() {
   return Array.isArray(v) ? v.filter(x => x && typeof x.r === "string" && typeof x.t === "string" && x.r.length < 120 && resolveRoute(x.r)).slice(0, PIN_MAX) : [];
 }
 function pinsSet(a) { store.set("nav:v1:pins", a.slice(0, PIN_MAX).map(x => ({ r: x.r, t: x.t }))); renderPins(); }
+// 釘選以「區／子分頁」為單位（NAV_EXTRA 列的功能例外）：同一子分頁裡的第三層（例如財報的毛利率／營收）不分開釘，避免出現兩個同名按鈕（Antigravity #460 審查 P3）
+function pinRoute(route) {
+  if (NAV_EXTRA.some(x => x[1] === route)) return route;
+  const r = resolveRoute(route); if (!r || r.zone === "school") return route;
+  return `${r.zone}/${r.sub}`;
+}
 function pinLabel(route) {
   const ex = NAV_EXTRA.find(x => x[1] === route); if (ex) return ex[0];
   const r = resolveRoute(route); if (!r) return route;
@@ -5438,13 +5444,13 @@ function pinLabel(route) {
 function renderPins() {
   const bar = $("#pinBar"); if (!bar) return;
   const P = pinsGet(); bar.hidden = !P.length;
-  bar.innerHTML = P.length ? `<span class="pin-ico" aria-hidden="true">★</span>` + P.map(x => `<button type="button" data-pin="${esc(x.r)}"${x.r === CUR_ROUTE ? ' aria-current="page"' : ""}>${esc(x.t)}</button>`).join("") : "";
+  bar.innerHTML = P.length ? `<span class="pin-ico" aria-hidden="true">★</span>` + P.map(x => `<button type="button" data-pin="${esc(x.r)}"${x.r === pinRoute(CUR_ROUTE) ? ' aria-current="page"' : ""}>${esc(x.t)}</button>`).join("") : "";
 }
 function pinSetHtml() {
-  const P = pinsGet(), here = P.some(x => x.r === CUR_ROUTE), full = P.length >= PIN_MAX;
+  const P = pinsGet(), cur = pinRoute(CUR_ROUTE), here = P.some(x => x.r === cur), full = P.length >= PIN_MAX;
   return `<p class="note">釘選後在分類列下方 1 次點擊直達；最多 ${PIN_MAX} 個。</p>`
     + (P.length ? `<ul class="pin-list">${P.map((x, i) => `<li><span>${esc(x.t)}</span><button type="button" class="btn sm" data-pindel="${i}" aria-label="移除釘選：${esc(x.t)}">移除</button></li>`).join("")}</ul>` : "")
-    + `<button type="button" class="set-act" data-pinadd${here || full ? " disabled" : ""}><span><b>${here ? "目前這頁已釘選" : full ? `已釘滿 ${PIN_MAX} 個` : "＋ 釘選目前這頁"}</b><br><small>${esc(pinLabel(CUR_ROUTE))}</small></span><span aria-hidden="true">★</span></button>`;
+    + `<button type="button" class="set-act" data-pinadd${here || full ? " disabled" : ""}><span><b>${here ? "目前這頁已釘選" : full ? `已釘滿 ${PIN_MAX} 個` : "＋ 釘選目前這頁"}</b><br><small>${esc(pinLabel(cur))}</small></span><span aria-hidden="true">★</span></button>`;
 }
 $("#pinBar").addEventListener("click", e => { const b = e.target.closest("[data-pin]"); if (b) { NAV_RET = null; goTab(b.dataset.pin); } });
 $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { NAV_RET = null; goTab(b.dataset.tab); } });
@@ -5633,7 +5639,7 @@ $("#settingsDialog").addEventListener("click", e => {
   else if (f) { applyFontState(f.dataset.spf); renderSettings(`[data-spf="${CSS.escape(f.dataset.spf)}"]`); }
   else if (b) { applyBig(b.dataset.spb === "1"); renderSettings(`[data-spb="${CSS.escape(b.dataset.spb)}"]`); }
   else if (go) { dlg.close(); markReturn(true); openWatchTab(go.dataset.setgo); }
-  else if (e.target.closest("[data-pinadd]")) { const P = pinsGet(); if (P.length < PIN_MAX && !P.some(x => x.r === CUR_ROUTE)) pinsSet([...P, { r: CUR_ROUTE, t: pinLabel(CUR_ROUTE) }]); renderSettings("[data-pinadd]"); }
+  else if (e.target.closest("[data-pinadd]")) { const P = pinsGet(), cur = pinRoute(CUR_ROUTE); if (P.length < PIN_MAX && !P.some(x => x.r === cur)) pinsSet([...P, { r: cur, t: pinLabel(cur) }]); renderSettings("[data-pinadd]"); }
   else if (e.target.closest("[data-pindel]")) { const i = +e.target.closest("[data-pindel]").dataset.pindel; pinsSet(pinsGet().filter((_, k) => k !== i)); renderSettings("[data-pinadd]"); }
   else if (e.target.closest('[data-sp="x"]')) dlg.close();
 });
