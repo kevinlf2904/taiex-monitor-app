@@ -65,3 +65,46 @@ test("B-10：浮動鈕叫「AI 助手」；市場區不出現測驗類建議題�
   assert.ok(await f.evaluate(() => { const r = document.querySelector("#lx .mc-ai-panel"); return r && r.offsetParent !== null; }), "AI 研究面板要顯示");
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("B-11：釘選常用最多 5 個、1 次點擊到達、可移除；沒釘選時不佔空間；不動 watch:tabcfg", async () => {
+  for (const width of [390, 1280]) {
+    const { ctx, p, errs } = await open(B, S.url, "index.html#research/earnings", { width, touch: width < 500 });
+    await watchFrame(p);
+    await p.evaluate(() => localStorage.setItem("kline:watch:tabcfg", JSON.stringify({ order: ["watch"], hide: [] })));
+    assert.equal(await p.evaluate(() => $("#pinBar").hidden), true, "沒有釘選時整列隱藏");
+    await p.click("#settingsBtn");
+    await p.click("#settingsDialog [data-pinadd]");
+    assert.equal(await p.evaluate(() => $("#settingsDialog [data-pinadd]").disabled), true, "已釘選後按鈕停用");
+    await p.keyboard.press("Escape");
+    const pin0 = await p.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:pins")));
+    assert.equal(pin0.length, 1); assert.equal(pin0[0].t, "研究 › 財報");
+    assert.deepEqual(await p.evaluate(r => { const x = resolveRoute(r); return [x.zone, x.sub]; }, pin0[0].r), ["research", "earnings"]);
+    assert.equal(await p.evaluate(() => $("#pinBar").hidden), false);
+
+    // 學堂也看得到，1 次點擊回到財報
+    await p.click("#tab-btn-school");
+    await p.waitForFunction(() => CUR_ZONE === "school", null, { timeout: 10000 });
+    await p.click("#pinBar [data-pin]");
+    await p.waitForFunction(() => CUR_ZONE === "research" && CUR_SUB === "earnings", null, { timeout: 10000 });
+    await p.waitForFunction(() => $("#pinBar [data-pin]").getAttribute("aria-current") === "page", null, { timeout: 5000 });
+
+    // 釘滿 5 個就停用
+    await p.evaluate(() => pinsSet([...pinsGet(), ...["market/flow", "asset/risk/margin", "lab", "watch/etf"].map(r => ({ r, t: pinLabel(r) }))]));
+    assert.equal(await p.locator("#pinBar [data-pin]").count(), 5);
+    assert.equal(await p.evaluate(() => pinLabel("asset/risk/margin")), "融資維持率與追繳");
+    assert.ok(await noHOverflow(p), `${width} 釘滿時不可橫向溢位`);
+    await p.evaluate(() => goTab("watch/list"));
+    await p.click("#settingsBtn");
+    assert.equal(await p.evaluate(() => $("#settingsDialog [data-pinadd]").disabled), true, "釘滿 5 個時不能再加");
+    // 移除第一個
+    await p.click('#settingsDialog [data-pindel="0"]');
+    await p.keyboard.press("Escape");
+    assert.equal(await p.locator("#pinBar [data-pin]").count(), 4);
+    assert.equal(await p.evaluate(() => pinsGet().some(x => x.t === "研究 › 財報")), false);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:tabcfg"))), { order: ["watch"], hide: [] }, "不動 watch:tabcfg");
+    // 壞資料不會出錯
+    await p.evaluate(() => { localStorage.setItem("kline:nav:v1:pins", JSON.stringify([{ r: "nope/x", t: "x" }, 5, null])); renderPins(); });
+    assert.equal(await p.evaluate(() => $("#pinBar").hidden), true);
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+});

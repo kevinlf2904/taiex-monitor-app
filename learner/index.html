@@ -688,6 +688,16 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 .set-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; box-sizing: border-box; }
 .set-act:hover { border-color: var(--accent); }
 .set-act small { color: var(--muted); font-size: 12px; }
+/* 釘選常用（#457 B-11）：分類列下方一列捷徑；沒有釘選時隱藏 */
+.pinbar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding: 2px 0; }
+.pinbar[hidden] { display: none; }
+.pinbar::-webkit-scrollbar { display: none; }
+.pinbar .pin-ico { flex: none; color: var(--muted); font-size: 13px; }
+.pinbar button { flex: none; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.pinbar button:hover, .pinbar button[aria-current="page"] { border-color: var(--accent); }
+.pin-list { list-style: none; margin: 6px 0; padding: 0; }
+.pin-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.set-act[disabled] { opacity: .6; cursor: default; }
 .set-pwa { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--surface-2); font-size: 13px; }
 .set-pwa summary { cursor: pointer; font-weight: 500; min-height: 28px; display: flex; align-items: center; }
 .set-pwa p { margin: 8px 0 0; color: var(--muted); line-height: 1.65; }
@@ -731,6 +741,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
     <button type="button" role="tab" data-zsub="official" aria-selected="false">官方公告</button>
   </nav>
   <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="practice" id="tab-btn-practice">實戰練習</button></nav>
+  <nav class="pinbar" id="pinBar" aria-label="釘選常用" hidden></nav>
   <nav class="practice-nav" id="practiceNav" role="tablist" aria-label="實戰練習模式" hidden><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge" aria-selected="true">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz" aria-selected="false">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw" aria-selected="false">畫線練習</button></nav>
   <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機與平板預設收合） -->
   <section class="hero" id="hero" aria-label="KLineLab K線情報局">
@@ -5286,6 +5297,7 @@ function updateNavChrome() {
     renderZoneNav();
   }
   $("#progChip").hidden = CUR_ZONE !== "school"; // 課堂進度只在學堂顯示，不佔其他區塊頂部空間
+  renderPins();
 }
 function saveNavPref(zone, sub) {
   store.set("nav:v1:zone", zone);
@@ -5376,7 +5388,7 @@ function pnavBackUi() {
   top?.classList.toggle("navback-on", on); // 手機：返回出現時品牌文字收起來讓位（見 CSS）
 }
 const goTab = t => {
-  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t);
+  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t); renderPins();
   const next = CUR_ROUTE, same = prev === next;
   try { if (same || !PNAV.ready) history.replaceState({ ...history.state, tab: next, d: history.state?.d || 0 }, "", location.pathname + "#" + next); else history.pushState({ tab: next, d: (history.state?.d || 0) + 1, y: 0 }, "", location.pathname + "#" + next); } catch {}
   pnavBackUi();
@@ -5399,6 +5411,32 @@ $(".tabs").addEventListener("click", e => {
 $("#zoneNav").addEventListener("click", e => { const b = e.target.closest("[data-zsub]"); if (b) { NAV_RET = null; goTab(`${CUR_ZONE}/${b.dataset.zsub}`); } });
 $("#lessonLab").addEventListener("click", () => goTab("lab")); // 課程最後：直接到圖表實驗室，用同樣的指標自己試
 $("#lessonPractice")?.addEventListener("click", () => goTab("practice"));
+// 釘選常用（#457 B-11）：最多 5 個捷徑，記在新鍵 kline:nav:v1:pins（不動 watch:tabcfg）；沒有釘選時整列隱藏、不佔首屏
+const PIN_MAX = 5;
+function pinsGet() {
+  const v = store.get("nav:v1:pins", []);
+  return Array.isArray(v) ? v.filter(x => x && typeof x.r === "string" && typeof x.t === "string" && x.r.length < 120 && resolveRoute(x.r)).slice(0, PIN_MAX) : [];
+}
+function pinsSet(a) { store.set("nav:v1:pins", a.slice(0, PIN_MAX).map(x => ({ r: x.r, t: x.t }))); renderPins(); }
+function pinLabel(route) {
+  const ex = NAV_EXTRA.find(x => x[1] === route); if (ex) return ex[0];
+  const r = resolveRoute(route); if (!r) return route;
+  if (r.zone === "school") { const it = ZONES.school.items.find(x => x.id === r.sub) || (PRACTICE_MODES.includes(r.sub) ? ZONES.school.items.find(x => x.id === "practice") : null); return "學堂 › " + (it ? it.label : r.sub); }
+  const it = ZONES[r.zone].items.find(x => x.id === r.sub);
+  return `${ZONES[r.zone].label} › ${it ? it.short || it.label : r.sub}`;
+}
+function renderPins() {
+  const bar = $("#pinBar"); if (!bar) return;
+  const P = pinsGet(); bar.hidden = !P.length;
+  bar.innerHTML = P.length ? `<span class="pin-ico" aria-hidden="true">★</span>` + P.map(x => `<button type="button" data-pin="${esc(x.r)}"${x.r === CUR_ROUTE ? ' aria-current="page"' : ""}>${esc(x.t)}</button>`).join("") : "";
+}
+function pinSetHtml() {
+  const P = pinsGet(), here = P.some(x => x.r === CUR_ROUTE), full = P.length >= PIN_MAX;
+  return `<p class="note">釘選後在分類列下方 1 次點擊直達；最多 ${PIN_MAX} 個。</p>`
+    + (P.length ? `<ul class="pin-list">${P.map((x, i) => `<li><span>${esc(x.t)}</span><button type="button" class="btn sm" data-pindel="${i}" aria-label="移除釘選：${esc(x.t)}">移除</button></li>`).join("")}</ul>` : "")
+    + `<button type="button" class="set-act" data-pinadd${here || full ? " disabled" : ""}><span><b>${here ? "目前這頁已釘選" : full ? `已釘滿 ${PIN_MAX} 個` : "＋ 釘選目前這頁"}</b><br><small>${esc(pinLabel(CUR_ROUTE))}</small></span><span aria-hidden="true">★</span></button>`;
+}
+$("#pinBar").addEventListener("click", e => { const b = e.target.closest("[data-pin]"); if (b) { NAV_RET = null; goTab(b.dataset.pin); } });
 $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { NAV_RET = null; goTab(b.dataset.tab); } });
 $("#practiceNav")?.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
 
@@ -5447,6 +5485,7 @@ function syncFromFrame(zone, sub, route) {
   const changed = CUR_ZONE !== zone || CUR_SUB !== validSub;
   CUR_ZONE = zone; CUR_SUB = validSub; CUR_TAB = zone;
   if (route) CUR_ROUTE = route; else CUR_ROUTE = `${zone}/${validSub}`;
+  renderPins();
   if (changed) {
     updateNavChrome();
     if (PNAV.ready) saveNavPref(CUR_ZONE, CUR_SUB);
@@ -5550,6 +5589,7 @@ function renderSettings(focusSel = null) {
       <div class="set-row"><span class="set-lbl">按鈕大小</span><div class="seg" role="group" aria-label="按鈕大小">${[["0", "一般"], ["1", "大按鈕"]].map(([v, n]) => `<button type="button" data-spb="${v}" aria-pressed="${(v === "1") === big}">${n}</button>`).join("")}</div></div>
       <div class="set-styles">${KL_STYLES.map(([id, name, desc, pv]) => `<button type="button" class="sp" data-sps="${id}" aria-pressed="${cur === id}">${sw(dark ? pv.d : pv.l)}<span class="sp-t"><b>${name}</b><small>${desc}</small></span><span class="sp-ok" aria-hidden="true">${cur === id ? "✓" : ""}</span></button>`).join("")}</div>
     </div>
+    <div class="set-sec"><h3>釘選常用</h3>${pinSetHtml()}</div>
     <div class="set-sec"><h3>資料與同步</h3>
       <div class="set-actions">
         <button type="button" class="set-act" data-setgo="tools/sync"><span><b>資料備份與雲端同步</b><br><small>匯出／匯入備份檔（自選、資產帳本、設定）、同步碼；完成後可按「‹ 回到」返回原頁</small></span><span aria-hidden="true">›</span></button>
@@ -5583,6 +5623,8 @@ $("#settingsDialog").addEventListener("click", e => {
   else if (f) { applyFontState(f.dataset.spf); renderSettings(`[data-spf="${CSS.escape(f.dataset.spf)}"]`); }
   else if (b) { applyBig(b.dataset.spb === "1"); renderSettings(`[data-spb="${CSS.escape(b.dataset.spb)}"]`); }
   else if (go) { dlg.close(); markReturn(); openWatchTab(go.dataset.setgo); }
+  else if (e.target.closest("[data-pinadd]")) { const P = pinsGet(); if (P.length < PIN_MAX && !P.some(x => x.r === CUR_ROUTE)) pinsSet([...P, { r: CUR_ROUTE, t: pinLabel(CUR_ROUTE) }]); renderSettings("[data-pinadd]"); }
+  else if (e.target.closest("[data-pindel]")) { const i = +e.target.closest("[data-pindel]").dataset.pindel; pinsSet(pinsGet().filter((_, k) => k !== i)); renderSettings("[data-pinadd]"); }
   else if (e.target.closest('[data-sp="x"]')) dlg.close();
 });
 // Safari 尚不支援 <dialog closedby="any"> 時的輕點背景關閉備援（必須按下與放開都在對話框外，避免選字拖曳誤關）
