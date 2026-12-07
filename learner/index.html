@@ -688,6 +688,16 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 .set-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; box-sizing: border-box; }
 .set-act:hover { border-color: var(--accent); }
 .set-act small { color: var(--muted); font-size: 12px; }
+/* 釘選常用（#457 B-11）：分類列下方一列捷徑；沒有釘選時隱藏 */
+.pinbar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding: 2px 0; }
+.pinbar[hidden] { display: none; }
+.pinbar::-webkit-scrollbar { display: none; }
+.pinbar .pin-ico { flex: none; color: var(--muted); font-size: 13px; }
+.pinbar button { flex: none; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.pinbar button:hover, .pinbar button[aria-current="page"] { border-color: var(--accent); }
+.pin-list { list-style: none; margin: 6px 0; padding: 0; }
+.pin-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.set-act[disabled] { opacity: .6; cursor: default; }
 .set-pwa { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--surface-2); font-size: 13px; }
 .set-pwa summary { cursor: pointer; font-weight: 500; min-height: 28px; display: flex; align-items: center; }
 .set-pwa p { margin: 8px 0 0; color: var(--muted); line-height: 1.65; }
@@ -731,6 +741,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
     <button type="button" role="tab" data-zsub="official" aria-selected="false">官方公告</button>
   </nav>
   <nav class="subnav" id="schoolNav" role="tablist" aria-label="學堂子分類" hidden><button type="button" role="tab" data-tab="learn" id="tab-btn-learn">課程</button><button type="button" role="tab" data-tab="lab" id="tab-btn-lab">圖表實驗室</button><button type="button" role="tab" data-tab="shot" id="tab-btn-shot">AI 截圖診斷</button><button type="button" role="tab" data-tab="practice" id="tab-btn-practice">實戰練習</button></nav>
+  <nav class="pinbar" id="pinBar" aria-label="釘選常用" hidden></nav>
   <nav class="practice-nav" id="practiceNav" role="tablist" aria-label="實戰練習模式" hidden><button type="button" role="tab" data-tab="challenge" id="tab-btn-challenge" aria-selected="true">判讀挑戰</button><button type="button" role="tab" data-tab="quiz" id="tab-btn-quiz" aria-selected="false">觀念測驗</button><button type="button" role="tab" data-tab="draw" id="tab-btn-draw" aria-selected="false">畫線練習</button></nav>
   <!-- 首頁 Hero：KLineLab 品牌主張與可收合導覽（僅在「市場 → 今日市場」顯示，手機與平板預設收合） -->
   <section class="hero" id="hero" aria-label="KLineLab K線情報局">
@@ -1047,10 +1058,10 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
     <div class="quiz" id="quiz"></div>
   </section>
 </main>
-<button class="chat-fab" id="chatFab" aria-expanded="false" aria-controls="chatPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg><span>問問題</span></button>
-<section class="chat-panel panel" id="chatPanel" role="dialog" aria-label="問助教" hidden>
+<button class="chat-fab" id="chatFab" aria-expanded="false" aria-controls="chatPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg><span>AI 助手</span></button>
+<section class="chat-panel panel" id="chatPanel" role="dialog" aria-label="AI 助手" hidden>
   <header class="chat-head">
-    <div><strong>問助教</strong><span class="note" id="chatCtxNote">會參考你目前看的畫面</span></div>
+    <div><strong>AI 助手</strong><span class="note" id="chatCtxNote">會參考你目前看的畫面</span></div>
     <div class="row"><button class="btn sm" id="chatClear" type="button">清除對話</button><button class="icon-btn" id="chatClose" type="button" aria-label="關閉對話框">✕</button></div>
   </header>
   <div class="chat-log" id="chatLog" aria-live="polite"></div>
@@ -4951,7 +4962,7 @@ function chatContext() {
     let txt = ""; try { const d = $("#savingsFrame").contentDocument; txt = [d.getElementById("ledger-lead"), d.getElementById("kpis"), d.getElementById("ledger"), d.getElementById("verdict")].filter(Boolean).map(x => x.innerText.replace(/\s+/g, " ")).join("\n"); } catch {}
     out.push("使用者正在用「存股與槓桿模擬器」比較定期定額、核心衛星、借錢槓桿三種長期投資做法。年化報酬是使用者自己填的假設，不是預測；回答時說明複利、成本、追繳風險等觀念，不要推薦特定標的。", txt ? `畫面摘要：${txt.slice(0, 1800)}` : "");
   } else if (t === "watch" || t === "market" || t === "research" || t === "asset") {
-    let txt = ""; try { const w = $("#watchFrame").contentWindow, d = w.document; txt = [d.getElementById("secQuote"), w.W?.dtab === "tech" ? d.getElementById("secAna") : w.W?.dtab === "chips" ? d.getElementById("secChips") : w.W?.dtab === "fund" ? d.getElementById("secFund") : null].filter(x => x && x.offsetParent).map(x => x.innerText.replace(/\s+/g, " ").slice(0, 1500)).join("\n"); } catch {}
+    let txt = ""; try { const w = $("#watchFrame").contentWindow, d = w.document; txt = [d.getElementById("secQuote"), w.W?.dtab === "tech" ? d.getElementById("secAna") : w.W?.dtab === "chips" ? d.getElementById("secChips") : w.W?.dtab === "fin" ? d.getElementById("secFund") : null].filter(x => x && x.offsetParent).map(x => x.innerText.replace(/\s+/g, " ").slice(0, 1500)).join("\n"); } catch {}
     out.push(`使用者正在「${TAB_NAMES[t] || t}」區塊瀏覽行情、研究或資產資訊。回答時用客觀數據與技術分析觀念解釋畫面，不要給買賣建議。`, txt ? `畫面摘要：${txt}` : "");
   } else if (t === "challenge") {
     out.push("使用者正在做判讀挑戰（看圖猜之後漲跌）。不要直接說出答案，請引導他從趨勢、均線、指標、量能去判斷。", `畫面：${strip($("#view-challenge")).slice(0, 900)}`);
@@ -4978,6 +4989,11 @@ function chatSuggestions() {
   if (t === "draw") return ["支撐線和壓力線要連哪些點？", "趨勢線要碰幾次才算有效？"];
   if (t === "savings") return ["槓桿版為什麼會被追繳？", "IRR 和年化報酬差在哪？", "核心衛星的比例怎麼決定？"];
   if (t === "shot") return shot.D ? ["這張圖現在偏多還是偏空？為什麼？", "聰明錢的判讀怎麼看？", "模擬的範圍為什麼這麼寬？"] : ["截圖要怎麼拍才辨識得準？", "可以查哪些股票的真實數據？"];
+  // 市場／看盤／研究／資產：依所在區給建議題，不出現學堂的測驗類題目（#457 B-10）
+  if (t === "market") return ["今天大盤的漲跌重點是什麼？", "法人買賣超該怎麼解讀？", "加權指數和櫃買指數差在哪？"];
+  if (t === "watch") return ["這檔股票現在的技術面在說什麼？", "成交量放大代表什麼？", "盤中警示該怎麼看？"];
+  if (t === "research") return ["這份財報應該先看哪些數字？", "營收成長和 EPS 要怎麼一起看？", "選股條件怎麼設比較合理？"];
+  if (t === "asset") return ["我的持股集中度要注意什麼？", "報酬率和年化報酬差在哪？", "融資維持率低於多少會被追繳？"];
   return ["幫我釐清這題的觀念", "這個觀念在哪一課？"];
 }
 // 對話框標題下方顯示由誰回答：網站版問伺服器（GET /api/chat，不花額度），Claude 裡開啟則是檢視者自己的 Claude
@@ -4997,7 +5013,7 @@ const msgBy = m => m.by ? `<div class="msg-by">— ${esc(PROVIDER_NAMES[m.by.pro
 function chatRender() {
   const log = $("#chatLog");
   log.innerHTML = chat.msgs.length ? chat.msgs.map(m => `<div class="msg ${m.role === "user" ? "user" : "bot"}${m.err ? " err" : ""}">${m.role === "user" ? `<p>${esc(m.content)}</p>` : mdToHtml(m.content) + msgBy(m)}</div>`).join("")
-    : `<div class="chat-empty"><strong>有什麼想問的嗎？</strong><span>助教會參考你現在看的畫面回答：課程內容、指標讀數、截圖或個股的判讀、模擬結果都可以問。</span></div>`;
+    : `<div class="chat-empty"><strong>有什麼想問的嗎？</strong><span>AI 助手會參考你現在看的畫面回答：課程內容、指標讀數、截圖或個股的判讀、模擬結果都可以問。</span></div>`;
   if (chat.busy) log.insertAdjacentHTML("beforeend", `<div class="msg bot wait" id="chatPending">思考中…</div>`);
   $("#chatSugg").innerHTML = chat.busy || !aiMode ? "" : chatSuggestions().map(q => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("");
   $("#chatCtxNote").textContent = `${chatWho()}・會參考你目前看的「${TAB_NAMES[curTab()]}」畫面`;
@@ -5069,7 +5085,7 @@ const ZONES = {
     label: "看盤", def: "list",
     items: [
       { id: "list", label: "自選" },
-      { id: "monitor", label: "盤中監控" },
+      { id: "monitor", label: "監控與提醒", short: "監控提醒" },
       { id: "rank", label: "熱門排行" },
       { id: "etf", label: "ETF" },
       { id: "tools", label: "盯盤工具" },
@@ -5110,17 +5126,17 @@ const ZONE_KEYS = ["market", "watch", "research", "asset", "school"];
 const NAV_SYN = {
   "market/today": "大盤 盤勢 今日 晨報", "market/tw": "加權 櫃買 上市 上櫃 指數", "market/global": "美股 國際 總經 匯率 原物料",
   "market/flow": "法人 外資 投信 自營 融資 融券 籌碼 板塊", "market/official": "公告 重訊 處置 注意股 除權息 新股",
-  "watch/list": "自選 清單 我的股票", "watch/monitor": "監控 盤中 異動 警示", "watch/rank": "排行 漲幅 跌幅 成交量 熱門",
-  "watch/etf": "ETF 指數基金", "watch/tools": "工具 提醒 筆記 備份",
-  "research/screen": "選股 篩選 條件", "research/earnings": "財報 EPS 營收 法說", "research/supply": "供應鏈 產業 族群",
+  "watch/list": "自選 清單 我的股票", "watch/monitor": "監控 盤中監控 異動 警示 提醒", "watch/rank": "排行 漲幅 跌幅 成交量 熱門",
+  "watch/etf": "ETF 指數基金", "watch/tools": "工具 多圖 筆記 備份",
+  "research/screen": "選股 篩選 條件 訊號回測 回測", "research/earnings": "財報 EPS 營收 法說", "research/supply": "供應鏈 產業 族群",
   "research/congress": "大戶 國會 議員 13F", "research/podcast": "節目 Podcast 財經節目",
   "asset/overview": "持股 庫存 投資組合 損益 總覽", "asset/risk": "績效 風控 報酬 回撤 壓力測試", "asset/dividend": "股利 配息 稅 二代健保",
-  "asset/journal": "交易紀錄 論點 日誌 模擬交易", "asset/savings": "存股 定期定額 複利",
-  learn: "課程 學習 教學", lab: "圖表 實驗室 指標", shot: "截圖 AI 診斷", practice: "練習 挑戰 測驗 畫線",
+  "asset/journal": "交易紀錄 論點 日誌 模擬交易", "asset/savings": "存股 定期定額 複利 退休 退休金",
+  learn: "課程 學習 教學", lab: "圖表 實驗室 指標 策略回測 回測", shot: "截圖 AI 診斷", practice: "練習 挑戰 測驗 畫線",
 };
 const NAV_EXTRA = [
   ["資料備份與雲端同步", "watch/tools/sync", "備份同步 備份 同步 同步碼 匯出 匯入 雲端"], ["Telegram 與瀏覽器推播", "watch/tools/sync", "推播 通知 Telegram"],
-  ["價格與指標提醒", "watch/tools/alert", "提醒 到價 通知"], ["多股同看", "watch/tools/multi", "多股 比較 同看"], ["個股筆記", "watch/tools/notes", "筆記 備忘"],
+  ["價格與指標提醒", "watch/monitor/alert", "提醒 到價 通知 我的提醒"], ["多股同看", "watch/tools/multi", "多股 比較 同看"], ["個股筆記", "watch/tools/notes", "筆記 備忘"],
   ["三大法人", "market/flow/inst", "外資 投信 自營商 買賣超"], ["官方開放資料", "market/official/oapi", "OpenAPI 開放資料"],
   ["融資維持率與追繳", "asset/risk/margin", "維持率 融資 質押 追繳 斷頭 擔保品"], ["年度報稅彙整", "asset/dividend/tax", "報稅 稅務 所得稅 申報 二代健保"],
 ];
@@ -5281,6 +5297,7 @@ function updateNavChrome() {
     renderZoneNav();
   }
   $("#progChip").hidden = CUR_ZONE !== "school"; // 課堂進度只在學堂顯示，不佔其他區塊頂部空間
+  renderPins();
 }
 function saveNavPref(zone, sub) {
   store.set("nav:v1:zone", zone);
@@ -5373,7 +5390,7 @@ function pnavBackUi() {
   top?.classList.toggle("navback-on", on); // 手機：返回出現時品牌文字收起來讓位（見 CSS）
 }
 const goTab = t => {
-  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t);
+  const prev = history.state?.tab; if (PNAV.ready) pnavFlush(); switchTab(t); renderPins();
   const next = CUR_ROUTE, same = prev === next;
   try { if (same || !PNAV.ready) history.replaceState({ ...history.state, tab: next, d: history.state?.d || 0 }, "", location.pathname + "#" + next); else history.pushState({ tab: next, d: (history.state?.d || 0) + 1, y: 0 }, "", location.pathname + "#" + next); } catch {}
   pnavBackUi();
@@ -5396,6 +5413,38 @@ $(".tabs").addEventListener("click", e => {
 $("#zoneNav").addEventListener("click", e => { const b = e.target.closest("[data-zsub]"); if (b) { NAV_RET = null; goTab(`${CUR_ZONE}/${b.dataset.zsub}`); } });
 $("#lessonLab").addEventListener("click", () => goTab("lab")); // 課程最後：直接到圖表實驗室，用同樣的指標自己試
 $("#lessonPractice")?.addEventListener("click", () => goTab("practice"));
+// 釘選常用（#457 B-11）：最多 5 個捷徑，記在新鍵 kline:nav:v1:pins（不動 watch:tabcfg）；沒有釘選時整列隱藏、不佔首屏
+const PIN_MAX = 5;
+function pinsGet() {
+  const v = store.get("nav:v1:pins", []);
+  return Array.isArray(v) ? v.filter(x => x && typeof x.r === "string" && typeof x.t === "string" && x.r.length < 120 && resolveRoute(x.r)).slice(0, PIN_MAX) : [];
+}
+function pinsSet(a) { store.set("nav:v1:pins", a.slice(0, PIN_MAX).map(x => ({ r: x.r, t: x.t }))); renderPins(); }
+// 釘選以「區／子分頁」為單位（NAV_EXTRA 列的功能例外）：同一子分頁裡的第三層（例如財報的毛利率／營收）不分開釘，避免出現兩個同名按鈕（Antigravity #460 審查 P3）
+function pinRoute(route) {
+  if (NAV_EXTRA.some(x => x[1] === route)) return route;
+  const r = resolveRoute(route); if (!r || r.zone === "school") return route;
+  return `${r.zone}/${r.sub}`;
+}
+function pinLabel(route) {
+  const ex = NAV_EXTRA.find(x => x[1] === route); if (ex) return ex[0];
+  const r = resolveRoute(route); if (!r) return route;
+  if (r.zone === "school") { const it = ZONES.school.items.find(x => x.id === r.sub) || (PRACTICE_MODES.includes(r.sub) ? ZONES.school.items.find(x => x.id === "practice") : null); return "學堂 › " + (it ? it.label : r.sub); }
+  const it = ZONES[r.zone].items.find(x => x.id === r.sub);
+  return `${ZONES[r.zone].label} › ${it ? it.short || it.label : r.sub}`;
+}
+function renderPins() {
+  const bar = $("#pinBar"); if (!bar) return;
+  const P = pinsGet(); bar.hidden = !P.length;
+  bar.innerHTML = P.length ? `<span class="pin-ico" aria-hidden="true">★</span>` + P.map(x => `<button type="button" data-pin="${esc(x.r)}"${x.r === pinRoute(CUR_ROUTE) ? ' aria-current="page"' : ""}>${esc(x.t)}</button>`).join("") : "";
+}
+function pinSetHtml() {
+  const P = pinsGet(), cur = pinRoute(CUR_ROUTE), here = P.some(x => x.r === cur), full = P.length >= PIN_MAX;
+  return `<p class="note">釘選後在分類列下方 1 次點擊直達；最多 ${PIN_MAX} 個。</p>`
+    + (P.length ? `<ul class="pin-list">${P.map((x, i) => `<li><span>${esc(x.t)}</span><button type="button" class="btn sm" data-pindel="${i}" aria-label="移除釘選：${esc(x.t)}">移除</button></li>`).join("")}</ul>` : "")
+    + `<button type="button" class="set-act" data-pinadd${here || full ? " disabled" : ""}><span><b>${here ? "目前這頁已釘選" : full ? `已釘滿 ${PIN_MAX} 個` : "＋ 釘選目前這頁"}</b><br><small>${esc(pinLabel(cur))}</small></span><span aria-hidden="true">★</span></button>`;
+}
+$("#pinBar").addEventListener("click", e => { const b = e.target.closest("[data-pin]"); if (b) { NAV_RET = null; goTab(b.dataset.pin); } });
 $("#schoolNav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { NAV_RET = null; goTab(b.dataset.tab); } });
 $("#practiceNav")?.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); });
 
@@ -5420,7 +5469,7 @@ function openWatch(code) {
   if (c && wasInit) sendWatch({ type: "watch-select", code: c });
 }
 function openWatchTab(lt) {
-  if (lt === "tools" || lt.startsWith("tools/")) { goTab("watch/" + lt); return; }
+  if (lt === "tools" || lt.startsWith("tools/") || lt.startsWith("monitor/")) { goTab("watch/" + lt); return; }
   const send = () => sendWatch({ type: "watch-lt", l: lt });
   goTab("watch");
   if (WATCH_READY) setTimeout(send, 40); else send();
@@ -5444,6 +5493,7 @@ function syncFromFrame(zone, sub, route) {
   const changed = CUR_ZONE !== zone || CUR_SUB !== validSub;
   CUR_ZONE = zone; CUR_SUB = validSub; CUR_TAB = zone;
   if (route) CUR_ROUTE = route; else CUR_ROUTE = `${zone}/${validSub}`;
+  renderPins();
   if (changed) {
     updateNavChrome();
     if (PNAV.ready) saveNavPref(CUR_ZONE, CUR_SUB);
@@ -5547,6 +5597,7 @@ function renderSettings(focusSel = null) {
       <div class="set-row"><span class="set-lbl">按鈕大小</span><div class="seg" role="group" aria-label="按鈕大小">${[["0", "一般"], ["1", "大按鈕"]].map(([v, n]) => `<button type="button" data-spb="${v}" aria-pressed="${(v === "1") === big}">${n}</button>`).join("")}</div></div>
       <div class="set-styles">${KL_STYLES.map(([id, name, desc, pv]) => `<button type="button" class="sp" data-sps="${id}" aria-pressed="${cur === id}">${sw(dark ? pv.d : pv.l)}<span class="sp-t"><b>${name}</b><small>${desc}</small></span><span class="sp-ok" aria-hidden="true">${cur === id ? "✓" : ""}</span></button>`).join("")}</div>
     </div>
+    <div class="set-sec"><h3>釘選常用</h3>${pinSetHtml()}</div>
     <div class="set-sec"><h3>資料與同步</h3>
       <div class="set-actions">
         <button type="button" class="set-act" data-setgo="tools/sync"><span><b>資料備份與雲端同步</b><br><small>匯出／匯入備份檔（自選、資產帳本、設定）、同步碼；完成後可按「‹ 回到」返回原頁</small></span><span aria-hidden="true">›</span></button>
@@ -5555,7 +5606,7 @@ function renderSettings(focusSel = null) {
     <div class="set-sec"><h3>通知</h3>
       <div class="set-actions">
         <button type="button" class="set-act" data-setgo="tools/sync"><span><b>Telegram 與瀏覽器推播</b><br><small>收盤提醒、盤中警示要推到哪裡</small></span><span aria-hidden="true">›</span></button>
-        <button type="button" class="set-act" data-setgo="tools/alert"><span><b>價格與指標提醒</b><br><small>設定個股到價、指標條件提醒</small></span><span aria-hidden="true">›</span></button>
+        <button type="button" class="set-act" data-setgo="monitor/alert"><span><b>價格與指標提醒</b><br><small>設定個股到價、指標條件提醒</small></span><span aria-hidden="true">›</span></button>
       </div>
     </div>
     <div class="set-sec"><h3>安裝</h3>
@@ -5580,6 +5631,8 @@ $("#settingsDialog").addEventListener("click", e => {
   else if (f) { applyFontState(f.dataset.spf); renderSettings(`[data-spf="${CSS.escape(f.dataset.spf)}"]`); }
   else if (b) { applyBig(b.dataset.spb === "1"); renderSettings(`[data-spb="${CSS.escape(b.dataset.spb)}"]`); }
   else if (go) { dlg.close(); markReturn(true); openWatchTab(go.dataset.setgo); }
+  else if (e.target.closest("[data-pinadd]")) { const P = pinsGet(), cur = pinRoute(CUR_ROUTE); if (P.length < PIN_MAX && !P.some(x => x.r === cur)) pinsSet([...P, { r: cur, t: pinLabel(cur) }]); renderSettings("[data-pinadd]"); }
+  else if (e.target.closest("[data-pindel]")) { const i = +e.target.closest("[data-pindel]").dataset.pindel; pinsSet(pinsGet().filter((_, k) => k !== i)); renderSettings("[data-pinadd]"); }
   else if (e.target.closest('[data-sp="x"]')) dlg.close();
 });
 // Safari 尚不支援 <dialog closedby="any"> 時的輕點背景關閉備援（必須按下與放開都在對話框外，避免選字拖曳誤關）

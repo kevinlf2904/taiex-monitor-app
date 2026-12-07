@@ -211,6 +211,21 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       else main.appendChild(coreGrid);
     }
     if (side && !side.children.length) side.remove();
+    // AI 研究摘要卡（#457 B-10）：只顯示狀態，不自動呼叫 AI；按了切到「AI 研究」工作區，在預設首頁 1 次點擊可到
+    let teaser = panel.querySelector(".mc-ai-teaser");
+    if (!teaser) {
+      teaser = page.ownerDocument.createElement("section");
+      teaser.className = "mc-panel mc-ai-teaser";
+      panel.appendChild(teaser);
+    }
+    const ai = W && W.tdAI;
+    const aiState = !ai ? "尚未產生今日 AI 摘要；整理一次約 10～30 秒，資料不足時會標示不確定。"
+      : ai.loading ? "AI 整理中…（約 10～30 秒）"
+      : ai.err || (ai.parsed && ai.parsed.ok === false) ? "AI 暫時不能用（額度用完或離線），可先看技術攻防與市場廣度。"
+      : "今日 AI 摘要已整理好：多空論點、情境推演與風險。";
+    teaser.innerHTML = '<div class="mc-panel-head"><div><span class="mc-eyebrow">AI RESEARCH</span><h4>AI 市場研究</h4></div></div>' +
+      '<p class="mc-ai-teaser-note">' + escapeHtml(aiState) + '</p>' +
+      '<p class="mc-more"><button type="button" class="linkbtn" data-mc-goto="research">到 AI 研究室 ›</button></p>';
     const sectorMount = panel.querySelector(".mc-overview-sector");
     const list = (flow.sectors || []).filter(x => isNum(x.net1) && x.net1 !== 0).sort((a, b) => Math.abs(b.net1) - Math.abs(a.net1)).slice(0, 6);
     const max = Math.max(1, ...list.map(x => Math.abs(x.net1)));
@@ -537,6 +552,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       ".mc-core-grid .dh-cc-head .note{display:none}.mc-core-grid .dh-cc-head b{font-size:12px;font-weight:400;color:var(--muted)}",
       ".mc-core-grid .dh-cc-sub{display:flex;align-items:center;justify-content:space-between;gap:4px}.mc-core-grid .dh-cc-sub span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mc-core-grid .dh-cc-sub .spark{flex:none;width:36px;height:14px}",
       ".mc-overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:0 0 14px}",
+      ".mc-ai-teaser{grid-column:1/-1}.mc-ai-teaser .mc-ai-teaser-note{margin:4px 0 0;color:var(--muted)}.mc-ai-teaser .mc-more{margin:6px 0 0}",
       ".mc-overview-grid .td-breadth{margin:0;padding:0;border:0;background:transparent}",
       ".mc-overview-grid .td-breadth-head{justify-content:flex-end;margin-bottom:5px}",
       ".mc-overview-grid .td-breadth-head b{display:none}",
@@ -787,6 +803,12 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
         if (aiRun) {
           event.preventDefault();
           if (!aiRun.disabled) aiRun.closest(".td-page")?.querySelector('[data-tx="tdai"]')?.click();
+          return;
+        }
+        const go = target.closest && target.closest("[data-mc-goto]");
+        if (go) {
+          const tab = go.closest(".td-page")?.querySelector('[data-mc-tab="' + go.dataset.mcGoto + '"]');
+          if (tab && stateRef) { event.preventDefault(); activateWorkspace(tab); tab.focus({ preventScroll: true }); }
           return;
         }
         const button = target.closest && target.closest("[data-mc-tab]");

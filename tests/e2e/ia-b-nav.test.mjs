@@ -19,7 +19,7 @@ test("新訪客預設進入「市場 → 今日市場」且五區與二級導覽
 
     // 切換看盤／研究／資產（含存股規劃同列無縫切換）／學堂
     await p.click("#tab-btn-watch");
-    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 盤中監控 熱門排行 ETF 盯盤工具");
+    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 熱門排行 ETF 盯盤工具");
     await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
 
     await p.click("#tab-btn-research");
