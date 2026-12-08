@@ -1,7 +1,7 @@
 # KLineLab IA-B 2.0 規格書（Phase 0）
 
 - **追蹤 Issue**：`#471`（看盤平台競品研究、資訊架構整理與功能補強）
-- **對應基準**：`main` 分支提交 `3303e72`（核心程式對應 `9089be2`；`53f37bb`～`3303e72` 為排程資料更新）
+- **對應基準**：`main` 分支提交 `8d76ca9`（核心程式對應 `9089be2`；`53f37bb`～`8d76ca9` 均為排程資料更新，`learner/*.html`、`learner/*.js` 與 `tests/` 行號與 `3303e72` 一致）
 - **文件定位**：Phase 0（P0）唯一交付規格書。所有後續程式 PR（PR①、PR②、PR③a–c）皆須依本規格執行，未經審查與使用者明確授權不得進入實作或合併。
 - **撰寫者**：Gemini Antigravity
 - **預定審查與驗收分工**：
@@ -15,13 +15,28 @@
 
 ## 1. 決策定案、範圍邊界與階段規劃
 
-### 1.1 使用者拍板定案（`#471`）
+### 1.1 架構設計決策與授權狀態（區分記載）
 
+> **紀錄與授權分離原則**：依 `AGENTS.md`，Issue／PR 上由 AI 整理轉述的摘要或審查留言皆**不可視為使用者授權**。本節明確區分「(A) 架構設計決策（設計依據）」與「(B) 各階段執行／合併授權狀態」。
+
+#### (A) 架構設計決策（設計依據）
+
+- **決策來源**：使用者於本專案對話中向實作者確認（先前轉述彙整見 `#471` 留言 `#7509628678`，並於本 PR 審查修訂階段經使用者同意延續）；若後續任一項調整，以使用者本人最新明確指示為準。
 1. **保留五區外層架構**：維持「市場／看盤／研究／資產／學堂」五區，重新劃清「市場（看盤面與排行）／看盤（盯自選與盤中異動）／研究（篩選與深度驗證）」三區邊界。
 2. **財經節目留在研究、維持原名**：`research/podcast` 保留於「研究」區且名稱維持「財經節目」（核心價值為來賓點名、超額報酬追蹤與異常推介警示，不搬移亦不改名）。
-3. **分工與合併紀律**：Antigravity 主責 P0 規格及後續 PR①②；Claude Code 獨立審查與 390／1280 視覺驗收；ChatGPT／Codex 複核。合併一律由使用者授權。
-4. **P0 嚴格限縮純文件**：本階段僅新增 `docs/ia-b2-spec.md`，不動任何 HTML／JS／CSS／排程／測試／`learner/data/`；也不升版本（依 `docs/merge.md`，純文件不升版）。
+3. **分工界線**：Antigravity 主責 P0 規格及獲授權後之 PR①②；Claude Code 獨立審查與 390／1280 視覺驗收；ChatGPT／Codex 複核。
+4. **P0 嚴格限縮純文件**：本階段僅新增與修訂 `docs/ia-b2-spec.md`，不動任何 HTML／JS／CSS／排程／測試／`learner/data/`；也不升版本（依 `docs/merge.md`，純文件不升版）。
 5. **G5（回測歷史加深）延後評估**：待 PR① 合併後，再獨立評估資料量、排程、前端下載流量與倖存者偏差；未獲授權前不動排程或歷史資料結構。
+
+#### (B) 執行與合併授權狀態
+
+| 工作項目 | 目前授權狀態 | 啟動／執行條件 |
+|---|---|---|
+| **P0 規格撰寫與依審查修訂**（本 PR `docs/ia-b2-spec.md`） | ✅ **已授權**（使用者於對話明確指示撰寫與依審查意見修訂） | 僅限修改 `docs/ia-b2-spec.md` |
+| **PR #472 合併至 `main`** | ⛔ **未授權** | 須待獨立複審通過、同 head SHA CI 綠燈，且**使用者本人明確指示合併**（不適用低風險自動合併） |
+| **PR①（入口歸位）程式實作** | ⛔ **未授權** | 須待本規格 PR 合併後，由**使用者本人另行明確授權開工**（開工前依規建大檔鎖定 draft PR） |
+| **PR②（`G3`）／PR③a–c（`G4`/`G2`/`G1`）程式實作** | ⛔ **未授權** | 各階段獨立由使用者授權 |
+| **排程修改、付費 API、部署設定、升版本** | ⛔ **未授權** | 依 `AGENTS.md` 均須使用者本人明確授權 |
 
 ### 1.2 階段拆分與檔案鎖定清單
 
@@ -73,7 +88,7 @@
 |---|---|---|---|
 | `market/today`（今日市場） | 盤前／盤中／盤後 3 時段早報摘要卡片（`brief.js` + `market-center.js`） | 不變 | 內文若有指向 `watch/rank` 的捷徑連結，改指 `market/rank` |
 | `market/tw`（台股大盤，短名 `大盤`） | `MK_TW_OPTS`（`watch.html:5348`）：`tw`（大盤總覽）／`lst`（上市 9 頁）／`otc`（櫃買 11 頁，含 `esb` 興櫃） | `MK_TW_OPTS` 擴為 4 項：`tw`（大盤總覽）／`lst`（上市 9 頁）／`otc`（櫃買 10 頁，移除 `esb`）／**`esb`（興櫃）** | `W.mkReg === "esb"` 作為獨立平級視圖，複用現行 `offFlowPanel("esb")`（興櫃即時行情）＋ `otcEsbHtml(D)`（興櫃 EPS，`tpex.js:62-69`）。舊路由 `#market/tw/otc/esb` 與 `#market/official/esb` 一律轉接至 `#market/tw/esb` |
-| **`market/rank`（市場排行，短名 `排行`）** | 原在 `watch/rank`，`rankHub` 4 項：`rank`（台股排行 6 排序）／`tw`（台股熱門，同呼叫 `/api/hot?market=tw&type=value`）／`us`（美股熱門 3 排序）／`after`（盤後資料 9 榜＋跨區捷徑） | IA 模式 `rankHub` 收斂為 **2 項**：<br>• `rank`（台股排行：漲幅 `gain`／跌幅 `loss`／成交量 `volume`／**成交值 `value`〔含原台股熱門〕**／外資買超 `foreign`／投信買超 `trust`）<br>• `us`（美股熱門：最活躍 `active`／漲幅 `gain`／跌幅 `loss`）<br>右側保留精簡跨頁捷徑：「盤後籌碼榜（資金籌碼）›」「業績與股利榜（財報）›」 | 1. 徹底消除 `rank(value)` 與 `tw` 重複（`watch.html:1819` 兩者呼叫同一端點 `/api/hot?market=tw&type=value`）。<br>2. 每列維持 `☆` 加入自選（`star: true`），PR② 補上完整動作列。<br>3. 獨立版 `watch.html`（非 IA 模式）之 `rankHub` 維持相容（詳見 §5）。 |
+| **`market/rank`（市場排行，短名 `排行`）** | 原在 `watch/rank`，`rankHub` 4 項：`rank`（台股排行 6 排序）／`tw`（台股熱門，同呼叫 `/api/hot?market=tw&type=value`）／`us`（美股熱門 3 排序）／`after`（盤後資料 9 榜＋跨區捷徑） | IA 模式 `rankHub` 收斂為 **2 項**：<br>• `rank`（台股排行：漲幅 `gain`／跌幅 `loss`／成交量 `volume`／**成交值 `value`〔含原台股熱門〕**／外資買超 `foreign`／投信買超 `trust`）<br>• `us`（美股熱門：最活躍 `active`／漲幅 `gain`／跌幅 `loss`）<br>右側保留精簡跨頁捷徑：「盤後籌碼榜（資金籌碼）›」「業績與股利榜（財報）›」 | 1. 徹底消除 `rank(value)` 與 `tw` 重複（`watch.html:1819` 兩者呼叫同一端點 `/api/hot?market=tw&type=value`）。<br>2. **共用快取、去重與輪詢規格（P3-1）**：<br>　• **共用快取鍵**：`loadHot("tw")` 與 `loadHot("rank")`（`W.rankType === "value"`）指向同一端點，寫入時同步對映 `W.hot.tw` 與 `W.hot["rank:value"]`（保護研究區 `scanUniverse()`〔`watch.html:3073`〕與獨立版 `W.lt === "tw"`）。<br>　• **請求去重**：任一方已有未過期快取或同 URL 進行中請求（in-flight promise）時直接複用，避免切至「選股」或切排序時重複抓取同一端點。<br>　• **輪詢筆數**：合併後 IA 模式「台股排行（含成交值）」統一維持 `rank` 既有輪詢上限——`visibleCodes()`（`watch.html:1568`）取前 **30 檔**（受 L1578 整體 40 檔含核心指數與提醒上限約束）；獨立版 `W.lt === "tw"` 維持原行為。<br>　• **更新頻率**：沿用既有盤中輪詢節奏（`watch.html:1809-1812`：盤中 1 秒 `fastTick`、每 5 次一次完整 `tick`；收盤 30 秒／5 分鐘；美股熱門名單 30 秒重抓）。<br>3. 每列維持 `☆` 加入自選（`star: true`），PR② 補上完整動作列；獨立版 `rankHub` 維持相容（詳見 §5）。 |
 | `market/global`（國際總經，短名 `國際`） | `MK_GL_OPTS`（`watch.html:5349`）：`us`（美股大盤）／`gl`（原物料外匯）／`news`（總經消息）／`macro`（總經數據）／`poly`（預測市場） | 不變 | 若美股大盤頁 `data-hotgo="us"` 跳轉美股熱門，仍切 `W.lt="us"`，同步對映至 `market/rank/us` |
 | `market/flow`（資金籌碼） | `mvOpts`（`watch.html:3986`）4 項：<br>• `bubble`（動能矩陣＋跨日回放）<br>• `rank`（板塊排行：法人動向／買多漲少／逆勢買超／個股異常／外資投信）<br>• `inst`（法人資券：法人總表／三大法人歷史／融資融券／外資持股）<br>• `chips`（籌碼動向：籌碼總覽／券商進出／鉅額交易） | 新增承接 `after.js` **6 檔盤後籌碼個股榜**：<br>在 `mvOpts` 新增第 5 項 **`afchips`（盤後籌碼榜）**（路由 `#market/flow/afchips/<id>`），內含 6 榜晶片列：`chips`（籌碼總覽）／`inst`（法人買賣超）／`hold`（法人持股）／`vs`（法人散戶對做）／`ty`（土洋法人對做）／`mg`（資券增減），各保留原分頁 `tabs`（`AF_COLS` 表格渲染邏輯直接複用 `after.js`）<br>*(註：PR③a `G4` 將於 `market/flow/chips` 或獨立 `deriv` 子頁整合期權籌碼卡，見 §7.2)* | 1. 避免在 `inst`（原本已含 4 子頁）或 `chips`（已含 3 子頁）底下再疊一層 L4 選單，獨立出 `afchips` 維持 L3 扁平且各榜僅 1 層子 tab。<br>2. 載入條件：`loadAfter()` 於 `W.lt === "money"` 且 `W.mf.view` 為 `"inst"` 或 `"afchips"` 時自動觸發（`after.js:44, 51`）。<br>3. 原 `chips` 內指向「大戶國會」之文案（`tools.js:1125`）同步更新為「研究 › 機構與大戶申報」。 |
 | `market/official`（官方公告） | `MK_OFF_OPTS`（`watch.html:5350`）：<br>• `ann`（公告快覽：`news` 重大訊息／`risk` 風險警示／`ipo` 新股／`holiday` 休市日）<br>• `oapi`（OpenAPI 原始表：368 表） | 結構不變；頁尾導引連結（`official.js:61`）之 `market/tw/otc/esb` 改指向 `market/tw/esb` | OpenAPI 368 表維持於此＋全站搜尋＋個股「財務 › 官方資料」 |
@@ -82,7 +97,7 @@
 
 | L2 入口（`sub`） | 現行 L3 結構 | IA-B 2.0 目標 L3 結構 | 變更說明與程式落點 |
 |---|---|---|---|
-| `watch/list`（自選） | 自選群組列、排序（自訂／漲跌幅／成交量）、編輯、加股搜尋；空清單提示語含「從『熱門排行』按 ☆ 加入」（`watch.html:2304`） | 結構不變；空清單提示語改為「從『市場 › 市場排行』按 ☆ 加入」（附跳轉按鈕 `data-iago="market/rank"`）；PR③c `G1` 加入 4 組欄位視圖切換 | `ZONE_LT.watch` 移除 `"rank", "tw", "us", "after"`，僅留 `["watch", "mon", "etf", "tools"]` |
+| `watch/list`（自選） | 自選群組列、排序（自訂／漲跌幅／成交量）、編輯、加股搜尋；空清單提示語含「從『熱門排行』按 ☆ 加入」（`watch.html:2304`） | 結構不變；空清單提示語改為「從『市場 › 市場排行』按 ☆ 加入」（附跳轉按鈕 `data-iago="market/rank" data-iaret="1"`，觸發外層 `watch-go` 帶 `ret: true` 以顯示 `‹ 回自選`）；PR③c `G1` 加入 4 組欄位視圖切換 | `ZONE_LT.watch` 移除 `"rank", "tw", "us", "after"`，僅留 `["watch", "mon", "etf", "tools"]` |
 | `watch/monitor`（監控與提醒，短名 `監控提醒`） | `monPaneSeg`：`mon`（盤中監控）／`alert`（我的提醒：到價、指標規則、事件提醒） | 不變 | PR② `G3`「提醒」動作預填代號導向此頁或展開個股 `#alertBox` |
 | `watch/etf`（ETF） | 分類篩選、規模／績效排行、年化績效排行（`ann`）、台／美 ETF | 不變 | — |
 | `watch/tools`（盯盤工具） | `WATCH_TOOLS_VIEWS`：`multi`（多股同看）／`notes`（個股筆記）／`sync`（備份同步與推播） | PR① 不變（`E3` 獨立拆案） | PR② `G3`「多圖」動作加入代號並可開 `watch/tools/multi` |
@@ -104,7 +119,7 @@
 | **資產**（`asset`） | `overview`（總覽／持股損益／屬性分析／組合報告）、`risk`（績效／配置／風險／總經敏感度／融資）、`dividend`（股利現金流／年度報稅彙整）、`journal`（交易紀錄／持股論點／交易日記／模擬交易）、`savings`（存股規劃 `savings.html`，11 子區塊含 `dca`） | PR① 不動結構；PR② 新增路由參數支援從 `G3` 預填代號開 `asset/journal/thesis/<CODE>` 與 `asset/journal/paper/<CODE>`（既有 `asset/journal/tx/<CODE>` 已有先例，見 `watch.html:7153`） |
 | **學堂**（`school`） | `learn`（課程）、`lab`（圖表實驗室）、`shot`（AI 截圖診斷）、`practice`（實戰練習：`challenge`／`quiz`／`draw`） | 不變 |
 
-### 2.3 PR① 程式碼核心定義異動清冊（精確對照 `3303e72`）
+### 2.3 PR① 程式碼核心定義異動清冊（精確對照 `8d76ca9`／程式同 `3303e72`）
 
 | 檔案 | 符號／區塊（現行行號） | PR① 預期異動內容 |
 |---|---|---|
@@ -112,17 +127,19 @@
 | `learner/index.html` | `NAV_SYN`（L5151–5161） | `watch/rank` 改鍵為 `market/rank`（關鍵字含「排行 熱門排行 漲幅 跌幅 成交量 成交值 熱門 美股熱門」）；`research/congress` 關鍵字補「機構 申報 大戶國會 千張大戶 內部人 13F」；`research/screen` 補「多因子」；`market/tw` 補「興櫃」 |
 | `learner/index.html` | `NAV_EXTRA`（L5162–5171） | `"興櫃行情與 EPS"` 路由由 `market/tw/otc/esb` 改為 `market/tw/esb`；新增「多因子選股」`research/screen/mf`、「盤後籌碼排行」`market/flow/afchips`、「市值與股利排行」`research/earnings/mcap` |
 | `learner/index.html` | `resolveLegacyPref`（L5201–5224） | L5218 `if (["rank", "tw", "us", "after"].includes(lt))` 由回傳 `"watch/rank"` 改為 `"market/rank"`（`after` 亦可依 `watch:af` 精準導至 `research/earnings/*` 或 `market/flow/afchips/*`，見 §6） |
-| `learner/index.html` | `resolveRoute`（L5232–5275） | 新增舊路由轉址規則：`watch/rank` 及所有子路徑 → `market/rank/*`（或 `after` 對應新址）；`market/tw/otc/esb` 與 `market/official/esb` → `market/tw/esb`（詳見 §6） |
-| `learner/watch.html` | `ZONE_LT`（L1401） | `market` 改為 `["today", "mkt", "rank", "tw", "us", "after", "money"]`；`watch` 改為 `["watch", "mon", "etf", "tools"]` |
+| `learner/index.html` | `resolveRoute`（L5232–5275） | 新增舊路由轉址規則：`watch/rank` 及所有子路徑 → `market/rank/*`（或 `after` 對應新址，其中 `r:mcap`/`r:rev`/`r:div` 直接解析至 `research/earnings/*`）；`market/tw/otc/esb` 與 `market/official/esb` → `market/tw/esb`（詳見 §6） |
+| `learner/index.html` | `markReturn`（L5434–5446）與 `watch-go` 監聽（L5589–5592） | 擴充跨 iframe 訊息協定 `{ type: "watch-go", route, ret?: boolean, replace?: boolean, stock?: { code, dtab?, dsub? } }`：<br>• 當 `e.data.ret === true` 時，外層先呼叫 `markReturn({ force: true, ...(stock ? { stock } : {}) })` 再 `goTab(e.data.route)`（**必帶 `force: true`**，以明確穿越 L5439 `CUR_ZONE === "watch"` 既有保護條件，確保從市場／看盤／研究任一區跨區皆能正確保存 `NAV_RET` 與來源子頁／個股）。<br>• 當 `e.data.replace === true`（用於舊狀態內部轉址）時，外層呼叫 `switchTab` 並以 `history.replaceState` 取代歷史紀錄，避免上一頁陷入重導迴圈。 |
+| `learner/watch.html` | `ZONE_LT`、`ltZone`、`inMode`（L1401–1414） | `ZONE_LT.market` 改為 `["today", "mkt", "rank", "us", "money"]`；`ZONE_LT.watch` 改為 `["watch", "mon", "etf", "tools"]`（IA 模式不再納入已移除的 `"tw"` 與 `"after"`）。<br>**關鍵相容修正**：`inMode(lt)`（L1407）於 `IA_B` 模式改為嚴格檢查 `!!ZONE_LT[MODE]?.includes(lt)`（不依賴 `ltZone` L1403 的 `|| "watch"` 預設值），避免舊 `nav:v1:wlt:watch="after"` 或 `"tw"` 被誤判屬於 `watch` 而未降級。若因舊入口觸發 `tw`/`after`，立即依 §6.1 正規化轉址，IA 模式永不渲染舊 `after` 分頁亦不寫入 `nav:v1:wlt:*`。 |
 | `learner/watch.html` | `#lTabs`（L1197） | 保留全部 14 個 `data-l` 值不變（含 `data-l="rank"` 與 `data-l="cong"`，保護 `watch:tabcfg`）；`[data-l="cong"]` 顯示文字可改為「大戶申報」，`[data-l="rank"]` 獨立版維持「熱門排行」或「市場排行」（須同步核對 `tabcfg.test.mjs`） |
-| `learner/watch.html` | `rankHub`（L2115）、`setLt`（L2136–2138）、`renderList0`（L2380–2397） | IA 模式 `rankHub()` 僅渲染 `[["rank", "台股排行"], ["us", "美股熱門"]]`；若 IA 模式進入 `W.lt === "tw"` 自動正規化為 `W.lt = "rank"` 且 `W.rankType = "value"`；獨立版維持原 4 鈕。**保留 `loadHot("tw")` 與 `W.hot.tw`（`scanUniverse()` 於 L3073 仍依賴 `W.hot.tw?.rows`）**。`setLt` 在 IA 模式對 `rank`/`us` 寫入新鍵 `nav:v2:mktRank`（不動 `nav:v1:watchRank`）；對 `mkt` 寫入 `nav:v1:mktTw` 時允許 `"esb"` |
-| `learner/watch.html` | `iaState`（L2251–2275） | L2261 `rank`/`tw`/`us` 回傳 `{ zone: "market", sub: "rank", lt }`；若 IA 模式殘留 `after` 依 `afView()` 歸屬 `market/flow` 或 `research/earnings`；L2256 `mkt` 當 `W.mkReg === "esb"` 回傳 `{ zone: "market", sub: "tw", lt }` |
+| `learner/watch.html` | `visibleCodes`（L1568）、`loadHot`（L1817–1824）、`rankHub`（L2115）、`setLt`（L2136–2138）、`renderList0`（L2380–2397） | IA 模式 `rankHub()` 僅渲染 `[["rank", "台股排行"], ["us", "美股熱門"]]`；若 IA 模式進入 `tw` 自動正規化為 `W.lt = "rank"` 且 `W.rankType = "value"`；獨立版維持原 4 鈕。<br>• **快取共用與去重**：`loadHot("tw")` 與 `loadHot("rank")`（`W.rankType === "value"`）同步對映 `W.hot.tw` 與 `W.hot["rank:value"]`，並做同 URL in-flight 請求去重，保留 `W.hot.tw` 供 `scanUniverse()`（L3073）使用且不重複請求。<br>• **輪詢筆數**：IA 模式 `rank` 維持 `visibleCodes()` 前 30 檔上限（整體 40 檔含指數與提醒）。<br>• **狀態記憶**：`setLt` 在 IA 模式對 `rank`/`us` 寫入新鍵 `nav:v2:mktRank`（不動 `nav:v1:watchRank`）；對 `mkt` 寫入 `nav:v1:mktTw` 時允許 `"esb"`（不寫入 `watch:mkReg`）。 |
+| `learner/watch.html` | `iaState`（L2251–2275） | L2261 `rank`/`us` 回傳 `{ zone: "market", sub: "rank", lt }`；L2256 `mkt` 當 `W.mkReg === "esb"` 回傳 `{ zone: "market", sub: "tw", lt }`。<br>**禁止跨區回報**：`IA_B` 模式下不在市場區停留於 `after` 或由 `iaState()` 回報 `research/earnings`；凡跨區需求一律由外層 `resolveRoute` 或 iframe `post({ type: "watch-go", route, ... })` 切換區域，確保外層導覽高亮與 iframe 畫面嚴格一致。 |
+| `learner/watch.html` | `data-iago` 委派點擊（L3058–3059） | 支援選用屬性 `data-iaret="1"`；嵌入模式點擊時送出 `post({ type: "watch-go", route: r, ...(b.dataset.iaret ? { ret: true } : {}) })`，供跨區捷徑（如空自選清單前往市場排行）帶出外層 `‹ 回原頁` |
 | `learner/watch.html` | `SCR_GROUPS` / `SCR_IA_CATS` / `renderScreen`（L3060–3140） | `SCR_GROUPS` 加入 `["mf", "多因子"]`；`SCR_IA_CATS` `rank` 改為 `["score", "mf", "rs"]`；`g === "mf"` 直接渲染 `toolsBody("mf")`；`g === "score"` 在 IA 模式移除 L5 切換列（獨立版維持相容，見 §5） |
 | `learner/watch.html` | `renderMoney`（L3981–3991）、`mfRefresh`（L2420）與點擊監聽（L4264–4290） | IA 模式 `mvOpts` 加入 `["afchips", "盤後籌碼榜"]`，渲染 `afFlowChipsHtml()`（來自 `after.js`）；`mfRefresh` 支援 `afchips` 呼叫 `loadAfter(true)`；同步新增 `[data-afchip]` 切換監聽 |
-| `learner/watch.html` | `MK_TW_OPTS` / `renderMkt` / `mktRefresh` / `data-mk`（L2418, L5348–5364, L5498） | `MK_TW_OPTS` 加入 `["esb", "興櫃"]`；L5362 延遲載入 `mkx` 條件擴充納入 `"esb"`（含 `otc`/`lst`/`esb`/`off`）；`W.mkReg === "esb"` 呼叫 `renderEsb(top)`（由 `tpex.js` 匯出）；L2418 `mktRefresh` 補 `esb: f => Promise.all([offLoad(f), otcLoad(f)])`；L5498 `mkReg` 點擊存 `nav:v1:mktTw` 允許 `"esb"` |
-| `learner/watch.html` | `applyIaRoute` / `routeOf`（L7008–7215） | 新增 `market/rank`、`market/tw/esb`、`market/flow/afchips/*`、`research/screen/mf`、`research/earnings/{mcap,afrev,div}`；保留所有舊路徑轉址，並區分 `IA_B` 與獨立版 `!IA_B` 的落地規則（詳見 §6） |
+| `learner/watch.html` | `MK_TW_OPTS` / `renderMkt` / `mktRefresh` / `data-mk`（L1432, L2418, L5348–5364, L5498） | `MK_TW_OPTS` 加入 `["esb", "興櫃"]`；L5362 延遲載入 `mkx` 條件擴充納入 `"esb"`（含 `otc`/`lst`/`esb`/`off`）；`IA_B && W.mkReg === "esb"` 呼叫 `renderEsb(top)`（由 `tpex.js` 匯出）；L2418 `mktRefresh` 補 `esb: f => Promise.all([offLoad(f), otcLoad(f)])`；L5498 僅 `IA_B` 存 `nav:v1:mktTw` 時允許 `"esb"`，**L1432 `watch:mkReg` 允許值與獨立版 `renderMkt` 維持原狀不新增 `"esb"`** |
+| `learner/watch.html` | `applyIaRoute` / `routeOf`（L7008–7215） | 新增 `market/rank`、`market/tw/esb`、`market/flow/afchips/*`、`research/screen/mf`、`research/earnings/{mcap,afrev,div}`；保留所有舊路徑轉址，並嚴格區分 `IA_B` 與獨立版 `!IA_B` 的落地規則（詳見 §6） |
 | `learner/after.js` | `AF_MENU_IA`、`afFlowOn`（L44）、`loadAfter`（L51）、`afterInit`（L162–175） | `after.js` 為同步預載腳本（`watch.html:1386`）。新增共用函式 `afRankPanelHtml(rankId)` 與 `afFlowChipsHtml()`；擴充 `loadAfter()` 重繪條件與 `afterInit()` 的 `[data-aft]` 點擊監聽（不可再於 L166 因 `W.lt !== "after"` 提早 return），讓 `money/afchips`（6 榜）與 `earn/{mcap,afrev,div}`（3 榜）皆可正常切換子分頁；獨立版 `AF_MENU` 與 `renderAfter()` 100% 不變 |
-| `learner/tpex.js` | `otcViews`（L18–21）、`otcLoad`（L35）、`renderOtc`（L58–75） | IA 模式 `otcViews(MKX.otc)` 過濾掉 `"esb"`（與 `"chip"` 相同）；L35 重繪條件補上 `k === "otc" && W.mkReg === "esb"`；新增 `renderEsb(top)` 承接 `W.mkReg === "esb"`（合併 `offFlowPanel("esb")` ＋ `otcEsbHtml(D)`）。獨立版 `otcViews` 仍保留 `"esb"` |
+| `learner/tpex.js` | `otcViews`（L18–21）、`otcLoad`（L35）、`renderOtc`（L58–75） | IA 模式 `otcViews(MKX.otc)` 過濾掉 `"esb"`（與 `"chip"` 相同）；L35 重繪條件補上 `k === "otc" && W.mkReg === "esb"`；新增 `renderEsb(top)` 承接 `IA_B && W.mkReg === "esb"`（合併 `offFlowPanel("esb")` ＋ `otcEsbHtml(D)`）。獨立版 `otcViews` 仍保留 `"esb"` |
 | `learner/earn.js` | `ER_VIEWS`、`ER_IA_GROUPS`（L9–24）、`renderEarnBody` | `ER_IA_GROUPS.tw` 的 `rank` 組加入 `mcap`、`afrev`、`div`；對應視圖呼叫 `loadAfter()` 並以 `"mcap"`、`"rev"`、`"div"` 呼叫 `afRankPanelHtml()` |
 | `learner/official.js` | `offLoad`（L23）、`renderOff`（L61） | L23 `onEsb` 判斷改為支援 `W.mkReg === "esb"`（及獨立版 `otc`+`esb`）；L61 `iaLinks` 連結改指 `market/tw/esb` |
 
@@ -176,7 +193,7 @@
 | 上市（`lst`） | `ix`, `sec`, `vol`, `rev`, `hi`, `fc`, `dir`, `wt`, `sus`（共 9 頁） | 指數、類股、量值、產業營收、營收創新高、財測、董監、權證、暫停預告 | `market/tw/lst/<v>` | 維持 `market/tw/lst/<v>`（9 頁） | 維持（含 `chip` 共 10 頁） |
 | 上市（`lst`） | `chip` | 籌碼（純轉址頁） | IA 模式已過濾，舊網址轉 `market/flow/inst` | 維持已移除＋舊網址轉 `market/flow/inst` | 維持（跳轉 `after`） |
 | 櫃買（`otc`） | `ix`, `vol`, `rev`, `hi`, `fc`, `dir`, `wt`, `sus`, `gold`, `cb`（共 10 頁） | 指數、量值、產業營收、營收創新高、財測、董監、權證、暫停預告、黃金、可轉債 | `market/tw/otc/<v>` | 維持 `market/tw/otc/<v>`（10 頁） | 維持（含 `esb` 共 11 頁） |
-| **櫃買 → 興櫃** | **`esb`** | **興櫃行情與 EPS** | 原掛在 `market/tw/otc/esb`（合併 `offFlowPanel("esb")` + `otcEsbHtml`） | **升級為 `market/tw/esb`（與大盤總覽／上市／櫃買平級）**；自 IA 模式 `otcViews` 移除 | 獨立版 `otc` 仍保留 `esb` 分頁（不破壞舊習慣），亦可在 `mkReg` 支援直開 |
+| **櫃買 → 興櫃** | **`esb`** | **興櫃行情與 EPS** | 原掛在 `market/tw/otc/esb`（合併 `offFlowPanel("esb")` + `otcEsbHtml`） | **升級為 `market/tw/esb`（與大盤總覽／上市／櫃買平級）**；自 IA 模式 `otcViews` 移除 | 獨立版 `otc` 仍保留 `esb` 分頁（不破壞舊習慣）；`watch:mkReg` **不新增 `"esb"`**，收到 `#market/tw/esb` 時落地於 `mkReg = "otc"`＋`OTC("otc").view = "esb"` |
 
 ### 3.4 `oapi.js`（368 份官方 OpenAPI 資料表）歸屬確認
 
@@ -206,7 +223,7 @@
 | `kline:nav:v1:subs` | `nav:v1:subs` | `index.html:5182, 5360` | `{ [zone]: subId }` | **讀相容**：既有用戶可能存有 `{ watch: "rank" }`；`subMem("watch")`（L5197）已檢核 `ZONES[z].items.some(x => x.id === s)`，自動安全降級至 `"list"`，僅於下次使用者主動切換子頁時覆寫 `subs.watch`，不強制清除 |
 | `kline:nav:v1:pins` | `nav:v1:pins` | `index.html:5491, 5494` | `Array<{ r: string, t: string }>`（上限 5） | **高度關鍵**：`pinsGet()`（L5492）以 `resolveRoute(x.r)` 過濾項目！既有用戶若釘選 `watch/rank`、`watch/rank/after`、`market/tw/otc/esb` 或 `research/congress`，`resolveRoute()` **必須持續回傳有效物件**（轉導至新位置），確保釘選按鈕不消失、點擊可正常開啟且 `aria-current="page"` 比對正規化後路徑 |
 | `kline:nav:v1:practice` | `nav:v1:practice` | `index.html:5184, 5361` | `"challenge" \| "quiz" \| "draw"` | **不變** |
-| `kline:nav:v1:wlt:market`<br>`kline:nav:v1:wlt:watch`<br>`kline:nav:v1:wlt:research`<br>`kline:nav:v1:wlt:asset` | `nav:v1:wlt:<zone>` | `watch.html:1408, 1411, 2134` | `W.lt` 字串（各區最後開啟的子頁） | **讀相容**：既有用戶 `nav:v1:wlt:watch` 可能存 `"rank"`、`"tw"`、`"us"` 或 `"after"`。`ZONE_LT.watch` 移除這四者後，`ltStart()`（L1413）以 `inMode(v)` 檢查不符即安全退回 `ZONE_DEF.watch`（`"watch"`），絕不刪除原鍵 |
+| `kline:nav:v1:wlt:market`<br>`kline:nav:v1:wlt:watch`<br>`kline:nav:v1:wlt:research`<br>`kline:nav:v1:wlt:asset` | `nav:v1:wlt:<zone>` | `watch.html:1408, 1411, 2134` | `W.lt` 字串（各區最後開啟的子頁） | **讀相容（嚴格白名單）**：既有用戶 `nav:v1:wlt:watch` 可能存 `"rank"`、`"tw"`、`"us"` 或 `"after"`。`ZONE_LT.watch` 移除這四者且 `ZONE_LT.market` 不納入 `"tw"`／`"after"`；同時 `inMode(v)`（L1407）於 `IA_B` 改為嚴格檢查 `!!ZONE_LT[MODE]?.includes(v)`（不依賴 `ltZone` 的 `|| "watch"` 預設），確保舊值在任何分區皆安全退回 `ZONE_DEF`，絕不呈現已移除分頁、亦不刪除原鍵 |
 | `kline:nav:v1:watchRank` | `nav:v1:watchRank` | `watch.html:2137, 7073` | `"rank" \| "tw" \| "us" \| "after"` | **只讀後備、不再寫入**：PR① 於 `market/rank` 改以新鍵 `kline:nav:v2:mktRank` 記憶（值域 `"rank" \| "us"`）。若 `nav:v2:mktRank` 尚未寫入，讀取 `nav:v1:watchRank`：`us` → `"us"`，`rank`/`tw`/`after` → `"rank"`（若原為 `tw` 則該次預設以 `value` 排序，不覆寫 `watch:rank`），不動舊鍵 |
 | `kline:watch:tabcfg` | `watch:tabcfg` | `watch.html:1912, 1925` | `{ order: string[], hide: string[] }` | **高度關鍵（獨立版／PWA 專用）**：`#lTabs` 所有按鈕 `data-l`（特別是 `data-l="rank"`、`data-l="cong"`）**必須完整保留原 ID**，不得改為其他 `data-l`，以免既有用戶的自訂排序與隱藏清單失效（須通過 `tests/e2e/tabcfg.test.mjs`） |
 | `kline:watch:lt`<br>`kline:watch:lt:intel` | `watch:lt`<br>`watch:lt:intel` | `watch.html:1408, 1412, 2134`<br>`index.html:5206, 5210` | 獨立版／舊版分頁記憶 | **只讀後備（IA 模式）／照常讀寫（獨立版）**：更新 `index.html:5218` `resolveLegacyPref`，使舊 `watch:lt` 為 `rank`/`tw`/`us`/`after` 時改對應 `market/rank`（不再指回已移出的 `watch/rank`） |
@@ -216,7 +233,7 @@
 | `kline:nav:v1:afRank` | `nav:v1:afRank` | `after.js:38, 173`<br>`watch.html:5757` | `"menu"` 或 `"r:<id>"` | **只讀後備**：盤後 6 籌碼榜進 `market/flow/afchips` 後，改用新鍵 `kline:nav:v2:flowAfChip`（值域 `"chips" \| "inst" \| "hold" \| "vs" \| "ty" \| "mg"`，預設 `"chips"`）；首次讀取若 `nav:v1:afRank` 為此 6 榜之一可作為預設，不修改舊鍵 |
 | `kline:watch:af` | `watch:af` | `after.js:41, 173`<br>`tpex.js:46`、`tools.js:299` | 獨立版盤後選單狀態 | **獨立版維持原樣讀寫**；IA 模式只讀不寫 |
 | `kline:nav:v1:afFrM`<br>`kline:watch:affrm` | `nav:v1:afFrM`<br>`watch:affrm` | `after.js:148, 165` | `"上市" \| "上櫃"` | **不變** |
-| `kline:nav:v1:mktTw`<br>`kline:watch:mkReg` | `nav:v1:mktTw`<br>`watch:mkReg` | `watch.html:1432, 2136, 5498, 7029`<br>`after.js:169` | 原 `"tw" \| "lst" \| "otc"` | **擴充值域**：`nav:v1:mktTw`（及獨立版直開時的 `watch:mkReg` 檢核）新增允許 `"esb"`，相容舊值 `"tw"/"lst"/"otc"` |
+| `kline:nav:v1:mktTw`<br>`kline:watch:mkReg` | `nav:v1:mktTw`<br>`watch:mkReg` | `watch.html:1432, 2136, 5498, 7029`<br>`after.js:169` | `nav:v1:mktTw` 原 `"tw" \| "lst" \| "otc"`；`watch:mkReg` 原 `"tw" \| "lst" \| "otc" \| "off" \| "us" \| "gl" \| "macro" \| "news" \| "poly"` | **僅 `nav:v1:mktTw` 擴充、`watch:mkReg` 值域不變（P2-2）**：主站 IA-B 的 `nav:v1:mktTw` 新增允許 `"esb"`（相容舊值 `"tw"/"lst"/"otc"`）；獨立版／PWA 的 `watch:mkReg`（`watch.html:1432`）**嚴格維持原允許值域、不新增 `"esb"`**，避免獨立版寫入 `"esb"` 而進入無渲染路徑的異常狀態（獨立版興櫃維持 `mkReg="otc"`＋`OTC("otc").view="esb"`） |
 | `kline:nav:v1:mktGl` | `nav:v1:mktGl` | `watch.html:2136, 5498, 7034` | `"us" \| "gl" \| "macro" \| "news" \| "poly"` | **不變** |
 | `kline:nav:v1:mkx:otc`<br>`kline:nav:v1:mkx:lst`<br>`kline:watch:otc`<br>`kline:watch:lst` | `nav:v1:mkx:otc/lst`<br>`watch:otc/lst` | `tpex.js:24-29` | `{ view, rng, tr, esb }` | **自動降級相容**：既有用戶若在 `nav:v1:mkx:otc` 存有 `view: "esb"`，當 `otcViews` 在 IA 模式移除 `"esb"` 後，`tpex.js:26` 現有檢核 `!otcViews(MKX[k]).some(...)` 會自動退回 `"ix"`，不報錯且不破壞獨立版 `watch:otc` |
 | `kline:nav:v1:flowv`<br>`kline:watch:mfv` | `nav:v1:flowv`<br>`watch:mfv` | `watch.html:1436, 4289, 7016`<br>`after.js:171-172`、`tpex.js:42-43` | IA 原 `"bubble" \| "rank" \| "inst" \| "chips"` | **擴充值域**：IA 模式 `nav:v1:flowv` 新增允許 `"afchips"`（PR③a 若新增期權卡子頁再評估是否加值或納於 `chips` 內）；`watch:mfv` 維持獨立版值域不變 |
@@ -259,8 +276,8 @@ KLineLab 同一套 `learner/watch.html` 同時承載 4 種執行環境，任何 
 
 | 情境 | URL 與旗標狀態 | 外層導覽與子分頁 | `tabcfg` 與 `rankHub` 行為 | 返回行為與歷史堆疊 |
 |---|---|---|---|---|
-| **① 主站內嵌** | `index.html#<route>` 載入 `watch.html?embed=1&ia=b&mode=<zone>&seq=<N>`<br>(`EMBED=true, IA_B=true, MODE=<zone>`) | `#lTabs` 隱藏；外層 `.tabs`（5 區）＋ `#zoneNav`（L2）＋ `#pinBar` 控制；內層 `postIaAt()` 送 `watch-ia-at` 同步高亮與 hash | 遵循 IA-B 2.0 全部新規：<br>• `market/rank` 的 `rankHub` 只顯示「台股排行／美股熱門」<br>• `market/tw` 含平級「興櫃」<br>• `market/flow` 含「盤後籌碼榜」<br>• `research/earnings` 含 3 檔盤後基本面榜<br>• `research/screen` 多因子平級於 L4<br>• `research/congress` 標示「機構與大戶申報」 | 1. 區內操作（清單 → 個股抽屜、子頁切換）：由 `watch.html` `navPush()`／`#backBtn` 處理。<br>2. 跨區跳轉（例：從「自選」按提示前往「市場排行」，或從「選股」按 `G3` 寫論點前往 `asset/journal/thesis`）：呼叫 `markReturn()`，外層頂部顯示 **`‹ 回原頁`**（`#navBackFab`），一鍵回到來源頁與捲動位置。<br>3. 舊路由自動轉址採 `replaceState`，避免按瀏覽器上一頁陷入重導迴圈。 |
-| **② 直接開啟 `watch.html`** | 直接開啟 `/learner/watch.html`（無 `embed=1&ia=b`）<br>(`EMBED=false, IA_B=false, MODE=null`) | `#lTabs` 顯示全部 14 顆分頁按鈕＋搜尋鈕＋`⚙ 自訂` | 1. 維持全部 14 個 `data-l` ID 不變，完整相容 `watch:tabcfg`。<br>2. `rankHub` 維持 4 鈕（台股排行／台股熱門／美股熱門／盤後資料），獨立版 `after.js` 仍可存取全部 `AF_MENU`。<br>3. 若直接開啟帶 IA hash（如 `watch.html#market/rank`、`watch.html#market/tw/esb`、`watch.html#research/screen/mf`），`isRouteHash()` + `applyIaRoute()` 仍正確解讀並切換至對應 `lt` 與子視圖！ | 頂部 `.w-top` 顯示內層 `#navBack`（`‹ 返回`，`watch.html:5767-5772`），由 `navSnap()`／`navApply()`／`popstate` 還原 `lt`、個股、子分頁與捲動位置。`navSnap()` 須補記 `mkReg`（含 `esb`）、`scrG`（含 `mf`）與 `afChip`，確保返回不跑回預設分頁。 |
+| **① 主站內嵌** | `index.html#<route>` 載入 `watch.html?embed=1&ia=b&mode=<zone>&seq=<N>`<br>(`EMBED=true, IA_B=true, MODE=<zone>`) | `#lTabs` 隱藏；外層 `.tabs`（5 區）＋ `#zoneNav`（L2）＋ `#pinBar` 控制；內層 `postIaAt()` 送 `watch-ia-at` 同步高亮與 hash | 遵循 IA-B 2.0 全部新規：<br>• `market/rank` 的 `rankHub` 只顯示「台股排行／美股熱門」<br>• `market/tw` 含平級「興櫃」<br>• `market/flow` 含「盤後籌碼榜」<br>• `research/earnings` 含 3 檔盤後基本面榜<br>• `research/screen` 多因子平級於 L4<br>• `research/congress` 標示「機構與大戶申報」 | 1. **區內操作**（清單 → 個股抽屜、子頁切換）：由 `watch.html` `navPush()`／`#backBtn` 處理。<br>2. **跨區跳轉與「‹ 回原頁」（P2-1）**：iframe 無法直接呼叫外層 `markReturn()`，一律透過 `post({ type: "watch-go", route, ret: true, stock? })` 通知外層；外層 `index.html:5589-5592` 收到 `ret: true` 後先呼叫 `markReturn({ force: true, ...(stock ? { stock } : {}) })`（**必帶 `force: true` 以穿越 `index.html:5439` 對 `CUR_ZONE === "watch"` 之保護條件**），再執行 `goTab(route)`，頂部即顯示 **`‹ 回<來源>`**（`#navBackFab`），一鍵返回原區／原子頁（含個股上下文）。<br>3. **返回狀態生命週期與過期行為**：`NAV_RET` 為外層記憶體狀態——點回原區子頁、手動切換外層分頁／釘選、或**重新整理（F5）**後自然清空失效，不殘留錯誤返回鈕；F5 後留在目標標準 hash 頁正常顯示。<br>4. **跨區舊路由轉址**：由外層 `resolveRoute()` 解析並採 `replaceState`（若由 iframe 內部觸發則送 `post({ type: "watch-go", route, replace: true })` 由外層完成切區），絕不在原區渲染他區子頁，亦避免瀏覽器上一頁陷入重導迴圈。 |
+| **② 直接開啟 `watch.html`** | 直接開啟 `/learner/watch.html`（無 `embed=1&ia=b`）<br>(`EMBED=false, IA_B=false, MODE=null`) | `#lTabs` 顯示全部 14 顆分頁按鈕＋搜尋鈕＋`⚙ 自訂` | 1. 維持全部 14 個 `data-l` ID 不變，完整相容 `watch:tabcfg`。<br>2. `rankHub` 維持 4 鈕（台股排行／台股熱門／美股熱門／盤後資料），獨立版 `after.js` 仍可存取全部 `AF_MENU`。<br>3. 若直接開啟帶 IA hash（如 `watch.html#market/rank`、`watch.html#market/tw/esb`、`watch.html#research/screen/mf`），`isRouteHash()` + `applyIaRoute()` 正確落地至獨立版有效視圖（其中 `#market/tw/esb` 落地於 `W.mkReg = "otc"`＋`OTC("otc").view = "esb"`，**絕不將 `"esb"` 寫入 `watch:mkReg`**）。 | 頂部 `.w-top` 顯示內層 `#navBack`（`‹ 返回`，`watch.html:5767-5772`），由 `navSnap()`／`navApply()`／`popstate` 還原 `lt`、個股、子分頁與捲動位置。`navSnap()` 須補記 `mkReg`（維持原值域）、`otc.view`（含 `esb`）、`scrG`（含 `mf`）與 `afView`（獨立版盤後視圖），確保返回不跑回預設分頁。 |
 | **③ 已安裝獨立看盤 PWA** | 依 `learner/watch.webmanifest`：`start_url: "./watch.html"`、`scope: "./"`、`display: "standalone"`<br>(`EMBED=false, IA_B=false, MODE=null`) | 與情境 ② 相同，**完全沒有 `index.html` 的外層頂部列與 `#settingsDialog`** | 1. 100% 依賴 `#lTabs`、`watch:tabcfg`、`watch:lt` 與 `watch:af`。<br>2. **針對後續 `E3` 的強制前置條件**：若未來 `E3` 將主站「備份同步／推播」從 `watch/tools/sync` 收進 `index.html` 設定對話框，獨立版／PWA 必須同步提供專屬設定／同步入口（或於獨立版保留 `tools/sync`），絕不可讓 PWA 使用者失去備份與同步功能。 | 獨立視窗無瀏覽器工具列，高度仰賴頂部 `#navBack` 與個股 `#backBtn`／`#dJump`。所有新視圖（`market/tw/esb`、`research/screen/mf` 等）都必須正常寫入 `navPush()` 並顯示 `#navBack`。 |
 | **④ 舊書籤、外部深連結、釘選、重整（F5）與上一頁** | 任一舊 URL（`index.html#watch/rank`、`index.html#market/tw/otc/esb` 等）或已存釘選 `nav:v1:pins` | 初次載入經 `index.html` `resolveRoute()` 解析，傳給 iframe `#<watchRoute>`，並由 `watch.html` `applyRoute()`／`applyIaRoute()` 落地 | 見 §6 完整轉接表；**嚴禁**將有效舊連結一律打回首頁 `market/today` | 1. 重整（F5）：網址已是正規化新 hash，重載後留在同一頁與同一子視圖。<br>2. 上一頁（Back）：因為舊 hash 落地時採 `replaceState` 更新 URL，按一次上一頁即可正常回到外部來源或前一頁，不會被彈回重導頁。<br>3. 釘選（`#pinBar`）：點擊既有舊釘選可正確到達新頁，且對應按鈕顯示 `aria-current="page"`。 |
 
@@ -277,14 +294,14 @@ KLineLab 同一套 `learner/watch.html` 同時承載 4 種執行環境，任何 
 | `#watch/rank/tw` | `#market/rank/value` | `W.lt="rank"`, `W.rankType="value"`（原台股熱門即成交值排序，不覆寫 `watch:rank` 或僅於本次套用） | `replaceState` → `#market/rank/value` |
 | `#watch/rank/us` | `#market/rank/us` | `W.lt="us"`，保留既有 `W.usType`（`watch:us`） | `replaceState` → `#market/rank/us` |
 | `#watch/rank/gain`、`/loss`、`/volume`、`/value`、`/foreign`、`/trust` | `#market/rank/<type>` | `W.lt="rank"`, `W.rankType=<type>`, 寫入 `watch:rank` 並觸發 `loadHot("rank")` | `replaceState` → `#market/rank/<type>` |
-| `#watch/rank/after` | `#market/flow/afchips` | IA 模式導向「市場 › 資金籌碼 › 盤後籌碼榜」（預設 `chips` 或依 `nav:v1:afRank` 判斷：若原存 `r:mcap`/`r:rev`/`r:div` 則直導對應財報榜） | `replaceState` → 對應新址 |
-| `#watch/rank/after/r:mcap`（或 `/mcap`） | `#research/earnings/mcap` | `zone="research", sub="earnings"`, `E.reg="tw", E.view="mcap"`, 呼叫 `loadAfter()` | `replaceState` → `#research/earnings/mcap` |
-| `#watch/rank/after/r:rev`（或 `/rev`） | `#research/earnings/afrev` | `zone="research", sub="earnings"`, `E.reg="tw", E.view="afrev"`, 呼叫 `loadAfter()` | `replaceState` → `#research/earnings/afrev` |
-| `#watch/rank/after/r:div`（或 `/div`） | `#research/earnings/div` | `zone="research", sub="earnings"`, `E.reg="tw", E.view="div"`, 呼叫 `loadAfter()` | `replaceState` → `#research/earnings/div` |
+| `#watch/rank/after` | `#market/flow/afchips` | IA 模式一律不渲染舊 `after` 頁：導向「市場 › 資金籌碼 › 盤後籌碼榜」（預設 `chips`）；若 `nav:v1:afRank` 原存 `r:mcap`/`r:rev`/`r:div`，外層 `resolveRoute` 直接解析至 `research/earnings/{mcap,afrev,div}`（若由 iframe 內部觸發則送 `post({ type: "watch-go", route: "research/earnings/...", replace: true })` 由外層切區） | `replaceState` → 對應新址 |
+| `#watch/rank/after/r:mcap`（或 `/mcap`） | `#research/earnings/mcap` | 外層 `resolveRoute` 直接切至 `zone="research", sub="earnings"`；若於 iframe 非研究區觸發則送 `post({ type: "watch-go", route: "research/earnings/mcap", replace: true })`，切入研究區後設 `E.reg="tw", E.view="mcap"` 並呼叫 `loadAfter()`（絕不在市場區渲染或跨區回報 `iaState`） | `replaceState` → `#research/earnings/mcap` |
+| `#watch/rank/after/r:rev`（或 `/rev`） | `#research/earnings/afrev` | 同上，由外層切入研究區並設 `E.reg="tw", E.view="afrev"`、呼叫 `loadAfter()` | `replaceState` → `#research/earnings/afrev` |
+| `#watch/rank/after/r:div`（或 `/div`） | `#research/earnings/div` | 同上，由外層切入研究區並設 `E.reg="tw", E.view="div"`、呼叫 `loadAfter()` | `replaceState` → `#research/earnings/div` |
 | `#watch/rank/after/r:chips`、`/r:inst`、`/r:hold`、`/r:vs`、`/r:ty`、`/r:mg` | `#market/flow/afchips/<id>` | `zone="market", sub="flow"`, `W.mf.view="afchips"`, `W.mf.afChip=<id>`, 呼叫 `loadAfter()` | `replaceState` → `#market/flow/afchips/<id>` |
 | `#watch/rank/after/sum`、`/inst`、`/margin`、`/fr` | `#market/flow/inst/<sub>` | 同既有 `market/flow/inst/*`（`!IA_B` 獨立版直接設定 `W.afView = <sub>` 並開 `after`） | `replaceState` → `#market/flow/inst/<sub>` |
 | `#watch/rank/after/chipx` | `#market/flow/chips` | 同既有 `market/flow/chips`（`!IA_B` 獨立版設定 `W.afView = "chipx"` 並開 `after`） | `replaceState` → `#market/flow/chips` |
-| `#market/tw/otc/esb` | `#market/tw/esb` | `IA_B`：`zone="market", sub="tw"`, `W.mkReg="esb"`, 載入 `mkx` 顯示興櫃行情＋EPS；`!IA_B` 獨立版：維持 `W.mkReg="otc"` 且 `OTC("otc").view="esb"` | `replaceState` → `#market/tw/esb` |
+| `#market/tw/otc/esb` | `#market/tw/esb` | `IA_B`：`zone="market", sub="tw"`, `W.mkReg="esb"`（寫入 `nav:v1:mktTw="esb"`），載入 `mkx` 顯示興櫃行情＋EPS；`!IA_B` 獨立版：維持 `W.mkReg="otc"` 且 `OTC("otc").view="esb"`，**絕不將 `"esb"` 寫入 `watch:mkReg`** | `replaceState` → `#market/tw/esb` |
 | `#market/official/esb` | `#market/tw/esb` | 同上（更新既有 `index.html:5238` 與 `watch.html:7040` 之轉址目標） | `replaceState` → `#market/tw/esb` |
 | `#market/tw/lst/chip` | `#market/flow/inst` | 沿用既有 B-26 轉址（`index.html:5244`、`watch.html:7021`） | 維持不變 |
 | `#market/official/margin`、`/broker`、`/block`、`/dca` | `#market/flow/inst/margin`、`#market/flow/chips/broker`、`#market/flow/chips/block`、`#asset/savings/dca` | 沿用既有 B-26／B-27 轉址（`index.html:5239-5242`） | 維持不變 |
@@ -292,7 +309,7 @@ KLineLab 同一套 `learner/watch.html` 同時承載 4 種執行環境，任何 
 | `#research/congress` 及全部子路由（`/us`, `/tw`, `/13f`, `/insider`, `/backtest`, `/tdcc`, `/cons`, `/fol`） | 路由路徑完全不變（僅顯示名稱改為「機構與大戶申報」） | 原有路由 100% 有效 | 不變 |
 | 既有單層相容別名（`#intel`, `#daily`, `#today`, `#monitor`, `#radar/*`, `#earnings/*`, `#supply/*`, `#congress/*`, `#podcast/*`, `#savings/*`, `#practice/*`, `#watch/tools/alert\|paper\|journal\|oapi`） | 維持既有 `resolveRoute`（`index.html:5264-5274`）與 `applyIaRoute`（`watch.html:7081-7083`）行為 | 全部持續有效不中斷 | 維持不變 |
 
-> **獨立版 `watch.html`（`IA_B === false`）路由落地護欄**：獨立版資金分頁僅支援 `bubble`/`rank`/`sector`（`watch.html:3984`），且完整保留 `W.lt === "after"` 與 `otc` 內 `esb` 分頁。因此當 `!IA_B` 收到 `#watch/rank/after*`、`#market/flow/afchips/<id>` 時，應設定對應 `W.afView` 並呼叫 `goLt("after")`（絕不進 `money` 被強制退回 `bubble`）；收到 `#market/tw/esb` 時，應落地於 `W.mkReg = "otc"`＋`OTC("otc").view = "esb"`。
+> **獨立版 `watch.html`（`IA_B === false`）路由落地護欄**：獨立版資金分頁僅支援 `bubble`/`rank`/`sector`（`watch.html:3984`），且完整保留 `W.lt === "after"` 與 `otc` 內 `esb` 分頁；同時 `watch:mkReg` 允許值域不含 `"esb"`。因此當 `!IA_B` 收到 `#watch/rank/after*`、`#market/flow/afchips/<id>` 時，應設定對應 `W.afView` 並呼叫 `goLt("after")`（絕不進 `money` 被強制退回 `bubble`）；收到 `#market/tw/esb` 或 `#market/tw/otc/esb` 時，一律落地於 `W.mkReg = "otc"`＋`OTC("otc").view = "esb"`，**嚴禁將 `"esb"` 寫入 `kline:watch:mkReg`**。
 
 ### 6.2 跨頁互動按鈕與搜尋索引同步更新清單
 
@@ -315,10 +332,10 @@ KLineLab 同一套 `learner/watch.html` 同時承載 4 種執行環境，任何 
 | 動作鍵 `data-sact` | 顯示標籤（圖示） | 目標資料鍵／入口 | 預期互動與回饋 | 邊界與防呆規則 |
 |---|---|---|---|---|
 | `watch` | `☆ 加自選` / `★ 已自選` | `kline:watch:groups` / `gi` / `names`（經既有 `addTo()`／`unwatch()` + `saveGroups()`） | 一鍵切換自選狀態，同步更新畫面上所有同代號 `☆/★` 按鈕與 toast 回饋 | 拒絕指數（`T00`/`O00`/`TXF`）或非法代號；台股／美股自動歸入對應群組（沿用既有 `addTo`） |
-| `multi` | `多圖` | `kline:watch:multi`（`tools.js:164, 498`，上限 4 檔）→ `#watch/tools/multi` | 若未在清單且未滿 4 檔：加入並提示「已加入多股同看（N/4）」，附「立即開啟 ›」；若已在清單直接開啟多股同看 | **已滿 4 檔防呆**：彈出確認（`openSheet` 選擇要取代哪一檔或取消），**不靜默覆寫**既有第 4 檔 |
-| `alert` | `提醒` | `kline:watch:alerts`（到價提醒）或 `#watch/monitor/alert`（`kline:watch:irules` 指標規則） | 若位於個股頁標頭：直接展開既有 `#alertBox`；若位於清單／研究頁：以輕量彈層（`openSheet`）快速設漲跌價位存入 `W.alerts`，並提供「進階指標提醒 ›」連結預填代號開 `watch/monitor/alert` | 價格輸入檢核 `> 0` 且有限數字；觸發通知仍遵守既有 10 秒輪詢與 iOS PWA 提示 |
-| `thesis` | `寫論點` | `kline:pf:thesis:v1`（`pf-thesis.js:10-13` `KLThesis.validateStore`）→ `#asset/journal/thesis/<CODE>` | 呼叫 `markReturn()` 記錄原頁後，切至 `asset/journal/thesis` 並自動預選／開啟該代號論點表單 | **保護既有論點**：若該代號已有論點，僅展開檢視／編輯現有內容，**絕不覆寫或清空**；按頂部 `‹ 回原頁` 可回到選股／排行原位 |
-| `paper` | `模擬單` | `kline:watch:paper`（`tools.js:68-94` `PA()`／`paperOrder()`）→ `#asset/journal/paper/<CODE>` | 呼叫 `markReturn()` 後切至 `asset/journal/paper`，自動預填該代號與最新報價（若有）於模擬下單表單 | **雙重安全紅線**：<br>1. **嚴格禁止**觸碰 `kline:pf:v1`、`kline:pf:recon:v1`、`kline:watch:hold`。<br>2. 頁面持續保留 `#467`「**練習（不計入真實庫存）**」標示，下單須使用者明確送出，不自動成交。 |
+| `multi` | `多圖` | `kline:watch:multi`（`tools.js:164, 498`，上限 4 檔）→ `#watch/tools/multi` | 若未在清單且未滿 4 檔：加入並提示「已加入多股同看（N/4）」，附「立即開啟 ›」；若已在清單直接開啟多股同看（主站 IA 跨區透過 `post({ type: "watch-go", route: "watch/tools/multi", ret: true })`，外層呼叫 `markReturn({ force: true })` 再 `goTab`） | **已滿 4 檔防呆**：彈出確認（`openSheet` 選擇要取代哪一檔或取消），**不靜默覆寫**既有第 4 檔 |
+| `alert` | `提醒` | `kline:watch:alerts`（到價提醒）或 `#watch/monitor/alert`（`kline:watch:irules` 指標規則） | 若位於個股頁標頭：直接展開既有 `#alertBox`；若位於清單／研究頁：以輕量彈層（`openSheet`）快速設漲跌價位存入 `W.alerts`，並提供「進階指標提醒 ›」連結預填代號開 `watch/monitor/alert`（主站 IA 跨區同樣送 `watch-go` 帶 `ret: true`） | 價格輸入檢核 `> 0` 且有限數字；觸發通知仍遵守既有 10 秒輪詢與 iOS PWA 提示 |
+| `thesis` | `寫論點` | `kline:pf:thesis:v1`（`pf-thesis.js:10-13` `KLThesis.validateStore`）→ `#asset/journal/thesis/<CODE>` | 主站 IA 模式：送出 `post({ type: "watch-go", route: "asset/journal/thesis/" + encodeURIComponent(code), ret: true, stock })`，由外層先 `markReturn({ force: true, stock })` 再 `goTab`；獨立版直接 `applyIaRoute("asset", "journal", ["thesis", code])` 並走內層 `navPush()`／`#navBack`。抵達後自動預選／開啟該代號論點表單 | **保護既有論點**：若該代號已有論點，僅展開檢視／編輯現有內容，**絕不覆寫或清空**；按外層頂部 `‹ 回<來源>`（或獨立版 `#navBack`）可回到原選股／排行／個股位 |
+| `paper` | `模擬單` | `kline:watch:paper`（`tools.js:68-94` `PA()`／`paperOrder()`）→ `#asset/journal/paper/<CODE>` | 主站 IA 模式：送出 `post({ type: "watch-go", route: "asset/journal/paper/" + encodeURIComponent(code), ret: true, stock })`，由外層先 `markReturn({ force: true, stock })` 再 `goTab`；獨立版走 `applyIaRoute`＋`navPush()`。抵達後自動預填該代號與最新報價（若有）於模擬下單表單 | **雙重安全紅線**：<br>1. **嚴格禁止**觸碰 `kline:pf:v1`、`kline:pf:recon:v1`、`kline:watch:hold`。<br>2. 頁面持續保留 `#467`「**練習（不計入真實庫存）**」標示，下單須使用者明確送出，不自動成交。 |
 
 #### (2) 4 大落點與 390px／1280px 響應式規則
 
@@ -382,8 +399,8 @@ PR① 變更路由與顯示標籤後，以下既有測試檔案已確認引用 `
 | 階段 | 本機必跑測試 | 新增 E2E／單元測試案例重點 | CI 驗證要求 |
 |---|---|---|---|
 | **P0（本 PR）** | 檢查 `git diff` 與文件完整性（無程式異動） | 無（純文件 PR） | 依 `AGENTS.md`：純 `docs/**` 修改須以 `workflow_dispatch` 對 PR 分支手動觸發 `ci.yml`，並確認執行紀錄 `head_sha === PR head.sha` 且 `conclusion === success` |
-| **PR①** | `node --test --test-concurrency=1` 跑上述受影響 16+ 支測試＋`tests/e2e/earn.test.mjs`、`tests/e2e/tpex.test.mjs`、`tests/e2e/official.test.mjs`、`tests/e2e/pf-mobile.test.mjs`、`tests/e2e/pf-tablet-kbd.test.mjs`；另跑 `node tests/unit.test.mjs` | 1. 全部舊 hash 轉接測試（`#watch/rank`、`#watch/rank/tw`、`#watch/rank/after/r:mcap\|r:chips`、`#market/tw/otc/esb`、`#market/official/esb`）與上一頁無迴圈。<br>2. 預置舊 `localStorage`（`nav:v1:subs.watch="rank"`、`nav:v1:pins` 含舊路徑、`nav:v1:wlt:watch="after"`、`watch:tabcfg`、`watch:scm="factor"`）驗證零覆寫、零報錯、安全降級。<br>3. 獨立開 `watch.html` 驗證 14 顆 `#lTabs` 與 `AF_MENU` 完整保留。<br>4. 確認 `rank(value)` 與原 `tw` 合併後仍可加自選且不重複出現兩顆按鈕。 | 同一 `head_sha` CI `test` 綠燈（完整 `node tests/run.mjs` 含 console error = 0） |
-| **PR②** | `ia-b-research.test.mjs`、`ia-b-market.test.mjs`、`ia-b-watch.test.mjs`、`ia-b-paper-practice.test.mjs`、`pf-thesis.test.mjs`、`tools.test.mjs`、`pf-mobile.test.mjs`、`pf-tablet-kbd.test.mjs` | 新增 `tests/e2e/ia-b2-actions.test.mjs`：<br>1. 選股／排行／申報／個股標頭 5 動作完整走一遍。<br>2. 多圖滿 4 檔彈出取代確認，不靜默覆寫。<br>3. 既有論點預填時不清空原內容，按 `‹ 回原頁` 回到原選股頁。<br>4. 模擬單送單後確認 `kline:pf:v1` 與 `kline:pf:recon:v1` 完全未寫入，且保留練習標示。 | 同上 |
+| **PR①** | `node --test --test-concurrency=1` 跑上述受影響 16+ 支測試＋`tests/e2e/earn.test.mjs`、`tests/e2e/tpex.test.mjs`、`tests/e2e/official.test.mjs`、`tests/e2e/pf-mobile.test.mjs`、`tests/e2e/pf-tablet-kbd.test.mjs`；另跑 `node tests/unit.test.mjs` | 1. 全部舊 hash 轉接測試（`#watch/rank`、`#watch/rank/tw`、`#watch/rank/after/r:mcap\|r:chips`、`#market/tw/otc/esb`、`#market/official/esb`）與上一頁無迴圈。<br>2. 預置舊 `localStorage`（`nav:v1:subs.watch="rank"`、`nav:v1:pins` 含舊路徑、`nav:v1:wlt:watch="after"`、`nav:v1:wlt:market="after"`、`watch:tabcfg`、`watch:scm="factor"`）驗證零覆寫、零報錯、安全降級且 IA 模式永不呈現已移除的 `after` 分頁。<br>3. 獨立開 `watch.html` 驗證 14 顆 `#lTabs` 與 `AF_MENU` 完整保留；**獨立版收到 `#market/tw/esb`／`#market/tw/otc/esb` 時正確落地於 `otc`＋`esb`，且 `localStorage["kline:watch:mkReg"] !== "esb"`（P2-2）**。<br>4. 確認 `rank(value)` 與原 `tw` 合併後仍可加自選、不重複出現按鈕，且由「市場排行（成交值）」切至「研究 › 選股」時 `/api/hot?market=tw&type=value` 共用快取不重複抓取（P3-1）。<br>5. **跨區往返流程測試（P2-1）**：自看盤區（例：空自選清單點「市場排行」）經 `watch-go (ret: true)` 跳轉至目標區 → 驗證 `#navBackFab` 出現並點擊精準回到原區／原子頁；另測抵達目標頁後**重新整理（F5）**與**手動切換外層分頁**時返回狀態自然清除、不殘留失效返回鈕。 | 同一 `head_sha` CI `test` 綠燈（完整 `node tests/run.mjs` 含 console error = 0） |
+| **PR②** | `ia-b-research.test.mjs`、`ia-b-market.test.mjs`、`ia-b-watch.test.mjs`、`ia-b-paper-practice.test.mjs`、`pf-thesis.test.mjs`、`tools.test.mjs`、`pf-mobile.test.mjs`、`pf-tablet-kbd.test.mjs` | 新增 `tests/e2e/ia-b2-actions.test.mjs`：<br>1. 選股／排行／申報／個股標頭 5 動作完整走一遍。<br>2. 多圖滿 4 檔彈出取代確認，不靜默覆寫。<br>3. 既有論點預填時不清空原內容；跨區寫論點／模擬單（涵蓋看盤／市場／研究三種來源）均經 `watch-go (ret: true)` 觸發外層 `markReturn({ force: true })`，按 `#navBackFab` 精準返回來源區／子頁（含原個股），且於目標頁 F5 重整後返回狀態清除無異常。<br>4. 模擬單送單後確認 `kline:pf:v1` 與 `kline:pf:recon:v1` 完全未寫入，且保留練習標示。 | 同上 |
 | **PR③a** | `txo.test.mjs`、`fut-oi-na.test.mjs`、`ia-b-market.test.mjs`、`pf-mobile.test.mjs`、`pf-tablet-kbd.test.mjs` | 驗證 `market/flow/chips/deriv` 同時顯示期貨 OI＋Put/Call＋最大痛點；測缺資料與 `>4 天` 過期警示 | 同上 |
 | **PR③b** | `chart.test.mjs`、`kfull.test.mjs`、`tests/unit.test.mjs`、`pf-mobile.test.mjs`、`pf-tablet-kbd.test.mjs` | 驗證 `kline:kchart:v1:events` 切換與持久化、事件標記於無資料／週 K 時安全隱藏、零 console error | 同上 |
 | **PR③c** | `watch-init.test.mjs`、`ia-b-watch.test.mjs`、`pf-mobile.test.mjs`、`pf-tablet-kbd.test.mjs` | 驗證 4 組欄位視圖切換、`kline:watch:v1:cols` 記憶、攔截網路請求斷言切換視圖不會觸發逐檔 API 呼叫、缺值顯示 `—` | 同上 |
@@ -408,8 +425,8 @@ PR① 變更路由與顯示標籤後，以下既有測試檔案已確認引用 `
 
 ## 9. 審核與後續授權關卡
 
-本文件為 `#471` Phase 0 唯一交付物，後續流轉順序如下：
+本文件為 `#471` Phase 0 唯一交付物，審查結論與授權狀態嚴格分離（見 §1.1 (B)），流轉順序如下：
 
-1. **獨立審查**：請 Claude Code 獨立審查本規格（並視需要由 ChatGPT／Codex 複核資訊架構、路由與 `localStorage` 相容性）。
-2. **修訂定案**：若有 P0／P1／P2 審查意見，集中於本 PR 修訂並回覆處置紀錄。
-3. **使用者授權**：本規格 PR 經使用者明確授權合併後，再請使用者另行授權啟動 **PR①（入口歸位）** 程式實作（實作前依規先開大檔鎖定 draft PR）。
+1. **獨立審查**：由 Claude Code、ChatGPT（及視需要 Codex）獨立審查本規格；AI 審查通過與否僅代表技術品質結論，**不構成合併或實作授權**。
+2. **修訂與複審**：所有 P0／P1／P2（及已採納之 P3）意見集中於本 PR 修訂、推送新 head SHA、驗證同 SHA CI 通過後，回覆「處置（Gemini Antigravity）：」請審查者依新 SHA 複審。
+3. **使用者明示授權**：本規格 PR 須待**使用者本人明確授權**才可合併（不適用低風險自動合併）；合併後須待**使用者本人另行明確授權**才啟動 **PR①（入口歸位）** 程式實作（實作前依規先開大檔鎖定 draft PR）。
