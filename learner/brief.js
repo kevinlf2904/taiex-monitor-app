@@ -1892,8 +1892,46 @@ function tdMineExtras(t, hold) {
   const from = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
   const trades = (W.cong?.trades || []).filter(x => x.filed >= from && mine.has(String(x.ticker))).slice(0, 8);
   const tradeHtml = trades.length ? `<ul class="tlist">${trades.map(x => `<li>${esc(pName(x.pid))} ${x.k === "buy" ? "<b class='up'>買進</b>" : "<b class='down'>賣出</b>"} ${esc(x.ticker)} ${amtTxt(x.amount)} <span class="note">交易日 ${esc(x.traded || "")}</span></li>`).join("")}</ul>` : "";
-  return `<div class="td-mine-extras">${rankHtml}<h4>持倉／自選技術訊號</h4>${sigHtml}${logHtml ? `<h4>今日指標提醒</h4>${logHtml}` : ""}${tradeHtml ? `<h4>持倉／自選公開申報（最近 3 天）</h4>${tradeHtml}` : ""}</div>`;
+  return `<div class="td-mine-extras">${rankHtml}<h4>持倉／自選技術訊號</h4>${sigHtml}${logHtml ? `<h4>今日指標提醒</h4>${logHtml}` : ""}${tradeHtml ? `<h4>持倉／自選公開申報（最近 3 天）</h4>${tradeHtml}` : ""}${tdNewsHtml(hold)}</div>`;
 }
+/* ---------- 今日市場「我的持股與自選」：持股＋自選新聞彙整（#471 N3） ----------
+   來源同個股新聞（/api/news：Google 新聞 RSS，免金鑰、伺服器快取 5 分鐘）。為了控制請求量：一次最多 MN_MAX 檔（庫存優先、再來是自選），
+   同時最多 2 個請求，結果在這個分頁記 15 分鐘；第一次要按「載入新聞」，按過就記住（kline:mynews:v1），之後打開自動載入。
+   只列 3 天內的新聞，同標題只留一則，最多 40 則；每則標出是哪一檔、可點開個股。 */
+const MN_MAX = 8, MN_TTL = 15 * 60e3, MN_DAYS = 3;
+const mnPref = () => { const v = store.get("mynews:v1", null); return v && typeof v === "object" ? v : {}; };
+function mnCodes(hold) {
+  const ok = c => typeof c === "string" && /^(\d{4,6}[A-Z]?|[A-Z][A-Z.]{0,7})$/.test(c) && !isIdx(c) && !(typeof isFut === "function" && isFut(c));
+  return [...new Set([...(hold || []), ...myCodes()])].filter(ok).slice(0, MN_MAX);
+}
+async function mnLoad(codes) {
+  const key = codes.join(","), M = (W.myNews ||= {}); if (M.busy || W.off || !codes.length) return;
+  M.busy = true; M.key = key; M.err = null; if (W.lt === "today") renderList();
+  const got = [], fail = [], q = [...codes];
+  const one = async c => { try { const j = await getJ(`/api/news?code=${encodeURIComponent(c)}&q=${encodeURIComponent(nameOf(c) || c)}`); if (j?.ok === false) throw new Error(j.error || "沒有資料"); (j.items || []).forEach(x => got.push({ ...x, c })); } catch { fail.push(c); } };
+  await Promise.all([0, 1].map(async () => { while (q.length) await one(q.shift()); }));
+  const from = Date.now() - MN_DAYS * 864e5, seen = new Set();
+  M.items = got.filter(x => x.title && /^https?:\/\//.test(x.link || "") && (!x.at || x.at >= from)).sort((a, b) => (b.at || 0) - (a.at || 0)).filter(x => !seen.has(x.title) && seen.add(x.title)).slice(0, 40);
+  M.fail = fail; M.at = Date.now(); M.busy = false; if (fail.length === codes.length) M.err = "新聞暫時拿不到";
+  if (W.lt === "today") renderList();
+}
+function tdNewsHtml(hold) {
+  const codes = mnCodes(hold), M = W.myNews || {}, key = codes.join(",");
+  if (!codes.length) return "";
+  const fresh = M.key === key && M.at && Date.now() - M.at < MN_TTL;
+  if (!fresh && !M.busy && !W.off && mnPref().auto) setTimeout(() => mnLoad(codes), 0);
+  const head = `<h4>持股與自選新聞 <span class="note">${codes.length} 檔・3 天內</span>${M.at && !M.busy ? `<button type="button" class="linkbtn" data-mynews="1" style="margin-left:10px">更新</button>` : ""}</h4>`;
+  if (W.off) return head + "<p class='note'>需要部署到網站才有新聞。</p>";
+  if (M.busy) return head + "<p class='note'>新聞載入中…</p>";
+  if (!M.at || M.key !== key) return head + `<p class="note">一次抓 ${codes.length} 檔的新聞（庫存優先，最多 ${MN_MAX} 檔）。<button type="button" class="btn sm" data-mynews="1">載入新聞</button></p>`;
+  if (M.err) return head + `<p class="note err">⚠︎ ${esc(M.err)}。<button type="button" class="linkbtn" data-mynews="1">重試</button></p>`;
+  const ago = t => { if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${Math.max(1, m)} 分鐘前` : m < 1440 ? `${Math.round(m / 60)} 小時前` : new Date(t + 8 * 3600e3).toISOString().slice(5, 10).replace("-", "/"); };
+  const L = M.items || [];
+  return head + (L.length ? `<ul class="tlist mynews">${L.map(x => `<li><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> <span class="note">${esc(x.source || "")}${x.at ? "・" + ago(x.at) : ""}・</span><button type="button" class="linkbtn" data-sel="${esc(x.c)}">${esc(nameOf(x.c) || x.c)}</button></li>`).join("")}</ul>` : "<p class='note'>這幾檔最近 3 天沒有新聞。</p>")
+    + (M.fail?.length ? `<p class="note">${M.fail.map(c => esc(nameOf(c) || c)).join("、")} 的新聞暫時拿不到。</p>` : "")
+    + `<p class="note">來源：Google 新聞搜尋，標題與連結由原網站提供；點標題到原網站看內文。</p>`;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-mynews]"); if (!b || W.lt !== "today") return; store.set("mynews:v1", { ...mnPref(), auto: true }); if (W.myNews?.at) W.fresh = Math.max(+W.fresh || 0, Date.now() + 15000); /* 按「更新」：略過瀏覽器的新聞快取 */ W.myNews = { ...(W.myNews || {}), at: 0 }; mnLoad(mnCodes(Object.keys(W.hold || {}).filter(c => !W.hold[c]?.demo))); });
 // 收盤驗證：今天交易時間走到哪＋目前對照推演的結果
 function tdPostViz(tq, kl, val, pm) {
   const now = pm ? 270 : Math.min(Math.max(tdMinOf(Date.now()) - 540, 0), 270), px = tq?.price;
