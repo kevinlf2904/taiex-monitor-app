@@ -1433,7 +1433,7 @@ const W = {
   mkM: ["tpex", "all"].includes(store.get("watch:mkM", "twse")) ? store.get("watch:mkM", "twse") : "twse", secM: store.get("watch:secM", "twse") === "tpex" ? "tpex" : "twse",
   mkHot: ["value", "gain", "surge", "volume"].includes(store.get("watch:mkHot", "value")) ? store.get("watch:mkHot", "value") : "value", worldR: store.get("watch:worldR", "us"), calWk: 0, calK: ["all", "conf", "ex"].includes(store.get("watch:calK", "all")) ? store.get("watch:calK", "all") : "all", calDay: null, warn: null, warnOpen: "punish", cal: null, futx: null,
   // 資金雷達原本的「今日」併進情報局「今日市場」盤後的資金雷達卡：存過 today 的人改看動能矩陣（不改寫存的值）
-  mf: { days: [], ind: null, tried: new Set(), loading: false, err: null, view: ((v) => { if (IA_B) { const nv = store.get("nav:v1:flowv", null); if (["bubble", "rank", "inst", "chips"].includes(nv)) return nv; } return !v || v === "today" || !["bubble", "rank"].includes(v) ? "bubble" : v; })(store.get("watch:mfv", "bubble")), instSub: ["sum", "inst", "margin", "fr"].includes(store.get("nav:v1:flowInst", "sum")) ? store.get("nav:v1:flowInst", "sum") : "sum", chipsSub: ["overview", "broker", "block"].includes(store.get("nav:v1:flowChips", "overview")) ? store.get("nav:v1:flowChips", "overview") : "overview", viz: mfVizInit(), flowOn: store.get("watch:mfflow", true) !== false, full: null, q: "up", rk: "inst", side: "buy", win: "5", bw: store.get("watch:mfbw", "5") === "1" ? "1" : "5", fx: "f", bop: Math.min(0.9, Math.max(0.1, +store.get("watch:bop", 0.45) || 0.45)), bopv: store.get("watch:bopv", null) || {}, rp: { t: null, playing: false, speed: 1, set: "hot" }, zoom: { k: 1, vx: 0, vy: 0 } },
+  mf: { days: [], ind: null, tried: new Set(), loading: false, err: null, view: ((v) => { if (IA_B) { const nv = store.get("nav:v1:flowv", null); if (["bubble", "rank", "inst", "chips"].includes(nv)) return nv; } return !v || v === "today" || !["bubble", "rank"].includes(v) ? "bubble" : v; })(store.get("watch:mfv", "bubble")), instSub: ["sum", "inst", "margin", "fr"].includes(store.get("nav:v1:flowInst", "sum")) ? store.get("nav:v1:flowInst", "sum") : "sum", chipsSub: ["overview", "broker", "block", "deriv"].includes(store.get("nav:v1:flowChips", "overview")) ? store.get("nav:v1:flowChips", "overview") : "overview", viz: mfVizInit(), flowOn: store.get("watch:mfflow", true) !== false, full: null, q: "up", rk: "inst", side: "buy", win: "5", bw: store.get("watch:mfbw", "5") === "1" ? "1" : "5", fx: "f", bop: Math.min(0.9, Math.max(0.1, +store.get("watch:bop", 0.45) || 0.45)), bopv: store.get("watch:bopv", null) || {}, rp: { t: null, playing: false, speed: 1, set: "hot" }, zoom: { k: 1, vx: 0, vy: 0 } },
   indS: { view: "themes", mk: "tw", sub: "chain", net: "ai-dc", ...(store.get("watch:inds", null) || {}), open: null, focus: null }, indQ: {},
   cmp: (store.get("watch:cmp", []) || []).filter(c => typeof c === "string").slice(0, 3), cmpData: {},
   daily: null, intra: null, intraAt: 0, mk: {}, info: null, hot: {}, timer: null, busy: false, stocks: null, lastOk: 0,
@@ -4263,7 +4263,7 @@ function mfTransitionSwap(action) {
 }
 $("#lx").addEventListener("click", e => { if (W.lt !== "money") return; const F = W.mf, b = e.target.closest("[data-mv],[data-flowinst],[data-flowchips],[data-mviz],[data-mflow],[data-mq],[data-mrk],[data-mset],[data-mrp],[data-mshare],[data-l2],[data-fsec],[data-mbs],[data-iopen-ext],[data-mexp],[data-mzoom]"); if (!b) return; const d = b.dataset;
   if (d.flowinst) { F.instFocus = null; F.instSub = ["sum", "inst", "margin", "fr"].includes(d.flowinst) ? d.flowinst : "sum"; store.set("nav:v1:flowInst", F.instSub); renderList(); return; }
-  if (d.flowchips) { F.instFocus = null; F.chipsSub = ["overview", "broker", "block"].includes(d.flowchips) ? d.flowchips : "overview"; store.set("nav:v1:flowChips", F.chipsSub); renderList(); return; }
+  if (d.flowchips) { F.instFocus = null; F.chipsSub = ["overview", "broker", "block", "deriv"].includes(d.flowchips) ? d.flowchips : "overview"; store.set("nav:v1:flowChips", F.chipsSub); renderList(); return; }
   if (d.mzoom) {
     const Z = (W.mf.zoom ||= { k: 1, vx: 0, vy: 0 });
     if (d.mzoom === "in") mfApplyZoom((Z.k || 1) * 1.25, 0.5, 0.5);
@@ -4889,7 +4889,7 @@ async function loadWarn(force = false) {
 async function loadMktStats(force = false) {
   if (W.off || W.mksLoading || (!force && W.mks && Date.now() - W.mks.at < 60000)) return;
   W.mksLoading = true; try { const j = await getJ("/api/mktstats", true); W.mks = { ...j, at: gotAt(j) }; } catch (e) { W.mks = { err: e.message, at: Date.now() }; } finally { W.mksLoading = false; }
-  if (W.lt === "mkt" && W.mkReg === "tw") { W.ticking = true; try { renderList(); } finally { W.ticking = false; } }
+  if ((W.lt === "mkt" && W.mkReg === "tw") || (W.lt === "money" && W.mf?.view === "chips" && W.mf.chipsSub === "deriv")) { W.ticking = true; try { renderList(); } finally { W.ticking = false; } }
 }
 function mktOrderStatsHtml(sec) {
   const S = W.mks; if (!S) return ""; if (S.err || !S.ok) return sec("委買委賣・融資融券・期貨籌碼", `<p class="note">⚠︎ ${esc(S.err || S.error || "暫時拿不到")}</p>`);
@@ -4916,6 +4916,16 @@ function mktPostStatsHtml(sec) {
     h += sec("融資融券", `<ul class="mrows"><li><span>融資餘額</span><b>${M.finBal.toLocaleString()} 億</b><span>${sg(M.finChg, " 億", 2)}</span></li><li><span>融券餘額</span><b>${n(M.shortBal)} 張</b><span>${sg(M.shortChg, " 張")}</span></li></ul>
     <p class="note">融資增加＝散戶借錢買股變多；融券增加＝放空變多。指數跌、融資卻大增，常被視為籌碼變亂。</p>${dinfo}`, `上市・${mktStatusTag(mgSt, { showDate: true })}`);
   }
+  // 主站 IA：大盤只留摘要，完整的期貨＋選擇權未平倉（Put/Call、最大痛點）集中在「市場 › 資金籌碼 › 籌碼動向 › 期權籌碼」（#471 G4）
+  h += futOiHtml(sec, IA_B);
+  return h;
+}
+const FUT_XREF = `<p class="note fut-xref"><button type="button" class="linkbtn" data-iago="market/flow/chips/deriv">看完整期權未平倉與最大痛點 ›</button>（市場 › 資金籌碼）</p>`;
+// 期貨三大法人與散戶淨未平倉（/api/mktstats）：大盤頁與「期權籌碼」共用；拿不到時保留標題並說明原因，不顯示假數字（#409）
+function futOiHtml(sec, xref = false) {
+  const S = W.mks; if (!S || S.err || !S.ok) return "";
+  const sg = (v, u = "", d = 0) => (v == null ? "—" : `<b class="${cls(v)}">${v > 0 ? "+" : ""}${d ? v.toFixed(d) : Math.round(v).toLocaleString()}${u}</b>`);
+  let h = "";
   const F = S.futures;
   if (F) {
     const fuSt = evalDataStatus({ type: "inst", source: F.source || "期交所", dataDate: F.dataDate || F.date, sourceTime: F.sourceTime, fetchedAt: S.at ?? S.fetchedAt, isSuccess: true, isComplete: Array.isArray(F.rows) && F.rows.length > 0, session: W.session, today: W.today });
@@ -4923,11 +4933,11 @@ function mktPostStatsHtml(sec) {
     h += sec("期貨淨未平倉", `<table class="mkst"><thead><tr><th></th><th>台指期</th><th>增減</th><th>小台</th><th>增減</th></tr></thead><tbody>
     ${F.rows.map(r => `<tr><td>${r.who}</td><td>${sg(r.tx)}</td><td>${sg(r.txChg)}</td><td>${sg(r.mtx)}</td><td>${sg(r.mtxChg)}</td></tr>`).join("")}
     <tr><td>散戶</td><td></td><td></td><td>${sg(F.retail.mtx)}</td><td>${sg(F.retail.mtxChg)}</td></tr></tbody></table>
-    <p class="note">淨未平倉＝多單減空單，正數偏多、負數偏空。散戶用「三大法人小台淨未平倉的相反數」估算；散戶大幅偏多常被當作反指標。</p>${dinfo}`, `口・${mktStatusTag(fuSt, { showDate: true })}`);
+    <p class="note">淨未平倉＝多單減空單，正數偏多、負數偏空。散戶用「三大法人小台淨未平倉的相反數」估算；散戶大幅偏多常被當作反指標。</p>${dinfo}${xref ? FUT_XREF : ""}`, `口・${mktStatusTag(fuSt, { showDate: true })}`);
   } else {
     // 期交所 OpenAPI 與 CSV 都拿不到（/api/mktstats 回 futures: null）：以前整塊不顯示，使用者不知道是暫缺（#409）。
     // 保留標題、說明原因（futuresError），不顯示假數字。
-    h += sec("期貨淨未平倉", `<p class="note fut-na">⚠︎ 暫時拿不到期交所的三大法人未平倉資料${S.futuresError ? `（${esc(S.futuresError)}）` : ""}，稍後會自動重新整理。</p>`, "口");
+    h += sec("期貨淨未平倉", `<p class="note fut-na">⚠︎ 暫時拿不到期交所的三大法人未平倉資料${S.futuresError ? `（${esc(S.futuresError)}）` : ""}，稍後會自動重新整理。</p>${xref ? FUT_XREF : ""}`, "口");
   }
   return h;
 }
@@ -7014,7 +7024,7 @@ function applyIaRoute(a, b, rest) {
     if (s === "flow") {
       if (W.mf._keepFocus) W.mf._keepFocus = false; else W.mf.instFocus = null;
       if (r0 === "inst") { W.mf.view = "inst"; if (["sum", "inst", "margin", "fr"].includes(r1)) { W.mf.instSub = r1; if (IA_B) store.set("nav:v1:flowInst", r1); } if (IA_B) store.set("nav:v1:flowv", "inst"); return goLt("money"); }
-      if (r0 === "chips") { W.mf.view = "chips"; if (["overview", "broker", "block"].includes(r1)) { W.mf.chipsSub = r1; if (IA_B) store.set("nav:v1:flowChips", r1); } else if (!r1) { W.mf.chipsSub = "overview"; if (IA_B) store.set("nav:v1:flowChips", "overview"); } if (IA_B) store.set("nav:v1:flowv", "chips"); return goLt("money"); }
+      if (r0 === "chips") { W.mf.view = "chips"; if (["overview", "broker", "block", "deriv"].includes(r1)) { W.mf.chipsSub = r1; if (IA_B) store.set("nav:v1:flowChips", r1); } else if (!r1) { W.mf.chipsSub = "overview"; if (IA_B) store.set("nav:v1:flowChips", "overview"); } if (IA_B) store.set("nav:v1:flowv", "chips"); return goLt("money"); }
       return rest.length ? applyRoute("radar" + tail) : goLt("money");
     }
     if (s === "tw") {

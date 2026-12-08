@@ -1108,8 +1108,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-txo]
 // 籌碼動向：大戶週變化排行、借券賣出最多、當沖比例最高、選擇權 Put/Call 比
 function chipxHtml() {
   const isIa = typeof IA_B !== "undefined" && IA_B && W.lt === "money" && W.mf?.view === "chips";
-  const sub = isIa && ["overview", "broker", "block"].includes(W.mf?.chipsSub) ? W.mf.chipsSub : "overview";
-  const seg = isIa ? `<div class="cochips afchips flow-sub" role="group" aria-label="籌碼動向項目">${[["overview", "籌碼總覽"], ["broker", "券商進出"], ["block", "鉅額交易"]].map(([k, t]) => `<button type="button" data-flowchips="${k}" aria-pressed="${sub === k}">${t}</button>`).join("")}</div>` : "";
+  const sub = isIa && ["overview", "broker", "block", "deriv"].includes(W.mf?.chipsSub) ? W.mf.chipsSub : "overview";
+  const seg = isIa ? `<div class="cochips afchips flow-sub" role="group" aria-label="籌碼動向項目">${[["overview", "籌碼總覽"], ["deriv", "期權籌碼"], ["broker", "券商進出"], ["block", "鉅額交易"]].map(([k, t]) => `<button type="button" data-flowchips="${k}" aria-pressed="${sub === k}">${t}</button>`).join("")}</div>` : "";
   if (isIa && (sub === "broker" || sub === "block")) {
     let body = "";
     if (typeof offFlowPanel === "function") body = offFlowPanel(sub);
@@ -1119,8 +1119,21 @@ function chipxHtml() {
   const X = W.chipx, T = W.tdccR; const re = () => (W.lt === "after" || (W.lt === "money" && W.mf?.view === "chips")) && renderList(); if (!X) chipxLoad().then(re); if (!isIa && !T) tdccRank().then(re);
   const a = (c, extra = "") => `<button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button>${extra}`;
   const lend = Object.entries(X?.lend || {}).filter(([, v]) => v[0] > 0).sort((p, q) => q[1][0] - p[1][0]).slice(0, 25);
-  const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25), pcr = (X?.pcr || []).slice(-20).reverse();
+  const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25);
   const tb = (head, rows) => `<div class="ctbl"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="note">還沒有資料</td></tr>`}</tbody></table></div>`;
+  const pcrTbl = () => tb(["日期", "成交量 P/C", "未平倉 P/C"], (X?.pcr || []).slice(-20).reverse().map(r => `<tr><td>${r[0]}</td><td>${r[1] ?? "—"}%</td><td><b>${r[2] ?? "—"}%</b></td></tr>`).join(""));
+  const pcrNote = `<p class="note">未平倉 Put/Call 比＞100% 代表賣權（看跌保護）未平倉比買權多；常見的解讀是比例偏高時市場有支撐、偏低時過熱，但只是情緒參考。</p>`;
+  // 期權籌碼（#471 G4）：期貨三大法人＋散戶淨未平倉（/api/mktstats，和大盤頁同一份）＋選擇權 Put/Call＋臺指選各履約價未平倉與最大痛點（chipx.json）集中一頁；
+  // 期貨拿不到時沿用大盤頁的「暫時拿不到＋原因」，選擇權資料過期沿用 .txo-stale（#409、#372），不補假數字
+  if (isIa && sub === "deriv") {
+    if (typeof loadMktStats === "function" && (!W.mks || W.mks.err)) loadMktStats();
+    const fsec = (t, body, extra = "") => `<h4>${t}${extra ? ` <span class="note">${extra}</span>` : ""}</h4>${body}`;
+    const fut = W.mks?.ok && typeof futOiHtml === "function" ? futOiHtml(fsec) : W.mks?.err ? `<h4>期貨淨未平倉</h4><p class="note fut-na">⚠︎ 暫時拿不到期交所的三大法人未平倉資料（${esc(W.mks.err)}），稍後會自動重新整理。</p>` : `<h4>期貨淨未平倉</h4>${skel("載入期貨未平倉…", 3)}`;
+    return `${seg}<section class="csec deriv"><h3>期權籌碼 <span class="note">${X?.date ? "選擇權資料日 " + X.date : ""}</span></h3>
+    ${fut}
+    <h4>選擇權 Put/Call 比（臺指選擇權）</h4>${X ? pcrTbl() : skel("載入 Put/Call 比…", 3)}${pcrNote}
+    <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}</section>`;
+  }
   const tdccBlock = isIa
     ? `<div class="watch-xref"><span class="note"><b>集保千張大戶每週動向</b>（多週期排行、自選篩選與主題熱圖）已整合於「研究 → 大戶國會」：</span><button type="button" class="linkbtn" data-iago="research/congress/tdcc">前往千張大戶排行 ›</button></div>`
     : `<h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
@@ -1128,9 +1141,10 @@ function chipxHtml() {
     <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>`;
   return `${seg}<section class="csec"><h3>籌碼動向 <span class="note">${X?.date ? "資料日 " + X.date : ""}</span></h3>
     ${tdccBlock}
-    <h4>選擇權 Put/Call 比（臺指選擇權）</h4>${tb(["日期", "成交量 P/C", "未平倉 P/C"], pcr.map(r => `<tr><td>${r[0]}</td><td>${r[1] ?? "—"}%</td><td><b>${r[2] ?? "—"}%</b></td></tr>`).join(""))}
-    <p class="note">未平倉 Put/Call 比＞100% 代表賣權（看跌保護）未平倉比買權多；常見的解讀是比例偏高時市場有支撐、偏低時過熱，但只是情緒參考。</p>
-    <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}
+    ${isIa ? `<div class="watch-xref"><span class="note"><b>期貨未平倉、選擇權 Put/Call 比與最大痛點</b>已集中在「期權籌碼」：</span><button type="button" class="linkbtn" data-flowchips="deriv">看期權籌碼 ›</button></div>`
+    : `<h4>選擇權 Put/Call 比（臺指選擇權）</h4>${pcrTbl()}
+    ${pcrNote}
+    <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}`}
     <div class="tgrid"><div><h4>借券賣出最多（張）</h4>${tb(["股票", "當日借券賣出", "借券餘額"], lend.map(([c, v]) => `<tr><td>${a(c)}</td><td>${(v[0] ?? 0).toLocaleString()}</td><td>${(v[1] ?? 0).toLocaleString()}</td></tr>`).join(""))}</div>
     <div><h4>當沖比例最高（上市）</h4>${tb(["股票", "當沖比例"], dt.map(([c, v]) => `<tr><td>${a(c)}</td><td>${v}%</td></tr>`).join(""))}</div></div>
     <p class="note">借券賣出多半是法人避險或套利，不一定是看空；當沖比例高代表短線交易熱絡、波動可能較大。${(X?.notes || []).length ? "⚠︎ " + X.notes.map(esc).join("；") : ""}</p></section>`;

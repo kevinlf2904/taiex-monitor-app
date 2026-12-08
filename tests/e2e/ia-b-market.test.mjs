@@ -134,10 +134,12 @@ test("資金籌碼：整合動能矩陣／板塊排行／法人資券／籌碼�
 
   // 切換籌碼動向：驗證臺指選擇權未平倉、最大痛點切換與 [data-tsel] 開個股
   await f.click('#lx .scrseg [data-mv="chips"]');
+  await f.click('#lx [data-flowchips="deriv"]'); // #471 G4：選擇權未平倉與最大痛點集中到「期權籌碼」
   await f.waitForSelector("#lx .txo .txo-r.mp", { timeout: 10000 });
   assert.match(await f.textContent("#lx"), /臺指選擇權未平倉分佈與最大痛點[\s\S]*23,500/);
   await f.click('#lx [data-txo="1"]');
   await f.waitForFunction(() => /12 月（月選）/.test($("#lx")?.innerText || ""));
+  await f.click('#lx [data-flowchips="overview"]'); // 借券、當沖等個股清單在籌碼總覽
   await f.click('#lx [data-tsel="2330"]');
   await f.waitForFunction(() => W.sel === "2330", null, { timeout: 10000 });
 
@@ -204,6 +206,7 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     await p.click('#zoneNav [data-zsub="flow"]');
     await f.waitForFunction(() => W.lt === "money", null, { timeout: 10000 });
     await f.click('#lx .scrseg [data-mv="chips"]');
+    await f.click('#lx [data-flowchips="deriv"]');
     await f.waitForSelector("#lx .txo .txo-r.mp", { timeout: 10000 });
     assert.ok(await noHOverflow(p), `market/flow/chips 外層 ${width}px 不可溢位`);
     if (touch) {
