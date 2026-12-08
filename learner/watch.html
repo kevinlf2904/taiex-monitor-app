@@ -1676,6 +1676,7 @@ function liveRefresh() {
   else if (W.lt === "mkt" && W.mkReg === "macro") { if (age(W.mc) > 3600e3) loadMacro(true); }
   else if (W.lt === "mkt" && W.mkReg === "news") { if (age(W.mn) > 1800e3) loadMnews(true); }
   else if (W.lt === "mkt" && (W.mkReg === "otc" || W.mkReg === "lst")) { if (lazyOk("mkx")) otcLoad(); }
+  else if (W.lt === "mkt" && W.mkReg === "esb") { if (lazyOk("mkx")) { offLoad(); otcLoad(); } }
   else if (W.lt === "mkt" && W.mkReg === "off") { if (lazyOk("mkx")) offLoad(); }
   else if (W.lt === "mkt") {
     if (open && age({ at: W.mkt?.tryAt ?? W.mkt?.at }) > 10000 && !(W.mktLoading && Date.now() - W.mktLoading < 40000)) { loadMktLive(); if (age(W.mks) > 60000) loadMktStats(true); }
@@ -2160,21 +2161,28 @@ function hsFadeAll() { document.querySelectorAll(".groups, .djump, .mn-days, .mk
 document.addEventListener("scroll", e => { if (e.target.matches?.(".groups, .djump, .mn-days, .mkreg .mkseg, .mf-modes, .gcats, .scrseg, .kbar, #lTools > .seg")) hsFade(e.target); }, { passive: true, capture: true });
 // 每個分頁記住捲到哪裡，切回來時回到原位
 W.scrollMem = {};
+function resolveIaAfterTarget(raw) {
+  const s0 = String(raw || "").toLowerCase();
+  const s = !s0 || s0 === "menu" ? String(store.get("nav:v1:afRank", "") || "").toLowerCase() : s0;
+  const fundMap = { "r:mcap": "mcap", mcap: "mcap", "r:rev": "afrev", rev: "afrev", "r:div": "div", div: "div" };
+  if (fundMap[s]) return { zone: "research", sub: "earnings", rest: [fundMap[s]], route: "research/earnings/" + fundMap[s] };
+  if (["sum", "inst", "margin", "fr"].includes(s)) return { zone: "market", sub: "flow", rest: ["inst", s], route: "market/flow/inst/" + s };
+  if (s === "chipx") return { zone: "market", sub: "flow", rest: ["chips"], route: "market/flow/chips" };
+  const chipId = s.startsWith("r:") ? s.slice(2) : s;
+  const sub = AF_CHIP_IDS.includes(chipId) ? chipId : "";
+  return { zone: "market", sub: "flow", rest: ["afchips", ...(sub ? [sub] : [])], route: "market/flow/afchips" + (sub ? "/" + sub : "") };
+}
 // keepY：按分頁列切回來時回到上次捲到的位置；從別處的連結跳過來（題材、板塊、排行…）一律從頂端開始
 function setLt(lt, keepY = false, save = true) {
   if (IA_B) {
     if (lt === "tw") { W.rankType = "value"; lt = "rank"; }
     else if (lt === "after") {
-      const saved = String(W.afView || store.get("nav:v1:afRank", "") || "").toLowerCase();
-      const fundMap = { "r:mcap": "mcap", mcap: "mcap", "r:rev": "afrev", rev: "afrev", "r:div": "div", div: "div" };
-      if (fundMap[saved]) {
-        const route = "research/earnings/" + fundMap[saved];
-        if (EMBED && parent !== window && MODE !== "research") { post({ type: "watch-go", route, replace: true }); return; }
-        applyIaRoute("research", "earnings", [fundMap[saved]]); return;
-      }
-      const chipId = saved.startsWith("r:") ? saved.slice(2) : saved;
-      W.mf.view = "afchips";
-      if (AF_CHIP_IDS.includes(chipId)) W.mf.afChip = chipId;
+      const tgt = resolveIaAfterTarget(W.afView);
+      if (tgt.zone !== MODE && EMBED && parent !== window) { post({ type: "watch-go", route: tgt.route, replace: true }); return; }
+      if (tgt.zone === "research") { applyIaRoute(tgt.zone, tgt.sub, tgt.rest); return; }
+      if (tgt.rest[0] === "inst") { W.mf.view = "inst"; if (tgt.rest[1]) W.mf.instSub = tgt.rest[1]; }
+      else if (tgt.rest[0] === "chips") { W.mf.view = "chips"; }
+      else { W.mf.view = "afchips"; if (tgt.rest[1]) W.mf.afChip = tgt.rest[1]; }
       lt = "money";
     }
   }
@@ -7105,25 +7113,9 @@ function applyIaRoute(a, b, rest) {
       else W.afView = "menu";
       return goLt("after");
     }
-    const saved = !s0 ? String(store.get("nav:v1:afRank", "") || "").toLowerCase() : s0;
-    const fundMap = { "r:mcap": "mcap", mcap: "mcap", "r:rev": "afrev", rev: "afrev", "r:div": "div", div: "div" };
-    if (fundMap[saved]) {
-      const target = "research/earnings/" + fundMap[saved];
-      if (MODE && MODE !== "research" && EMBED) return goCrossZone(target, true);
-      return applyIaRoute("research", "earnings", [fundMap[saved]]);
-    }
-    if (["sum", "inst", "margin", "fr"].includes(saved)) {
-      if (MODE && MODE !== "market" && EMBED) return goCrossZone("market/flow/inst/" + saved, true);
-      return applyIaRoute("market", "flow", ["inst", saved]);
-    }
-    if (saved === "chipx") {
-      if (MODE && MODE !== "market" && EMBED) return goCrossZone("market/flow/chips", true);
-      return applyIaRoute("market", "flow", ["chips"]);
-    }
-    const chipId = saved.startsWith("r:") ? saved.slice(2) : saved;
-    const targetSub = AF_CHIP_IDS.includes(chipId) ? chipId : "";
-    if (MODE && MODE !== "market" && EMBED) return goCrossZone("market/flow/afchips" + (targetSub ? "/" + targetSub : ""), true);
-    return applyIaRoute("market", "flow", ["afchips", ...(targetSub ? [targetSub] : [])]);
+    const tgt = resolveIaAfterTarget(subRaw);
+    if (MODE && MODE !== tgt.zone && EMBED) return goCrossZone(tgt.route, true);
+    return applyIaRoute(tgt.zone, tgt.sub, tgt.rest);
   };
   if (z === "market") {
     const r0 = (rest[0] || "").toLowerCase(), r1 = (rest[1] || "").toLowerCase();

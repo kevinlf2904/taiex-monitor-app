@@ -5236,7 +5236,7 @@ function resolveLegacyPref(oldTab) {
       return af && af !== "menu" ? resolveAfterRoute(af).hash : "market/rank";
     }
     if (lt === "us") return "market/rank/us";
-    if (lt === "tw") return "market/rank/value";
+    if (lt === "tw") return "market/rank/tw";
     if (lt === "rank") return "market/rank";
     if (lt === "etf") return "watch/etf";
     if (lt === "tools") return "watch/tools";
@@ -5271,7 +5271,7 @@ function resolveRoute(raw) {
   }
   if ((a === "watch" || a === "market") && b === "rank") {
     if (c === "after") return resolveAfterRoute(d);
-    if (c === "tw") return { zone: "market", sub: "rank", watchRoute: "market/rank/value", hash: "market/rank/value" };
+    if (c === "tw") return { zone: "market", sub: "rank", watchRoute: "market/rank/tw", hash: "market/rank/value" };
     if (c === "us") return { zone: "market", sub: "rank", watchRoute: "market/rank/us", hash: "market/rank/us" };
     if (["gain", "loss", "volume", "value", "foreign", "trust"].includes(c)) return { zone: "market", sub: "rank", watchRoute: `market/rank/${c}`, hash: `market/rank/${c}` };
     return { zone: "market", sub: "rank", watchRoute: "market/rank", hash: "market/rank" };
@@ -5545,15 +5545,20 @@ function pinLabel(route) {
   const it = ZONES[r.zone].items.find(x => x.id === r.sub);
   return `${ZONES[r.zone].label} › ${it ? it.short || it.label : r.sub}`;
 }
+function pinShowLabel(x) {
+  const pr = pinRoute(x.r);
+  if (pr !== x.r || x.r === "research/congress") return pinLabel(pr);
+  return x.t;
+}
 function renderPins() {
   const bar = $("#pinBar"); if (!bar) return;
   const P = pinsGet(), cur = pinRoute(CUR_ROUTE); bar.hidden = !P.length;
-  bar.innerHTML = P.length ? `<span class="pin-ico" aria-hidden="true">★</span>` + P.map(x => `<button type="button" data-pin="${esc(x.r)}"${pinRoute(x.r) === cur ? ' aria-current="page"' : ""}>${esc(x.t)}</button>`).join("") : "";
+  bar.innerHTML = P.length ? `<span class="pin-ico" aria-hidden="true">★</span>` + P.map(x => `<button type="button" data-pin="${esc(x.r)}"${pinRoute(x.r) === cur ? ' aria-current="page"' : ""}>${esc(pinShowLabel(x))}</button>`).join("") : "";
 }
 function pinSetHtml() {
   const P = pinsGet(), cur = pinRoute(CUR_ROUTE), here = P.some(x => pinRoute(x.r) === cur), full = P.length >= PIN_MAX;
   return `<p class="note">釘選後在分類列下方 1 次點擊直達；最多 ${PIN_MAX} 個。</p>`
-    + (P.length ? `<ul class="pin-list">${P.map((x, i) => `<li><span>${esc(x.t)}</span><button type="button" class="btn sm" data-pindel="${i}" aria-label="移除釘選：${esc(x.t)}">移除</button></li>`).join("")}</ul>` : "")
+    + (P.length ? `<ul class="pin-list">${P.map((x, i) => { const lb = pinShowLabel(x); return `<li><span>${esc(lb)}</span><button type="button" class="btn sm" data-pindel="${i}" aria-label="移除釘選：${esc(lb)}">移除</button></li>`; }).join("")}</ul>` : "")
     + `<button type="button" class="set-act" data-pinadd${here || full ? " disabled" : ""}><span><b>${here ? "目前這頁已釘選" : full ? `已釘滿 ${PIN_MAX} 個` : "＋ 釘選目前這頁"}</b><br><small>${esc(pinLabel(cur))}</small></span><span aria-hidden="true">★</span></button>`;
 }
 $("#pinBar").addEventListener("click", e => { const b = e.target.closest("[data-pin]"); if (b) { NAV_RET = null; goTab(b.dataset.pin); } });

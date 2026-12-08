@@ -115,11 +115,11 @@ test("PR①-1：全部舊 hash 轉接正規化（replaceState）且瀏覽器上�
   }
 });
 
-test("PR①-2：預置舊 localStorage 零覆寫、安全降級、IA 永不渲染 after、舊釘選相容與去重", async () => {
+test("PR①-2：預置舊 localStorage 零覆寫、安全降級、IA 永不渲染 after、舊釘選相容與顯示正名去重", async () => {
   const SEED = {
     "nav:v1:zone": "watch",
     "nav:v1:subs": { watch: "rank" },
-    "nav:v1:pins": [{ r: "watch/rank", t: "看盤 › 熱門排行" }, { r: "market/tw/otc/esb", t: "興櫃行情與 EPS" }],
+    "nav:v1:pins": [{ r: "watch/rank", t: "看盤 › 熱門排行" }, { r: "market/tw/otc/esb", t: "興櫃行情與 EPS" }, { r: "research/congress", t: "研究 › 大戶國會" }],
     "nav:v1:wlt:watch": "after",
     "nav:v1:wlt:market": "after",
     "nav:v1:watchRank": "tw",
@@ -134,16 +134,18 @@ test("PR①-2：預置舊 localStorage 零覆寫、安全降級、IA 永不渲�
   await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "list", null, { timeout: 10000 });
   await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
 
-  // 兩筆舊釘選皆正常存在於 #pinBar，點擊舊 watch/rank 釘選正常進 market/rank 且該釘選亮 aria-current="page"
-  assert.equal(await p.locator("#pinBar [data-pin]").count(), 2);
+  // 舊釘選於畫面自動對應最新名稱（不回寫 nav:v1:pins），點擊舊 watch/rank 釘選進 market/rank 且亮 aria-current="page"
+  assert.equal(await p.locator("#pinBar [data-pin]").count(), 3);
+  assert.deepEqual(await p.$$eval("#pinBar [data-pin]", L => L.map(b => b.textContent.trim())), ["市場 › 排行", "興櫃行情與 EPS", "研究 › 大戶申報"]);
   await p.click('#pinBar [data-pin="watch/rank"]');
   await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
   await f.waitForFunction(() => W.lt === "rank" && W.rankType === "value", null, { timeout: 10000 }); // 唯讀後備 nav:v1:watchRank="tw" → 成交值
   assert.equal(await p.getAttribute('#pinBar [data-pin="watch/rank"]', "aria-current"), "page");
 
-  // 打開設定確認「目前這頁已釘選」被停用（不重複釘選 market/rank）
+  // 打開設定確認「目前這頁已釘選」被停用，且設定內釘選列表也顯示更新後名稱
   await p.click("#settingsBtn");
   assert.equal(await p.evaluate(() => $("#settingsDialog [data-pinadd]").disabled), true, "已有舊 watch/rank 釘選時不可重複釘選 market/rank");
+  assert.deepEqual(await p.$$eval("#settingsDialog .pin-list li span", L => L.map(s => s.textContent.trim())), ["市場 › 排行", "興櫃行情與 EPS", "研究 › 大戶申報"]);
   await p.keyboard.press("Escape");
 
   // 點擊舊 market/tw/otc/esb 釘選正常到達 market/tw/esb 並亮起 aria-current="page"
@@ -165,8 +167,9 @@ test("PR①-2：預置舊 localStorage 零覆寫、安全降級、IA 永不渲�
   await p.evaluate(() => goTab("market/flow/afchips"));
   await f.waitForFunction(() => W.lt === "money" && W.mf.view === "afchips" && W.mf.afChip === "inst", null, { timeout: 10000 });
 
-  // 嚴格驗證所有舊鍵原封不動
+  // 嚴格驗證所有舊鍵原封不動（含 nav:v1:pins 未回寫）
   const kept = await p.evaluate(() => ({
+    pins: JSON.parse(localStorage.getItem("kline:nav:v1:pins")),
     watchRank: JSON.parse(localStorage.getItem("kline:nav:v1:watchRank")),
     afRank: JSON.parse(localStorage.getItem("kline:nav:v1:afRank")),
     tabcfg: JSON.parse(localStorage.getItem("kline:watch:tabcfg")),
@@ -175,13 +178,14 @@ test("PR①-2：預置舊 localStorage 零覆寫、安全降級、IA 永不渲�
     wltWatch: JSON.parse(localStorage.getItem("kline:nav:v1:wlt:watch")),
   }));
   assert.deepEqual(kept, {
+    pins: [{ r: "watch/rank", t: "看盤 › 熱門排行" }, { r: "market/tw/otc/esb", t: "興櫃行情與 EPS" }, { r: "research/congress", t: "研究 › 大戶國會" }],
     watchRank: "tw",
     afRank: "r:inst",
     tabcfg: { order: ["watch", "rank", "cong"], hide: ["pod"] },
     scrg: "score",
     scm: "factor",
     wltWatch: "after",
-  }, "既有舊鍵與 watch:tabcfg／watch:scm／nav:v1:wlt:watch 不可被覆寫或清除");
+  }, "既有舊鍵與 watch:tabcfg／watch:scm／nav:v1:pins／nav:v1:wlt:watch 不可被覆寫或清除");
 
   await ctx.close(); assert.deepEqual(errs, []);
 });
@@ -294,6 +298,77 @@ test("PR①-5（P2-1）：跨區 watch-go (ret: true) 往返、F5 與手動切�
       assert.ok(await f2.evaluate(([q, r]) => gsNavHits(q).some(x => x.r === r), [q, r]), `搜尋「${q}」要命中 ${r}`);
     }
 
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+});
+
+test("PR①-6（ChatGPT P2-1）：IA 興櫃平級頁（market/tw/esb）支援 liveRefresh 自動重抓並重繪行情與 EPS，且不落入大盤輪詢", async () => {
+  let offN = 0, tpexN = 0, mktLiveN = 0;
+  const ctx = await B.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("kline:watch:onbOff", "true"); } catch {} });
+  await mock(ctx);
+  await ctx.route("**/api/market**", r => { mktLiveN++; return r.fallback(); });
+  await ctx.route("**/data/tpex.json**", r => {
+    tpexN++;
+    const row = tpexN === 1 ? [1, "1260", "富味鄉", 6.2] : [1, "6999", "興櫃新星", 9.5];
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ...TPEX_FIX, snap: { esb: { date: "2026-11-24", rows: [row] } } }) });
+  });
+  await ctx.route("**/api/oapi**", r => {
+    const u = new URL(r.request().url());
+    if (u.searchParams.get("official") !== "1") return r.fallback();
+    offN++;
+    const quotes = offN === 1 ? [["1260", "富味鄉", 31.5, 30.0, 5.0, 10996000]] : [["6999", "興櫃新星", 88.0, 81.3, 8.2, 5400000]];
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, at: new Date().toISOString(), source: "測試", miss: [], news: [], abn: [], fines: [], ctrl: [], short3: [], alt: [], dca: [], broker: [], block: [], holiday: [], ipo: {}, esb: { date: "2026-11-24", quotes, rev: [] }, margin: {} }) });
+  });
+  const p = await ctx.newPage(); const errs = [];
+  p.on("pageerror", e => errs.push(e.message));
+  await p.goto(`${S.url}/learner/index.html#market/tw/esb`, { waitUntil: "domcontentloaded" });
+  const f = await watchFrame(p);
+  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "esb" && /富味鄉/.test($("#lx .offbox")?.innerText || "") && /6\.2 元/.test($("#lx")?.innerText || "") && !!W.offc?.got && !!OTC("otc").data?.got, null, { timeout: 10000 });
+  const mktBefore = mktLiveN;
+
+  // 模擬快取逾時（>30 分鐘）後觸發 liveRefresh()：應同時刷新興櫃即時行情（offLoad）與興櫃 EPS（otcLoad）並重繪，不誤觸一般大盤（/api/market）
+  await f.evaluate(async () => {
+    W.session = "open";
+    W.mkt = { ...(W.mkt || {}), at: 0, tryAt: 0 };
+    W.offc.got = Date.now() - 31 * 60e3;
+    OTC("otc").data.got = Date.now() - 31 * 60e3;
+    API_MEM.clear();
+    if (typeof caches !== "undefined") await caches.delete(API_CACHE).catch(() => {});
+    liveRefresh();
+  });
+  await f.waitForFunction(() => /興櫃新星/.test($("#lx .offbox")?.innerText || "") && /9\.5 元/.test($("#lx")?.innerText || ""), null, { timeout: 10000 });
+  assert.ok(offN >= 2, `liveRefresh 應重抓興櫃即時行情（實測 ${offN} 次）`);
+  assert.ok(tpexN >= 2, `liveRefresh 應重抓興櫃 EPS（實測 ${tpexN} 次）`);
+  assert.equal(mktLiveN, mktBefore, "興櫃頁面 liveRefresh 不可落入一般台股大盤輪詢分支");
+
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("PR①-7（Claude Code P2-1／P3-2）：舊台股熱門入口不覆寫 watch:rank，且 IA setLt('after') 與外層落點一致", async () => {
+  // 1. 直接開 #watch/rank/tw：畫面顯示成交值，但原本的 kline:watch:rank="gain" 絕不被覆寫
+  {
+    const { ctx, p, errs } = await openPr1("index.html#watch/rank/tw", { width: 1280, seed: { "watch:rank": "gain" } });
+    const f = await watchFrame(p);
+    await p.waitForFunction(() => location.hash === "#market/rank/value" && CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
+    await f.waitForFunction(() => W.lt === "rank" && W.rankType === "value", null, { timeout: 10000 });
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:rank"))), "gain", "#watch/rank/tw 不可覆寫 kline:watch:rank");
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+
+  // 2. 不帶 hash、僅有舊鍵 tab="watch" ＋ watch:lt="tw" ＋ watch:rank="gain"：開首頁進市場排行（成交值）且 kline:watch:rank 仍為 "gain"
+  {
+    const { ctx, p, errs } = await openPr1("index.html", { width: 1280, seed: { tab: "watch", "watch:lt": "tw", "watch:rank": "gain" } });
+    const f = await watchFrame(p);
+    await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
+    await f.waitForFunction(() => W.lt === "rank" && W.rankType === "value", null, { timeout: 10000 });
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:rank"))), "gain", "舊 watch:lt='tw' 映射不可覆寫 kline:watch:rank");
+
+    // 3. P3-2：IA 內 setLt("after") 對 sum／chipx 與外層 resolveAfterRoute 一致
+    await f.evaluate(() => { W.afView = "sum"; setLt("after"); });
+    await f.waitForFunction(() => W.lt === "money" && W.mf.view === "inst" && W.mf.instSub === "sum", null, { timeout: 5000 });
+    await f.evaluate(() => { W.afView = "chipx"; setLt("after"); });
+    await f.waitForFunction(() => W.lt === "money" && W.mf.view === "chips", null, { timeout: 5000 });
     await ctx.close(); assert.deepEqual(errs, []);
   }
 });
