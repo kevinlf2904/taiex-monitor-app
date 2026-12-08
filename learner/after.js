@@ -197,7 +197,7 @@ function afterInit() {
 .afmenu button span { color: var(--muted); } .afmenu button:hover { background: var(--hover, rgba(127,127,127,.08)); }
 .afhead { display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-wrap: wrap; } .afhead b { font-size: 16px; font-weight: 500; }
 .afchips { padding: 0 12px 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .afchips button { white-space: nowrap; flex-shrink: 0; }
-.flow-sub { padding-top: 10px; } @media (max-width: 600px), (pointer: coarse) { .flow-sub button, .flow-inst .afchips button, .flow-afchips .afchips button, .earn-af .afchips button { min-height: 44px; padding: 8px 14px; } }
+.flow-sub { padding-top: 10px; } .earn.tw.earn-af { display: block; } /* 財報承接的盤後 3 榜：不套 .earn.tw 桌面雙欄格線，避免分頁列與表格被拆成左右兩欄 */ @media (max-width: 600px), (pointer: coarse) { .flow-sub button, .flow-inst .afchips button, .flow-afchips .afchips button, .earn-af .afchips button { min-height: 44px; padding: 8px 14px; } }
 .aftbl { width: 100%; font-size: 13px; } .aftbl td, .aftbl th { white-space: nowrap; text-align: right; } .aftbl td:first-child, .aftbl th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { text-align: left; }
 .aftbl:not(.afrank) td:first-child, .aftbl:not(.afrank) th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { position: sticky; left: 0; background: var(--surface, var(--bg)); z-index: 1; }
 .afrank tr[data-sel] { cursor: pointer; } .afrank td small { display: block; font-size: 11px; color: var(--muted); } .afrank td small.up { color: var(--up); } .afrank td small.down { color: var(--down); }

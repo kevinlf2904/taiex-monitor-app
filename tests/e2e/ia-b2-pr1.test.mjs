@@ -291,6 +291,10 @@ test("PR①-5（P2-1）：跨區 watch-go (ret: true) 往返、F5 與手動切�
     assert.equal(await p.evaluate(() => !$("#navBackFab") || $("#navBackFab").hidden), true, "F5 重整後不應殘留返回鈕");
     await f2.waitForSelector("#lx .earn-af .afrank tbody tr", { timeout: 10000 });
     assert.ok(await noHOverflow(p), `research/earnings/mcap ${width}px 不可溢位`);
+    // 財報承接的盤後榜不可被 .earn.tw 桌面雙欄格線拆成「左分頁列、右表格」：表格要和分頁列同一欄、佔滿寬度
+    const lay = await f2.evaluate(() => { const box = document.querySelector("#lx .earn-af"), t = box.querySelector(".cotbl-wrap").getBoundingClientRect(), c = box.querySelector(".afchips").getBoundingClientRect(); return { disp: getComputedStyle(box).display, dx: Math.abs(t.left - c.left), ratio: t.width / box.getBoundingClientRect().width }; });
+    assert.equal(lay.disp, "block", `research/earnings/mcap ${width}px 不應套雙欄格線`);
+    assert.ok(lay.dx < 40 && lay.ratio > 0.9, `research/earnings/mcap ${width}px 表格應佔滿寬度：${JSON.stringify(lay)}`);
 
     // 4. 全站搜尋索引驗證：大戶國會別名與所有 PR① 新入口皆可搜到
     await f2.waitForFunction(() => Array.isArray(W.iaIdx) && W.iaIdx.length > 20, null, { timeout: 10000 });
