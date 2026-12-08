@@ -2184,6 +2184,46 @@ function rowHtml(c, q, { rank, metric, star } = {}) {
     ${hp ? `<span class="hold ${cls(hp.pnl)}">持股 ${W.hold[c].sh.toLocaleString()} 股・損益 ${hp.pnl >= 0 ? "+" : ""}${Math.round(hp.pnl).toLocaleString()}${hp.pct != null ? `（${hp.pct >= 0 ? "+" : ""}${hp.pct.toFixed(2)}%）` : ""}</span>` : ""}
   </button>${star ? `<button class="star" data-star="${c}" aria-pressed="${inAny}" aria-label="${inAny ? "已在自選" : "加入自選"} ${nm}">${inAny ? "★" : "☆"}</button>` : ""}</li>`;
 }
+/* ---------- 自選清單欄位視圖（#471 G1）：行情／估值／籌碼／營收 ----------
+   只用全市場批次資料，切換視圖不會對清單每一檔各發一次請求：
+   估值＝/api/screen?bw=1（tools.js mfValLoad，和多因子、論點共用）；籌碼＝最近一個交易日的 /api/daily（loadMoney，和資金籌碼共用）；
+   營收＝/api/oapi?earn=1（earn.js erLoad，和財報共用）。某檔沒有該欄資料（美股、指數、ETF、未收錄）一律顯示「—」，不補假數字。 */
+const WCOLS = [["quote", "行情"], ["val", "估值"], ["chips", "籌碼"], ["rev", "營收"]];
+W.wcol = WCOLS.some(([k]) => k === store.get("watch:v1:cols", "quote")) ? store.get("watch:v1:cols", "quote") : "quote";
+const wcolSeg = () => `<div class="seg" role="group" aria-label="欄位視圖" id="wcolSeg">${WCOLS.map(([k, t]) => `<button type="button" data-wcol="${k}" aria-pressed="${W.wcol === k}">${t}</button>`).join("")}</div>`;
+// 載入這個視圖要的那一份批次資料（同時間只抓一次；抓完只在還停在自選清單時重畫）
+function wcolLoad() {
+  const v = W.wcol, ld = (W.wcolLd ||= new Set()); if (v === "quote" || W.off || ld.has(v)) return;
+  const done = () => { ld.delete(v); if (W.lt === "watch") renderList(); };
+  if (v === "val" && !W.mfVal) { ld.add(v); mfValLoad().finally(done); }
+  else if (v === "chips" && !W.mf.days.length && !W.mf.loading && !W.wcolChipTried) { W.wcolChipTried = true; ld.add(v); loadMoney(1).catch(() => {}).finally(done); }
+  else if (v === "rev" && (!lazyOk("earn") || (!ER().data && !ER().loading))) { ld.add(v); lazy("earn").then(() => erLoad()).catch(() => {}).finally(done); }
+}
+const wcolSign = (v, d = 0) => (v == null || !isFinite(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("zh-TW", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const wcolNum = (v, d = 1) => (v == null || !isFinite(v) || v <= 0 ? "—" : (+v).toFixed(d));
+// 這一檔在目前視圖要顯示的那一行（取代「量・殖利率」那行）；行情視圖回 null 照舊
+function wcolMetric(c) {
+  const v = W.wcol; if (v === "quote") return null;
+  const tw = isTW(c) && !isIdx(c), busy = W.wcolLd?.has(v);
+  if (v === "val") { if (!W.mfVal && busy && tw) return "估值載入中…"; const r = tw ? W.mfVal?.[c] : null;
+    return `本益比 ${wcolNum(r?.[0])}・淨值比 ${wcolNum(r?.[1], 2)}・殖利率 ${r?.[2] > 0 ? (+r[2]).toFixed(2) + "%" : "—"}`; }
+  if (v === "chips") { const D = W.mf.days.at(-1); if (!D && busy && tw) return "籌碼載入中…";
+    if (D && W.wcolChip?.date !== D.date) W.wcolChip = { date: D.date, m: new Map(D.rows.map(r => [r[0], r])) };
+    const r = tw && D ? W.wcolChip.m.get(c) : null; return `外資 ${wcolSign(r?.[4])}・投信 ${wcolSign(r?.[5])}・自營 ${wcolSign(r?.[6])}${r ? " 張" : ""}`; }
+  if (v === "rev") { const E = lazyOk("earn") ? ER() : null; if (!E?.data && busy && tw) return "營收載入中…";
+    if (E?.data?.rows && W.wcolRev?.src !== E.data) W.wcolRev = { src: E.data, m: new Map(E.data.rows.map(r => [r[0], r])) };
+    const r = tw && E?.data?.rows ? W.wcolRev.m.get(c) : null, pc = x => (x == null || !isFinite(x) ? "—" : `${x > 0 ? "+" : ""}${(+x).toFixed(1)}%`);
+    return `營收 ${r?.[4] != null ? (+r[4]).toLocaleString("zh-TW", { maximumFractionDigits: 1 }) + " 億" : "—"}・月增 ${pc(r?.[5])}・年增 ${pc(r?.[6])}`; }
+  return null;
+}
+// 清單下方的資料時間註記
+function wcolNote() {
+  const v = W.wcol;
+  if (v === "val") return W.mfVal ? (Object.keys(W.mfVal).length ? "估值：證交所、櫃買中心每日本益比、淨值比、殖利率（最近一個交易日）" : "估值資料暫時拿不到，稍後再試") : "";
+  if (v === "chips") { const D = W.mf.days.at(-1); return D ? `籌碼：三大法人買賣超（張），${D.date.replace(/-/g, "/")}${D.tpex ? "" : "，上櫃暫時拿不到"}` : W.mf.err && !W.mf.loading ? `籌碼資料暫時拿不到（${esc(W.mf.err)}）` : ""; }
+  if (v === "rev") { const d = lazyOk("earn") ? ER().data : null; return d?.err ? `營收資料暫時拿不到（${esc(d.err)}）` : d?.ym ? `營收：上市櫃月營收（${erYm(d.ym)}，億元）` : ""; }
+  return "";
+}
 // 自動更新重畫清單時：保留展開中的 <details>；使用者正在操作 #lx 裡的輸入框、下拉選單時先不重畫
 function renderList() {
   const lx = $("#lx"), ae = document.activeElement;
@@ -2292,7 +2332,8 @@ function renderList0() {
   const n = $("#wlNote"); n.className = "note w-note"; let note = "";
   if (watch) {
     $("#lTools").innerHTML = W.editing ? `<span class="note">調整順序或移除</span><span><button type="button" class="btn sm" data-gx="rename">改群組名稱</button> <button type="button" class="btn sm" data-gx="delete" ${W.groups.length < 2 ? "disabled" : ""}>刪除群組</button> <button type="button" class="btn sm primary" data-gx="done">完成</button></span>`
-      : `<div class="seg" role="group" aria-label="排序" id="sortSeg"><button type="button" data-sort="custom" aria-pressed="${W.sort === "custom"}">自訂</button><button type="button" data-sort="chg" aria-pressed="${W.sort === "chg"}">漲跌幅</button><button type="button" data-sort="vol" aria-pressed="${W.sort === "vol"}">成交量</button></div><button type="button" class="btn sm" data-gx="edit">編輯</button>`;
+      : `<div class="seg" role="group" aria-label="排序" id="sortSeg"><button type="button" data-sort="custom" aria-pressed="${W.sort === "custom"}">自訂</button><button type="button" data-sort="chg" aria-pressed="${W.sort === "chg"}">漲跌幅</button><button type="button" data-sort="vol" aria-pressed="${W.sort === "vol"}">成交量</button></div><button type="button" class="btn sm" data-gx="edit">編輯</button>${wcolSeg()}`;
+    if (!W.editing) wcolLoad();
     const mixed = !W.editing && groupMkt(W.groups[W.gi]) === "mix";
     const L = W.editing ? curList().map(c => ({ c })) : mixed ? [{ h: "台股" }, ...sortedWatch(curList().filter(c => !isUS(c))), { h: "美股（美元・可能延遲 15 分鐘）" }, ...sortedWatch(curList().filter(isUS))] : sortedWatch();
     const editRow = (c, k) => `<li><div class="row" style="cursor:default"><span class="nm">${esc(nameOf(c))}<span class="cd">${c}</span></span><span></span><span class="edit-ctl"><button type="button" data-mv="${k}" data-d="-1" aria-label="上移" ${k ? "" : "disabled"}>↑</button><button type="button" data-mv="${k}" data-d="1" aria-label="下移" ${k < L.length - 1 ? "" : "disabled"}>↓</button><button type="button" data-rm="${c}" aria-label="移除 ${esc(nameOf(c))}">✕</button></span></div></li>`;
@@ -2300,9 +2341,9 @@ function renderList0() {
     const qErr = !W.editing && !W.off && W.err && L.some(x => x.c) && L.every(x => !x.c || W.quotes.get(x.c)?.price == null) ? `<li class="empty note err wl-err">⚠︎ 報價暫時拿不到（${esc(W.err)}）。<button type="button" class="btn sm" data-wlretry>重試</button></li>` : "";
     // 報價先成功、後來一直失敗（盤中超過 15 秒沒更新）：清單照舊顯示最後的價格，但上方註明暫停更新與時間，不讓舊價格看起來像即時
     const qStale = !qErr && !W.editing && !W.off && W.err && anyOpen() && W.lastOk && Date.now() - W.lastOk > 15000 && L.some(x => x.c && W.quotes.get(x.c)?.price != null) ? `<li class="empty note err wl-stale">⚠︎ 報價暫停更新（${esc(W.err)}），價格停在 ${new Date(W.lastOk + 8 * 3600e3).toISOString().slice(11, 19)}。<button type="button" class="btn sm" data-wlretry>重試</button></li>` : "";
-    $("#wl").innerHTML = qErr + qStale + (L.length ? L.map(({ h, c, q }, k) => (h ? `<li class="sec-h">${h}</li>` : W.editing ? editRow(c, k) : rowHtml(c, q))).join("")
+    $("#wl").innerHTML = qErr + qStale + (L.length ? L.map(({ h, c, q }, k) => (h ? `<li class="sec-h">${h}</li>` : W.editing ? editRow(c, k) : rowHtml(c, q, { metric: wcolMetric(c) }))).join("")
       : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「熱門排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
-    note = `${curList().length} 檔・${anyOpen() ? "盤中每秒自動更新" : "收盤後每 5 分鐘確認一次"}`;
+    note = `${curList().length} 檔・${anyOpen() ? "盤中每秒自動更新" : "收盤後每 5 分鐘確認一次"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
     holdSrcApply(); // 交易紀錄有改（新增交易、匯入備份）就換成新的持股
@@ -2433,6 +2474,7 @@ $("#listPane").addEventListener("click", e => {
   else if (t.closest("[data-imp]")) { const a = t.closest("[data-imp]").dataset.imp; if (a !== "export" && holdLgBlock()) return; if (a === "shot") { imp.scope = "hold"; $("#impFile").click(); } else if (a === "edit") openHoldEdit(); else if (a === "text") openImport("text"); else exportHold(); }
   else if (gx) { const a = gx.dataset.gx; if (a === "edit") W.editing = true; else if (a === "done") W.editing = false; else if (a === "rename") { const nm = prompt("群組名稱", W.groups[W.gi].name); if (nm) W.groups[W.gi].name = nm.slice(0, 12); } else if (a === "delete" && W.groups.length > 1 && confirm(`刪除群組「${W.groups[W.gi].name}」？`)) { W.groups.splice(W.gi, 1); W.gi = 0; W.editing = false; } saveGroups(); renderList(); }
   else if (so) { W.sort = so.dataset.sort; store.set("watch:sort", W.sort); renderList(); }
+  else if (t.closest("[data-wcol]")) { const v = t.closest("[data-wcol]").dataset.wcol; if (!WCOLS.some(([k]) => k === v)) return; W.wcol = v; W.wcolChipTried = false; store.set("watch:v1:cols", v); renderList(); }
   else if (t.closest("[data-goflow]")) { const v = t.closest("[data-goflow]").dataset.goflow === "chips" ? "chips" : "inst"; W.mf.view = v; if (v === "inst") { W.mf.instSub = "sum"; store.set("nav:v1:flowInst", "sum"); } store.set("nav:v1:flowv", v); setLt("money"); }
   else if (t.closest("[data-etf]")) { W.etfCat = t.closest("[data-etf]").dataset.etf; store.set("watch:etf", W.etfCat); W.etfUsAt = 0; renderList(); pollList().then(renderList).catch(() => {}); }
   else if (t.closest("[data-etfannmk]")) { W.etfAnnMk = t.closest("[data-etfannmk]").dataset.etfannmk; store.set("watch:etfannmk", W.etfAnnMk); renderList(); }
