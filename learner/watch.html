@@ -184,6 +184,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .ph { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .ph h2 { margin: 0; font-size: 15px; }
 .k-status { padding: 6px 14px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.kev { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; } .kev .btn[aria-pressed="false"] { opacity: .55; } .kev .btn[aria-pressed="true"] { border-color: var(--accent); }
 .strat { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .stratcfg { padding: 0 14px 10px; font-size: 13px; } .stratcfg summary { cursor: pointer; color: var(--accent); padding: 6px 0; } .stratcfg h5 { margin: 12px 0 6px; font-size: 13px; font-weight: 500; }
 .scgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; } .scp { display: grid; gap: 2px; } .scp span { display: flex; justify-content: space-between; color: var(--muted); } .scp b { color: var(--ink); font-weight: 500; font-family: var(--font-num); } .scp input { width: 100%; accent-color: var(--accent); }
@@ -1261,7 +1262,7 @@ tr.on td { background: var(--surface-2); }
     <!-- 技術：K 線＋疊加＋策略＋判讀 -->
     <div class="panel sec" id="secK" data-pane="tech">
       <div class="ph"><h2>K 線</h2><button class="btn sm exp-btn" id="kExpandBtn" type="button" title="放大 K 線圖（全螢幕檢視，或按 Esc 縮小）" aria-label="放大 K 線圖">⛶ 放大</button></div>
-      <div class="k-status"><span id="kNote"></span><button class="btn sm" id="ixLvBtn" type="button" aria-pressed="true" hidden title="加權日 K／分 K 上今日市場推估的壓力、分水嶺、支撐">位階線：開</button><span>往左拖曳會自動載入更早的資料；兩指縮放；放大後圖表鎖定，按「全部」解鎖</span></div>
+      <div class="k-status"><span id="kNote"></span><button class="btn sm" id="ixLvBtn" type="button" aria-pressed="true" hidden title="加權日 K／分 K 上今日市場推估的壓力、分水嶺、支撐">位階線：開</button><span class="kev" id="kEv" role="group" aria-label="K 線事件標記" hidden><span class="note">事件</span><button class="btn sm" type="button" data-kev="div" aria-pressed="true" title="除權息日（息／權）">除權息</button><button class="btn sm" type="button" data-kev="conf" aria-pressed="true" title="法說會日（說）">法說</button><button class="btn sm" type="button" data-kev="rev" aria-pressed="false" title="月營收公布日（營，法定最晚日）">營收</button></span><span>往左拖曳會自動載入更早的資料；兩指縮放；放大後圖表鎖定，按「全部」解鎖</span></div>
       <div class="klayers" id="kset">
       <details class="kset" id="klInd"><summary><span>指標</span><span class="note" id="klIndSum"></span></summary><div class="ibar" id="dIbar"></div><p class="note" style="margin:0 14px 8px">線的顏色、參數、新增線：K 線圖右上「設定」→「線型」</p></details>
       <details class="kset" id="klOv"><summary><span>疊加分析</span><span class="note" id="klOvSum"></span></summary><div class="ibar" id="dObar"></div></details>
@@ -6414,6 +6415,31 @@ function ixLevelLines() {
   if (!on) { W.ixLvNote += "（位階線已關）"; return []; }
   return R.map(([k, v]) => ({ price: v, kind: k, color: c, soft: true, label: `${k} ${Math.round(v).toLocaleString()}${tag}` }));
 }
+// K 線事件標記（#471 G2）：日 K 疊加除權息（息／權）、法說會（說）、月營收公布（營）。只在台股個股的日 K 顯示（週／月 K、分 K、指數、美股、期貨不畫）。
+// 資料都用已載入的：配息（/api/yield 的 divs、公司資料的 dividend）、行事曆（/api/calendar，全市場一份；還沒載入過才抓一次）；
+// 沒有資料就不畫，不補假事件。營收公布日沒有逐檔資料，用法定最晚日（次月 10 日，遇休市順延到下一根 K 棒）並在圖例註明。
+// 開關記在 kline:kchart:v1:events（spec §4.4），不影響 chartMk（型態標記）
+const KEV_DEF = { div: true, conf: true, rev: false };
+function kevPrefs() { const v = store.get("kchart:v1:events", null), o = { ...KEV_DEF }; if (v && typeof v === "object") for (const k of Object.keys(KEV_DEF)) if (typeof v[k] === "boolean") o[k] = v[k]; return o; }
+function kEvents(D) {
+  const c = W.sel, show = W.k === "D" && !!c && isTW(c) && !isIdx(c) && !isFut(c), P = kevPrefs(), box = $("#kEv");
+  if (box) { box.hidden = !show; box.querySelectorAll("[data-kev]").forEach(b => b.setAttribute("aria-pressed", String(!!P[b.dataset.kev]))); }
+  if (!show || !D?.length) return [];
+  if ((P.div || P.conf) && !W.cal && !W.kevCalTried && !W.off) { W.kevCalTried = true; getJ("/api/calendar", true).then(j => { if (!W.cal && j && !j.err) { W.cal = j; if (W.dtab === "tech") drawK(); } }).catch(() => {}); }
+  const day = k => String(k?.d || "").slice(0, 10), first = day(D[0]), last = day(D.at(-1)), out = [];
+  const at = d => { let lo = 0, hi = D.length - 1; if (day(D[hi]) < d) return -1; while (lo < hi) { const m = (lo + hi) >> 1; if (day(D[m]) < d) lo = m + 1; else hi = m; } return lo; };
+  const add = (d, k, t, label) => { d = String(d || "").slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < first || d > last) return; const i = at(d); if (i < 0 || out.some(e => e.i === i && e.k === k)) return; out.push({ i, k, t, label }); };
+  if (P.div) {
+    (W.cal?.rows || []).filter(r => r.code === c).forEach(r => add(r.date, "div", /權/.test(r.kind || "") && !/息/.test(r.kind || "") ? "權" : "息", `${r.kind || "除權息"}${r.cash ? ` 現金 ${r.cash} 元` : ""}`));
+    if (W.co?.code === c && !W.co.err) (W.co.dividend || []).forEach(x => x.ex && add(x.ex, "div", "息", `除息（${x.y} 年度現金 ${x.cash ? (+x.cash).toFixed(2) : 0} 元）`));
+    (W.yld?.[c]?.row?.divs || []).forEach(([d, cash]) => add(d, "div", "息", `除息 現金 ${cash} 元`));
+  }
+  if (P.conf) (W.cal?.conf || []).filter(r => r.code === c).forEach(r => add(r.date, "conf", "說", `法說會${r.time ? " " + r.time : ""}`));
+  if (P.rev) for (let y = +first.slice(0, 4), m = +first.slice(5, 7); `${y}-${String(m).padStart(2, "0")}` <= last.slice(0, 7); m === 12 ? (y++, m = 1) : m++) {
+    const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1; add(`${ny}-${String(nm).padStart(2, "0")}-10`, "rev", "營", `${m} 月營收公布（法定最晚日，公司常提早）`); }
+  return out.sort((a, b) => a.i - b.i || a.k.localeCompare(b.k));
+}
+$("#kEv").addEventListener("click", e => { const b = e.target.closest("[data-kev]"); if (!b) return; const P = kevPrefs(); P[b.dataset.kev] = !P[b.dataset.kev]; store.set("kchart:v1:events", P); drawK(); });
 function amtFmt(v) { return (v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(v >= 10 ? 1 : 2)) + " 億"; }
 function kVolOpts(D, minute = minuteK()) {
   const idxAmt = minute && (W.sel === "T00" || W.sel === "O00");
@@ -6446,7 +6472,7 @@ function drawK(fresh = false, shift = 0) {
   const old = kChart.view;
   if (shift && old && !fresh) kChart.shiftBy(shift); // 前面多了 shift 根：畫之前先把位置（含正在拖曳的手勢）一起移過去
   Chart.keepView = !fresh;
-  try { kChart.set(D, { I, code: W.sel, ariaName: `${nameOf(W.sel) || ""} ${W.sel && W.sel !== nameOf(W.sel) ? W.sel : ""}`.trim(), ...mainOpts(dBar), subs: [...subsFrom(dBar), ...chipSubs(D)], ...kVolOpts(D, minute), fmtD: fmtKD, markers: [...sigs, ...exitMk, ...ex.markers], compare: compareOpt(), shapes: ex.shapes, zones: ex.zones, hlines: [...ex.hlines, ...ixLevelLines()] }); }
+  try { kChart.set(D, { I, code: W.sel, ariaName: `${nameOf(W.sel) || ""} ${W.sel && W.sel !== nameOf(W.sel) ? W.sel : ""}`.trim(), ...mainOpts(dBar), subs: [...subsFrom(dBar), ...chipSubs(D)], ...kVolOpts(D, minute), fmtD: fmtKD, markers: [...sigs, ...exitMk, ...ex.markers], events: kEvents(D), compare: compareOpt(), shapes: ex.shapes, zones: ex.zones, hlines: [...ex.hlines, ...ixLevelLines()] }); }
   finally { Chart.keepView = false; }
   const want = W.k === "M" ? (isMobile() ? 36 : 48) : isMobile() ? 60 : 100, N = D.length, w = Math.min(N, want);
   if (fresh || (shift && !old)) kChart.view = N > w ? kChart.clampView(N - w, w) : null;

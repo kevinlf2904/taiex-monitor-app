@@ -1977,6 +1977,15 @@ class Chart {
       }
       ctx.globalAlpha = 1;
     });
+    // 事件標記（#471 G2）：除權息、法說會、營收公布貼在主圖底邊（一個字的小方塊），不壓 K 棒、不和訊號三角形搶位置；
+    // 同一天多個事件依序往上疊。o.events＝[{ i, k: "div"|"conf"|"rev", t: 方塊上的字, label: 圖例說明 }]，由呼叫端只在日 K 傳入
+    const evOn = (o.events || []).filter(e => e.i < vis && e.i >= va && e.i <= vb);
+    if (evOn.length) { const ecol = { div: col.s2, conf: col.accent, rev: col.s3 }, stack = new Map(), sz = 13;
+      ctx.save(); ctx.font = `600 9.5px ${cssVar("--font-body")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      evOn.forEach(e => { const n = stack.get(e.i) || 0; stack.set(e.i, n + 1); const x = X(e.i), y = top0 + mainH - 3 - sz / 2 - n * (sz + 2), c = ecol[e.k] || col.muted;
+        ctx.globalAlpha = 0.92; ctx.fillStyle = col.surface; ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - sz / 2, y - sz / 2, sz, sz, 3) : ctx.rect(x - sz / 2, y - sz / 2, sz, sz); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = c; ctx.fillText(e.t, x, y + 0.5); });
+      ctx.restore(); ctx.font = `11px ${cssVar("--font-num")}`; }
     // 同一天同方向的副圖訊號疊在一起：圈畫一次，標籤合併（例如「KD金叉・MACD金叉」）
     const sigAt = new Map(); sigs.filter(g => g.i >= va && g.i <= vb).forEach(g => { const k = g.i + g.side; sigAt.has(k) ? sigAt.get(k).push(g) : sigAt.set(k, [g]); });
     const marked = new Set((o.markers || []).map(m => m.i + m.side));
@@ -2202,6 +2211,8 @@ class Chart {
     if (o.compare?.length && this.cmpNow) parts.push(`<span><b>比較（${String(this.cmpBaseD || "").slice(5, 10).replace("-", "/")} 起）</b>本檔 ${fmtPct((this.cmpSelf ?? 0) / 100)}</span>` + this.cmpNow.map(c => `<span style="color:${c.color}"><b style="color:inherit">${c.name}</b>${c.pct == null ? "—" : fmtPct(c.pct / 100)}</span>`).join(""));
     const mk = (o.markers || []).filter(m => m.i === i).map(m => m.label);
     if (mk.length) parts.push(`<span style="color:var(--accent)"><b style="color:inherit">訊號</b>${mk.join("、")}</span>`);
+    const ev = (o.events || []).filter(e => e.i === i).map(e => e.label);
+    if (ev.length) parts.push(`<span><b>事件</b>${ev.map(esc).join("、")}</span>`);
     const lg = parts.join(""); if (this.legHtml !== lg) { this.legHtml = lg; this.legend.innerHTML = lg;
       // 說明列只長不縮（寬度變了才重算）：十字線經過有訊號的 K 棒時多一行，整張圖不會跟著上下跳
       const w = this.host.clientWidth; if (w !== this.legW) { this.legW = w; this.legMin = 0; this.legend.style.minHeight = ""; }
