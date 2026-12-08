@@ -74,8 +74,10 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
    手機標題列不固定，捲下去時按鈕跟著捲走；平板與桌面標題列固定在頂端。 */
 #navBackFab { flex: none; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 @media (max-width: 640px) { .top-inner.navback-on .brand .bl-t { display: none; } }
-/* 手機上往下捲時浮動「回到最上面」先淡出，不蓋住正在看的報價、圖表；停下來或往上捲就回來 */
+/* 手機上滑動時浮動按鈕（回到最上面、AI 助手）自動隱藏，避免擋住重要行情資訊；停下來 0.7 秒或回頁首就恢復 */
 :is(#toTop, .chat-fab) { transition: opacity .2s, transform .2s; }
+:is(#toTop, .chat-fab):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { html.fab-quiet :is(#toTop, .chat-fab) { opacity: 0 !important; transform: translateY(14px); pointer-events: none; } }
 .tabs { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px; overflow-x: auto; max-width: 100%; }
 .tabs button {
   position: relative; border: 0; background: transparent; padding: 5px 11px; border-radius: 3px; cursor: pointer;
@@ -84,9 +86,8 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .tabs button:focus-visible, .subnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tabs svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 640px) {
-  /* 手機：五區主選單固定於底部左側，右側預留 58px 給 AI 助手專屬停靠格；「回到最上面」出現時再讓出 44px 停靠其左側，所有控制鍵皆留在 57px 底欄內、完全不覆蓋滿版行情數字（#466） */
-  .tabs { position: fixed; left: 0; right: 58px; bottom: 0; z-index: 20; box-sizing: border-box; height: calc(57px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); justify-content: space-around; max-width: none; overflow: visible; }
-  html.totop-on .tabs, html:has(#toTop:not([hidden])) .tabs { right: 102px; padding-left: 2px; padding-right: 2px; gap: 0; }
+  /* 手機：五區主選單固定於畫面底部（滿寬 5 格），AI 助手與回到最上面維持右下懸浮、滑動時隱藏 */
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; box-sizing: border-box; height: calc(57px + env(safe-area-inset-bottom, 0px)); border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); justify-content: space-around; max-width: none; overflow: visible; }
   .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; min-height: 48px; font-size: 11px; flex: 1; border-radius: 4px; }
   .tabs svg { display: block; }
   .tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
@@ -101,38 +102,6 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .top-inner { flex-wrap: nowrap; }
   #progChip .pt { display: none; }
   #progChip .prog-bar { width: 36px; }
-  /* 手機 AI 助手固定停靠於底部列最右側（58×57px 熱區，與 .tabs 等高齊平、零透明外溢區、全 7 種風格不覆蓋行情數字；#466） */
-  :root #chatFab.chat-fab.chat-fab {
-    position: fixed; right: 0; bottom: 0; z-index: 21;
-    box-sizing: border-box; width: 58px; height: calc(57px + env(safe-area-inset-bottom, 0px));
-    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px)); margin: 0;
-    border: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 0;
-    box-shadow: none; opacity: 1;
-    background: color-mix(in srgb, var(--surface-2) 96%, transparent);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    color: var(--ink);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  }
-  :root #chatFab.chat-fab.chat-fab[aria-expanded="true"] { display: none; }
-  :root #chatFab.chat-fab.chat-fab::before { content: none; }
-  :root #chatFab.chat-fab.chat-fab svg { flex: none; width: 22px; height: 22px; }
-  :root #chatFab.chat-fab.chat-fab span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 11px; font-weight: 500; line-height: 1.1; white-space: nowrap; }
-  :root #chatFab.chat-fab.chat-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  /* 手機「回到最上面」停靠於底欄 AI 助手左側（44×57px 熱區），不浮在內容視窗上遮擋或攔截行情數字（#466） */
-  :root #toTop#toTop {
-    position: fixed; right: 58px; bottom: 0; z-index: 21;
-    box-sizing: border-box; width: 44px; height: calc(57px + env(safe-area-inset-bottom, 0px));
-    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px)); margin: 0;
-    border: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 0;
-    box-shadow: none; opacity: 1; transform: none;
-    background: color-mix(in srgb, var(--surface-2) 96%, transparent);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    color: var(--ink);
-    display: flex; align-items: center; justify-content: center;
-  }
-  :root #toTop#toTop[hidden] { display: none; }
-  :root #toTop#toTop svg { flex: none; width: 20px; height: 20px; }
-  :root #toTop#toTop:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 /* 五區一致的二級導覽列（平板與桌面黏在頂部列下方，手機黏於視窗頂端） */
 .subnav {
@@ -429,6 +398,11 @@ details.verdict summary { cursor: pointer; list-style-position: outside; }
 .chat-form textarea { flex: 1; resize: none; max-height: 120px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-3); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.4; }
 .chat-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 @media (max-width: 640px) {
+  /* 手機 AI 助手與回到最上面維持右下懸浮（不進底欄），滑動時依 html.fab-quiet 淡出隱藏不擋行情 */
+  .chat-fab { right: 14px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: 52px; height: 52px; padding: 0; justify-content: center; }
+  .chat-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .chat-fab svg { flex: none; width: 24px; height: 24px; }
+  #toTop { right: 14px; bottom: calc(136px + env(safe-area-inset-bottom, 0px)); min-width: 44px; min-height: 44px; }
   .chat-panel { right: 0; left: 0; bottom: 0; top: 0; width: auto; height: auto; border-radius: 0; border: 0; z-index: 40; }
 }
 @media print { .chat-fab, .chat-panel { display: none !important; } }
@@ -1124,7 +1098,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 <dialog class="set-dlg" id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
   <div class="set-in" id="settingsBody"></div>
 </dialog>
-<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.07-300</span></footer>
+<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.08-301</span></footer>
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
 <script src="core.js"></script>
@@ -5378,7 +5352,6 @@ function updateNavChrome() {
     renderZoneNav();
   }
   $("#progChip").hidden = CUR_ZONE !== "school"; // 課堂進度只在學堂顯示，不佔其他區塊頂部空間
-  document.documentElement.classList.toggle("fab-dock", view === "watch");
   renderPins();
 }
 function saveNavPref(zone, sub) {
@@ -5493,9 +5466,9 @@ const goTab = (t, opts = {}) => {
 };
 { const b = document.createElement("button"); b.id = "toTop"; b.type = "button"; b.hidden = true; b.setAttribute("aria-label", "回到最上面"); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
   b.addEventListener("click", () => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); document.body.appendChild(b);
-  addEventListener("scroll", () => { const on = scrollY > Math.min(700, innerHeight * 0.8); if (b.hidden === on) b.hidden = !on; document.documentElement.classList.toggle("totop-on", on); }, { passive: true }); }
-// 往下捲的時候先淡出，停下 0.7 秒（或往上捲）就回來：看東西時不擋，要按「回到最上面」時又找得到
-{ let y0 = scrollY, t = 0; const de = document.documentElement; addEventListener("scroll", () => { const y = scrollY, d = y - y0; clearTimeout(t); t = setTimeout(() => de.classList.remove("fab-quiet"), 700); if (Math.abs(d) < 8 && y > 40) return; de.classList.toggle("fab-quiet", d > 0 && y > 120); y0 = y; }, { passive: true }); }
+  addEventListener("scroll", () => { const on = scrollY > Math.min(700, innerHeight * 0.8); if (b.hidden === on) b.hidden = !on; }, { passive: true }); }
+// 手機滑動時先隱藏懸浮按鈕（AI 助手、回到最上面），避免擋住重要行情資訊；停下 0.7 秒或回到頁首就恢復顯示
+{ let y0 = scrollY, t = 0; const de = document.documentElement; addEventListener("scroll", () => { const y = scrollY, d = y - y0; clearTimeout(t); t = setTimeout(() => de.classList.remove("fab-quiet"), 700); if (y <= 40) { de.classList.remove("fab-quiet"); y0 = y; return; } if (Math.abs(d) < 8) return; de.classList.add("fab-quiet"); y0 = y; }, { passive: true }); }
 addEventListener("scroll", () => { PNAV.y = Math.round(scrollY); clearTimeout(PNAV.yt); PNAV.yt = setTimeout(pnavFlush, 250); }, { passive: true });
 addEventListener("popstate", e => { const st = e.state; if (!st?.tab) return;
   const ret = navRetActive() && NAV_RET.stock && NAV_RET.route === st.tab ? NAV_RET : null;
