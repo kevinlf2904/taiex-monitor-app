@@ -94,12 +94,18 @@ test("自選與盤中監控：多群組與排序切換、IA-B 空群組提示、
   await f.waitForFunction(() => W.sort === "chg");
   assert.equal(await f.getAttribute('#sortSeg [data-sort="chg"]', "aria-pressed"), "true");
 
-  // 切到空群組：IA-B 應引導至「熱門排行」，不再列舉舊 3 分頁名
+  // 切到空群組：IA-B 2.0 應引導至「市場 › 市場排行」，點按鈕跨區直達且頂部帶出「‹ 回自選」
   await f.click('#groups [data-g="1"]');
   await f.waitForSelector("#wl .empty", { timeout: 10000 });
   const emptyText = await f.textContent("#wl .empty");
-  assert.match(emptyText, /熱門排行/);
+  assert.match(emptyText, /市場 › 市場排行/);
   assert.ok(!/台股熱門.*美股熱門/.test(emptyText), `不應出現舊三頁名稱：${emptyText}`);
+  await f.click('#wl .empty [data-iago="market/rank"][data-iaret="1"]');
+  await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
+  await p.waitForFunction(() => !$("#navBackFab").hidden && /回自選/.test($("#navBackFab").textContent), null, { timeout: 5000 });
+  await p.click("#navBackFab");
+  await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "list", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
 
   // 切到盤中監控
   await p.click('#zoneNav [data-zsub="monitor"]');
@@ -116,72 +122,54 @@ test("自選與盤中監控：多群組與排序切換、IA-B 空群組提示、
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("熱門排行：台股／美股／盤後整合、跨區導流市場籌碼、深連結與獨立記憶（不覆寫 kline:watch:af）", async () => {
+test("市場排行（原 watch/rank 轉接）：台股排行／美股熱門 2 鈕、跨頁捷徑、舊路由轉址與獨立記憶（不動舊鍵）", async () => {
   const { ctx, p, errs } = await openWatchIa("index.html#watch/rank", {
     width: 1280,
-    seed: { "watch:af": "inst" },
+    seed: { "watch:af": "inst", "nav:v1:watchRank": "after" },
   });
   const f = await watchFrame(p);
-  await f.waitForFunction(() => W.lt === "rank" && document.querySelectorAll("#rkHub button").length === 4, null, { timeout: 10000 });
+  await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank" && location.hash === "#market/rank", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "rank" && document.querySelectorAll("#rkHub button").length === 2, null, { timeout: 10000 });
 
-  assert.deepEqual(await f.$$eval("#rkHub button", L => L.map(b => b.textContent.trim())), ["台股排行", "台股熱門", "美股熱門", "盤後資料"]);
+  assert.deepEqual(await f.$$eval("#rkHub button", L => L.map(b => b.textContent.trim())), ["台股排行", "美股熱門"]);
 
-  // 台股排行內建跨區導流至「市場 → 資金籌碼」
-  await f.click('#lTools [data-goflow="inst"]');
-  await f.waitForFunction(() => W.lt === "money" && W.mf.view === "inst", null, { timeout: 10000 });
+  // 台股排行內建跨頁捷徑：盤後籌碼榜（資金籌碼）與業績與股利榜（財報，帶回市場）
+  await f.click('#lTools [data-goflow="afchips"]');
+  await f.waitForFunction(() => W.lt === "money" && W.mf.view === "afchips", null, { timeout: 10000 });
   await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "flow", null, { timeout: 10000 });
 
-  // 切回熱門排行並切換台股熱門 → 美股熱門 → 盤後資料
-  await p.evaluate(() => goTab("watch/rank"));
+  await p.evaluate(() => goTab("market/rank"));
   await f.waitForFunction(() => W.lt === "rank", null, { timeout: 10000 });
-  await f.click('#rkHub [data-l="tw"]');
-  await f.waitForFunction(() => W.lt === "tw", null, { timeout: 10000 });
+  await f.click('#lTools [data-iago="research/earnings/mcap"]');
+  await p.waitForFunction(() => CUR_ZONE === "research" && CUR_SUB === "earnings", null, { timeout: 10000 });
+  await p.waitForFunction(() => !$("#navBackFab").hidden && /回市場/.test($("#navBackFab").textContent), null, { timeout: 5000 });
+  await p.click("#navBackFab");
+  await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "rank", null, { timeout: 10000 });
+
+  // 切換至美股熱門：寫入獨立新鍵 nav:v2:mktRank，且絕不覆寫舊鍵 watch:af 與 nav:v1:watchRank
   await f.click('#rkHub [data-l="us"]');
   await f.waitForFunction(() => W.lt === "us", null, { timeout: 10000 });
-  await f.click('#rkHub [data-l="after"]');
-  await f.waitForFunction(() => W.lt === "after" && document.querySelectorAll("#lx .afgrp").length === 2, null, { timeout: 10000 });
-
-  // 盤後資料在 IA-B 聚焦盤後個股排行（9 榜）＋ ETF／市場籌碼捷徑，無重複大盤／籌碼頁籤
-  assert.deepEqual(await f.$$eval("#lx .afgrp", L => L.map(h => h.textContent.trim())), ["盤後個股排行", "ETF 與市場籌碼捷徑"]);
-  assert.equal(await f.locator('#lx .afmenu [data-af^="r:"]').count(), 9);
-
-  // 點進市值排行：獨立寫入 nav:v1:afRank，且絕不覆寫舊鍵 kline:watch:af
-  await f.click('#lx [data-af="r:mcap"]');
-  await f.waitForSelector("#lx .afrank tbody tr", { timeout: 10000 });
-  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:afRank"))), "r:mcap");
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v2:mktRank"))), "us");
   assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:af"))), "inst", "絕不可覆寫既有 kline:watch:af");
-  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:watchRank"))), "after");
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:watchRank"))), "after", "絕不可覆寫既有 kline:nav:v1:watchRank");
 
-  // 離開再回 watch/rank 應自動還原到 after
-  await p.click('#zoneNav [data-zsub="list"]');
-  await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
+  // 離開再回 market/rank 自動還原到 us
+  await p.click('#zoneNav [data-zsub="tw"]');
+  await f.waitForFunction(() => W.lt === "mkt", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="rank"]');
-  await f.waitForFunction(() => W.lt === "after", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "us", null, { timeout: 10000 });
 
-  // 回到盤後選單測試 3 條跨區捷徑：go:etfann / go:flow:chips / go:mkt
-  await f.click('#lx [data-af="menu"]');
-  await f.waitForSelector('#lx [data-af="go:etfann"]', { timeout: 10000 });
-  await f.click('#lx [data-af="go:etfann"]');
-  await f.waitForFunction(() => W.lt === "etf" && W.etfCat === "ann", null, { timeout: 10000 });
-  await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "etf", null, { timeout: 10000 });
-
-  await p.evaluate(() => goTab("watch/rank/after"));
-  await f.waitForSelector('#lx [data-af="go:flow:chips"]', { timeout: 10000 });
-  await f.click('#lx [data-af="go:flow:chips"]');
-  await f.waitForFunction(() => W.lt === "money" && W.mf.view === "chips", null, { timeout: 10000 });
-  await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "flow", null, { timeout: 10000 });
-
-  await p.evaluate(() => goTab("watch/rank/after"));
-  await f.waitForSelector('#lx [data-af="go:mkt"]', { timeout: 10000 });
-  await f.click('#lx [data-af="go:mkt"]');
-  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "tw", null, { timeout: 10000 });
-  await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "tw", null, { timeout: 10000 });
-
-  // 深連結直達子排行
+  // 舊深連結轉接：#watch/rank/tw → #market/rank/value、#watch/rank/foreign、#watch/rank/after/r:mcap → #research/earnings/mcap
   await p.evaluate(() => goTab("watch/rank/tw"));
-  await f.waitForFunction(() => W.lt === "tw", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "rank" && W.rankType === "value", null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => location.hash), "#market/rank/value");
   await p.evaluate(() => goTab("watch/rank/foreign"));
   await f.waitForFunction(() => W.lt === "rank" && W.rankType === "foreign", null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => location.hash), "#market/rank/foreign");
+  await p.evaluate(() => goTab("watch/rank/after/r:mcap"));
+  await p.waitForFunction(() => CUR_ZONE === "research" && CUR_SUB === "earnings" && location.hash === "#research/earnings/mcap", null, { timeout: 10000 });
+  await f.waitForSelector("#lx .afrank tbody tr", { timeout: 10000 });
 
   await ctx.close(); assert.deepEqual(errs, []);
 });
@@ -270,15 +258,16 @@ test("盯盤工具：精簡 3 頁籤（提醒移到監控與提醒）、提醒�
 test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標＋獨立 watch.html PWA 完整保護", async () => {
   for (const width of [375, 390, 430, 768, 834, 1280]) {
     const touch = width < 700;
-    const { ctx, p, errs } = await openWatchIa("index.html#watch/rank", { width, touch });
+    const { ctx, p, errs } = await openWatchIa("index.html#market/rank", { width, touch });
     const f = await watchFrame(p);
-    await f.waitForFunction(() => W.lt === "rank" && document.querySelectorAll("#rkHub button").length === 4, null, { timeout: 10000 });
-    assert.ok(await noHOverflow(p), `watch/rank 外層 ${width}px 不可溢位`);
+    await f.waitForFunction(() => W.lt === "rank" && document.querySelectorAll("#rkHub button").length === 2, null, { timeout: 10000 });
+    assert.ok(await noHOverflow(p), `market/rank 外層 ${width}px 不可溢位`);
     if (touch) {
       const minH = await f.evaluate(() => Math.min(...[...document.querySelectorAll("#rkHub button")].map(b => Math.round(b.getBoundingClientRect().height))));
-      assert.ok(minH >= 44, `watch/rank 手機 ${width}px #rkHub 觸控高須 >=44px（目前 ${minH}px）`);
+      assert.ok(minH >= 44, `market/rank 手機 ${width}px #rkHub 觸控高須 >=44px（目前 ${minH}px）`);
     }
 
+    await p.click("#tab-btn-watch");
     await p.click('#zoneNav [data-zsub="etf"]');
     await f.waitForFunction(() => W.lt === "etf" && document.querySelectorAll("#etfSeg button").length === 10, null, { timeout: 10000 });
     assert.ok(await noHOverflow(p), `watch/etf 外層 ${width}px 不可溢位`);
@@ -297,7 +286,7 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     await ctx.close(); assert.deepEqual(errs, []);
   }
 
-  // 獨立 watch.html PWA：完整保留 7 項工具列與 4 組盤後選單（大盤／排行／ETF／籌碼），不受 IA-B 嵌入影響
+  // 獨立 watch.html PWA：完整保留 7 項工具列、4 鈕 #rkHub 與 4 組盤後選單（大盤／排行／ETF／籌碼），不受 IA-B 嵌入影響
   {
     const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
     await p.evaluate(() => setLt("tools"));
@@ -308,6 +297,7 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     assert.deepEqual(await p.$$eval("#lx .afgrp", L => L.map(h => h.textContent.trim())), ["大盤", "排行", "ETF", "籌碼"]);
     await p.evaluate(() => setLt("rank"));
     await p.waitForSelector("#rankSeg button");
+    assert.deepEqual(await p.$$eval("#rkHub button", L => L.map(b => b.textContent.trim())), ["台股排行", "台股熱門", "美股熱門", "盤後資料"]);
     assert.equal(await p.locator("#lTools .rk-flow-link").count(), 0, "獨立 watch.html 不顯示 IA-B 跨區連結");
     await ctx.close(); assert.deepEqual(errs, []);
   }

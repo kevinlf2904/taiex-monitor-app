@@ -41,19 +41,21 @@ const afView = () => {
   const v = (W.afView ||= store.get("watch:af", "menu"));
   return v === "track" ? (W.afView = "menu") : v;
 };
-const afFlowOn = () => W.lt === "money" && W.mf?.view === "inst";
+const AF_FLOW_CHIPS = [["chips", "籌碼總覽"], ["inst", "法人買賣超"], ["hold", "法人持股"], ["vs", "法人散戶對做"], ["ty", "土洋法人對做"], ["mg", "資券增減"]];
+const afFlowOn = () => W.lt === "money" && (W.mf?.view === "inst" || W.mf?.view === "afchips");
+const afEarnOn = () => W.lt === "earn" && typeof ER === "function" && ER().reg === "tw" && ["mcap", "afrev", "div"].includes(ER().view);
 async function loadAfter(force = false) {
   if (W.afLoading || (!force && W.af && Date.now() - W.af.at < 10 * 60e3)) return;
   W.afLoading = true;
   try { const r = await fetch(`data/market/after.json?t=${Math.floor(Date.now() / 6e5)}`); if (!r.ok) throw new Error(r.status === 404 ? "盤後資料還沒產生（每個交易日 17:40 後由排程更新）" : `讀取失敗（${r.status}）`); W.af = { ...(await r.json()), at: Date.now() }; }
   catch (e) { W.af = { err: e.message, at: Date.now() }; }
   finally { W.afLoading = false; }
-  if (W.lt === "after" || afFlowOn()) renderList();
+  if (W.lt === "after" || afFlowOn() || afEarnOn()) renderList();
 }
 function afBack(title, sub = "") { return `<div class="afhead"><button type="button" class="btn sm" data-af="menu">‹ 盤後</button><b>${esc(title)}</b>${sub ? `<span class="note">${sub}</span>` : ""}</div>`; }
 function afSumHtml(A) {
   const H = A.hist || [], L = H.at(-1), s = (n, k) => H.slice(-n).reduce((t, x) => t + (x.inst?.[k] || 0), 0), M = W.mks;
-  if (!M && !W.mksLoading) loadMktStats().then(() => { if (W.lt === "after" || afFlowOn()) renderList(); });
+  if (!M && !W.mksLoading) loadMktStats().then(() => { if (W.lt === "after" || (W.lt === "money" && W.mf?.view === "inst")) renderList(); });
   const yi = v => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
   const focus = W.mf?.instFocus;
   return `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>上市（億元）</th><th>今日</th><th>近 5 日</th><th>近 20 日</th></tr></thead><tbody>
@@ -73,6 +75,28 @@ function afHistHtml(A, isI) {
     + `<div class="cotbl-wrap"><table class="tbl aftbl"><thead><tr><th>日期</th>${isI ? "<th>外資</th><th>投信</th><th>自營商</th><th>合計</th>" : "<th>融資餘額(億)</th><th>增減</th><th>融券(張)</th><th>增減</th>"}</tr></thead><tbody>
       ${[...H].reverse().map(x => `<tr><td>${x.d.slice(5).replace("-", "/")}</td>${isI ? ["foreign", "trust", "dealer", "total"].map(k => { const n = x.inst?.[k]; return `<td class="${cls(n)}">${n == null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2)}</td>`; }).join("")
       : `<td>${x.margin?.finBal ?? "—"}</td><td class="${cls(x.margin?.finChg)}">${x.margin?.finChg == null ? "—" : (x.margin.finChg > 0 ? "+" : "") + x.margin.finChg.toFixed(2)}</td><td>${x.margin?.shortBal?.toLocaleString() ?? "—"}</td><td class="${cls(x.margin?.shortChg)}">${signed(x.margin?.shortChg)}</td>`}</tr>`).join("")}</tbody></table></div>`;
+}
+// IA-B 2.0 共用盤後個股排行面板（供 市場›資金籌碼›盤後籌碼榜 6 榜、研究›財報 3 榜、及獨立版盤後共用）
+function afRankPanelHtml(rankId, { showBack = false, extraNote = "" } = {}) {
+  const A = W.af;
+  if (!A && !W.afLoading) setTimeout(() => loadAfter(), 0);
+  if (!A) return (showBack ? afBack("盤後資料") : "") + `<p class="note" style="padding:12px">載入盤後排行資料…</p>`;
+  if (A.err) return (showBack ? afBack("盤後資料") : "") + `<p class="note err" style="padding:12px">⚠︎ ${esc(A.err)}</p>`;
+  const R = (A.ranks || []).find(r => r.id === rankId);
+  if (!R) return (showBack ? afBack("排行") : "") + `<p class="note" style="padding:12px">這個排行今天沒有資料。</p>`;
+  const ti = (W.afTab ||= {})[R.id] || R.tabs[0].id, T = R.tabs.find(t => t.id === ti) || R.tabs[0];
+  const head = showBack ? afBack(R.title, A.date ? A.date.replace(/-/g, "/") : "") : `<div class="afhead"><b>${esc(R.title)}</b>${A.date ? `<span class="note">盤後資料・${esc(A.date.replace(/-/g, "/"))}</span>` : ""}</div>`;
+  const upd = A.updated ? `資料：證交所、櫃買中心盤後資料，${new Date(A.updated).toLocaleString("zh-TW", { hour12: false })} 更新` : "";
+  return `${head}${extraNote ? `<p class="note" style="padding:0 12px 6px">${extraNote}</p>` : ""}<div class="cochips afchips" role="group" aria-label="${esc(R.title)}分頁">${R.tabs.map(t => `<button type="button" data-aft="${R.id}:${t.id}" aria-pressed="${t.id === T.id}">${esc(t.t)}</button>`).join("")}</div>
+    <div class="cotbl-wrap"><table class="tbl aftbl afrank"><thead><tr><th>#</th><th>股票</th><th>收盤</th>${T.keys.map(k => `<th>${AF_COLS[k]?.[0] || k}</th>`).join("")}</tr></thead><tbody>
+    ${T.rows.map((r, i) => `<tr data-sel="${esc(r.c)}"><td class="note">${i + 1}</td><td class="afnm"><b>${esc(r.n || r.c)}</b><small>${esc(r.c)}${r.m === "櫃" ? "・櫃" : ""}</small></td><td><b>${r.p ?? "—"}</b><small class="${cls(r.pct)}">${r.pct == null ? "" : (r.pct > 0 ? "+" : "") + r.pct.toFixed(2) + "%"}</small></td>${T.keys.map(k => { const [s, c] = afFmt(r[k], AF_COLS[k]?.[1]); return `<td class="${c}">${s}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="note" style="padding:4px 12px">${esc(R.desc || "")}。點股票看個股。${!showBack && upd ? `（${esc(upd)}）` : ""}</p>`;
+}
+// IA-B 2.0「市場 → 資金籌碼 → 盤後籌碼榜」：6 檔盤後籌碼個股榜
+function afFlowChipsHtml(sub = "chips") {
+  const cur = AF_FLOW_CHIPS.some(([k]) => k === sub) ? sub : "chips";
+  const seg = `<div class="cochips afchips flow-sub" role="group" aria-label="盤後籌碼榜單">${AF_FLOW_CHIPS.map(([k, t]) => `<button type="button" data-afchip="${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
+  return `<div class="after flow-afchips">${seg}${afRankPanelHtml(cur)}</div>`;
 }
 // IA-B「市場 → 資金籌碼 → 法人資券」共用視圖：重用盤後資料總表、三大法人歷史、大盤與個股融資融券、外資持股
 function afFlowPanelHtml(sub = "sum") {
@@ -115,15 +139,7 @@ function renderAfter() {
     const isI = v === "inst";
     h = afBack(isI ? "大盤三大法人買賣超金額" : "大盤融資融券餘額", isI ? "上市・億元" : "上市") + afHistHtml(A, isI);
   } else if (v.startsWith("r:")) {
-    const R = (A.ranks || []).find(r => r.id === v.slice(2));
-    if (!R) h = afBack("排行") + `<p class="note" style="padding:12px">這個排行今天沒有資料。</p>`;
-    else {
-      const ti = (W.afTab ||= {})[R.id] || R.tabs[0].id, T = R.tabs.find(t => t.id === ti) || R.tabs[0];
-      h = afBack(R.title, A.date.replace(/-/g, "/")) + `<div class="cochips afchips">${R.tabs.map(t => `<button type="button" data-aft="${R.id}:${t.id}" aria-pressed="${t.id === T.id}">${esc(t.t)}</button>`).join("")}</div>
-        <div class="cotbl-wrap"><table class="tbl aftbl afrank"><thead><tr><th>#</th><th>股票</th><th>收盤</th>${T.keys.map(k => `<th>${AF_COLS[k]?.[0] || k}</th>`).join("")}</tr></thead><tbody>
-        ${T.rows.map((r, i) => `<tr data-sel="${esc(r.c)}"><td class="note">${i + 1}</td><td class="afnm"><b>${esc(r.n || r.c)}</b><small>${esc(r.c)}${r.m === "櫃" ? "・櫃" : ""}</small></td><td><b>${r.p ?? "—"}</b><small class="${cls(r.pct)}">${r.pct == null ? "" : (r.pct > 0 ? "+" : "") + r.pct.toFixed(2) + "%"}</small></td>${T.keys.map(k => { const [s, c] = afFmt(r[k], AF_COLS[k]?.[1]); return `<td class="${c}">${s}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
-        <p class="note" style="padding:4px 12px">${esc(R.desc || "")}。點股票看個股。</p>`;
-    }
+    h = afRankPanelHtml(v.slice(2), { showBack: true });
   }
   box.innerHTML = `<div class="after">${h}</div>`;
   return A?.updated ? `資料：證交所、櫃買中心盤後資料，${new Date(A.updated).toLocaleString("zh-TW", { hour12: false })} 更新` : "";
@@ -163,6 +179,8 @@ function afterInit() {
   $("#lx").addEventListener("click", e => {
     const fm = e.target.closest("[data-affrm]");
     if (fm && (W.lt === "after" || afFlowOn())) { W.afFrM = fm.dataset.affrm; store.set(afIsIa() ? "nav:v1:afFrM" : "watch:affrm", W.afFrM); return renderList(); }
+    const t = e.target.closest("[data-aft]");
+    if (t && (W.lt === "after" || afFlowOn() || afEarnOn())) { const [r, id] = t.dataset.aft.split(":"); (W.afTab ||= {})[r] = id; return renderList(); }
     if (W.lt !== "after") return;
     const b = e.target.closest("[data-af]");
     if (b) { const k = b.dataset.af;
@@ -171,7 +189,6 @@ function afterInit() {
       if (k === "go:flow:inst") { W.mf.view = "inst"; W.mf.instSub = "sum"; store.set("nav:v1:flowv", "inst"); store.set("nav:v1:flowInst", "sum"); setLt("money"); return; }
       if (k === "go:flow:chips") { W.mf.view = "chips"; store.set("nav:v1:flowv", "chips"); setLt("money"); return; }
       W.afView = k; store.set(afIsIa() ? "nav:v1:afRank" : "watch:af", k); renderList(); goY(0); return; }
-    const t = e.target.closest("[data-aft]"); if (t) { const [r, id] = t.dataset.aft.split(":"); (W.afTab ||= {})[r] = id; renderList(); }
   });
   const css = document.createElement("style"); css.textContent = `
 .after { padding-bottom: 16px; } .afgrp { margin: 14px 12px 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -180,7 +197,7 @@ function afterInit() {
 .afmenu button span { color: var(--muted); } .afmenu button:hover { background: var(--hover, rgba(127,127,127,.08)); }
 .afhead { display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-wrap: wrap; } .afhead b { font-size: 16px; font-weight: 500; }
 .afchips { padding: 0 12px 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .afchips button { white-space: nowrap; flex-shrink: 0; }
-.flow-sub { padding-top: 10px; } @media (max-width: 600px), (pointer: coarse) { .flow-sub button, .flow-inst .afchips button { min-height: 44px; padding: 8px 14px; } }
+.flow-sub { padding-top: 10px; } @media (max-width: 600px), (pointer: coarse) { .flow-sub button, .flow-inst .afchips button, .flow-afchips .afchips button, .earn-af .afchips button { min-height: 44px; padding: 8px 14px; } }
 .aftbl { width: 100%; font-size: 13px; } .aftbl td, .aftbl th { white-space: nowrap; text-align: right; } .aftbl td:first-child, .aftbl th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { text-align: left; }
 .aftbl:not(.afrank) td:first-child, .aftbl:not(.afrank) th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { position: sticky; left: 0; background: var(--surface, var(--bg)); z-index: 1; }
 .afrank tr[data-sel] { cursor: pointer; } .afrank td small { display: block; font-size: 11px; color: var(--muted); } .afrank td small.up { color: var(--up); } .afrank td small.down { color: var(--down); }
