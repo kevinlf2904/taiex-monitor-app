@@ -180,7 +180,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .sact-more { flex: none; border: 0; background: none; color: var(--muted); font-size: 17px; line-height: 1; padding: 0 10px; min-width: 40px; cursor: pointer; } .sact-more:hover { color: var(--ink); background: var(--surface-2); }
 .wl li > .sact-more { border-left: 1px solid var(--line); }
 .slist li.sa { display: flex; align-items: stretch; } .slist li.sa > button:first-child { flex: 1; min-width: 0; } .slist li.sa > .wstar, .slist li.sa > .sact-more { width: auto; display: block; border-top: 1px solid var(--line); border-radius: 0; }
-.tw-rank li:has(> .sact-more) { display: flex; align-items: center; } .tw-rank li:has(> .sact-more) > button:first-child { flex: 1; min-width: 0; }
+.tw-rank li:has(> .sact-more) { display: flex; align-items: center; } .tw-rank li:has(> .sact-more) > button:first-child { flex: 1; min-width: 0; } .tw-rank li > .sact-more { width: auto; flex: none; } /* 排行列的 button 規則是 width: 100%，「⋯」不能跟著撐滿 */
 @media (max-width: 480px) { .d-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .d-act .btn { min-width: 0; padding: 6px 4px; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } /* 手機：按鈕分 3 欄排（5 個按鈕擠 4 欄時，390px「★ 已在自選」「AI 診斷」會被切掉，tests/e2e/layout-sweep.test.mjs） */
 .back, .dwbtn { display: none; }
 .dtabs { position: sticky; top: 60px; z-index: 5; }
