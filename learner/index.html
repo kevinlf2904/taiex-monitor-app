@@ -5352,7 +5352,6 @@ function updateNavChrome() {
     renderZoneNav();
   }
   $("#progChip").hidden = CUR_ZONE !== "school"; // 課堂進度只在學堂顯示，不佔其他區塊頂部空間
-  document.documentElement.classList.toggle("fab-dock", view === "watch");
   renderPins();
 }
 function saveNavPref(zone, sub) {

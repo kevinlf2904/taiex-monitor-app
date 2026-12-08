@@ -86,7 +86,34 @@ test("B-14（#469）：390／360 手機五主區維持滿版不偏左，底欄�
     assert.ok(chrome.toTopW >= 44 && chrome.toTopH >= 44, `${route} #toTop 熱區 ${chrome.toTopW}×${chrome.toTopH} 要 ≥ 44×44px`);
     assert.ok(chrome.toTopBottom < chrome.fabTop, `${route} #toTop（底緣 ${chrome.toTopBottom}）應懸浮於 AI 助手（頂緣 ${chrome.fabTop}）上方、不進底欄也不重疊`);
 
-    // 3. AI 助手本身可正常開啟與關閉
+    // 3. 靜止時非懸浮鈕區域的最右側代表性數字不被透明熱區攔截；AI 助手本身可正常開關
+    await f.waitForFunction(() => /\d/.test((document.querySelector("#lx")?.textContent || "") + (document.querySelector("#wl")?.textContent || "")), null, { timeout: 10000 });
+    const frameBox = await p.evaluate(() => { const r = $("#watchFrame").getBoundingClientRect(); return { left: r.left, top: r.top }; });
+    const rightMostPt = await f.evaluate(([fx, fy, safeBottom]) => {
+      const sels = [...document.querySelectorAll("#wl li b, #wl li .num, #wl li .pc, #wl li span, #lx b, #lx .num, #lx td, #lx .pc, #lx .val, #lx strong, #lx span, #lx small, #lx button, .w-list b, .w-list .num")];
+      let best = null;
+      for (const el of sels) {
+        if (el.children.length > 0) continue;
+        const txt = (el.textContent || "").trim();
+        if (!txt || !/\d/.test(txt)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        const vx = fx + r.left + r.width / 2, vy = fy + r.top + r.height / 2;
+        if (vy < 60 || vy > safeBottom - 4 || vx < 0 || vx > 390) continue;
+        if (!best || (fx + r.right) > best.right) best = { x: vx, y: vy, right: fx + r.right, text: txt };
+      }
+      return best;
+    }, [frameBox.left, frameBox.top, chrome.fabTop]);
+    assert.ok(rightMostPt, `${route} 懸浮鈕上方應有可量測的代表性數字（不可靜默略過）`);
+    const hitEl = await p.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return el ? (el.closest("#chatFab") ? "CHAT_FAB" : el.closest("#toTop") ? "TO_TOP" : el.id || el.tagName) : "NONE";
+    }, rightMostPt);
+    assert.equal(hitEl, "watchFrame", `${route} 最右側數字「${rightMostPt.text}」應直接命中內容 iframe，不可被懸浮鈕外溢熱區攔截（實測 ${hitEl}）`);
+    await p.mouse.click(rightMostPt.x, rightMostPt.y);
+    await p.waitForTimeout(150);
+    assert.equal(await p.evaluate(() => $("#chatPanel").hidden), true, `${route} 點擊最右側行情數字「${rightMostPt.text}」不應開啟 AI 助手`);
+
     await p.click("#chatFab");
     await p.waitForFunction(() => !$("#chatPanel").hidden && $("#chatFab").getAttribute("aria-expanded") === "true", null, { timeout: 5000 });
     await p.click("#chatClose");
@@ -96,36 +123,41 @@ test("B-14（#469）：390／360 手機五主區維持滿版不偏左，底欄�
     await ctx.close(); assert.deepEqual(errs, []);
   }
 
-  // 4. 長頁滑動時（390px 與 360px）：往下與往上滑動皆自動隱藏 AI 助手與 #toTop（pointer-events:none 穿透到底層內容），停下後恢復可點、回頂正常
-  for (const [route, width, height] of [["research/supply", 390, 844], ["market/tw", 390, 844], ["watch/list", 360, 740]]) {
+  // 4. 長頁滑動時（390px 與 360px）：往下、往上與連續快速滑動皆自動隱藏 AI 助手與 #toTop（pointer-events:none 穿透至 #watchFrame），停下後恢復可點、回頂正常
+  for (const [route, width, height] of [["research/supply", 390, 844], ["market/tw", 390, 844], ["watch/list", 360, 680]]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width, touch: true });
     await p.setViewportSize({ width, height });
+    if (route === "watch/list") await p.emulateMedia({ reducedMotion: "reduce" });
     const f = await watchFrame(p);
     await f.waitForSelector(".w-main .w-list", { timeout: 10000 }); await p.waitForTimeout(500);
     const maxY = await p.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight));
     const threshold = Math.min(700, height * 0.8);
     const scrollTarget = Math.min(maxY, 1200);
-    assert.ok(scrollTarget > threshold, `${route}（${width}×${height}）文件應足夠長以觸發 #toTop（maxY=${maxY}, threshold=${threshold}）`);
+    assert.ok(scrollTarget > threshold + 60, `${route}（${width}×${height}）文件應足夠長以觸發 #toTop 並保有上滑驗證餘裕（maxY=${maxY}, threshold=${threshold}）`);
 
-    // 往下滑動 → 立即觸發 fab-quiet，懸浮按鈕不攔截點擊
+    // 往下滑動 → 立即觸發 fab-quiet，懸浮按鈕不攔截點擊並穿透至底層 #watchFrame
     await p.evaluate(y => scrollTo(0, y), scrollTarget);
     await p.waitForFunction(() => !$("#toTop").hidden && document.documentElement.classList.contains("fab-quiet"), null, { timeout: 5000 });
     const duringDown = await p.evaluate(() => {
-      const fab = $("#chatFab"), top = $("#toTop");
+      const fab = $("#chatFab"), top = $("#toTop"), wf = $("#watchFrame").getBoundingClientRect();
       const fr = fab.getBoundingClientRect(), tr = top.getBoundingClientRect();
+      const topCy = tr.top + tr.height / 2;
       const hitFab = document.elementFromPoint(fr.left + fr.width / 2, fr.top + fr.height / 2);
-      const hitTop = document.elementFromPoint(tr.left + tr.width / 2, tr.top + tr.height / 2);
+      const hitTop = document.elementFromPoint(tr.left + tr.width / 2, topCy);
       return {
         fabPe: getComputedStyle(fab).pointerEvents,
         topPe: getComputedStyle(top).pointerEvents,
-        hitFabIsFab: !!hitFab?.closest("#chatFab"),
-        hitTopIsTop: !!hitTop?.closest("#toTop"),
+        topOverFrame: topCy >= wf.top && topCy <= wf.bottom,
+        hitFabId: hitFab?.closest("#chatFab") ? "CHAT_FAB" : (hitFab?.id || hitFab?.tagName || "NONE"),
+        hitTopId: hitTop?.closest("#toTop") ? "TO_TOP" : (hitTop?.id || hitTop?.tagName || "NONE"),
       };
     });
     assert.equal(duringDown.fabPe, "none", `${route}/${width} 下滑時 AI 助手應設為 pointer-events:none`);
     assert.equal(duringDown.topPe, "none", `${route}/${width} 下滑時 #toTop 應設為 pointer-events:none`);
-    assert.equal(duringDown.hitFabIsFab, false, `${route}/${width} 下滑時 AI 助手位置應穿透至底層內容`);
-    assert.equal(duringDown.hitTopIsTop, false, `${route}/${width} 下滑時 #toTop 位置應穿透至底層內容`);
+    assert.notEqual(duringDown.hitFabId, "CHAT_FAB", `${route}/${width} 下滑時 AI 助手位置應穿透至底層內容`);
+    assert.notEqual(duringDown.hitTopId, "TO_TOP", `${route}/${width} 下滑時 #toTop 位置應穿透至底層內容`);
+    assert.notEqual(duringDown.hitTopId, "NONE", `${route}/${width} 下滑時 #toTop 原位置應命中底層元素`);
+    if (duringDown.topOverFrame) assert.equal(duringDown.hitTopId, "watchFrame", `${route}/${width} 下滑時 #toTop 原位置應直接命中底層 #watchFrame（實測 ${duringDown.hitTopId}）`);
 
     // 停下 > 700ms 後恢復顯示並可命中
     await p.waitForFunction(() => !document.documentElement.classList.contains("fab-quiet"), null, { timeout: 3000 });
@@ -147,13 +179,20 @@ test("B-14（#469）：390／360 手機五主區維持滿版不偏左，底欄�
     assert.equal(afterStop.hitTop, true, `${route}/${width} 停止滑動後應可點擊 #toTop`);
     assert.equal(afterStop.tabsRight, afterStop.vw, `${route}/${width} #toTop 顯示時底欄仍維持滿寬五格`);
 
-    // 往上微滑 → 同樣觸發 fab-quiet 隱藏懸浮按鈕，避免擋住資訊
-    await p.evaluate(y => scrollTo(0, Math.max(80, y - 120)), scrollTarget);
+    // 往上微滑（確保仍高於 #toTop 出現門檻）＋快速連續上下滑動 → 皆觸發 fab-quiet 隱藏且重設計時器
+    const upTarget = Math.max(Math.ceil(threshold) + 30, scrollTarget - 120);
+    assert.ok(scrollTarget - upTarget >= 20, `${route}/${width} 上滑距離應 ≥ 20px（scrollTarget=${scrollTarget}, upTarget=${upTarget}）`);
+    await p.evaluate(y => scrollTo(0, y), upTarget);
     await p.waitForFunction(() => document.documentElement.classList.contains("fab-quiet"), null, { timeout: 3000 });
     assert.equal(await p.evaluate(() => getComputedStyle($("#chatFab")).pointerEvents), "none", `${route}/${width} 上滑時 AI 助手亦應隱藏穿透`);
+    await p.waitForTimeout(200);
+    await p.evaluate(y => scrollTo(0, y), scrollTarget);
+    await p.waitForTimeout(200);
+    await p.evaluate(y => scrollTo(0, y), upTarget);
+    assert.equal(await p.evaluate(() => document.documentElement.classList.contains("fab-quiet")), true, `${route}/${width} 快速連續上下滑動期間應維持 fab-quiet`);
 
-    // 停下恢復後點 #toTop 可正常捲回最上面並自動隱藏
-    await p.waitForFunction(() => !document.documentElement.classList.contains("fab-quiet"), null, { timeout: 3000 });
+    // 停下恢復後確認 #toTop 仍顯示，點 #toTop 可正常捲回最上面並自動隱藏
+    await p.waitForFunction(() => !document.documentElement.classList.contains("fab-quiet") && !$("#toTop").hidden, null, { timeout: 3000 });
     await p.click("#toTop");
     await p.waitForFunction(() => scrollY === 0 && $("#toTop").hidden && !document.documentElement.classList.contains("fab-quiet"), null, { timeout: 5000 });
     assert.ok(await noHOverflow(p), `${route}/${width} 捲動後不可橫向溢位`);
