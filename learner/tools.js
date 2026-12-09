@@ -1028,14 +1028,16 @@ function syncHtml() {
     <div class="irform"><button class="btn sm primary" data-sy="pull">⬇ 用雲端的（蓋掉這台）</button><button class="btn sm" data-sy="force">⬆ 用這台的（蓋掉雲端）</button></div>` : ""}
     <div class="irform"><button class="btn sm primary" data-sy="push">⬆ 上傳到雲端</button><button class="btn sm" data-sy="pull">⬇ 從雲端下載</button><button class="linkbtn" data-sy="leave">這台停止同步</button></div>`;
   h += `<h4>Telegram 收盤提醒</h4>`;
-  if (!C?.tg) h += `<p class="note">${C?.kv ? "網站還沒設定 Telegram 機器人。" : "需要先設定雲端儲存。"}設定好後，「指標提醒」與個股的價格提醒會在每個交易日收盤後（約 16:10）檢查，成立就傳到 Telegram，不用開著網頁。</p>`;
+  if (!C) h += `<p class="note">檢查中…</p>`;
+  else if (!C.tg) h += `<p class="note">${C.kv ? "網站還沒設定 Telegram 機器人。" : "需要先設定雲端儲存。"}設定好後，「指標提醒」與個股的價格提醒會在每個交易日收盤後（約 16:10）檢查，成立就傳到 Telegram，不用開著網頁。</p>`;
   else if (!S.id) h += `<p class="note">先建立同步碼，提醒條件才會存到雲端讓收盤後的排程檢查。</p>`;
   else if (!S.tg) h += `<p class="note">1. 點下面的連結開啟 Telegram 機器人，按「開始（Start）」　2. 回到這裡按「完成綁定」。</p>
     <div class="irform"><a class="btn sm" href="https://t.me/${esc(C.bot || "")}?start=${esc(W.syncTok || "")}" target="_blank" rel="noopener">開啟 @${esc(C.bot || "機器人")}</a><button class="btn sm primary" data-sy="tgbind">完成綁定</button></div>`;
   else h += `<p class="note">✓ 已綁定。每個交易日收盤後檢查「指標提醒」（${IR().filter(r => r.on).length} 條）與價格提醒，成立就通知。改了提醒條件會自動上傳。</p><div class="irform"><button class="btn sm" data-sy="tgtest">傳測試訊息</button><button class="linkbtn" data-sy="tgoff">解除綁定</button></div>`;
   h += `<h4>瀏覽器推播 <span class="note">不用 Telegram</span></h4>`;
   const wpCan = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, ios = /iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.standalone || matchMedia("(display-mode: standalone)").matches);
-  if (!C?.wp) h += `<p class="note">${C?.kv ? "網站還沒設定瀏覽器推播的金鑰。" : "需要先設定雲端儲存。"}設定好後，收盤提醒與盤中警示可以直接推到這台裝置的通知，不用開著網頁、也不用 Telegram。</p>`;
+  if (!C) h += `<p class="note">檢查中…</p>`;
+  else if (!C.wp) h += `<p class="note">${C.kv ? "網站還沒設定瀏覽器推播的金鑰。" : "需要先設定雲端儲存。"}設定好後，收盤提醒與盤中警示可以直接推到這台裝置的通知，不用開著網頁、也不用 Telegram。</p>`;
   else if (!S.id) h += `<p class="note">先建立同步碼，提醒條件才會存到雲端讓排程檢查。</p>`;
   else if (ios) h += `<p class="note">iPhone、iPad 要先用 Safari 的「分享 → 加入主畫面」，從主畫面打開網站（iOS 16.4 以上），才能開啟推播。</p>`;
   else if (!wpCan) h += `<p class="note">這個瀏覽器不支援推播通知。</p>`;
