@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 大盤子頁清單單一來源、上市標示（2026.12.10-307）
+- #492：watch.html 大盤子頁清單收斂成 MK_REGS 單一來源（主站與獨立版標籤統一「大盤總覽」，白名單由同一張表導出，保留獨立版不寫 esb 的護欄）；委買委賣、融資融券標題標示「（上市）」，三大法人與融資融券分別註明上櫃法人、上櫃資券目前未提供大盤合計；獨立版直接開 #market/tw/esb 時網址改成 #market/tw/otc/esb。
+
 ### 上櫃三大法人彙總 API（2026.12.10-306）
 - 新增 /api/tpexinsti：上櫃三大法人買賣金額彙總（億元，櫃買中心 insti/summary，備援 OpenAPI tpex_3insti_summary）與上櫃融資融券合計（張）；今天還沒公布時回前一日並標日期，拿不到的區塊回 null 並列出原因（#495）。畫面另案。
 
