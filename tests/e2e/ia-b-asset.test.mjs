@@ -172,7 +172,7 @@ test("交易與論點：整合交易紀錄／持股論點／交易日記／模�
   await f.waitForSelector("#lx [data-lg=add]", { timeout: 20000 });
 
   // IA-B 同步說明對齊新路徑
-  assert.match(await f.textContent("#wlNote"), /看盤 → 盯盤工具 → 備份與推播/);
+  assert.match(await f.textContent("#wlNote"), /⚙ 設定 → 資料與同步/);
 
   // 切到持股論點
   await f.click('#hvSeg [data-nav="thesis"]');

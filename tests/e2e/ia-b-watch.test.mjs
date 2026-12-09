@@ -194,12 +194,12 @@ test("ETF：10 分類與深連結，年化排行「存股試算 ›」跨區直�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("盯盤工具：精簡 3 頁籤（提醒移到監控與提醒）、提醒一鍵直達推播設定、過渡連結與 #watch/tools/oapi 導流", async () => {
+test("盯盤工具：精簡 2 頁籤（提醒移到監控與提醒、備份同步移到設定頁）、提醒一鍵直達推播設定、過渡連結與 #watch/tools/oapi 導流", async () => {
   const { ctx, p, errs } = await openWatchIa("index.html#watch/tools", { width: 1280 });
   const f = await watchFrame(p);
-  await f.waitForFunction(() => W.lt === "tools" && document.querySelectorAll("#toolsSeg button").length === 3, null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "tools" && document.querySelectorAll("#toolsSeg button").length === 2, null, { timeout: 10000 });
 
-  assert.deepEqual(await f.$$eval("#toolsSeg button", L => L.map(b => b.textContent.trim())), ["多圖並排", "筆記追蹤", "備份與推播"]);
+  assert.deepEqual(await f.$$eval("#toolsSeg button", L => L.map(b => b.textContent.trim())), ["多圖並排", "筆記追蹤"]);
   assert.equal(await f.evaluate(() => W.tv), "multi", "盯盤工具預設開多圖並排");
 
   // 盯盤工具留捷徑到「監控與提醒 → 我的提醒」（#457 B-07）
@@ -207,16 +207,18 @@ test("盯盤工具：精簡 3 頁籤（提醒移到監控與提醒）、提醒�
   await f.waitForFunction(() => W.lt === "mon" && W.monPane === "alert", null, { timeout: 10000 });
   await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "monitor", null, { timeout: 10000 });
 
-  // 我的提醒一鍵直達推播與同步設定，且獨立記在 nav:v1:watchTool
+  // 我的提醒一鍵直達推播與同步設定：到設定頁 #settings/sync（#471 E3），不寫進 nav:v1:watchTool，左上可回我的提醒
   await f.click('#lx [data-tv="sync"]');
-  await f.waitForFunction(() => W.tv === "sync", null, { timeout: 10000 });
-  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:watchTool"))), "sync");
+  await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync" && !document.querySelector("#toolsSeg"), null, { timeout: 10000 });
+  await p.waitForFunction(() => location.hash === "#settings/sync" && !$("#setNav").hidden && $("#zoneNav").hidden && !$("#navBackFab").hidden, null, { timeout: 10000 });
+  assert.notEqual(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:watchTool"))), "sync");
+  await p.click("#navBackFab");
+  await f.waitForFunction(() => W.lt === "mon" && W.monPane === "alert", null, { timeout: 10000 });
+  await p.waitForFunction(() => location.hash === "#watch/monitor/alert" && $("#setNav").hidden && !$("#zoneNav").hidden, null, { timeout: 10000 });
 
-  // 離開再回 watch/tools 自動還原 sync
-  await p.click('#zoneNav [data-zsub="list"]');
-  await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
+  // 盯盤工具不會停在備份同步：回 watch/tools 開多圖並排
   await p.click('#zoneNav [data-zsub="tools"]');
-  await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "tools" && W.tv === "multi", null, { timeout: 10000 });
 
   // 深連結直達 multi / notes
   await p.evaluate(() => goTab("watch/tools/multi"));
@@ -237,8 +239,8 @@ test("盯盤工具：精簡 3 頁籤（提醒移到監控與提醒）、提醒�
   await f.click('#lx .watch-xref [data-tx="gojournal"]');
   await f.waitForFunction(() => W.lt === "hold" && W.holdView === "journal", null, { timeout: 10000 });
   await p.waitForFunction(() => CUR_ZONE === "asset" && CUR_SUB === "journal", null, { timeout: 10000 });
-  await p.evaluate(() => goTab("watch/tools/sync"));
-  await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
+  await p.evaluate(() => goTab("watch/tools/multi"));
+  await f.waitForFunction(() => W.lt === "tools" && W.tv === "multi", null, { timeout: 10000 });
 
   // 底部「官方 OpenAPI 原始表」導流到「市場 → 官方公告 → OpenAPI 原始表」
   await f.click('#lx .watch-xref [data-tx="gooapi"]');
@@ -277,7 +279,7 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     }
 
     await p.click('#zoneNav [data-zsub="tools"]');
-    await f.waitForFunction(() => W.lt === "tools" && document.querySelectorAll("#toolsSeg button").length === 3, null, { timeout: 10000 });
+    await f.waitForFunction(() => W.lt === "tools" && document.querySelectorAll("#toolsSeg button").length === 2, null, { timeout: 10000 });
     assert.ok(await noHOverflow(p), `watch/tools 外層 ${width}px 不可溢位`);
     if (touch) {
       const minH = await f.evaluate(() => Math.min(...[...document.querySelectorAll("#toolsSeg button")].map(b => Math.round(b.getBoundingClientRect().height))));

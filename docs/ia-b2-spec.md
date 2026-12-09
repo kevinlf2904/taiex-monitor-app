@@ -51,6 +51,7 @@
 | **PR③b** | `G2` K 線事件標記 | 日 K 疊加除權息、法說會、月營收公布日標記（可切換，寫入獨立版本鍵） | `learner/core.js`、`learner/watch.html`、單元與 E2E 測試 | **是**（`core.js`、`watch.html`） | 切換狀態記憶＋無假資料＋圖表效能與 390／1280 驗收 |
 | **PR③c** | `G1` 自選欄位視圖 | `watch/list` 4 組視圖預設（行情／估值／籌碼／營收），寫入獨立版本鍵 | `learner/watch.html`、`learner/core.css`、E2E 測試 | **是**（`watch.html`） | 不增加逐檔即時請求＋缺值顯示 `—`＋390 單手可讀性 |
 | **另案（未排入本批）** | `E3` 設定與同步整合 | 若將 `watch/tools/sync` 收進設定（延續 `#457 IA-04`），須先為獨立 `watch.html`／PWA 補設定與同步入口 | `learner/index.html`、`learner/watch.html`、`learner/tools.js` | **是** | 確認獨立 PWA 仍可備份、同步、設定推播 |
+| **已施作（#487）** | `E3` 設定與同步整合 | 主站備份同步與推播改為設定頁 `#settings/sync`（不屬五區，外層不選任何一區、二級列換成「⚙ 設定 › 資料備份、同步與推播」）；盯盤工具只剩多圖並排、筆記追蹤；舊網址 `#watch/tools/sync`、舊釘選、搜尋改指向新頁；`nav:v1:watchTool=sync` 只讀不改寫；獨立 `watch.html`／PWA 維持「更多 › 備份與雲端同步」與工具分頁 | `learner/index.html`、`learner/watch.html`、`learner/tools.js`、`learner/brief.js`、`learner/ledger-ui.js`、`learner/pro.html` | **是** | `tests/e2e/settings-sync.test.mjs` |
 | **延後評估** | `G5` 回測歷史加深 | PR① 合併後獨立撰寫可行性與資料治理評估 | 暫不異動 | 否 | 涉及排程與資料量，須使用者另行授權 |
 | **P3 觀察** | `G6` ETF 持股重疊、`G7` AI 助手清單摘要 | 暫不排入本次批次 | 暫不異動 | 否 | 視後續優先順序另開 Issue |
 

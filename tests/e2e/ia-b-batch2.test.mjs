@@ -12,7 +12,7 @@ test("B-03：設定分成資料與同步／通知／安裝，提醒直達監控�
   await p.click("#settingsBtn");
   const heads = await p.evaluate(() => [...$("#settingsDialog").querySelectorAll("h3, legend, .set-h")].map(x => x.textContent.trim()).join("|"));
   for (const h of ["資料與同步", "通知", "安裝"]) assert.ok(heads.includes(h), `設定要有「${h}」區（目前：${heads}）`);
-  await p.click('#settingsDialog [data-setgo="monitor/alert"]');
+  await p.click('#settingsDialog [data-setgo="watch/monitor/alert"]');
   await f.waitForFunction(() => W.lt === "mon" && W.monPane === "alert", null, { timeout: 10000 });
   await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "monitor", null, { timeout: 10000 });
   // 返回鈕帶出原處：回研究
@@ -57,7 +57,7 @@ test("B-05：搜尋可找功能與課程，點了直接前往；B-18：切換分
   await f.waitForFunction(() => $("#gsearch").hidden && W.lt === "money", null, { timeout: 10000 });
 
   // ChatGPT 驗收情境（#457）：指定功能都要搜得到
-  for (const [q, r] of [["融資維持率", "asset/risk/margin"], ["報稅", "asset/dividend/tax"], ["備份同步", "watch/tools/sync"], ["OpenAPI", "market/official/oapi"], ["圖表實驗室", "lab"], ["退休", "asset/savings"], ["13F", "research/congress"], ["備份", "watch/tools/sync"], ["提醒", "watch/monitor/alert"], ["回測", "lab"], ["ETF", "watch/etf"], ["AI 截圖", "shot"]]) {
+  for (const [q, r] of [["融資維持率", "asset/risk/margin"], ["報稅", "asset/dividend/tax"], ["備份同步", "settings/sync"], ["OpenAPI", "market/official/oapi"], ["圖表實驗室", "lab"], ["退休", "asset/savings"], ["13F", "research/congress"], ["備份", "settings/sync"], ["提醒", "watch/monitor/alert"], ["回測", "lab"], ["ETF", "watch/etf"], ["AI 截圖", "shot"]]) {
     assert.ok(await f.evaluate(([q, r]) => gsNavHits(q).some(x => x.r === r), [q, r]), `搜尋「${q}」要找到 ${r}`);
   }
   // 課程：輸入「K線」找到第一課，按 Enter 以鍵盤選取（先往下移到課程那一筆）
@@ -84,20 +84,23 @@ test("Antigravity #459 審查：看盤區子頁從設定進備份同步也有「
     const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width: 390, touch: true });
     const f = await watchFrame(p);
     await p.click("#settingsBtn");
-    await p.click('#settingsDialog [data-setgo="tools/sync"]');
+    await p.click('#settingsDialog [data-setgo="settings/sync"]');
     await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
     await p.waitForFunction(l => !$("#navBackFab").hidden && $("#navBackFab").textContent.includes("回" + l), label, { timeout: 5000 });
     await p.click("#navBackFab");
     await p.waitForFunction(([z, s]) => CUR_ZONE === z && CUR_SUB === s, [zone, sub], { timeout: 10000 });
     await ctx.close(); assert.deepEqual(errs, []);
   }
-  // 已經在盯盤工具時從設定進同步：不需要「回」（同一頁）
+  // 從盯盤工具進設定頁也要能回盯盤工具（#471 E3：備份同步已不是盯盤工具的分頁）
   const o = await open(B, S.url, "index.html#watch/tools", { width: 1280 });
   const g = await watchFrame(o.p);
+  await g.waitForFunction(() => W.lt === "tools" && W.tv === "multi", null, { timeout: 10000 });
   await o.p.click("#settingsBtn");
-  await o.p.click('#settingsDialog [data-setgo="tools/sync"]');
+  await o.p.click('#settingsDialog [data-setgo="settings/sync"]');
   await g.waitForFunction(() => W.tv === "sync", null, { timeout: 10000 });
-  assert.equal(await o.p.evaluate(() => !!NAV_RET), false);
+  await o.p.waitForFunction(() => !$("#navBackFab").hidden && $("#navBackFab").textContent.includes("回盯盤工具"), null, { timeout: 5000 });
+  await o.p.click("#navBackFab");
+  await g.waitForFunction(() => W.lt === "tools" && W.tv === "multi", null, { timeout: 10000 });
   await o.ctx.close(); assert.deepEqual(o.errs, []);
 
   // 搜尋面板開著 → 點頂部加權膠囊：打開加權，搜尋收起
