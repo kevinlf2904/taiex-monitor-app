@@ -446,6 +446,7 @@ function renderLedger() {
       $("#lx").innerHTML = lgViewSeg() + (L.msg ? `<p class="note lgmsg" role="status">${esc(L.msg)}</p>` : "") + lgFormHtml(L.form, lgStoreOrEmpty()) + lgIntroHtml();
       return;
     }
+    if (L.view === "thesis" && L.thEdit && !L.prev) return renderThesis(lgStoreOrEmpty()); // 統一動作列「寫論點」（#471 G3）：還沒有交易紀錄也能先寫買進前的論點
     return ($("#lx").innerHTML = L.prev ? lgPreviewHtml(L.prev) : lgIntroHtml());
   }
   const S = S0 || lgStoreOrEmpty();

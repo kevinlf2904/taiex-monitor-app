@@ -371,7 +371,7 @@ function toolsBody(v) {
     const L = IR(), opt = COND.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(""), ia = typeof IA_B !== "undefined" && IA_B;
     h = `<section class="csec"><h3>提醒 <button type="button" class="btn sm" data-tx="irnow">立即檢查</button> <button type="button" class="btn sm" data-tv="sync">推播與同步設定 ›</button></h3><h4>技術指標與策略訊號</h4>
       <p class="note">看盤開著時每 5 分鐘用日 K 檢查一次，條件成立會跳通知（同一條件一天通知一次）。iPad／iPhone 要把網站「加入主畫面」再允許通知，才收得到系統通知；關掉網頁就不會檢查。</p>
-      <form class="irform" id="irForm"><input id="irCode" placeholder="代號，例如 2330" value="${esc(W.sel && isTW(W.sel) ? W.sel : "")}" autocomplete="off"><select id="irCond">${opt}</select><input id="irP" type="number" step="any" placeholder="參數" style="width:80px"><button class="btn sm primary">＋ 新增</button></form>
+      <form class="irform" id="irForm"><input id="irCode" placeholder="代號，例如 2330" value="${esc(W.irPre || (W.sel && isTW(W.sel) ? W.sel : ""))}" autocomplete="off"><select id="irCond">${opt}</select><input id="irP" type="number" step="any" placeholder="參數" style="width:80px"><button class="btn sm primary">＋ 新增</button></form>
       <div class="ctbl"><table><thead><tr><th>股票</th><th>條件</th><th>目前</th><th>上次通知</th><th></th></tr></thead><tbody>
       ${L.map((r, i) => `<tr><td><button type="button" class="linkbtn" data-tsel="${r.code}">${esc(nameOf(r.code))} ${r.code}</button></td><td>${esc(condName(r.cond, r.p))}${condOf(r.cond)?.[2] && !/\bN\b/.test(condOf(r.cond)[1]) ? `（${condOf(r.cond)[2]} ${r.p ?? condOf(r.cond)[3]}）` : ""}</td><td>${r.chk ? (r.now ? `<b class="up">成立</b>：${esc(r.now)}` : `<span class="note">未成立</span>`) : `<span class="note">尚未檢查</span>`}</td><td class="note">${r.last || "—"}</td><td><label class="note"><input type="checkbox" data-iron="${i}" ${r.on ? "checked" : ""}> 開</label> <button type="button" class="linkbtn" data-irdel="${i}">刪除</button></td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有條件。上面輸入代號、選條件就能新增。</td></tr>`}</tbody></table></div>
       <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button type="button" class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button type="button" class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
@@ -382,7 +382,7 @@ function toolsBody(v) {
     paperFill(); const A = PA(), E = paEquity(); paSave(); if (A.orders.length) paStart();
     const pos = Object.entries(A.pos).map(([c, p]) => { const px = paPx(c) ?? p.cost / p.sh; return { c, ...p, px, mv: px * p.sh, us: paUS(c) }; }), m = (v, us) => (us ? "$" + (+v.toFixed(2)).toLocaleString() : Math.round(v).toLocaleString());
     const kv = (t, eq, init, cash, us) => `<div><span>${t}</span><b class="${cls(eq - init)}">${m(eq, us)}</b><small>報酬 ${((eq / init - 1) * 100).toFixed(2)}%・現金 ${m(cash, us)}</small></div>`;
-    const sel = W.sel && (isTW(W.sel) || isUS(W.sel)) && !isIdx(W.sel) ? W.sel : "";
+    const sel = W.paperPre || (W.sel && (isTW(W.sel) || isUS(W.sel)) && !isIdx(W.sel) ? W.sel : ""); // 從統一動作列「模擬單」過來的代號優先（#471 G3）
     const ia = typeof IA_B !== "undefined" && IA_B;
     h = `<section class="csec"><h3 class="pa-head"><span>模擬交易</span><span class="pa-badge">練習（不計入真實庫存）</span><span class="note">紙上帳戶・台股＋美股</span> <button type="button" class="linkbtn" data-tx="pareset">重設帳戶</button></h3>
       <div class="pa-banner" role="note"><span class="pa-pill">練習模式</span><span>此處為虛擬紙上帳戶，所有下單與持股均<b>不計入真實庫存與真實交易統計</b>；市價沿用看盤即時報價，成交自動寫入交易日記（標「模擬」）。</span></div>
@@ -486,13 +486,13 @@ function toolsClick(e) {
   else if (d.mm) { W.multiMode = d.mm; renderList(); }
   else if (d.paside) { e.preventDefault(); const c = $("#paCode").value.trim().toUpperCase(), sh = Math.round(+$("#paSh").value), type = $("#paType").value, px = +$("#paPx").value;
     if (type !== "mkt") { if (!(px > 0)) return toast("請輸入掛單價"); if (!(sh > 0)) return toast("股數要大於 0"); if (isIdx(c) || (!isTW(c) && !isUS(c))) return toast("請輸入台股或美股代號"); PA().orders.push({ c, side: d.paside, sh, type, px, t: Date.now() }); paSave(); paStart(); toast(`已掛單：${type === "limit" ? "限價" : "停損／突破"} ${fmtP(px)}`); return renderList(); }
-    const err = paperOrder(c, d.paside, sh); toast(err || `已${d.paside === "buy" ? "買進" : "賣出"} ${nameOf(c)} ${sh} 股`); if (!err) renderList(); }
+    const err = paperOrder(c, d.paside, sh); toast(err || `已${d.paside === "buy" ? "買進" : "賣出"} ${nameOf(c)} ${sh} 股`); if (!err) { W.paperPre = null; renderList(); } }
   else if (d.paldel) { delete W.alerts[d.paldel]; store.set("watch:alerts", W.alerts); renderList(); if (typeof renderDetailHead === "function") renderDetailHead(); }
   else if (d.paodel != null) { PA().orders.splice(+d.paodel, 1); paSave(); renderList(); }
 }
 function toolsSubmit(e) {
   if (!toolsOn()) return; const f = e.target; e.preventDefault();
-  if (f.id === "irForm") { const c = $("#irCode").value.trim().toUpperCase(), cond = $("#irCond").value, C = condOf(cond); if (!isTW(c) && !isUS(c)) return toast("請輸入代號"); IR().push({ code: c, cond, p: C?.[2] && $("#irP").value !== "" ? +$("#irP").value : C?.[3] ?? null, on: true }); irSave(); irStart(); renderList(); irCheck(); try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} }
+  if (f.id === "irForm") { W.irPre = null; const c = $("#irCode").value.trim().toUpperCase(), cond = $("#irCond").value, C = condOf(cond); if (!isTW(c) && !isUS(c)) return toast("請輸入代號"); IR().push({ code: c, cond, p: C?.[2] && $("#irP").value !== "" ? +$("#irP").value : C?.[3] ?? null, on: true }); irSave(); irStart(); renderList(); irCheck(); try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} }
   else if (f.id === "jForm") { const c = $("#jCode").value.trim().toUpperCase(), px = +$("#jPx").value; if (!c || !(px > 0)) return toast("請輸入代號和價格"); jAdd({ d: $("#jD").value || toolsDay(), code: c, side: $("#jSide").value, px, sh: +$("#jSh").value || 0, reason: $("#jWhy").value.trim(), tags: [$("#jTag").value] }); }
   else if (f.id === "jrForm") { const t = $("#jrIn").value.trim(); if (t.length < 2) return toast("請輸入規則"); JRULES().unshift({ t, at: toolsDay() }); W.jrules = JRULES().slice(0, 8); jrSave(); renderList(); }
   else if (f.id === "mForm") { const L = [...f.querySelectorAll("[data-mc]")].map(x => x.value.trim().toUpperCase()).filter(Boolean).slice(0, 4); store.set("watch:multi", L); renderList(); }
@@ -1108,8 +1108,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-txo]
 // 籌碼動向：大戶週變化排行、借券賣出最多、當沖比例最高、選擇權 Put/Call 比
 function chipxHtml() {
   const isIa = typeof IA_B !== "undefined" && IA_B && W.lt === "money" && W.mf?.view === "chips";
-  const sub = isIa && ["overview", "broker", "block"].includes(W.mf?.chipsSub) ? W.mf.chipsSub : "overview";
-  const seg = isIa ? `<div class="cochips afchips flow-sub" role="group" aria-label="籌碼動向項目">${[["overview", "籌碼總覽"], ["broker", "券商進出"], ["block", "鉅額交易"]].map(([k, t]) => `<button type="button" data-flowchips="${k}" aria-pressed="${sub === k}">${t}</button>`).join("")}</div>` : "";
+  const sub = isIa && ["overview", "broker", "block", "deriv"].includes(W.mf?.chipsSub) ? W.mf.chipsSub : "overview";
+  const seg = isIa ? `<div class="cochips afchips flow-sub" role="group" aria-label="籌碼動向項目">${[["overview", "籌碼總覽"], ["deriv", "期權籌碼"], ["broker", "券商進出"], ["block", "鉅額交易"]].map(([k, t]) => `<button type="button" data-flowchips="${k}" aria-pressed="${sub === k}">${t}</button>`).join("")}</div>` : "";
   if (isIa && (sub === "broker" || sub === "block")) {
     let body = "";
     if (typeof offFlowPanel === "function") body = offFlowPanel(sub);
@@ -1119,8 +1119,21 @@ function chipxHtml() {
   const X = W.chipx, T = W.tdccR; const re = () => (W.lt === "after" || (W.lt === "money" && W.mf?.view === "chips")) && renderList(); if (!X) chipxLoad().then(re); if (!isIa && !T) tdccRank().then(re);
   const a = (c, extra = "") => `<button class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button>${extra}`;
   const lend = Object.entries(X?.lend || {}).filter(([, v]) => v[0] > 0).sort((p, q) => q[1][0] - p[1][0]).slice(0, 25);
-  const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25), pcr = (X?.pcr || []).slice(-20).reverse();
+  const dt = Object.entries(X?.dt || {}).filter(([c]) => /^\d{4}$/.test(c)).sort((p, q) => q[1] - p[1]).slice(0, 25);
   const tb = (head, rows) => `<div class="ctbl"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${head.length}" class="note">還沒有資料</td></tr>`}</tbody></table></div>`;
+  const pcrTbl = () => tb(["日期", "成交量 P/C", "未平倉 P/C"], (X?.pcr || []).slice(-20).reverse().map(r => `<tr><td>${r[0]}</td><td>${r[1] ?? "—"}%</td><td><b>${r[2] ?? "—"}%</b></td></tr>`).join(""));
+  const pcrNote = `<p class="note">未平倉 Put/Call 比＞100% 代表賣權（看跌保護）未平倉比買權多；常見的解讀是比例偏高時市場有支撐、偏低時過熱，但只是情緒參考。</p>`;
+  // 期權籌碼（#471 G4）：期貨三大法人＋散戶淨未平倉（/api/mktstats，和大盤頁同一份）＋選擇權 Put/Call＋臺指選各履約價未平倉與最大痛點（chipx.json）集中一頁；
+  // 期貨拿不到時沿用大盤頁的「暫時拿不到＋原因」，選擇權資料過期沿用 .txo-stale（#409、#372），不補假數字
+  if (isIa && sub === "deriv") {
+    if (typeof loadMktStats === "function" && (!W.mks || W.mks.err)) loadMktStats();
+    const fsec = (t, body, extra = "") => `<h4>${t}${extra ? ` <span class="note">${extra}</span>` : ""}</h4>${body}`;
+    const fut = W.mks?.ok && typeof futOiHtml === "function" ? futOiHtml(fsec) : W.mks?.err ? `<h4>期貨淨未平倉</h4><p class="note fut-na">⚠︎ 暫時拿不到期交所的三大法人未平倉資料（${esc(W.mks.err)}），稍後會自動重新整理。</p>` : `<h4>期貨淨未平倉</h4>${skel("載入期貨未平倉…", 3)}`;
+    return `${seg}<section class="csec deriv"><h3>期權籌碼 <span class="note">${X?.date ? "選擇權資料日 " + X.date : ""}</span></h3>
+    ${fut}
+    <h4>選擇權 Put/Call 比（臺指選擇權）</h4>${X ? pcrTbl() : skel("載入 Put/Call 比…", 3)}${pcrNote}
+    <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}</section>`;
+  }
   const tdccBlock = isIa
     ? `<div class="watch-xref"><span class="note"><b>集保千張大戶每週動向</b>（多週期排行、自選篩選與主題熱圖）已整合於「研究 → 機構與大戶申報」：</span><button type="button" class="linkbtn" data-iago="research/congress/tdcc">前往千張大戶排行 ›</button></div>`
     : `<h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
@@ -1128,9 +1141,10 @@ function chipxHtml() {
     <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>`;
   return `${seg}<section class="csec"><h3>籌碼動向 <span class="note">${X?.date ? "資料日 " + X.date : ""}</span></h3>
     ${tdccBlock}
-    <h4>選擇權 Put/Call 比（臺指選擇權）</h4>${tb(["日期", "成交量 P/C", "未平倉 P/C"], pcr.map(r => `<tr><td>${r[0]}</td><td>${r[1] ?? "—"}%</td><td><b>${r[2] ?? "—"}%</b></td></tr>`).join(""))}
-    <p class="note">未平倉 Put/Call 比＞100% 代表賣權（看跌保護）未平倉比買權多；常見的解讀是比例偏高時市場有支撐、偏低時過熱，但只是情緒參考。</p>
-    <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}
+    ${isIa ? `<div class="watch-xref"><span class="note"><b>期貨未平倉、選擇權 Put/Call 比與最大痛點</b>已集中在「期權籌碼」：</span><button type="button" class="linkbtn" data-flowchips="deriv">看期權籌碼 ›</button></div>`
+    : `<h4>選擇權 Put/Call 比（臺指選擇權）</h4>${pcrTbl()}
+    ${pcrNote}
+    <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}`}
     <div class="tgrid"><div><h4>借券賣出最多（張）</h4>${tb(["股票", "當日借券賣出", "借券餘額"], lend.map(([c, v]) => `<tr><td>${a(c)}</td><td>${(v[0] ?? 0).toLocaleString()}</td><td>${(v[1] ?? 0).toLocaleString()}</td></tr>`).join(""))}</div>
     <div><h4>當沖比例最高（上市）</h4>${tb(["股票", "當沖比例"], dt.map(([c, v]) => `<tr><td>${a(c)}</td><td>${v}%</td></tr>`).join(""))}</div></div>
     <p class="note">借券賣出多半是法人避險或套利，不一定是看空；當沖比例高代表短線交易熱絡、波動可能較大。${(X?.notes || []).length ? "⚠︎ " + X.notes.map(esc).join("；") : ""}</p></section>`;
@@ -1168,7 +1182,7 @@ const rkMono = () => "";
 const rkHead = (title, desc) => `<h2 class="tw-h">${title}</h2>${desc ? `<p class="note">${desc}</p>` : ""}`;
 const rkCards = L => `<div class="tw-sums">${L.map(c => `<${c.attr ? `button type="button" ${c.attr}` : "div"} class="tw-card"${c.on ? ' aria-pressed="true"' : ""}><b>${c.t}</b>${c.sub ? `<small class="note">${c.sub}</small>` : ""}<span class="${c.vc || ""}">${c.v}</span></${c.attr ? "button" : "div"}>`).join("")}</div>`;
 const rkSeg = (attr, cur, opts) => `<div class="tw-grp seg" role="group">${opts.map(([k, t]) => `<button type="button" ${attr}="${k}" aria-pressed="${cur === k}">${t}</button>`).join("")}</div>`;
-const rkList = (L, empty = "沒有資料") => `<ol class="tw-rank">${L.map((o, i) => `<li><button type="button" ${o.attr || ""}><span class="tw-no">${o.no ?? i + 1}</span>${o.mono}<span class="tw-who"><b>${o.name}</b><small class="note">${o.sub || ""}</small></span><span class="tw-v"><b class="${o.vc || ""}">${o.val}</b><small class="note">${o.vsub || ""}</small></span></button>${o.star && typeof wStar === "function" ? wStar(o.star) : ""}</li>`).join("") || `<li class="note" style="padding:12px 0">${empty}</li>`}</ol>`;
+const rkList = (L, empty = "沒有資料") => `<ol class="tw-rank">${L.map((o, i) => `<li><button type="button" ${o.attr || ""}><span class="tw-no">${o.no ?? i + 1}</span>${o.mono}<span class="tw-who"><b>${o.name}</b><small class="note">${o.sub || ""}</small></span><span class="tw-v"><b class="${o.vc || ""}">${o.val}</b><small class="note">${o.vsub || ""}</small></span></button>${o.star && typeof wStar === "function" ? wStar(o.star) : ""}${o.star && typeof sactMore === "function" ? sactMore(o.star) : ""}</li>`).join("") || `<li class="note" style="padding:12px 0">${empty}</li>`}</ol>`;
 const rkPerson = (mono, name, sub) => `<div class="tw-head">${mono}<div><h2>${name}</h2><p>${sub}</p></div></div>`;
 const rkTotal = (label, v, sub, extra = "") => `<div class="tw-total"><span class="note">${label}</span>${extra}<b>${v}</b>${sub ? `<small class="note">${sub}</small>` : ""}</div>`;
 // 前幾大：[{ label, tag, sub, pct, val, right }]，pct 是 0～100
