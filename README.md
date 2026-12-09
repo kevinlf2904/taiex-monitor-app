@@ -79,6 +79,7 @@ npm i --no-save playwright@1.56.1 && npx playwright install chromium
 - 完整功能清單與版本更新紀錄：[`learner/README.md`](learner/README.md)
 - 即時行情與第三方金鑰設定說明：[`docs/realtime-setup.md`](docs/realtime-setup.md)
 - GitHub 分支保護／Ruleset 設定指南：[`docs/ruleset-setup.md`](docs/ruleset-setup.md)
+- 全站五區入口與功能重構規格（IA-B 2.0）：[`docs/ia-b2-spec.md`](docs/ia-b2-spec.md)
 - 投資組合帳本與績效規格：[`docs/portfolio/`](docs/portfolio/)
 - AI 研究室資料契約與引擎規格：[`docs/ai-research/`](docs/ai-research/)
 - 產業分類資料研究：[`docs/industry-taxonomy.md`](docs/industry-taxonomy.md)
