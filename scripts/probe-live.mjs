@@ -200,7 +200,20 @@ if (process.argv[2] === "us235") {
       console.log("美東 20:00–04:00 的 K 根數", night, "；網站 sessionOf →", JSON.stringify(Y.sessionOf(m, now)));
     } catch (e) { console.log(`\n## ${c} 錯誤`, e.message); }
   }
-  for (const u of ["https://query1.finance.yahoo.com/v7/finance/quote?symbols=SPY,AAPL,TSM", "https://query2.finance.yahoo.com/v7/finance/quote?symbols=SPY,AAPL,TSM"]) await raw(u, 1500);
+  // v7 quote 沒帶 cookie＋crumb 會回 401（12/9 已確認）；照 Yahoo 網頁的流程先拿 cookie、再拿 crumb，看報價有沒有夜盤欄位
+  try {
+    const UA2 = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" };
+    const r1 = await fetch("https://fc.yahoo.com/", { headers: UA2, redirect: "manual", signal: AbortSignal.timeout(20000) });
+    const ck = (r1.headers.getSetCookie?.() || []).map(x => x.split(";")[0]).join("; ");
+    console.log("\n### cookie", r1.status, "取得", ck ? ck.split("; ").map(x => x.split("=")[0]).join(",") : "（沒有）");
+    const r2 = await fetch("https://query2.finance.yahoo.com/v1/test/getcrumb", { headers: { ...UA2, Cookie: ck }, signal: AbortSignal.timeout(20000) }), crumb = (await r2.text()).trim();
+    console.log("crumb", r2.status, crumb && crumb.length < 40 ? `長度 ${crumb.length}` : crumb.slice(0, 200));
+    const r3 = await fetch(`https://query2.finance.yahoo.com/v7/finance/quote?symbols=SPY,AAPL,NVDA,TSM,QQQ&crumb=${encodeURIComponent(crumb)}`, { headers: { ...UA2, Cookie: ck }, signal: AbortSignal.timeout(20000) });
+    const j3 = await r3.json().catch(() => null), L = j3?.quoteResponse?.result || [];
+    console.log("v7 quote", r3.status, L.length ? `${L.length} 檔` : JSON.stringify(j3).slice(0, 300));
+    if (L[0]) console.log("欄位", Object.keys(L[0]).join(","));
+    for (const q of L) console.log(q.symbol, Object.entries(q).filter(([k]) => /overnight|marketState|hasPrePost|^regularMarket(Price|Time)$|^(pre|post)Market(Price|Time)$|exchange$/i.test(k)).map(([k, v]) => `${k}=${/Time$/.test(k) && typeof v === "number" ? hm(v) : v}`).join("｜"));
+  } catch (e) { console.log("crumb 流程錯誤", e.message); }
   const q = await hit("/api/quote?codes=SPY,AAPL,TSM"); console.log("\n網站 /api/quote", q.status, JSON.stringify({ session: q.j?.session, quotes: q.j?.quotes?.map(x => [x.code, x.price, x.date, x.time, x.session?.state, x.session?.subState, x.dataStatus]) }).slice(0, 800));
   process.exit(0);
 }
