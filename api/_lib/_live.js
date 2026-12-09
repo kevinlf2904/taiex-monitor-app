@@ -691,4 +691,5 @@ async function buildMarketRows(opts, isCustom, store) {
 
   throw new Error([...notes].filter(Boolean).join("；") || "沒有資料");
 }
-export const liveCache = (live, open = 20) => (live || session() !== "closed" ? `s-maxage=${open}, stale-while-revalidate=${open * 2}` : "s-maxage=300, stale-while-revalidate=900");
+// swr：盤中 CDN 過期後還能先回舊資料多久（預設 open×2）；大盤、熱門排行傳 open，讓畫面上的資料最舊不超過約 open×2 秒
+export const liveCache = (live, open = 20, swr = open * 2) => (live || session() !== "closed" ? `s-maxage=${open}, stale-while-revalidate=${swr}` : "s-maxage=300, stale-while-revalidate=900");

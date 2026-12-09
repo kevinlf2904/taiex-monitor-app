@@ -2,7 +2,8 @@
 // #393 FIN-01：期交所盤後還沒結算完成時，當天的列未平倉欄位全是 0（佔位），不能當成有效資料
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFutRows, csvRows, futures, oapiRows, FUT_OAPI, FUT_CSV } from "../api/_lib/mktstats.js";
+import { parseFutRows, csvRows, futures, oapiRows, FUT_OAPI, FUT_CSV, slowPart, SLOW_MS } from "../api/_lib/mktstats.js";
+import { liveCache } from "../api/_lib/_live.js";
 
 const HEAD = "日期,商品名稱,身份別,多方交易口數,多方交易契約金額(千元),空方交易口數,空方交易契約金額(千元),多空交易口數淨額,多空交易契約金額淨額(千元),多方未平倉口數,多方未平倉契約金額(千元),空方未平倉口數,空方未平倉契約金額(千元),多空未平倉口數淨額,多空未平倉契約金額淨額(千元)";
 // [日期, 商品, 身份, 多方未平倉, 空方未平倉, 淨額]；交易欄位隨便給非 0，確認判斷只看未平倉
@@ -151,4 +152,27 @@ test("futures()：CSV 結束日是今天（期交所還沒公布）回 HTML 錯�
   assert.deepEqual(seen, ["2026/12/01", "2026/11/30"]); assert.deepEqual([f.date, f.rows[0].txChg], ["2026-11-27", -2503]);
   let n = 0; const e = await withFetch({ [FUT_OAPI]: fail(503), [FUT_CSV]: () => { n++; return ok(html)(); } }, () => futures(NOW));
   assert.equal(n, 3); assert.match(e.error, /CSV：期交所回錯誤頁/);
+});
+
+// 盤中 /api/mktstats 快取縮到 15 秒：融資融券、期貨未平倉（盤後日資料）在同一個執行個體 10 分鐘內共用，失敗只留 60 秒，非盤中不共用
+test("slowPart：盤中共用日資料、失敗短留、非盤中每次重抓", async () => {
+  const M = new Map(); let n = 0; const fn = async () => ({ date: "2026-12-08", k: ++n });
+  const T = 1_000_000;
+  assert.equal((await slowPart("m", fn, true, T, M)).k, 1);
+  assert.equal((await slowPart("m", fn, true, T + SLOW_MS.ok - 1, M)).k, 1, "10 分鐘內共用");
+  assert.equal((await slowPart("m", fn, true, T + SLOW_MS.ok, M)).k, 2, "滿 10 分鐘重抓");
+  let f = 0; const bad = async () => (++f, null), err = async () => (++f, { error: "x" });
+  await slowPart("b", bad, true, T, M); await slowPart("b", bad, true, T + SLOW_MS.fail - 1, M);
+  assert.equal(f, 1, "null 在 60 秒內不重抓");
+  await slowPart("b", bad, true, T + SLOW_MS.fail, M); assert.equal(f, 2, "null 滿 60 秒重抓");
+  await slowPart("e", err, true, T, M); await slowPart("e", err, true, T + SLOW_MS.fail, M); assert.equal(f, 4, "error 也只留 60 秒");
+  n = 0; await slowPart("c", fn, false, T, M); await slowPart("c", fn, false, T + 1, M);
+  assert.equal(n, 2, "非盤中不共用"); assert.equal(M.has("c"), false);
+  await slowPart("m", fn, false, T + SLOW_MS.ok + 1, M); assert.equal(M.has("m"), false, "收盤後清掉盤中留的");
+  await assert.rejects(slowPart("t", async () => { throw new Error("boom"); }, true, T, M)); assert.equal(M.has("t"), false, "丟錯不記");
+});
+test("liveCache：swr 可另外指定，預設仍是 open×2", () => {
+  // session() 依現在時間：盤中／盤前回 open 的設定；收盤回 300 秒。live=true 一律走盤中設定
+  assert.equal(liveCache(true, 10, 10), "s-maxage=10, stale-while-revalidate=10");
+  assert.equal(liveCache(true, 20), "s-maxage=20, stale-while-revalidate=40");
 });

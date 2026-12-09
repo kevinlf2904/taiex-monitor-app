@@ -149,6 +149,18 @@ export async function futures(now = tpNow()) {
   return { error: `期交所 OpenAPI：${why(oa)}；CSV：${why(cv)}` };
 }
 
+// 融資融券、期貨未平倉是盤後才公布的日資料：盤中同一個函式執行個體 10 分鐘內共用上一次結果，
+// 這樣委買委賣的快取才能縮短到 15 秒，又不會每 15 秒也去打證交所 MI_MARGN 和期交所。拿不到（null 或 error）只留 60 秒；非盤中不共用
+export const SLOW_MS = { ok: 600000, fail: 60000 };
+const slowMemo = new Map();
+export async function slowPart(key, fn, open, now = Date.now(), M = slowMemo) {
+  const c = M.get(key), bad = v => !v || v.error;
+  if (open && c && now - c.at < (bad(c.v) ? SLOW_MS.fail : SLOW_MS.ok)) return c.v;
+  const v = await fn();
+  if (open) M.set(key, { at: now, v }); else M.delete(key);
+  return v;
+}
+
 // 資料狀態：委買委賣（isOrd）盤中是今天＝live、不是今天＝delayed；其他（融資融券、期貨未平倉）是今天＝confirmed、不是今天＝pending（盤後才公布）
 export const mktDataStatus = (date, { today, open, isOrd = false }) => (date === today ? (isOrd && open ? "live" : "confirmed") : (isOrd && open ? "delayed" : "pending"));
 export default async function handler(req, res) {
@@ -156,11 +168,11 @@ export default async function handler(req, res) {
   const today = tpNow().toISOString().slice(0, 10);
   await holReady(); // 休市日表（冷啟動最多等 1.5 秒）：盤中判斷和 /api/quote 的 session() 共用，平日國定假日不算盤中（以前只看星期與時間）
   const open = session() === "open";
-  const [o, m, f] = await Promise.allSettled([orders(), margin(), futures()]);
+  const [o, m, f] = await Promise.allSettled([orders(), slowPart("margin", margin, open), slowPart("futures", futures, open)]);
   const tag = (v, isOrd = false) => (v ? { ...v, fetchedAt, dataStatus: mktDataStatus(v.date, { today, open, isOrd }) } : null);
   const fut = f.value?.error ? null : f.value;
   const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(fut, false), ...(f.value?.error ? { futuresError: f.value.error } : {}) };
   if (!out.orders && !out.margin && !out.futures) return res.status(200).json({ ok: false, error: "暫時拿不到證交所、期交所的統計資料" });
-  res.setHeader("Cache-Control", open ? "s-maxage=60, stale-while-revalidate=120" : "s-maxage=600, stale-while-revalidate=1800");
+  res.setHeader("Cache-Control", open ? "s-maxage=15, stale-while-revalidate=15" : "s-maxage=600, stale-while-revalidate=1800");
   return res.status(200).json(out);
 }
