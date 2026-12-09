@@ -83,6 +83,20 @@ test("動作列：個股頁標頭模擬單（預填代號、練習標示、只�
   }
 });
 
+test("動作列：排行 ⋯ → 提醒 → 進階指標提醒，跨區後預填代號（同一個 iframe，390／1280）", async () => {
+  for (const [width, touch] of [[1280, false], [390, true]]) {
+    const { ctx, p, errs, f } = await openIa("market/rank", { width, touch });
+    await f.waitForSelector('#wl [data-sactmore="2454"]', { timeout: 15000 }); await f.click('#wl [data-sactmore="2454"]');
+    await f.click('#sheet [data-sact="alert"]'); await f.click("#sactAlert [data-alc]");
+    await p.waitForFunction(() => CUR_ROUTE === "watch/monitor/alert", null, { timeout: 10000 });
+    await f.waitForSelector("#irCode", { timeout: 10000 });
+    assert.equal(await f.$eval("#irCode", i => i.value), "2454", "進階指標提醒預填原股票代號");
+    assert.equal(await p.evaluate(() => !$("#navBackFab").hidden), true, "可回原排行");
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  }
+});
+
 test("動作列：多圖滿 4 檔要選取代哪一檔；提醒檢查價格；加自選同步星號（獨立 watch.html）", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
   await p.evaluate(() => { store.set("watch:multi", ["2317", "2454", "2303", "2882"]); W.groups = [{ name: "測", list: [] }]; W.gi = 0; select("2330"); });
