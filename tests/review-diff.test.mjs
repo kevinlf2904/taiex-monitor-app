@@ -56,7 +56,8 @@ test("審查後程式變動：只對照最新一則審查；最新審查就是 h
   const rv = (id, at, body, extra = {}) => ({ id, created_at: at, body, source: "comment", ...extra });
   assert.equal(lastReviewToCompare([rv(1, "1", `審查（Codex）：\`${OLD.slice(0, 7)}\` 可以合併`), rv(2, "2", `審查（ChatGPT）：\`${HEAD.slice(0, 7)}\` 可以合併`)], HEAD), null);
   assert.deepEqual(lastReviewToCompare([rv(1, "2", `審查（Codex）：\`${OLD.slice(0, 7)}\` 可以合併`), rv(2, "1", `審查（ChatGPT）：\`${HEAD.slice(0, 7)}\` 可以合併`)], HEAD).sha, OLD.slice(0, 7));
-  assert.equal(lastReviewToCompare([rv(1, "1", `審查（pr-guard）：\`${OLD}\``, { bot: true })], HEAD), null);
+  assert.equal(lastReviewToCompare([rv(1, "1", `審查（pr-guard）：\`${OLD}\`\n<!-- pr-guard -->`, { bot: true })], HEAD), null, "看板不算");
+  assert.equal(lastReviewToCompare([rv(1, "1", `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 可以合併`, { bot: true })], HEAD).sha, OLD.slice(0, 7), "自動審查（機器人帳號）照算");
   assert.equal(lastReviewToCompare([rv(1, "1", "審查（Codex）：可以合併")], HEAD), null);
   assert.equal(lastReviewToCompare([rv(1, "1", `請求（Codex → Claude Code）：\`${OLD.slice(0, 7)}\``)], HEAD), null, "只看審查");
   assert.equal(formatReviewDiff(null), null);

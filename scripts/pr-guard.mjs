@@ -348,9 +348,10 @@ export function reviewDiff(reviewed, head) {
   return { same: true, changed: [], reason: "" };
 }
 
-// 最新一則審查（任何工具，非機器人）。回傳 { sha, line } 或 null；最新審查就是目前 head 時回 null（不用比）
+// 最新一則審查（任何工具；pr-guard 看板除外，自動審查 workflow 用機器人帳號發的審查照算）。回傳 { sha, line } 或 null；
+// 最新審查就是目前 head 時回 null（不用比）
 export function lastReviewToCompare(comments, headSha) {
-  const reviews = summarizeComments(comments.filter(c => !c.bot), headSha).filter(a => a.kind === "審查" && a.sha);
+  const reviews = summarizeComments(comments.filter(c => !isBoard(c)), headSha).filter(a => a.kind === "審查" && a.sha);
   if (!reviews.length) return null;
   const last = reviews.sort((x, y) => String(x.at || "").localeCompare(String(y.at || "")))[reviews.length - 1];
   return last.state === "latest" ? null : { sha: last.sha, line: last.line, from: last.from };
