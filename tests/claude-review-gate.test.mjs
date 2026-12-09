@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { BRANCH_PREFIX } from "../scripts/pr-inbox.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decide, gate, usedToday, taipeiDayStart, buildPrompt, AUTO_TYPES, canWrite, planPosts, postReviews, collectReviews, FOOTER } from "../scripts/claude-review-gate.mjs";
@@ -230,6 +231,7 @@ test("claude-review workflow：權限最小、機器人留言不觸發、判斷�
   assert.match(y, /startsWith\(github\.event\.comment\.body, '請求（'\)/);
   assert.match(y, /head_repository\.full_name == github\.repository/, "fork 不跑");
   assert.match(y, /!startsWith\(github\.event\.workflow_run\.head_branch, 'claude\/'\)/);
+  assert.doesNotMatch(y, /head_branch, 'orca/, "orca/ 分支（任何模型）不是 Claude Code 自己的 PR，要能被自動審查（#498 PM 裁示）");
   const gateJob = y.slice(y.indexOf("\n  gate:"), y.indexOf("\n  review:"));
   assert.doesNotMatch(gateJob, /: write/);
   assert.match(gateJob, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
@@ -242,4 +244,10 @@ test("claude-review workflow：權限最小、機器人留言不觸發、判斷�
   assert.match(review, /--max-turns 40/);
   assert.match(review, /--disallowedTools "NotebookEdit,WebFetch,WebSearch"/);
   for (const m of y.matchAll(/uses: (\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, `${m[1]} 要釘 commit SHA`);
+});
+
+test("claude-review gate 排除的自己分支前綴與 pr-inbox 的 BRANCH_PREFIX 一致（#498）", () => {
+  const y = readFileSync(new URL("../.github/workflows/claude-review.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const excluded = [...y.matchAll(/!startsWith\(github\.event\.workflow_run\.head_branch, '([^']+)'\)/g)].map(m => m[1]);
+  assert.deepEqual(excluded, BRANCH_PREFIX["Claude Code"]);
 });
