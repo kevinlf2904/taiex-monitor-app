@@ -17,13 +17,14 @@
 ## 工具分工
 | 工具 | 職責 | 分支／限制 |
 |---|---|---|
-| Claude Code | 主力開發、預設合併者 | `claude/…`；經 Orca 派工時（任何模型）改用 `orca/<實際模型 ID>/<主題>`，與 Claude Code 自己開的 PR 區分 |
+| Claude Code | 主力開發、預設合併者 | `claude/…` |
 | Codex | 第二開發者；Claude 額度不足時接手；可交叉審查 Claude 高風險 PR | `codex/…` |
 | Gemini Antigravity | 第二開發者（使用者指派即可開發）；未擔任實作者時為預設驗證者 | `gemini/…` |
 | ChatGPT | 需求拆解、PR 獨立稽核；Claude 額度不足時由使用者指定接手開發 | `chatgpt/…` |
 | GitHub Copilot | 編輯器補全、大型 PR 審查 | 不開 PR |
 | 其他 AI（普通 Claude／Gemini、NotebookLM、Perplexity、v0、Gemini Spark、Siri） | 討論、附來源查資料、總覽、樣板參考 | 唯讀 |
 
+- Orca 派工的分支一律用 `orca/<模型 ID>/<主題>`，不論模型都不算 Claude Code（或其他工具）自己的 PR，歸屬為 Orca。
 - 使用者可直接指派 Antigravity 開發，不限 Claude 額度不足時。Claude 額度不足時，須由使用者指定 Codex、Antigravity 或 ChatGPT 接手。被指派者及接手者可依本規則開發及開 PR；只有使用者明確說「直接幫我合併」才可合併。工具無法合併時，推分支、開 PR、CI 通過後請使用者在 GitHub 選 **Create a merge commit**。
 - Antigravity 驗證時，使用 PR 預覽與真實資料操作 390px 手機、1280px 桌面；截圖留證並在 PR 留言以「驗證：」開頭，只回報問題、不改他人分支。
 - 實作者不得驗證自己的 PR：Antigravity 擔任實作者時，390／1280 驗證改由 Claude Code 依同樣方式執行，留言以「驗證（Claude Code）：」開頭。
