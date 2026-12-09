@@ -118,7 +118,8 @@ export function inbox({ numbers = [], me = "Claude Code", get = ghGet, repo = RE
   const open = get(`repos/${repo}/pulls?state=open&per_page=100`);
   const list = numbers.length ? open.filter(p => numbers.includes(p.number)) : open;
   return list.map(pr => {
-    const base = { number: pr.number, title: pr.title, head: pr.head?.sha, draft: !!pr.draft };
+    // fork：head 不在本 repo（或已刪除）。自動審查不處理 fork 的 PR
+    const base = { number: pr.number, title: pr.title, head: pr.head?.sha, draft: !!pr.draft, fork: !pr.head?.repo?.full_name || pr.head.repo.full_name !== pr.base?.repo?.full_name };
     try { return { ...base, items: pendingFor(collectLite(pr, get, repo), me) }; }
     catch (e) { return { ...base, items: [], error: String(e?.stderr || e?.message || e).split("\n")[0] }; }
   });

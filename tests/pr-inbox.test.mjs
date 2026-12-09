@@ -93,6 +93,7 @@ test("pr-inbox：inbox 只讀指定 PR；單一 PR 讀取失敗不影響其他 P
   };
   const res = inbox({ numbers: [1, 2], get, repo: "r" });
   assert.deepEqual(res.map(r => r.number), [1, 2]);
+  assert.ok(res.every(r => r.fork === false), "本 repo 的分支不是 fork");
   assert.deepEqual(res[0].items.map(i => i.type), ["ci"]);
   assert.match(res[1].error, /HTTP 404/);
   assert.ok(!calls.some(p => p.includes("/3/")), "沒指定的 PR 不讀");
