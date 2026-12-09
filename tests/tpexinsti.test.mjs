@@ -33,12 +33,30 @@ test("單位：來源是元，÷1e8 取到小數 2 位；欄位標成千元（�
     assert.equal(r.why, "unit", f); assert.equal(r.v, undefined);
   }
 });
-test("明細優先：彙總列和明細列同時存在時不重複加總；沒有明細才用彙總列；找不到的類別是 null 不是 0", () => {
+test("彙總列優先：有彙總列就用彙總列，不重複加總明細；只有彙總列也一樣；找不到的類別是 null 不是 0", () => {
   const noDetail = DATA_1209.filter(r => !/^　/.test(r[0]));
   assert.deepEqual(parseTpexInsti(site("20261209", noDetail, "115/12/09"), "20261209").v, V1209);
+  // 彙總列和明細不一致時以彙總列為準（來源口徑）
+  const aggDiff = DATA_1209.map(r => (r[0] === "外資及陸資合計" ? [r[0], "", "", "1,000,000,000"] : r[0] === "自營商合計" ? [r[0], "", "", "300,000,000"] : r));
+  const v = parseTpexInsti(site("20261209", aggDiff, "115/12/09"), "20261209").v;
+  assert.equal(v.foreign, 10); assert.equal(v.dealer, 3);
   const noTrust = DATA_1209.filter(r => r[0] !== "投信");
   assert.equal(parseTpexInsti(site("20261209", noTrust, "115/12/09"), "20261209").v.trust, null);
   assert.equal(parseTpexInsti(site("20261209", [["其他", "1", "1", "1"]], "115/12/09"), "20261209").why, "format");
+});
+test("缺一筆明細：有彙總列時用彙總列；沒有彙總列時明細不齊回 null，不靜默低估", () => {
+  // 審查重現的情境：外資合計 10 億、只有「不含自營商」8 億（缺外資自營商）；自營商合計 3 億、只有「自行買賣」1 億（缺避險）
+  const T = rows => parseTpexInsti(site("20261209", rows, "115/12/09"), "20261209").v;
+  const withAgg = [["外資及陸資合計", "", "", "1,000,000,000"], ["　外資及陸資(不含自營商)", "", "", "800,000,000"], ["投信", "", "", "50,000,000"], ["自營商合計", "", "", "300,000,000"], ["　自營商(自行買賣)", "", "", "100,000,000"], ["三大法人合計*", "", "", "1,350,000,000"]];
+  assert.deepEqual(T(withAgg), { foreign: 10, trust: 0.5, dealer: 3, total: 13.5 });
+  const noAgg = withAgg.filter(r => !/合計/.test(r[0]) || /三大法人/.test(r[0]));
+  const r = T(noAgg);
+  assert.equal(r.foreign, null, "外資缺外資自營商"); assert.equal(r.dealer, null, "自營商缺避險"); assert.equal(r.trust, 0.5); assert.equal(r.total, 13.5);
+  // 沒有彙總列、明細齊全才加總
+  const full = DATA_1209.filter(r => !/^(外資及陸資合計|自營商合計)$/.test(r[0]));
+  assert.deepEqual(T(full), V1209);
+  // 明細的金額不是數字也算不齊
+  assert.equal(T(full.map(r => (r[0] === "　自營商(避險)" ? [r[0], "", "", "--"] : r))).dealer, null);
 });
 test("缺資料：還沒公布或休市（data 空陣列）→ empty，不是 0", () => {
   assert.equal(parseTpexInsti(site("20261210", [], "115/12/10"), "20261210").why, "empty");
@@ -109,6 +127,10 @@ test("上櫃融資融券合計：沿用 marginPack 上櫃列（張），代號�
   assert.deepEqual(tpexMarginTotal(MROWS), { date: "2026-12-09", source: "櫃買中心 OpenAPI tpex_mainboard_margin_balance", finBal: 3005, finChg: 50, shortBal: 60, shortChg: -10 });
   assert.match(tpexMarginTotal([...MROWS, M("6488", 1, 1, 1, 1, "1151208")]).error, /日期不一致/);
   assert.match(tpexMarginTotal([]).error, /沒有資料/);
+});
+test("上櫃融資融券合計：任何一列的資料日期無法解析就回格式錯誤，不只拿其餘的列", () => {
+  for (const bad of ["", "abc", null, "11512"]) assert.match(tpexMarginTotal([...MROWS, M("6488", 1, 1, 1, 1, bad)]).error, /格式不認得/, String(bad));
+  assert.match(tpexMarginTotal(MROWS.map(r => ({ ...r, Date: "" }))).error, /格式不認得/);
 });
 
 const fresh = () => ({ M: new Map(), F: new Map() });

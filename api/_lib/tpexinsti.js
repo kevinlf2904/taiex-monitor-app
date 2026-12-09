@@ -2,8 +2,8 @@
 // GET /api/tpexinsti → { ok, fetchedAt, market: "上櫃", inst, margin, missing, errors?, datesMatch }
 //   inst    上櫃三大法人買賣金額彙總（櫃買中心，收盤後公布），單位「億元」（來源是元，÷1e8 取 2 位）
 //           { date, dataDate, source, updateMode, dataStatus, unit: "億元", foreign, trust, dealer, total }
-//           口徑和上市（/api/market 的 inst，證交所 BFI82U）相同：外資＝外資及陸資(不含自營商)＋外資自營商、自營商＝自行買賣＋避險、合計照來源；
-//           某一類找不到是 null（不是 0）。
+//           口徑和上市（/api/market 的 inst，證交所 BFI82U）相同：外資＝外資及陸資合計（＝不含自營商＋外資自營商）、自營商＝自營商合計（＝自行買賣＋避險）、合計照來源；
+//           有彙總列用彙總列，沒有才用齊全的明細加總；某一類找不到或明細不齊是 null（不是 0）。
 //   margin  上櫃融資融券合計（櫃買中心 OpenAPI tpex_mainboard_margin_balance，沿用 /api/oapi?official=1 的 marginPack().tot 上櫃列），
 //           單位「張」：{ date, ..., unit: "張", finBal, finChg, shortBal, shortChg }。上市的融資是「億元」（/api/mktstats），兩邊不能加總或混用。
 //   missing 拿不到的區塊名稱（["inst"]、["margin"]…）；errors 是各自的原因。拿不到不丟錯：該區塊回 null，HTTP 仍是 200。
@@ -33,11 +33,13 @@ const tpDay = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
 
 // 單位名稱整個比對（和 market.js 的 parseBfi82u 同一個做法，#262 FIN-08）：去掉空白（含全形）、星號，全形括號轉半形
 const name = v => String(v ?? "").replace(/[\s　*＊]/g, "").replace(/（/g, "(").replace(/）/g, ")");
+// agg：來源的彙總列（任一個名稱）；parts：沒有彙總列時要加總的明細，每一組（同一列的不同寫法）都要找得到才加總
+// 有彙總列優先用彙總列（來源本身的口徑，和上市一樣）；沒有彙總列、明細又缺一筆時回 null，不要只加到一半而靜默低估（#495 ChatGPT、Claude Code 審查 P2）
 const ROWS = {
-  foreign: { detail: ["外資及陸資(不含自營商)", "外資及陸資(不含外資自營商)", "外資自營商"], agg: ["外資及陸資合計", "外資及陸資"] },
-  trust: { detail: ["投信"] },
-  dealer: { detail: ["自營商(自行買賣)", "自營商(避險)"], agg: ["自營商合計", "自營商"] },
-  total: { detail: ["三大法人合計", "合計"] },
+  foreign: { agg: ["外資及陸資合計", "外資及陸資"], parts: [["外資及陸資(不含自營商)", "外資及陸資(不含外資自營商)"], ["外資自營商"]] },
+  trust: { parts: [["投信"]] },
+  dealer: { agg: ["自營商合計", "自營商"], parts: [["自營商(自行買賣)"], ["自營商(避險)"]] },
+  total: { parts: [["三大法人合計", "合計"]] },
 };
 // 一張「單位名稱、買進、賣出、買賣超」的表 → { foreign, trust, dealer, total }（億元）；認不得回 null
 // 金額欄位要標明「(元)」才算：櫃買哪天改成千元、萬元時寧可回 null，也不要差 1000 倍
@@ -46,8 +48,13 @@ export function instOfTable(t) {
   const iN = t.fields.findIndex(f => /單位名稱|Investor/i.test(String(f))), iV = t.fields.findIndex(f => /買賣超|買賣差額|^Net$/i.test(String(f)));
   if (iN < 0 || iV < 0) return { why: "format" };
   if (!/\(元\)|（元）|^Net$/i.test(String(t.fields[iV]).replace(/\s/g, ""))) return { why: "unit", unitField: String(t.fields[iV]) };
-  const sum = names => { const rows = t.data.filter(r => names.includes(name(r[iN]))); if (!rows.length) return null; const v = rows.map(r => num(r[iV])); return v.some(x => x == null) ? null : +(v.reduce((s, x) => s + x, 0) / 1e8).toFixed(2); };
-  const out = Object.fromEntries(Object.entries(ROWS).map(([k, { detail, agg }]) => [k, sum(detail) ?? (agg ? sum(agg) : null)]));
+  const val = alts => { const r = t.data.find(r => alts.includes(name(r[iN]))); return r ? num(r[iV]) : null; }; // 找不到或不是數字都是 null
+  const yi = v => +(v / 1e8).toFixed(2);
+  const pick = ({ agg, parts }) => {
+    const a = agg ? val(agg) : null; if (a != null) return yi(a);
+    const v = parts.map(val); return v.some(x => x == null) ? null : yi(v.reduce((s, x) => s + x, 0));
+  };
+  const out = Object.fromEntries(Object.entries(ROWS).map(([k, rule]) => [k, pick(rule)]));
   return Object.values(out).some(v => v != null) ? { v: out } : { why: "format" };
 }
 // 新版網站某一天（d＝YYYYMMDD）的回應 → { date, v } 或 { why: "empty"（還沒公布、休市）| "mismatch"（回的是別天）| "unit" | "format" }
@@ -102,8 +109,10 @@ export async function tpexInstLatest({ now = Date.now(), fetchJson = getJSON } =
 // 上櫃融資融券合計（張）：marginPack 的 tot 上櫃列 [市場, 融資餘額, 融資增減, 融券餘額, 融券增減]；資料日期每列要一致
 export function tpexMarginTotal(rows) {
   if (!Array.isArray(rows) || !rows.length) return { error: "櫃買中心融資融券沒有資料" };
-  const ds = [...new Set(rows.map(r => rocDate(r?.Date)).filter(Boolean))];
-  if (ds.length !== 1) return { error: ds.length ? `櫃買中心融資融券資料日期不一致（${ds.join(",")}）` : "櫃買中心融資融券沒有資料日期" };
+  const all = rows.map(r => rocDate(r?.Date));
+  if (all.some(d => !d)) return { error: "櫃買中心融資融券格式不認得（有列的資料日期無法解析）" }; // 有一列日期讀不出來就整份不收，不能只拿其餘的列（#495 審查 P2／P3）
+  const ds = [...new Set(all)];
+  if (ds.length !== 1) return { error: `櫃買中心融資融券資料日期不一致（${ds.join(",")}）` };
   const p = marginPack([], rows), tot = p.tot.find(x => x[0] === "上櫃");
   if (!p.up.length || !tot) return { error: "櫃買中心融資融券格式不認得" };
   const [, finBal, finChg, shortBal, shortChg] = tot;
