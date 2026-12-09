@@ -28,6 +28,7 @@
 - Antigravity 驗證時，使用 PR 預覽與真實資料操作 390px 手機、1280px 桌面；截圖留證並在 PR 留言以「驗證：」開頭，只回報問題、不改他人分支。
 - 實作者不得驗證自己的 PR：Antigravity 擔任實作者時，390／1280 驗證改由 Claude Code 依同樣方式執行，留言以「驗證（Claude Code）：」開頭。
 - 普通 Claude 與 Claude Code 共用額度，僅用於困難問題。
+- 自動審查（`.github/workflows/claude-review.yml`）：由 GitHub Actions 自動開一個短的 Claude Code 對話，只處理「請求（… → Claude Code）」與別人 PR 新 head 的重審（CI 通過、Claude Code 審過舊版）；只讀程式並在 PR 留言，不推送、不合併、不升版本，要改程式時回覆請使用者開對話。留言用機器人帳號，第一行照樣寫「審查（Claude Code）：」等協作格式。需要 Claude Code 審查時留「請求（工具 → Claude Code）：…」即可觸發（留言者須有 repo 寫入權限；fork 的 PR 不處理；Claude 只拿到唯讀權限，留言由不含 AI 的步驟檢查格式後代發）；每日上限與觸發條件見該 workflow，未設定 `CLAUDE_CODE_OAUTH_TOKEN` 時不會啟動。
 
 ## 開工流程
 1. 先讀本文件、相關程式及測試；檢查開啟中的 PR／Issue，避免重複工作。
