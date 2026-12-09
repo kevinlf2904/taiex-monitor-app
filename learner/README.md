@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 上櫃三大法人彙總 API（2026.12.10-306）
+- 新增 /api/tpexinsti：上櫃三大法人買賣金額彙總（億元，櫃買中心 insti/summary，備援 OpenAPI tpex_3insti_summary）與上櫃融資融券合計（張）；今天還沒公布時回前一日並標日期，拿不到的區塊回 null 並列出原因（#495）。畫面另案。
+
 ### 大盤盤中更新加快（2026.12.09-305）
 - 委買委賣、熱門股盤中改 15 秒重抓；/api/mktstats 盤中快取 15 秒（融資融券、期貨未平倉盤中共用 10 分鐘），大盤與排行 CDN 舊資料保留縮短到 10 秒（#490）
 
