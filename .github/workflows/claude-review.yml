@@ -44,7 +44,7 @@ jobs:
       issues: read
       actions: read
     outputs:
-      run: ${{ steps.gate.outputs.run }}
+      start: ${{ steps.gate.outputs.start }}
       model: ${{ steps.gate.outputs.model }}
       prompt: ${{ steps.gate.outputs.prompt }}
     steps:
@@ -66,7 +66,7 @@ jobs:
           PR_NUMBERS: ${{ github.event.issue.number || join(github.event.workflow_run.pull_requests.*.number, ' ') || inputs.pr }}
   review:
     needs: gate
-    if: needs.gate.outputs.run == 'true'
+    if: needs.gate.outputs.start == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # 一次只跑一個，排隊不取消（避免兩次同時回覆同一則請求）

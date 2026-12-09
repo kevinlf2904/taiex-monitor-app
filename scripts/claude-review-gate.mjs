@@ -1,5 +1,5 @@
 // 自動審查 workflow（.github/workflows/claude-review.yml）的第 2 關：決定要不要啟動 Claude Code。不花 AI 額度。
-// node scripts/claude-review-gate.mjs [--pr N…] [--dry-run]：結果寫進 $GITHUB_OUTPUT（run、model、prompt），本機執行時印出來。
+// node scripts/claude-review-gate.mjs [--pr N…] [--dry-run]：結果寫進 $GITHUB_OUTPUT（start、model、prompt），本機執行時印出來。
 //
 // 只自動處理「審查方」的事（不需要推送程式）：
 // - request：「請求（… → Claude Code）」還沒回覆
@@ -124,11 +124,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     const d = gate({ numbers, dryRun, hasToken, cap });
     console.log(d.reason);
     if (d.prompt) console.log(`\n--- prompt ---\n${d.prompt}`);
-    writeOutput("run", d.run ? "true" : "false");
+    writeOutput("start", d.run ? "true" : "false");
     writeOutput("model", d.model || "opus");
     writeOutput("prompt", d.prompt || "");
   } catch (e) {
     console.error(`判斷失敗，這次不啟動：${String(e?.stderr || e?.message || e).split("\n")[0]}`);
-    writeOutput("run", "false");
+    writeOutput("start", "false");
   }
 }
