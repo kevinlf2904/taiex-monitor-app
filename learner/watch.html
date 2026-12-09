@@ -948,6 +948,8 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .slist b { font: 500 14px var(--font-num); text-align: right; display: flex; flex-direction: column; } .slist b small { color: inherit; } .slist .up { color: var(--up); } .slist .down { color: var(--down); } .slist .rk { color: var(--s1); font: 500 12px var(--font-num); width: 18px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cmp-f { display: flex; gap: 6px; } .cmp-f input { width: 9em; }
+.kdraw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .kdraw .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); font-weight: 500; } :root #klDraw .btn[aria-pressed="true"] { box-shadow: inset 0 -1.5px 0 var(--gold, var(--accent)); } /* 精簡主題（minimal.css）拿掉按鈕底與框：選中改用金色底線，和其他分段按鈕一致 */ .kdraw .btn:disabled { opacity: .45; cursor: default; } .kdraw .note { flex-basis: 100%; }
+.chartbox.drawing canvas { cursor: crosshair; }
 .cmpchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 4px; border: 1.5px solid currentColor; font-size: 12.5px; font-weight: 500; margin-right: 4px; }
 .cmpchip button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 4px; min-width: 24px; min-height: 24px; }
 .kset > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500; }
@@ -1296,6 +1298,7 @@ tr.on td { background: var(--surface-2); }
         </ol></details>
       </details>
       <details class="kset" id="klCmp"><summary><span>比較走勢</span><span class="note" id="klCmpSum"></span></summary><div class="strat cmp"><span>比較走勢</span><span id="cmpChips"></span><form id="cmpForm" class="cmp-f"><input class="sel" id="cmpIn" placeholder="代號或名稱" aria-label="加入比較的股票" autocomplete="off"><button class="btn sm">加入</button></form><button type="button" class="btn sm" data-cq="T00">＋加權</button><button type="button" class="btn sm" data-cq="O00">＋櫃買</button><span class="note" id="cmpNote">日／週／月 K 才能比較，以開始比較時畫面最左邊那天為基準換算漲跌幅（拖曳時不變；按圖上的「全部」重設基準）</span></div></details>
+      <details class="kset" id="klDraw"><summary><span>畫線</span><span class="note" id="klDrawSum"></span></summary><div class="strat kdraw" role="group" aria-label="自己畫線"><button type="button" class="btn sm" data-kdm="h" aria-pressed="false">水平線</button><button type="button" class="btn sm" data-kdm="t" aria-pressed="false">趨勢線</button><button type="button" class="btn sm" data-kdx="undo">復原上一條</button><button type="button" class="btn sm" data-kdx="clear">清除這檔</button><span class="note" id="kdNote"></span></div></details>
       </div>
       <div class="kbar"><div class="seg" role="group" aria-label="K 線週期" id="kSeg"><button data-k="1">1分</button><button data-k="5">5分</button><button data-k="15">15分</button><button data-k="60">60分</button><button data-k="D" class="gap">日</button><button data-k="W">週</button><button data-k="M">月</button></div></div>
       <div class="chartbox" id="kChart"></div>
@@ -6479,7 +6482,7 @@ new ResizeObserver(() => { if (W.ftab === "flow" && !$("#fBox").hidden) drawFlow
 
 /* ---------- K 線：每一種週期往左拉到底都會自動載入更早的資料 ---------- */
 // 離最左邊還有一個半畫面就先載更早的資料，滑到邊之前已經接上
-const kChart = new Chart($("#kChart"), { onRange: r => { if (r.a <= Math.max(3, (r.b - r.a) * 1.5) && kChart.view && !W.busyOlder) loadOlder(); } });
+const kChart = new Chart($("#kChart"), { onTap: (pos, price) => kdTap(pos, price), onRange: r => { if (r.a <= Math.max(3, (r.b - r.a) * 1.5) && kChart.view && !W.busyOlder) loadOlder(); } });
 ["pointerdown", "pointermove", "wheel"].forEach(t => $("#kChart").addEventListener(t, () => { W.kTouchAt = Date.now(); }, { passive: true, capture: true }));
 overlayMigrate("watch2");
 // 指標（主圖、副圖）和疊加分析分成兩個可以收合的區塊；舊版存在同一組設定（ind:watch2）裡的疊加，第一次搬到 ind:watch2ov
@@ -6537,7 +6540,7 @@ $("#stratCfgBox").addEventListener("click", e => {
 });
 $("#stratSel").innerHTML = Object.entries(STRATS).map(([k, v]) => `<option value="${k}" ${k === W.strat ? "selected" : ""}>${v.name}</option>`).join("");
 // 四個區塊各自記住開或關（第一次：寬螢幕打開指標）
-["klInd", "klOv", "klStrat", "klCmp"].forEach(id => { const k = $("#" + id), v = store.get("watch:" + id, null); k.open = v == null ? id === "klInd" && !isMobile() : v; k.addEventListener("toggle", () => { store.set("watch:" + id, k.open); postHeight(); }); });
+["klInd", "klOv", "klStrat", "klCmp", "klDraw"].forEach(id => { const k = $("#" + id), v = store.get("watch:" + id, null); k.open = v == null ? id === "klInd" && !isMobile() : v; k.addEventListener("toggle", () => { store.set("watch:" + id, k.open); postHeight(); }); });
 function ksetSummary() {
   const on = id => [...$(id).querySelectorAll('[aria-pressed="true"]')].map(b => b.textContent.trim()).join("、");
   $("#klIndSum").textContent = on("#dIbar"); $("#klOvSum").textContent = on("#dObar") || "沒有開";
@@ -6621,6 +6624,68 @@ $("#cmpForm").addEventListener("submit", e => { e.preventDefault(); addCmp($("#c
 $(".cmp").addEventListener("click", e => { const q = e.target.closest("[data-cq]"), x = e.target.closest("[data-cx]");
   if (q) addCmp(q.dataset.cq); else if (x) { W.cmp.splice(+x.dataset.cx, 1); store.set("watch:cmp", W.cmp); renderCmp(); drawK(); } });
 renderCmp();
+/* ---------- 自己畫線（#471 N1）：每檔股票記住自己畫的水平線與趨勢線 ----------
+   存在 kline:draw:v1（新鍵，不動舊資料）：{ 代號: { l: [{ k: "h", p } | { k: "t", d1, p1, d2, p2 }], at } }，依畫的先後排，「復原」拿掉最後一條。
+   位置用「日期＋價格」記，換日／週／月 K 都對得回同一根（週、月 K 的日期是那一期最後一天，找第一根日期 ≥ 畫線日的 K 棒）。
+   分 K 只顯示水平線，趨勢線要在日／週／月 K 畫。上限：每檔 20 條、最多 200 檔（超過刪最久沒動的那檔）。畫完一條就離開畫線模式，避免誤點又多一條。 */
+const KD_KEY = "draw:v1", KD_MAX = 20, KD_CODES = 200;
+const kdOkP = v => typeof v === "number" && isFinite(v) && v > 0, kdOkD = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const kdOkL = x => x && (x.k === "h" ? kdOkP(x.p) : x.k === "t" && kdOkD(x.d1) && kdOkD(x.d2) && kdOkP(x.p1) && kdOkP(x.p2));
+function kdAll() { const v = store.get(KD_KEY, null); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
+function kdOf(c) { const x = kdAll()[c]; return (Array.isArray(x?.l) ? x.l : []).filter(kdOkL); }
+function kdSave(c, L) {
+  const A = kdAll();
+  if (!L.length) delete A[c]; else A[c] = { l: L, at: Date.now() };
+  const ks = Object.keys(A); if (ks.length > KD_CODES) ks.sort((p, q) => (+A[p]?.at || 0) - (+A[q]?.at || 0)).slice(0, ks.length - KD_CODES).forEach(k => delete A[k]);
+  if (store.set(KD_KEY, A) === false) toast("畫線沒有存起來（瀏覽器儲存空間不足）");
+}
+const kdDay = x => String(x?.d || "").slice(0, 10);
+// 日期 → K 棒位置：第一根日期 ≥ d 的 K 棒；d 比最後一根還晚、或比第一根所在的那一期還早，就不在這段資料裡（回 -1）
+function kdIdx(D, d) {
+  const n = D.length; if (!n || kdDay(D[n - 1]) < d) return -1;
+  const per = W.k === "W" ? weekKey : W.k === "M" ? x => x.slice(0, 7) : x => x;
+  if (d < kdDay(D[0]) && per(d) !== per(kdDay(D[0]))) return -1;
+  let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (kdDay(D[m]) < d) lo = m + 1; else hi = m; } return lo;
+}
+function kdAttach(D, ex, minute) {
+  renderDraw(); const c = W.sel; if (!c || !D?.length) return;
+  kdOf(c).forEach(l => {
+    if (l.k === "h") ex.hlines.push({ price: l.p, color: "accent", label: `畫線 ${fmtPx(l.p, c)}` });
+    else if (!minute) { const i1 = kdIdx(D, l.d1), i2 = kdIdx(D, l.d2); if (i1 >= 0 && i2 >= 0 && i1 !== i2) ex.shapes.push({ pts: [[i1, l.p1], [i2, l.p2]], color: "accent", width: 2 }); }
+  });
+  const P = W.kdPend; if (P && P.c === c && !minute) { const i = kdIdx(D, P.d); if (i >= 0) ex.shapes.push({ pts: [[i - 0.6, P.p], [i + 0.6, P.p]], color: "accent", width: 6 }); }
+}
+function renderDraw() {
+  const m = W.kdMode || null, c = W.sel, L = c ? kdOf(c) : [], nt = L.filter(l => l.k === "t").length;
+  document.querySelectorAll("[data-kdm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.kdm === m)));
+  document.querySelectorAll("[data-kdx]").forEach(b => { b.disabled = !L.length; });
+  $("#kChart").classList.toggle("drawing", !!m);
+  $("#klDrawSum").textContent = L.length ? `這檔 ${L.length} 條` : "";
+  $("#kdNote").textContent = m === "h" ? "點圖上要畫水平線的價位" : m === "t" ? (W.kdPend ? "再點第二個點，連成趨勢線" : "點趨勢線的第一個點") : minuteK() && nt ? `分 K 只顯示水平線；趨勢線（${nt} 條）切到日／週／月 K 才看得到` : `每檔最多 ${KD_MAX} 條，存在這台裝置（開了備份同步會一起同步）`;
+}
+function kdTap(pos, price) {
+  const m = W.kdMode; if (!m) return false; // 沒在畫線：照原本點一下固定十字線
+  if (pos == null || price == null || !kdOkP(price)) return true; // 點到副圖：不畫，也不固定十字線
+  if (m === "t" && minuteK()) { $("#kdNote").textContent = "趨勢線請切到日／週／月 K 再畫"; return true; }
+  const c = W.sel, D = kSeries(); if (!c || !D?.length) return true;
+  const L = kdOf(c); if (L.length >= KD_MAX) { $("#kdNote").textContent = `這檔已經畫了 ${KD_MAX} 條，先按「復原上一條」或「清除這檔」`; return true; }
+  const p = +(+price).toPrecision(6);
+  if (m === "h") { L.push({ k: "h", p }); kdSave(c, L); W.kdMode = null; drawK(); return true; }
+  const i = Math.max(0, Math.min(D.length - 1, Math.round(pos - 0.5))), d = kdDay(D[i]); if (!kdOkD(d)) return true;
+  const P = W.kdPend;
+  if (!P || P.c !== c) { W.kdPend = { c, d, p }; drawK(); return true; }
+  if (P.d === d) { $("#kdNote").textContent = "第二個點要點在別根 K 棒上"; return true; }
+  const [u, v] = P.d < d ? [P, { d, p }] : [{ d, p }, P];
+  L.push({ k: "t", d1: u.d, p1: u.p, d2: v.d, p2: v.p }); kdSave(c, L); W.kdPend = null; W.kdMode = null; drawK(); return true;
+}
+$(".kdraw").addEventListener("click", e => {
+  const mb = e.target.closest("[data-kdm]"), xb = e.target.closest("[data-kdx]"); if (!mb && !xb) return;
+  if (mb) { W.kdMode = W.kdMode === mb.dataset.kdm ? null : mb.dataset.kdm; W.kdPend = null; if (W.kdMode) { kChart.pinned = false; kChart.hover = null; } drawK(); return; }
+  const c = W.sel; if (!c) return; const L = kdOf(c), snap = [...L];
+  if (xb.dataset.kdx === "undo") { L.pop(); kdSave(c, L); }
+  else { kdSave(c, []); toast(`已清除 ${nameOf(c) || c} 的畫線`, 5000, () => { kdSave(c, snap); drawK(); }); }
+  W.kdMode = null; W.kdPend = null; drawK();
+});
 // 量能區的單位與顯示：加權、櫃買分 K 的量是成交金額（億元，富果才有）；個股張、美股千股、期貨口。
 // 指數分 K 整段都沒有成交金額（例如富果失敗改用 Yahoo）時不藏量能區，寫出「成交金額暫缺」和來源，價格 K 線照畫
 // 加權 K 線（日 K、分 K）畫今日市場「技術攻防」的壓力、分水嶺、支撐：中性色 --level（推估不是行情）；收盤後是下一交易日的推估，標出日期。
@@ -6658,6 +6723,7 @@ function drawK(fresh = false, shift = 0) {
   if (W.sel === "T00") D.isIndex = true; // TAPI 用加權的成交金額（億元）；櫃買指數的量是千股，不算 TAPI
   if ((W.sel === "T00" || W.sel === "O00") && W.k === "D") breadthAttach(D);
   const I = applyIndCfg(D, indicators(D)), S = STRATS[W.strat], sigs = S?.fn ? (() => { try { return S.fn(D, I); } catch { return []; } })() : [], ex = overlays(D, I);
+  kdAttach(D, ex, minute); // 自己畫的水平線、趨勢線（#471 N1）
   // 回測：只在「回測期間」裡買賣（訊號用整段資料算），資金用設定的初始資金；固定張數買不起時資金自動放大
   const win = S?.fn ? btWindow(D) : null; let bt = null;
   if (win) try { const Dw = D.slice(win.a, win.b + 1), sw = sigs.filter(g => g.i >= win.a && g.i <= win.b).map(g => ({ ...g, i: g.i - win.a })), units = W.btOpt.size === "units" && !isFut(W.sel);
