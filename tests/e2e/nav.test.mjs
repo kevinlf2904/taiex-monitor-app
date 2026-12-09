@@ -29,10 +29,10 @@ test("五區分類與舊網址路由相容：#radar/matrix 落市場、看盤不
   assert.equal(await p.evaluate(() => $("#tab-btn-market").getAttribute("aria-selected")), "true");
   await p.waitForTimeout(300);
   assert.deepEqual(await f.evaluate(() => [W.lt, W.mf.view]), ["money", "bubble"]);
-  assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "今日市場 台股大盤 國際總經 資金籌碼 官方公告");
+  assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "今日市場 台股大盤 市場排行 國際總經 資金籌碼 官方公告");
   // 切到看盤：同一個 iframe 換成看盤的分頁組，不重複研究／市場頁
   await p.click("#tab-btn-watch"); await p.waitForTimeout(300);
-  assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 熱門排行 ETF 盯盤工具");
+  assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 ETF 盯盤工具");
   assert.ok(!["money", "earn", "ind", "pod", "cong"].includes(await f.evaluate(() => W.lt)));
   // 看盤裡的連結跳到研究分頁（大戶國會）：外層自動切到研究區
   await f.evaluate(() => setLt("cong")); await p.waitForTimeout(300);

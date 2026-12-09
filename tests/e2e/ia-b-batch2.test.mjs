@@ -80,7 +80,7 @@ test("B-05：搜尋可找功能與課程，點了直接前往；B-18：切換分
 });
 
 test("Antigravity #459 審查：看盤區子頁從設定進備份同步也有「‹ 回」；搜尋開著時點加權膠囊會收起搜尋", async () => {
-  for (const [route, sub, label] of [["watch/rank", "rank", "熱門排行"], ["watch/list", "list", "自選"]]) {
+  for (const [route, zone, sub, label] of [["market/rank", "market", "rank", "市場"], ["watch/etf", "watch", "etf", "ETF"], ["watch/list", "watch", "list", "自選"]]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width: 390, touch: true });
     const f = await watchFrame(p);
     await p.click("#settingsBtn");
@@ -88,7 +88,7 @@ test("Antigravity #459 審查：看盤區子頁從設定進備份同步也有「
     await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
     await p.waitForFunction(l => !$("#navBackFab").hidden && $("#navBackFab").textContent.includes("回" + l), label, { timeout: 5000 });
     await p.click("#navBackFab");
-    await p.waitForFunction(s => CUR_ZONE === "watch" && CUR_SUB === s, sub, { timeout: 10000 });
+    await p.waitForFunction(([z, s]) => CUR_ZONE === z && CUR_SUB === s, [zone, sub], { timeout: 10000 });
     await ctx.close(); assert.deepEqual(errs, []);
   }
   // 已經在盯盤工具時從設定進同步：不需要「回」（同一頁）
