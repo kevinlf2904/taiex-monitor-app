@@ -15,15 +15,15 @@ test("新訪客預設進入「市場 → 今日市場」且五區與二級導覽
     const f = await watchFrame(p);
     await f.waitForFunction(() => W.lt === "today", null, { timeout: 10000 });
     assert.equal(await f.evaluate(() => getComputedStyle($("#lTabs")).display), "none", "嵌入 IA-B 時隱藏內層重複分頁列");
-    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "今日市場 台股大盤 國際總經 資金籌碼 官方公告");
+    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "今日市場 台股大盤 市場排行 國際總經 資金籌碼 官方公告");
 
     // 切換看盤／研究／資產（含存股規劃同列無縫切換）／學堂
     await p.click("#tab-btn-watch");
-    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 熱門排行 ETF 盯盤工具");
+    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 ETF 盯盤工具");
     await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
 
     await p.click("#tab-btn-research");
-    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "選股 財報 供應鏈 大戶國會 財經節目");
+    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "選股 財報 供應鏈 機構與大戶申報 財經節目");
     await f.waitForFunction(() => W.lt === "screen", null, { timeout: 10000 });
 
     await p.click("#tab-btn-asset");
@@ -50,6 +50,7 @@ test("既有使用者 localStorage 偏好無損映射保留，且絕不覆寫或
     { seed: { tab: "watch", "watch:lt": "mkt", "watch:mkReg": "us" }, wantZone: "market", wantSub: "global" },
     { seed: { tab: "watch", "watch:lt": "hold", "watch:hv": "risk" }, wantZone: "asset", wantSub: "risk" },
     { seed: { tab: "watch", "watch:lt": "screen" }, wantZone: "research", wantSub: "screen" },
+    { seed: { tab: "watch", "watch:lt": "rank" }, wantZone: "market", wantSub: "rank" },
   ];
   // 使用獨立 context + addInitScript 注入舊 localStorage 鍵逐案驗證
   for (const c of cases) {
@@ -80,10 +81,13 @@ test("所有舊路由與新標準路由相容，且 iframe 內跨區連結同步
   const routes = [
     ["#daily", "market", "today", "today"],
     ["#market/tw", "market", "tw", "mkt"],
+    ["#market/tw/esb", "market", "tw", "mkt"],
+    ["#market/tw/otc/esb", "market", "tw", "mkt"],
+    ["#market/rank", "market", "rank", "rank"],
+    ["#watch/rank", "market", "rank", "rank"],
     ["#market/global", "market", "global", "mkt"],
     ["#market/official", "market", "official", "mkt"],
     ["#monitor", "watch", "monitor", "mon"],
-    ["#watch/rank", "watch", "rank", "rank"],
     ["#watch/etf", "watch", "etf", "etf"],
     ["#watch/tools", "watch", "tools", "tools"],
     ["#earnings/eps", "research", "earnings", "earn"],

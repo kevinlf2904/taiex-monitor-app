@@ -226,10 +226,14 @@ test("B-26：官方公告只留公告類、興櫃合併、上市刪轉址籌碼�
     assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:mkx:lst")).view), "ix");
     assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:lst")).view), "chip", "不覆寫舊 kline:watch:lst");
 
-    // 櫃買 → 興櫃合成一處（同時有興櫃行情＋興櫃 EPS）
+    // IA-B 2.0：興櫃升至台股大盤平級（同時有興櫃行情＋興櫃 EPS），並自 IA 櫃買內頁移除；舊路由 market/tw/otc/esb 與 market/official/esb 轉址至 market/tw/esb
+    await p.evaluate(() => goTab("market/tw/otc"));
+    await f.waitForSelector("#lx .otcbox", { timeout: 10000 });
+    assert.equal(await f.locator('#lx [data-mk="otcV"][data-v="esb"]').count(), 0, "IA-B 2.0 櫃買子列不重複顯示興櫃");
     await p.evaluate(() => goTab("market/tw/otc/esb"));
-    await f.waitForFunction(() => W.mkReg === "otc" && OTC("otc").view === "esb", null, { timeout: 10000 });
-    assert.equal(await f.textContent('#lx [data-mk="otcV"][data-v="esb"]'), "興櫃");
+    await f.waitForFunction(() => W.mkReg === "esb", null, { timeout: 10000 });
+    assert.equal(await p.evaluate(() => location.hash), "#market/tw/esb");
+    assert.equal(await f.textContent('#lx [data-mk="mkReg"][data-v="esb"]'), "興櫃");
     await f.waitForFunction(() => /興櫃行情[\s\S]*富味鄉[\s\S]*興櫃公司 EPS 分布/.test(document.getElementById("lx")?.innerText || ""), null, { timeout: 10000 });
     await f.click('#lx [data-mk="offEsb"][data-v="rev"]');
     await f.waitForFunction(() => /4\.68 億/.test(document.getElementById("lx")?.innerText || ""), null, { timeout: 10000 });
@@ -237,7 +241,8 @@ test("B-26：官方公告只留公告類、興櫃合併、上市刪轉址籌碼�
 
     // 舊路由轉址：esb / margin / broker / block / lst/chip / dca
     await p.evaluate(() => goTab("market/official/esb"));
-    await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "otc" && OTC("otc").view === "esb", null, { timeout: 10000 });
+    await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "esb", null, { timeout: 10000 });
+    assert.equal(await p.evaluate(() => location.hash), "#market/tw/esb");
 
     await p.evaluate(() => goTab("market/official/margin"));
     await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "flow", null, { timeout: 10000 });

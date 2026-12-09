@@ -19,7 +19,10 @@ const AFTER_FIX = {
   frDate: "2026-11-24",
   fr: { 2330: 74.5, 2317: 41.2 },
   frPrev: { 2330: 74.1, 2317: 41.6 },
-  ranks: [],
+  ranks: [
+    { id: "chips", title: "籌碼總覽排行", desc: "三大法人買賣超與資券增減", tabs: [{ id: "ab", t: "法人買超", keys: ["f", "t", "a"], rows: [{ c: "2330", n: "台積電", p: 1050, pct: 1.45, f: 12000, t: 1500, a: 13500 }] }, { id: "as", t: "法人賣超", keys: ["f", "t", "a"], rows: [{ c: "2317", n: "鴻海", p: 210, pct: -0.9, f: -8000, t: -500, a: -8500 }] }] },
+    { id: "inst", title: "法人買賣超排行", desc: "外資投信買賣超張數", tabs: [{ id: "fb", t: "外資買超", keys: ["f"], rows: [{ c: "2330", n: "台積電", p: 1050, pct: 1.45, f: 12000 }] }, { id: "tb", t: "投信買超", keys: ["t"], rows: [{ c: "2454", n: "聯發科", p: 1320, pct: 2.1, t: 2200 }] }] },
+  ],
 };
 const CHIPX_FIX = {
   date: "2026-11-24",
@@ -71,17 +74,18 @@ async function openMkt(path, { width = 1280, touch = false, seed = null } = {}) 
   return { ctx, p, errs };
 }
 
-test("台股大盤與國際總經：子導覽各司其職、無跨分類冗餘按鈕、獨立記憶子分頁與深連結", async () => {
+test("台股大盤與國際總經：子導覽各司其職（含平級興櫃）、無跨分類冗餘按鈕、獨立記憶子分頁與深連結", async () => {
   const { ctx, p, errs } = await openMkt("index.html#market/tw", { width: 1280 });
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "tw", null, { timeout: 10000 });
 
-  // 台股大盤只顯示「大盤總覽／上市／櫃買」3 項，不混入國際總經或官方公告
-  assert.deepEqual(await f.$$eval("#lx .mkreg .mkseg button", L => L.map(b => b.textContent.trim())), ["大盤總覽", "上市", "櫃買"]);
+  // IA-B 2.0：台股大盤顯示「大盤總覽／上市／櫃買／興櫃」4 項平級，不混入國際總經或官方公告
+  assert.deepEqual(await f.$$eval("#lx .mkreg .mkseg button", L => L.map(b => b.textContent.trim())), ["大盤總覽", "上市", "櫃買", "興櫃"]);
 
-  // 切到櫃買 → 再切國際總經 → 切總經數據 → 切回台股大盤仍記得櫃買、切回國際總經仍記得總經數據
-  await f.click('#lx [data-mk="mkReg"][data-v="otc"]');
-  await f.waitForFunction(() => W.mkReg === "otc");
+  // 切到興櫃 → 再切國際總經 → 切總經數據 → 切回台股大盤仍記得興櫃、切回國際總經仍記得總經數據
+  await f.click('#lx [data-mk="mkReg"][data-v="esb"]');
+  await f.waitForFunction(() => W.mkReg === "esb");
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:mktTw"))), "esb");
   await p.click('#zoneNav [data-zsub="global"]');
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "us", null, { timeout: 10000 });
   assert.deepEqual(await f.$$eval("#lx .mkreg .mkseg button", L => L.map(b => b.textContent.trim())), ["美股大盤", "原物料外匯", "總經消息", "總經數據", "預測市場"]);
@@ -90,13 +94,15 @@ test("台股大盤與國際總經：子導覽各司其職、無跨分類冗餘�
   await f.waitForFunction(() => W.mkReg === "macro");
 
   await p.click('#zoneNav [data-zsub="tw"]');
-  await f.waitForFunction(() => W.mkReg === "otc", null, { timeout: 10000 });
+  await f.waitForFunction(() => W.mkReg === "esb", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="global"]');
   await f.waitForFunction(() => W.mkReg === "macro", null, { timeout: 10000 });
 
-  // 深連結直達子視圖
+  // 深連結直達子視圖（含 market/tw/esb）
   await p.evaluate(() => goTab("market/tw/lst"));
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "lst", null, { timeout: 10000 });
+  await p.evaluate(() => goTab("market/tw/esb"));
+  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "esb", null, { timeout: 10000 });
   await p.evaluate(() => goTab("market/global/poly"));
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "poly", null, { timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB]), ["market", "global"]);
@@ -111,11 +117,11 @@ test("台股大盤與國際總經：子導覽各司其職、無跨分類冗餘�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("資金籌碼：整合動能矩陣／板塊排行／法人資券／籌碼動向，且絕不覆寫舊鍵 kline:watch:mfv", async () => {
-  const { ctx, p, errs } = await openMkt("index.html#market/flow", { width: 1280, seed: { "watch:mfv": "rank" } });
+test("資金籌碼：整合動能矩陣／板塊排行／法人資券／籌碼動向／盤後籌碼榜（6 榜＋F5 還原），且絕不覆寫舊鍵", async () => {
+  const { ctx, p, errs } = await openMkt("index.html#market/flow", { width: 1280, seed: { "watch:mfv": "rank", "nav:v1:afRank": "r:mcap" } });
   const f = await watchFrame(p);
-  await f.waitForFunction(() => W.lt === "money" && document.querySelectorAll("#lx .scrseg [data-mv]").length === 4, null, { timeout: 10000 });
-  assert.deepEqual(await f.$$eval("#lx .scrseg [data-mv]", L => L.map(b => b.textContent.trim())), ["動能矩陣", "板塊排行", "法人資券", "籌碼動向"]);
+  await f.waitForFunction(() => W.lt === "money" && document.querySelectorAll("#lx .scrseg [data-mv]").length === 5, null, { timeout: 10000 });
+  assert.deepEqual(await f.$$eval("#lx .scrseg [data-mv]", L => L.map(b => b.textContent.trim())), ["動能矩陣", "板塊排行", "法人資券", "籌碼動向", "盤後籌碼榜"]);
 
   // 切換法人資券：驗證法人總表／三大法人歷史／融資融券／外資持股（含上市上櫃切換）
   await f.click('#lx .scrseg [data-mv="inst"]');
@@ -132,22 +138,39 @@ test("資金籌碼：整合動能矩陣／板塊排行／法人資券／籌碼�
   await f.click('#lx [data-affrm="上櫃"]');
   await f.waitForFunction(() => /電子零組件[\s\S]*元太/.test($("#lx .flow-inst")?.innerText || ""), null, { timeout: 10000 });
 
-  // 切換籌碼動向：驗證臺指選擇權未平倉、最大痛點切換與 [data-tsel] 開個股
+  // 切換籌碼動向：驗證臺指選擇權未平倉與最大痛點切換
   await f.click('#lx .scrseg [data-mv="chips"]');
+  await f.click('#lx [data-flowchips="deriv"]'); // #471 G4：選擇權未平倉與最大痛點集中到「期權籌碼」
   await f.waitForSelector("#lx .txo .txo-r.mp", { timeout: 10000 });
   assert.match(await f.textContent("#lx"), /臺指選擇權未平倉分佈與最大痛點[\s\S]*23,500/);
   await f.click('#lx [data-txo="1"]');
   await f.waitForFunction(() => /12 月（月選）/.test($("#lx")?.innerText || ""));
+
+  // 切換盤後籌碼榜（6 榜）：切換榜單與子分頁 [data-aft]、寫入 nav:v2:flowAfChip、絕不動 watch:mfv 與 nav:v1:afRank
+  await f.click('#lx .scrseg [data-mv="afchips"]');
+  await f.waitForSelector("#lx .flow-afchips .afrank tbody tr", { timeout: 10000 });
+  assert.deepEqual(await f.$$eval("#lx [data-afchip]", L => L.map(b => b.dataset.afchip)), ["chips", "inst", "hold", "vs", "ty", "mg"]);
+  await f.click('#lx [data-afchip="inst"]');
+  await f.waitForFunction(() => W.mf.afChip === "inst", null, { timeout: 5000 });
+  await f.click('#lx [data-aft="inst:tb"]');
+  await f.waitForFunction(() => /聯發科/.test($("#lx .flow-afchips")?.innerText || ""), null, { timeout: 5000 });
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:flowv"))), "afchips");
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v2:flowAfChip"))), "inst");
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:mfv"))), "rank", "絕不可覆寫既有 kline:watch:mfv");
+  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:afRank"))), "r:mcap", "絕不可覆寫既有 kline:nav:v1:afRank");
+
+  // 籌碼動向 [data-tsel] 開個股抽屜
+  await f.click('#lx .scrseg [data-mv="chips"]');
+  await f.click('#lx [data-flowchips="overview"]'); // 借券、當沖等個股清單在籌碼總覽
+  await f.waitForSelector('#lx [data-tsel="2330"]', { timeout: 10000 });
   await f.click('#lx [data-tsel="2330"]');
   await f.waitForFunction(() => W.sel === "2330", null, { timeout: 10000 });
-
-  // 驗證新鍵獨立寫入且舊鍵 kline:watch:mfv 保持原值 "rank"
-  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:flowv"))), "chips");
-  assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:mfv"))), "rank", "絕不可覆寫既有 kline:watch:mfv");
 
   // 深連結直達與舊 #radar/* 相容
   await p.evaluate(() => goTab("market/flow/inst/margin"));
   await f.waitForFunction(() => W.lt === "money" && W.mf.view === "inst" && W.mf.instSub === "margin", null, { timeout: 10000 });
+  await p.evaluate(() => goTab("market/flow/afchips/inst"));
+  await f.waitForFunction(() => W.lt === "money" && W.mf.view === "afchips" && W.mf.afChip === "inst", null, { timeout: 10000 });
   await p.evaluate(() => goTab("radar/matrix"));
   await f.waitForFunction(() => W.lt === "money" && W.mf.view === "bubble", null, { timeout: 10000 });
 
@@ -204,6 +227,7 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     await p.click('#zoneNav [data-zsub="flow"]');
     await f.waitForFunction(() => W.lt === "money", null, { timeout: 10000 });
     await f.click('#lx .scrseg [data-mv="chips"]');
+    await f.click('#lx [data-flowchips="deriv"]');
     await f.waitForSelector("#lx .txo .txo-r.mp", { timeout: 10000 });
     assert.ok(await noHOverflow(p), `market/flow/chips 外層 ${width}px 不可溢位`);
     if (touch) {
