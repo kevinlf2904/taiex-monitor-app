@@ -298,11 +298,13 @@ export function checkTemplate({ body = "", files = [], refs = [], headSha = "" }
 // 保守原則：看不到 patch（大檔、二進位）、檔案超過 300 個、查詢失敗時一律回 same:null（無法判斷），不能說成「無變動」。
 export const REVIEW_DIFF_IGNORED = ["learner/data/", "learner/version.json", "learner/README.md"];
 const ignoredForReview = f => REVIEW_DIFF_IGNORED.some(p => (p.endsWith("/") ? f.startsWith(p) : f === p));
-// 只認頁尾那一個版本元素（bump-version 改的位置）：其他文案、inline script 裡的「版本 …」照算（#484 Codex 重審 P2）
+// 只認頁尾那一行（bump-version 改的位置）：整行要以頁尾元素開頭（行首就是 <footer>／<p class="note foot">，不是 script 裡的字串），
+// 並以版本元素結尾，整行只有一個版本字串。其他文案、inline script 字串裡的同樣片段照算（#484 Codex 重審 P2）。
+// 已知限制：多行 template literal 裡若有一行剛好以 <footer> 開頭、以版本元素結尾，仍會被當成頁尾；只改這種字串的版本號等同改顯示文字。
 const V = "版本 \\d{4}\\.\\d{2}\\.\\d{2}-\\d+";
 const FOOTER_VERSION = {
-  "learner/index.html": new RegExp(`(<span class="ver">)${V}(</span></footer>)`, "g"),
-  "learner/watch.html": new RegExp(`(<span class="num" style="margin-left:8px">)${V}(</span></p>)`, "g"),
+  "learner/index.html": new RegExp(`^(<footer>(?:(?!版本 \\d).)*<span class="ver">)${V}(</span></footer>)$`),
+  "learner/watch.html": new RegExp(`^(<p class="note foot">(?:(?!版本 \\d).)*<span class="num" style="margin-left:8px">)${V}(</span></p>)$`),
 };
 
 // 一個檔案的 patch → 去掉 @@ 行號、版本字串正規化、丟掉只差版本字串的 hunk 後的指紋；看不到 patch 回 null
@@ -310,7 +312,8 @@ const FOOTER_VERSION = {
 export function patchFingerprint(patch, filename = "") {
   if (typeof patch !== "string") return null;
   const re = FOOTER_VERSION[filename];
-  const norm = re ? s => s.replace(re, "$1版本 X$2") : s => s;
+  // patch 每行第一個字是 +／-／空白，比對其後的內容
+  const norm = re ? line => line.slice(0, 1) + line.slice(1).replace(re, "$1版本 X$2") : line => line;
   const hunks = [];
   let cur = null;
   for (const line of patch.split("\n")) {
