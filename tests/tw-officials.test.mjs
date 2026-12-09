@@ -62,6 +62,14 @@ test("連續失敗未超過 14 天：沿用最早的失敗時間，不丟錯", a
   } finally { undo(); await rm(dir, { recursive: true }); }
 });
 
+test("失敗起始時間不是合法時間：從這次重新起算，不丟錯", async () => {
+  const dir = await setup({ _v: 2, done: [321], listFail: "壞掉的值" }), undo = stub(500);
+  try {
+    await run({ dir, now: NOW });
+    assert.equal((await read(dir, "tw-officials-docs.json")).listFail, new Date(NOW).toISOString());
+  } finally { undo(); await rm(dir, { recursive: true }); }
+});
+
 test("連續失敗超過 14 天：資料照樣寫回，再讓排程失敗", async () => {
   const since = new Date(NOW - LIST_GRACE - DAY).toISOString(), dir = await setup({ _v: 2, done: [321], listFail: since }), undo = stub();
   try {

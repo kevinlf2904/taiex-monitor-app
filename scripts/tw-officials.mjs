@@ -98,7 +98,7 @@ export async function run({ dir = DATA, now = Date.now() } = {}) {
   const OUT = dir + "tw-officials.json", DOCS = dir + "tw-officials-docs.json";
   let old = { issues: [], decl: [] }, docs = { done: [] }; try { old = JSON.parse(await readFile(OUT, "utf8")); } catch {} try { docs = JSON.parse(await readFile(DOCS, "utf8")); } catch {}
   let list = [], listErr = null; try { list = parseList(await getText(LIST)); if (!list.length) throw new Error("列表頁沒有期別（網站可能改版）"); } catch (e) { listErr = e; list = []; console.log(`::warning::廉政專刊列表讀取失敗，沿用上次的申報資料：${e.message}`); }
-  const onList = new Set(list.map(x => x.no)), listFail = listErr ? docs.listFail || new Date(now).toISOString() : undefined;
+  const onList = new Set(list.map(x => x.no)), listFail = listErr ? (Number.isFinite(Date.parse(docs.listFail)) ? docs.listFail : new Date(now).toISOString()) : undefined; // 舊值缺少或不是合法時間（手動編輯、損壞）就從這次重新起算，免得 14 天門檻永遠不成立
   // 解析方式改版：列表上的期別全部重讀；網站已下架（超過 6 個月）的舊期別無法重讀，保留原本的結果（列表讀不到時等下次再重讀）
   if (!listErr && docs._v !== VER) { console.log("解析版本更新，重讀列表上的期別"); old = { issues: (old.issues || []).filter(i => !onList.has(i.no)), decl: (old.decl || []).filter(d => !onList.has(d.issue)) }; docs = { done: (docs.done || []).filter(n => !onList.has(n)) }; }
   const todo = list.filter(x => !docs.done.includes(x.no)).slice(0, 40); console.log("要讀", todo.map(x => x.no).join("、") || "沒有新的期別");
