@@ -3,7 +3,7 @@
 // 只讀不寫：用本機的 gh CLI 呼叫 GitHub REST API（GET），不留言、不貼標籤、不改任何東西。判斷邏輯在 scripts/pr-guard.mjs。
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { formatBrief, closingRefs, httpStatus, VERSION_FILES, touchesVersionFiles, lastReviewToCompare, reviewDiff, parseAiComment, isBoard } from "./pr-guard.mjs";
+import { formatBrief, closingRefs, httpStatus, VERSION_FILES, touchesVersionFiles, lastReviewToCompare, reviewDiff, parseAiComment, isBoard, FOOTER_FILES, footerLine } from "./pr-guard.mjs";
 
 const REPO = process.env.PR_BRIEF_REPO || "kevinlf2904/taiex-monitor-app";
 
@@ -99,7 +99,18 @@ export async function collect(number, get = ghGet, repo = REPO) {
       const res = get(`repos/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(sha)}`);
       const page = Array.isArray(res) ? res[0] : res; // 多頁時只有第一頁帶 files
       const fs = page?.files || [];
-      return { files: fs, truncated: fs.length >= 300 };
+      // 頁尾檔案要讀實際內容確認真正頁尾的行號（舊側是 merge base、新側是該 SHA）；讀不到就不給，照算變動（#484 Codex 第 3 輪 P2）
+      const footers = {};
+      for (const f of fs) {
+        if (!FOOTER_FILES.includes(f.filename) || f.status !== "modified" || typeof f.patch !== "string") continue;
+        try {
+          const read = ref => decodeContent(get(`repos/${repo}/contents/${f.filename.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`), get, repo);
+          const mb = page?.merge_base_commit?.sha;
+          const line = { old: mb ? footerLine(read(mb), f.filename) : null, new: footerLine(read(sha), f.filename) };
+          if (line.old && line.new) footers[f.filename] = line;
+        } catch { /* 讀不到就不正規化 */ }
+      }
+      return { files: fs, truncated: fs.length >= 300, footers };
     };
     try { rd = { ...reviewDiff(cmp(target.sha), cmp(pr.head.sha)), sha: target.sha, from: target.from }; }
     catch (e) { const code = httpStatus(e); rd = { same: null, changed: [], reason: `比對查詢失敗${code ? `（HTTP ${code}）` : ""}，可能是審查的 SHA 已被強制推送蓋掉`, sha: target.sha, from: target.from }; }

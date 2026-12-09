@@ -2,7 +2,7 @@
 // 有程式變動或無法判斷時不能寫「無」。全部用假資料，不連網路。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { patchFingerprint, prFingerprint, reviewDiff, lastReviewToCompare, formatReviewDiff, formatBrief } from "../scripts/pr-guard.mjs";
+import { patchFingerprint, prFingerprint, reviewDiff, footerLine, lastReviewToCompare, formatReviewDiff, formatBrief } from "../scripts/pr-guard.mjs";
 import { collect } from "../scripts/pr-brief.mjs";
 
 const HEAD = "aaaa1111bbbb2222cccc3333dddd4444eeee5555";
@@ -11,6 +11,8 @@ const css = { filename: "learner/core.css", status: "modified", patch: "@@ -10,3
 const cssMoved = { ...css, patch: css.patch.replace("@@ -10,3 +10,3 @@", "@@ -40,3 +40,3 @@") };
 const footer = (v1, v2) => ({ filename: "learner/index.html", status: "modified", patch: `@@ -1101,1 +1101,1 @@\n-<footer><div>說明</div><span class="ver">版本 ${v1}</span></footer>\n+<footer><div>說明</div><span class="ver">版本 ${v2}</span></footer>` });
 const watchFooter = (v1, v2) => ({ filename: "learner/watch.html", status: "modified", patch: `@@ -1350,1 +1350,1 @@\n-<p class="note foot">說明<span class="num" style="margin-left:8px">版本 ${v1}</span></p>\n+<p class="note foot">說明<span class="num" style="margin-left:8px">版本 ${v2}</span></p>` });
+// 真正頁尾的行號（實際由 collect 讀檔案、footerLine 算出）
+const FT = { "learner/index.html": { old: 1101, new: 1101 }, "learner/watch.html": { old: 1350, new: 1350 } };
 const bump = [
   footer("2026.12.09-303", "2026.12.09-304"),
   { filename: "learner/version.json", status: "modified", patch: '@@ -1 +1 @@\n-{"v":"2026.12.09-303"}\n+{"v":"2026.12.09-304"}' },
@@ -24,9 +26,10 @@ test("審查後程式變動：只差 @@ 行號（main 在前面加了行）視�
 });
 
 test("審查後程式變動：升版本號（版本字串、version.json、README）與排程資料不算程式變動", () => {
-  assert.equal(patchFingerprint(footer("2026.12.09-1", "2026.12.09-2").patch, "learner/index.html"), "", "只差版本字串的 hunk 被丟掉");
-  assert.equal(prFingerprint(bump).map.size, 0);
-  assert.equal(reviewDiff({ files: [css] }, { files: [cssMoved, ...bump] }).same, true);
+  assert.equal(patchFingerprint(footer("2026.12.09-1", "2026.12.09-2").patch, "learner/index.html", FT["learner/index.html"]), "", "只差版本字串的 hunk 被丟掉");
+  assert.equal(prFingerprint(bump, FT).map.size, 0);
+  assert.equal(reviewDiff({ files: [css] }, { files: [cssMoved, ...bump], footers: FT }).same, true);
+  assert.equal(reviewDiff({ files: [css] }, { files: [cssMoved, ...bump] }).same, false, "讀不到真正頁尾的行號時不正規化，照算變動");
 });
 
 test("審查後程式變動：程式真的變了要列出檔案；版本字串同一行若還改了別的字也算變動", () => {
@@ -36,7 +39,7 @@ test("審查後程式變動：程式真的變了要列出檔案；版本字串�
   assert.deepEqual(reviewDiff({ files: [css] }, { files: [css, added] }).changed, ["tests/a.test.mjs"]);
   assert.deepEqual(reviewDiff({ files: [css, added] }, { files: [css] }).changed, ["tests/a.test.mjs"], "拿掉檔案也算");
   const sneaky = { filename: "learner/index.html", status: "modified", patch: '@@ -1 +1 @@\n-<footer>說明<span>版本 1</span></footer>\n+<footer>說明<script>x()</script><span>版本 2</span></footer>' };
-  assert.equal(reviewDiff({ files: [] }, { files: [sneaky] }).same, false);
+  assert.equal(reviewDiff({ files: [] }, { files: [sneaky], footers: { "learner/index.html": { old: 1, new: 1 } } }).same, false);
   const ctx = { ...css, patch: css.patch.replace(" .x{", " .y{") };
   assert.equal(reviewDiff({ files: [css] }, { files: [ctx] }).same, false, "上下文變了（保守）也算有變動");
 });
@@ -48,18 +51,36 @@ test("審查後程式變動：同一 hunk 兩行對調、其他檔案的「版�
   const jsVer = { filename: "learner/core.js", status: "modified", patch: '@@ -1 +1 @@\n-const label = "版本 2026.12.09-1";\n+const label = "版本 2026.12.09-2";' };
   assert.equal(reviewDiff({ files: [] }, { files: [jsVer] }).same, false, "不是 index.html／watch.html 就不正規化");
   const loose = { ...footer("1", "2") };
-  assert.equal(reviewDiff({ files: [] }, { files: [loose] }).same, false, "index.html 裡不是 YYYY.MM.DD-N 格式的「版本 …」也照算");
-  assert.equal(reviewDiff({ files: [] }, { files: [footer("2026.12.09-303", "2026.12.10-304"), watchFooter("2026.12.09-303", "2026.12.10-304")] }).same, true);
+  assert.equal(reviewDiff({ files: [] }, { files: [loose], footers: FT }).same, false, "index.html 裡不是 YYYY.MM.DD-N 格式的「版本 …」也照算");
+  assert.equal(reviewDiff({ files: [] }, { files: [footer("2026.12.09-303", "2026.12.10-304"), watchFooter("2026.12.09-303", "2026.12.10-304")], footers: FT }).same, true);
   const inlineVer = { filename: "learner/index.html", status: "modified", patch: '@@ -1 +1 @@\n-<script>const label = "版本 2026.12.09-303";</script>\n+<script>const label = "版本 2026.12.09-304";</script>' };
-  assert.equal(reviewDiff({ files: [] }, { files: [inlineVer] }).same, false, "index.html 裡不是頁尾元素的版本字串照算（Codex 重審 P2）");
+  assert.equal(reviewDiff({ files: [] }, { files: [inlineVer], footers: { "learner/index.html": { old: 1, new: 1 } } }).same, false, "index.html 裡不是頁尾元素的版本字串照算（Codex 重審 P2）");
   const fakeHtml = { filename: "learner/index.html", status: "modified", patch: `@@ -1 +1 @@\n-  const t = '<span class="ver">版本 2026.12.09-303</span></footer>';\n+  const t = '<span class="ver">版本 2026.12.09-304</span></footer>';` };
-  assert.equal(reviewDiff({ files: [] }, { files: [fakeHtml] }).same, false, "script 字串裡的頁尾片段照算（Codex 重審 P2）");
+  assert.equal(reviewDiff({ files: [] }, { files: [fakeHtml], footers: { "learner/index.html": { old: 1, new: 1 } } }).same, false, "script 字串裡的頁尾片段照算（Codex 重審 P2）");
   const fakeLine = { filename: "learner/index.html", status: "modified", patch: `@@ -1 +1 @@\n-x = 1; <footer><span class="ver">版本 2026.12.09-303</span></footer>\n+x = 2; <footer><span class="ver">版本 2026.12.09-304</span></footer>` };
-  assert.equal(reviewDiff({ files: [] }, { files: [fakeLine] }).same, false, "行首不是頁尾元素就照算");
+  assert.equal(reviewDiff({ files: [] }, { files: [fakeLine], footers: { "learner/index.html": { old: 1, new: 1 } } }).same, false, "行首不是頁尾元素就照算");
   const twoVer = { filename: "learner/index.html", status: "modified", patch: `@@ -1 +1 @@\n-<footer>版本 2026.12.09-1<span class="ver">版本 2026.12.09-303</span></footer>\n+<footer>版本 2026.12.09-2<span class="ver">版本 2026.12.09-304</span></footer>` };
-  assert.equal(reviewDiff({ files: [] }, { files: [twoVer] }).same, false, "同一行有其他版本字串變動照算");
+  assert.equal(reviewDiff({ files: [] }, { files: [twoVer], footers: { "learner/index.html": { old: 1, new: 1 } } }).same, false, "同一行有其他版本字串變動照算");
   const swapped = { ...footer("1", "2"), filename: "learner/watch.html", patch: footer("2026.12.09-303", "2026.12.09-304").patch };
-  assert.equal(reviewDiff({ files: [] }, { files: [swapped] }).same, false, "index 的頁尾寫法出現在 watch.html 也不算");
+  assert.equal(reviewDiff({ files: [] }, { files: [swapped], footers: { "learner/watch.html": { old: 1101, new: 1101 } } }).same, false, "index 的頁尾寫法出現在 watch.html 也不算");
+});
+
+test("審查後程式變動：真正頁尾要在 <script> 外且唯一；template literal 裡的假頁尾行照算（#484 Codex 第 3 輪 P2）", () => {
+  const real = '<footer><div>說明</div><span class="ver">版本 2026.12.09-303</span></footer>';
+  const fake = '<footer><span class="ver">版本 2026.12.09-303</span></footer>';
+  const file = ["<html>", "<script>", "const tpl = `", fake, "`;", "</script>", real, '<script src="a.js"></script>', "</html>"].join("\n");
+  assert.equal(footerLine(file, "learner/index.html"), 7, "script 區塊裡的假頁尾不算");
+  assert.equal(footerLine(file, "learner/watch.html"), null, "watch.html 的頁尾寫法不同");
+  assert.equal(footerLine(["<script>const t = `", fake, "`;</script>"].join("\n"), "learner/index.html"), null, "只有 script 裡的假頁尾就沒有頁尾");
+  assert.equal(footerLine([real, "<!--", fake, "-->"].join("\n"), "learner/index.html"), null, "script 外不只一行符合時不確定，回 null");
+  assert.equal(footerLine(["<script>x()</script>", real].join("\n"), "learner/index.html"), 2, "同一行開關的 script 不影響後面");
+  // Codex 重現：多行 template literal 裡的假頁尾（第 4 行）只改版本號，真正頁尾在第 7 行
+  const tplBump = { filename: "learner/index.html", status: "modified", patch: `@@ -3,3 +3,3 @@\n const tpl = \`\n-${fake}\n+${fake.replace("303", "304")}\n \`;` };
+  const lines = { old: footerLine(file, "learner/index.html"), new: footerLine(file, "learner/index.html") };
+  assert.equal(reviewDiff({ files: [] }, { files: [tplBump], footers: { "learner/index.html": lines } }).same, false);
+  // 真正頁尾（第 7 行）升版本號仍可忽略；hunk 裡有上下文行時行號要算對
+  const realBump = { filename: "learner/index.html", status: "modified", patch: `@@ -5,3 +5,3 @@\n \`;\n </script>\n-${real}\n+${real.replace("303", "304")}` };
+  assert.equal(reviewDiff({ files: [] }, { files: [realBump], footers: { "learner/index.html": lines } }).same, true);
 });
 
 test("審查後程式變動：看不到 patch、超過 300 個檔案時無法判斷，不能說成無", () => {
@@ -99,11 +120,17 @@ test("審查後程式變動：collect 比對 base...審查 SHA 與 base...head�
     [`commits/${HEAD}/check-runs`]: { check_runs: [] },
     "pulls?state=open": [{ number: 5 }],
     [`compare/main...${OLD.slice(0, 7)}`]: { files: [css] },
-    [`compare/main...${HEAD}`]: { files: [cssMoved, ...bump] },
+    [`compare/main...${HEAD}`]: { files: [cssMoved, ...bump], merge_base_commit: { sha: "mb1" } },
+    // 真正頁尾在第 1101 行（前面 1100 行空行），前面的 script 裡有一行一樣的假頁尾
+    [`contents/learner/index.html?ref=mb1`]: ["<script>", "`" + footer("x", "x").patch.split("\n")[1].slice(1) + "`", "</script>", ...Array(1097).fill(""), footer("2026.12.09-303", "x").patch.split("\n")[1].slice(1)].join("\n"),
+    [`contents/learner/index.html?ref=${HEAD}`]: ["<script>", "`" + footer("x", "x").patch.split("\n")[1].slice(1) + "`", "</script>", ...Array(1097).fill(""), footer("x", "2026.12.09-304").patch.split("\n")[2].slice(1)].join("\n"),
   };
   const mk = fake => path => { const k = path.replace(/^repos\/[^/]+\/[^/]+\//, "").replace(/[?&]per_page=\d+/, ""); if (!(k in fake)) throw Object.assign(new Error("x"), { stderr: "gh: Not Found (HTTP 404)" }); return fake[k]; };
   const data = await collect(5, mk(base), "o/r");
   assert.equal(data.reviewDiff.same, true);
+  const noContent = { ...base };
+  delete noContent[`contents/learner/index.html?ref=${HEAD}`];
+  assert.equal((await collect(5, mk(noContent), "o/r")).reviewDiff.same, false, "讀不到檔案內容時不正規化，照算變動");
   assert.match(formatBrief(data), /審查後程式變動：無（對照 Claude Code 審查的 `0000999`/);
   const gone = { ...base };
   delete gone[`compare/main...${OLD.slice(0, 7)}`];
