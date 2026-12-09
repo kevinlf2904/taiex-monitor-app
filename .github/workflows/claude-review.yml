@@ -2,8 +2,10 @@
 # 開一個全新、短的 Claude Code 對話處理，處理完在 PR 留言就結束。取代「長對話一直訂閱 PR 通知」。
 # 三關過濾，前兩關不花 AI 額度：
 #   1. 下面的 if：只看協作者的「請求（… → Claude Code）」留言、同 repo 非 claude/ 分支的 CI 成功、手動執行
-#   2. scripts/claude-review-gate.mjs：用 pr-inbox 確認最新 head 真的有事；沒設 token、今天達上限（DAILY_LIMIT）、試跑都不啟動
-#   3. review job：claude-code-action，只有讀程式與留言的權限（contents: read，不能推送、合併）
+#   2. scripts/claude-review-gate.mjs：留言者要有實際寫入權限；用 pr-inbox 確認最新 head 真的有事（fork 的 PR 不處理）；
+#      沒設 token、今天達上限（DAILY_LIMIT）、試跑都不啟動
+#   3. review job：排隊輪到後用 --final 重新判斷事項與用量，再啟動 claude-code-action。這個 job 的 token 全部唯讀，
+#      Claude 只能把留言寫進 review-out/<PR>.md；post job（不含 AI）檢查格式後才發到核准的 PR。
 # 機器人留言（包含這個 workflow 自己的回覆）不會觸發，避免自己叫醒自己。
 # 啟用前：使用者在 repo secrets 設 CLAUDE_CODE_OAUTH_TOKEN（本機執行 claude setup-token 產生）；沒設時 gate 一律不啟動。
 name: claude-review
@@ -43,10 +45,6 @@ jobs:
       pull-requests: read
       issues: read
       actions: read
-    outputs:
-      start: ${{ steps.gate.outputs.start }}
-      model: ${{ steps.gate.outputs.model }}
-      prompt: ${{ steps.gate.outputs.prompt }}
     steps:
       # 判斷用的腳本一律取預設分支的版本，PR 改不到這一關
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,33 +62,81 @@ jobs:
           DAILY_LIMIT: "10"
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           PR_NUMBERS: ${{ github.event.issue.number || join(github.event.workflow_run.pull_requests.*.number, ' ') || inputs.pr }}
+          COMMENT_USER: ${{ github.event.comment.user.login }} # 留言觸發時查實際寫入權限
+    outputs:
+      start: ${{ steps.gate.outputs.start }}
+      prs: ${{ steps.gate.outputs.prs }}
   review:
     needs: gate
     if: needs.gate.outputs.start == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # 一次只跑一個，排隊不取消（避免兩次同時回覆同一則請求）
+    # 一次只跑一個，排隊不取消（避免兩次同時回覆同一則請求）；排隊中最多保留一個，被擠掉的事項下次觸發時 pr-inbox 仍會列出
     concurrency:
       group: claude-review
       cancel-in-progress: false
+    # 全部唯讀：Claude 拿到的 token 寫不了 GitHub（#485 Codex 審查 P1）
     permissions:
       contents: read
-      pull-requests: write
-      issues: write
+      pull-requests: read
+      issues: read
+      actions: read
+    outputs:
+      reviews: ${{ steps.collect.outputs.reviews }}
+      prs: ${{ steps.final.outputs.prs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # 排隊輪到後重新判斷：前一次可能已回覆同一則請求，用量也要重算（不算自己這次）
+      - id: final
+        run: node scripts/claude-review-gate.mjs --final $PR_NUMBERS
         env:
-          GH_TOKEN: ${{ github.token }} # Claude 用 gh api 讀 PR、留言；權限只有上面三項
+          GH_TOKEN: ${{ github.token }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          DAILY_LIMIT: "10"
+          PR_NUMBERS: ${{ needs.gate.outputs.prs }}
+      - name: claude
+        if: steps.final.outputs.start == 'true'
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        env:
+          GH_TOKEN: ${{ github.token }} # Claude 用 gh api 讀 PR、留言；token 唯讀
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          prompt: ${{ needs.gate.outputs.prompt }}
+          prompt: ${{ steps.final.outputs.prompt }}
           claude_args: |
-            --model ${{ needs.gate.outputs.model }}
+            --model ${{ steps.final.outputs.model }}
             --max-turns 40
-            --allowedTools "Read,Grep,Glob,Bash(git fetch:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh api:*),Bash(node scripts/pr-brief.mjs:*),Bash(node scripts/pr-inbox.mjs:*)"
-            --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
+            --allowedTools "Read,Grep,Glob,Write(review-out/**),Bash(git fetch:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh api:*),Bash(node scripts/pr-brief.mjs:*),Bash(node scripts/pr-inbox.mjs:*)"
+            --disallowedTools "NotebookEdit,WebFetch,WebSearch"
+      - id: collect
+        if: steps.final.outputs.start == 'true'
+        run: node scripts/claude-review-gate.mjs --collect
+  # 不含 AI：只把 review-out 的留言發到這次核准的 PR，第一行要是協作格式
+  post:
+    needs: review
+    if: needs.review.outputs.prs != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node scripts/claude-review-gate.mjs --post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWS: ${{ needs.review.outputs.reviews }}
+          ALLOWED_PRS: ${{ needs.review.outputs.prs }}
