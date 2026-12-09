@@ -79,7 +79,7 @@ test("claude-review-gate：gate 整體——有請求就啟動，提示詞帶事
     "pulls?state=open": [pr],
     "pulls/9": pr,
     "issues/9/comments": [
-      { id: 1, created_at: "1", body: `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 修改後再合併`, user: { type: "Bot" } },
+      { id: 1, created_at: "1", body: `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 修改後再合併`, user: { type: "Bot", login: "github-actions[bot]" } },
       { id: 2, created_at: "2", body: `請求（Antigravity → Claude Code）：請重審 \`${HEAD.slice(0, 7)}\``, user: { type: "User", login: "owner" } },
       { id: 3, created_at: "3", body: "檢查（pr-guard）：x\n<!-- pr-guard -->", user: { type: "Bot" } },
     ],
