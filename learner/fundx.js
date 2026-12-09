@@ -48,12 +48,68 @@ function cbRows(c) {
   }
   return out.sort((a, b) => (b.yoy ?? -1e9) - (a.yoy ?? -1e9));
 }
+/* ---------- 選股：策略雷達（#471 N2 第一段）：已存的組合各自記住上一次的結果，資料更新後列出「新進／移出」 ----------
+   只在這台瀏覽器比對，不動排程、不推播。存在 kline:radar:v1（新鍵）：{ 組合名稱: { k: 條件字串, cur: { sig, at, codes }, prev: 同格式 | null } }。
+   sig＝這次用到的資料版本（月營收年月、營收三率檔更新日、法人最後一天；本益比／殖利率沒有日期，用台灣當天日期）：sig 變了才把 cur 移到 prev，
+   所以同一份資料重新整理幾次，新進／移出都不變；隔了幾天才打開，就是「和上次打開時比」。每份結果最多記 300 檔，組合刪掉時一併清掉。 */
+const RD_KEY = "radar:v1", RD_MAX = 300;
+const rdTw = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const rdCondKey = c => JSON.stringify(Object.entries(c || {}).filter(([, v]) => v != null && v !== false).sort());
+function rdSig(c) {
+  const N = cbNeed(c), nd = cbDays(c), parts = [];
+  if (N.has("er")) parts.push("er" + (ER().data?.ym || ""));
+  if (N.has("eh")) parts.push("eh" + String(W.ehist?.updated || W.ehist?.pm?.q || "").slice(0, 10));
+  if (N.has("bw")) parts.push("bw" + rdTw());
+  if (N.has("mf") && nd) parts.push("mf" + (W.mf.days.at(-1)?.date || ""));
+  return parts.join("|");
+}
+function rdAll() { const v = store.get(RD_KEY, null); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
+const rdSnap = x => (x && typeof x.sig === "string" && Array.isArray(x.codes) ? { sig: x.sig, at: String(x.at || ""), codes: x.codes.filter(c => typeof c === "string").slice(0, RD_MAX) } : null);
+// 算一次全部已存組合：資料齊的回 { name, n, add, del, at, prevAt, first }，還沒齊的回 { name, miss }
+function rdRun() {
+  const S = CB(), A = rdAll(), out = [], keep = {}, nmAll = new Map((ER().data?.rows || []).map(r => [r[0], r[1]])); let dirty = false;
+  for (const x of S.saved) {
+    const miss = cbMissing(x.c); if (miss.length) { out.push({ name: x.name, miss }); if (A[x.name]) keep[x.name] = A[x.name]; continue; }
+    const rows = cbRows(x.c), codes = rows.slice(0, RD_MAX).map(r => r.c), sig = rdSig(x.c), k = rdCondKey(x.c), old = A[x.name];
+    let e = old && old.k === k && rdSnap(old.cur) ? { k, cur: rdSnap(old.cur), prev: rdSnap(old.prev) } : null;
+    if (!e) { e = { k, cur: { sig, at: rdTw(), codes }, prev: null }; dirty = true; }
+    else if (e.cur.sig !== sig) { e = { k, cur: { sig, at: rdTw(), codes }, prev: e.cur }; dirty = true; }
+    else if (e.cur.codes.join() !== codes.join()) { e.cur = { ...e.cur, codes }; dirty = true; } // 同一份資料但結果不同（例如資料晚到補齊）：更新這次的結果，不動基準
+    keep[x.name] = e;
+    const P = new Set(e.prev?.codes || []), C = new Set(e.cur.codes), nm = c => nmAll.get(c) || c;
+    out.push({ name: x.name, n: rows.length, first: !e.prev, at: e.cur.at, prevAt: e.prev?.at || "",
+      add: e.prev ? e.cur.codes.filter(c => !P.has(c)).map(c => [c, nm(c)]) : [], del: e.prev ? e.prev.codes.filter(c => !C.has(c)).map(c => [c, nm(c)]) : [] });
+  }
+  if (dirty || Object.keys(A).some(k => !(k in keep))) store.set(RD_KEY, keep);
+  return out;
+}
+function rdHtml() {
+  const S = CB(); if (!S.saved.length) return "";
+  const R = rdRun(), md = d => (d ? d.slice(5).replace("-", "/") : ""), miss = [...new Set(R.flatMap(r => r.miss || []))];
+  if (miss.length && !S.busy && !W.off && S.rtk !== miss.join(",")) { S.rtk = miss.join(","); setTimeout(rdLoad, 0); }
+  const chips = (L, f) => L.slice(0, 20).map(f).join("") + (L.length > 20 ? `<span class="note">…另 ${L.length - 20} 檔</span>` : "");
+  const li = r => {
+    const head = r.miss ? `<span class="note">${S.busy ? "載入資料中…" : "資料還沒載入"}</span>`
+      : `<span>符合 ${r.n} 檔</span><span class="note">${r.first ? `${md(r.at)} 建立基準，下次資料更新後列出變化` : `${md(r.prevAt)} → ${md(r.at)}`}</span>`;
+    const body = r.miss || r.first ? "" : `<div class="rdd"><span class="${r.add.length ? "up" : "note"}">新進 ${r.add.length}</span>${chips(r.add, ([c, n]) => `<button class="linkbtn" data-sel="${esc(c)}">${esc(n)} ${esc(c)}</button>`)}
+      <span class="${r.del.length ? "down" : "note"}">移出 ${r.del.length}</span>${chips(r.del, ([c, n]) => `<button class="linkbtn" data-sel="${esc(c)}">${esc(n)} ${esc(c)}</button>`)}</div>`;
+    return `<li data-rd="${esc(r.name)}"><div class="rdh"><button class="ichip" data-cbsv="${S.saved.findIndex(x => x.name === r.name)}">${esc(r.name)}</button>${head}</div>${body}</li>`;
+  };
+  return `<section class="csec rdx"><h3>策略雷達 <span class="note">我的組合和上一份資料比：新符合、不再符合的股票</span></h3><ul class="rdlist">${R.map(li).join("")}</ul>
+    <p class="note">只在這台裝置比對（開了備份同步會一起同步）；資料每天收盤後更新，不是即時，也不是投資建議。</p></section>`;
+}
+async function rdLoad() {
+  const S = CB(); if (S.busy || W.off) return; const all = S.saved.map(x => x.c), miss = [...new Set(all.flatMap(cbMissing))]; if (!miss.length) return;
+  S.busy = true; const nd = Math.max(1, ...all.map(cbDays));
+  try { await Promise.all(miss.map(k => (k === "eh" ? ehLoad() : k === "er" ? erLoad() : k === "bw" ? mfValLoad() : k === "mf" ? loadMoney(nd) : null))); } catch {}
+  S.busy = false; if (W.lt === "screen" && W.scrG === "combo") renderList();
+}
 function cbHtml() {
   const S = CB(), c = S.c, miss = cbMissing(c), on = CB_CONDS.filter(x => c[x[0]] != null && c[x[0]] !== false);
   const failed = miss.length && !S.busy && S.tk === miss.join(","); if (miss.length && !S.busy && !failed && !W.off) setTimeout(cbLoad, 0);
   const same = (a, b) => JSON.stringify(Object.entries(a).filter(([, v]) => v != null && v !== false).sort()) === JSON.stringify(Object.entries(b).filter(([, v]) => v != null && v !== false).sort());
   const R = miss.length ? null : cbRows(c), D = ER().data, nd = cbDays(c);
-  return `<section class="csec cbx"><h3>條件組合 <span class="note">勾選條件，全部符合的才列出（台股上市櫃）</span></h3>
+  return rdHtml() + `<section class="csec cbx"><h3>條件組合 <span class="note">勾選條件，全部符合的才列出（台股上市櫃）</span></h3>
     <div class="cbpre"><span class="note">預設</span>${CB_PRESETS.map(([t, p], i) => `<button class="ichip" data-cbpre="${i}" aria-pressed="${same(c, p)}">${t}</button>`).join("")}
       ${S.saved.length ? `<span class="note">我的組合</span>${S.saved.map((x, i) => `<span class="cbsv"><button class="ichip" data-cbsv="${i}" aria-pressed="${same(c, x.c)}">${esc(x.name)}</button><button class="linkbtn" data-cbdel="${i}" aria-label="刪除 ${esc(x.name)}">✕</button></span>`).join("")}` : ""}</div>
     <div class="cbconds">${CB_CONDS.map(([k, t, opts, d, u]) => { const v = c[k], act = v != null && v !== false;
