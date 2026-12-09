@@ -1,0 +1,96 @@
+# 自動審查（省流計畫階段 4）：有人留言「請求（… → Claude Code）」，或別人的 PR 推了新 head、CI 通過而 Claude Code 審過舊版時，
+# 開一個全新、短的 Claude Code 對話處理，處理完在 PR 留言就結束。取代「長對話一直訂閱 PR 通知」。
+# 三關過濾，前兩關不花 AI 額度：
+#   1. 下面的 if：只看協作者的「請求（… → Claude Code）」留言、同 repo 非 claude/ 分支的 CI 成功、手動執行
+#   2. scripts/claude-review-gate.mjs：用 pr-inbox 確認最新 head 真的有事；沒設 token、今天達上限（DAILY_LIMIT）、試跑都不啟動
+#   3. review job：claude-code-action，只有讀程式與留言的權限（contents: read，不能推送、合併）
+# 機器人留言（包含這個 workflow 自己的回覆）不會觸發，避免自己叫醒自己。
+# 啟用前：使用者在 repo secrets 設 CLAUDE_CODE_OAUTH_TOKEN（本機執行 claude setup-token 產生）；沒設時 gate 一律不啟動。
+name: claude-review
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR 編號（多個用空白分隔；空白＝全部開著的 PR）"
+        required: false
+        default: ""
+      dry_run:
+        description: "只判斷、不啟動 Claude（試跑）"
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  gate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.issue.state == 'open' &&
+        github.event.comment.user.type != 'Bot' &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+        startsWith(github.event.comment.body, '請求（') && contains(github.event.comment.body, '→ Claude Code）')) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        !startsWith(github.event.workflow_run.head_branch, 'claude/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      model: ${{ steps.gate.outputs.model }}
+      prompt: ${{ steps.gate.outputs.prompt }}
+    steps:
+      # 判斷用的腳本一律取預設分支的版本，PR 改不到這一關
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - id: gate
+        run: node scripts/claude-review-gate.mjs $PR_NUMBERS # 只是 PR 編號（數字），腳本會再過濾
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          DAILY_LIMIT: "10"
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          PR_NUMBERS: ${{ github.event.issue.number || join(github.event.workflow_run.pull_requests.*.number, ' ') || inputs.pr }}
+  review:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # 一次只跑一個，排隊不取消（避免兩次同時回覆同一則請求）
+    concurrency:
+      group: claude-review
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        env:
+          GH_TOKEN: ${{ github.token }} # Claude 用 gh api 讀 PR、留言；權限只有上面三項
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ needs.gate.outputs.prompt }}
+          claude_args: |
+            --model ${{ needs.gate.outputs.model }}
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Bash(git fetch:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh api:*),Bash(node scripts/pr-brief.mjs:*),Bash(node scripts/pr-inbox.mjs:*)"
+            --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
