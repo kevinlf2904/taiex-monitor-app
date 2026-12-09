@@ -7417,6 +7417,8 @@ function applyIaRoute(a, b, rest) {
         if (lazyOk("mkx") && typeof OTC === "function") { OTC("otc").view = "esb"; otcSave(); }
         else W._otcPendingView = { k: "otc", v: "esb" };
         store.set("watch:mkReg", "otc");
+        // 網址也退回獨立版的有效子頁（櫃買 › 興櫃 EPS），不留 IA 專用的 #market/tw/esb；replaceState 不多一筆上一頁，重新整理也一致
+        if (/^#market\/tw\/esb(\/|$)/i.test(location.hash)) try { history.replaceState(history.state, "", location.pathname + location.search + "#market/tw/otc/esb"); } catch {}
         return goLt("mkt");
       }
       if (MK_TW_SA_KEYS.includes(r0)) {

@@ -329,3 +329,29 @@ for (const width of [390, 1280]) test(`大盤總覽 ${width}px：委買委賣／
   assert.ok(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `大盤頁 iframe ${width}px 不可溢位`);
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+// Owner 回報（2026-12-10）：獨立版開 #market/tw/esb 後重新整理，網址還停在 IA 專用的 esb、storage 卻是 otc。
+// 網址進入的路由也要套 esb 護欄：退回獨立版有效子頁（櫃買 › 興櫃 EPS），網址用 replaceState 改成 #market/tw/otc/esb（不多一筆上一頁），storage 不寫 esb
+test("獨立 watch.html 直接開 #market/tw/esb 與重新整理：網址、畫面都退回櫃買 › 興櫃 EPS，不多歷史、不寫 esb", async () => {
+  const land = async p => {
+    await p.waitForFunction(() => W.lt === "mkt" && W.mkReg === "otc" && typeof OTC === "function" && OTC("otc").view === "esb" && !!document.querySelector('#lx .mkreg [data-v="otc"][aria-pressed="true"]'), null, { timeout: 10000 });
+    return p.evaluate(() => ({ hash: location.hash, hist: history.length, mk: W.mkReg, ls: JSON.parse(localStorage.getItem("kline:watch:mkReg")), pressed: [...document.querySelectorAll('#lx .mkreg [aria-pressed="true"]')].map(b => b.dataset.v), esbBtn: document.querySelectorAll('#lx .mkreg [data-v="esb"]').length }));
+  };
+  // 基準：本來就有效的 #market/tw/otc/esb 不改網址
+  let base;
+  { const { ctx, p, errs } = await open(B, S.url, "watch.html#market/tw/otc/esb", { width: 1280 });
+    base = await land(p); assert.equal(base.hash, "#market/tw/otc/esb"); await ctx.close(); assert.deepEqual(errs, []); }
+  for (const width of [390, 1280]) {
+    const { ctx, p, errs } = await open(B, S.url, "watch.html#market/tw/esb", { width, touch: width < 700 });
+    for (const step of ["直接開", "重新整理"]) {
+      if (step === "重新整理") await p.reload({ waitUntil: "domcontentloaded" });
+      const r = await land(p);
+      assert.equal(r.hash, "#market/tw/otc/esb", `${width}px ${step}：網址要退回有效子頁`);
+      assert.equal(r.hist, base.hist, `${width}px ${step}：改網址用 replaceState，不可多一筆上一頁`);
+      assert.deepEqual(r.pressed, ["otc"], `${width}px ${step}：畫面停在櫃買`);
+      assert.equal(r.esbBtn, 0, `${width}px ${step}：獨立版沒有興櫃子頁`);
+      assert.equal(r.ls, "otc", `${width}px ${step}：P2-2 storage 不寫 esb`);
+    }
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+});
