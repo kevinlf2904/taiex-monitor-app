@@ -118,6 +118,23 @@ test("pr-inbox：同秒的請求與回覆依 id 判斷先後；一則回覆只�
   assert.deepEqual(pendingFor({ pr, comments: [req, reqB, one, two] }), []);
 });
 
+test("pr-inbox：同秒不同來源無法確定先後時往多列判斷（Codex 重審 #483 P2）", () => {
+  const T = "2026-12-09T01:00:00Z";
+  const req = c(10, T, "請求（Codex → Claude Code）：請審查");
+  const rv = { id: 5, created_at: T, body: "處置（Claude Code）：x", source: "review" };
+  const items = pendingFor({ pr: prOf("codex/x"), comments: [rv, req] });
+  assert.deepEqual(items.map(i => i.type), ["request"], "同秒跨來源的留言不算回覆");
+  assert.match(items[0].text, /請人工確認/);
+  const fix = { id: 3, created_at: T, body: `審查（Codex）：\`${HEAD.slice(0, 7)}\` 修改後再合併`, source: "review" };
+  const handled = c(99, T, `處置（Claude Code）：\`${HEAD.slice(0, 7)}\` 已處理`);
+  assert.deepEqual(pendingFor({ pr: prOf("claude/x"), comments: [handled, fix] }).map(i => i.type), ["review"], "同秒跨來源的審查照列");
+});
+
+test("pr-inbox：請求事項帶留言者帳號（自動審查用來查寫入權限）", () => {
+  const items = pendingFor({ pr: prOf("codex/x"), comments: [c(1, "2026-12-09T01:00:00Z", "請求（Codex → Claude Code）：請審查", { user: "alice" })] });
+  assert.equal(items[0].user, "alice");
+});
+
 test("pr-inbox：沒附 SHA 也沒有 commit_id 的審查照列，提示人工確認（Codex 審查 #483 P2）", () => {
   const items = pendingFor({ pr: prOf("claude/x"), comments: [c(1, "2026-12-09T01:00:00Z", "審查（Codex）：修改後再合併")] });
   assert.deepEqual(items.map(i => i.type), ["review"]);
