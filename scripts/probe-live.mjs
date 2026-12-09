@@ -543,6 +543,33 @@ if (process.argv[2] === "futoi") {
   console.log("\nfutures() →", JSON.stringify(await m.futures()));
   process.exit(0);
 }
+if (process.argv[2] === "tpexinsti") {
+  // 上櫃三大法人買賣金額彙總（任務 C）：查證櫃買中心新版、舊版端點與 OpenAPI 的實際格式（欄位、單位、日期），以及 tpexinsti.js 的解析結果
+  const m = await import("../api/_lib/tpexinsti.js").catch(() => null);
+  const show = (u, t, r, ms) => { let j = null; try { j = JSON.parse(t); } catch {} console.log(`\n### ${u}\n${r.status} ${ms}ms ${r.headers.get("content-type")} ${t.length} chars`);
+    if (!j) { console.log("非 JSON 前 300 字", t.slice(0, 300)); return null; }
+    if (Array.isArray(j)) { console.log("陣列", j.length, "欄位", JSON.stringify(Object.keys(j[0] || {})), "前 3 列", JSON.stringify(j.slice(0, 3))); return j; }
+    const { tables, aaData, data, ...rest } = j; console.log("頂層", JSON.stringify(rest).slice(0, 600));
+    for (const T of tables || []) console.log("表", JSON.stringify({ title: T.title, date: T.date, fields: T.fields, totalCount: T.totalCount, notes: T.notes, summary: T.summary }).slice(0, 800), "\n資料", JSON.stringify(T.data).slice(0, 1500));
+    if (aaData) console.log("aaData", JSON.stringify(aaData).slice(0, 1500)); if (data) console.log("data", JSON.stringify(data).slice(0, 1500));
+    return j; };
+  const get = async u => { const t0 = Date.now(); try { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(20000) }); const t = await r.text(); return show(u, t, r, Date.now() - t0); } catch (e) { console.log(`\n### ${u}\n錯誤 ${e.message}`); return null; } };
+  const tp = new Date(Date.now() + 8 * 3600e3), days = []; for (let k = 0; days.length < 3 && k < 8; k++) { const d = new Date(tp.getTime() - k * 864e5); if (d.getUTCDay() % 6) days.push(d.toISOString().slice(0, 10).replace(/-/g, "")); }
+  const slash = d => `${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}`, roc = d => `${+d.slice(0, 4) - 1911}/${d.slice(4, 6)}/${d.slice(6)}`;
+  for (const d of days) {
+    for (const u of [`https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/3insti/3insti_summary/3itrdsum_result.php?l=zh-tw&t=D&p=0&d=${roc(d)}&o=json`]) {
+      const j = await get(u); if (j && m?.parseTpexInsti) console.log("parseTpexInsti →", JSON.stringify(m.parseTpexInsti(j, d)));
+    }
+  }
+  await get(`https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&date=${slash("20991231")}&response=json`); // 沒資料的日子長什麼樣
+  try { const sw = await (await fetch("https://www.tpex.org.tw/openapi/swagger.json", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(30000) })).json();
+    const P = Object.entries(sw.paths || {}).filter(([p, v]) => /insti|3insti|institution|法人/i.test(p + JSON.stringify(v).slice(0, 400))); console.log("\nOpenAPI 相關路徑", JSON.stringify(P.map(([p, v]) => [p, v.get?.summary || v.get?.description])));
+    for (const [p] of P.slice(0, 6)) await get("https://www.tpex.org.tw/openapi/v1" + p);
+  } catch (e) { console.log("swagger 錯誤", e.message); }
+  if (m?.tpexStats) console.log("\ntpexStats() →", JSON.stringify(await m.tpexStats()));
+  const s = await hit("/api/tpexinsti"); console.log("site /api/tpexinsti", s.status ?? s.err, JSON.stringify(s.j)?.slice(0, 600));
+  process.exit(0);
+}
 if (process.argv[2] === "health") { // 手動跑一次正式站資料健檢（和 health-check.yml 同一支腳本；有問題只印出，不以失敗結束）
   const { main } = await import("./health-check.mjs"); await main(); process.exit(0);
 }
