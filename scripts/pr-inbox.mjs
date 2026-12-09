@@ -6,7 +6,7 @@
 // 判斷規則（以最新 head SHA 為準）：
 // - request：有「請求（… → 我）」，之後我沒有任何協作留言回覆（機器人帳號代我發的協作留言也算我的）。
 //   一則回覆只抵一個請求（依時間先後配對），兩個請求只回一次時另一個仍列出——寧可多列，不漏接
-// - review：我是實作者（本 repo 的分支、前綴相符，Claude Code 是 claude/ 或 orca/；fork 的同名分支不算），最新 head 上有別人的審查
+// - review：我是實作者（本 repo 的分支、前綴相符，Claude Code 是 claude/ 或 orca/claude-…/；fork 的同名分支不算），最新 head 上有別人的審查
 //   （結論不是「可以合併」或看不出結論），之後我沒有「處置（我）」。審查沒附 SHA、也沒有 commit_id 時無法核對，照樣列出請人工確認
 // - ci：我是實作者，最新 head 最新一次 CI test 已結束且失敗（較早失敗、重跑進行中不算）
 // 留言者身分（芙莉蓮審查 P2）：所有 AI 共用同一個 GitHub 帳號，留言第一行的工具名稱無法用帳號驗證；
@@ -22,12 +22,14 @@ import { ghGet, isBot } from "./pr-brief.mjs";
 
 const REPO = process.env.PR_BRIEF_REPO || "kevinlf2904/taiex-monitor-app";
 
-// 工具名稱 → 它開發時用的分支前綴（AGENTS.md「工具分工」）；Claude Code 在 Orca 派工時用 orca/<模型 ID>/<主題>
-export const BRANCH_PREFIX = { "Claude Code": ["claude/", "orca/"], "Codex": ["codex/"], "Gemini Antigravity": ["gemini/"], "Antigravity": ["gemini/"], "ChatGPT": ["chatgpt/"] };
+// 工具名稱 → 它開發時用的分支前綴（AGENTS.md「工具分工」）
+// Orca 派工的分支是 orca/<模型 ID>/<主題>：只有模型 ID 以 claude- 開頭的才是 Claude Code（orca/gpt-…、orca/codex… 等不是）。
+// Claude Code 的前綴要與 .github/workflows/claude-review.yml gate 的 startsWith 排除條件一致（測試會比對）
+export const BRANCH_PREFIX = { "Claude Code": ["claude/", "orca/claude-"], "Codex": ["codex/"], "Gemini Antigravity": ["gemini/"], "Antigravity": ["gemini/"], "ChatGPT": ["chatgpt/"] };
 
 const norm = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 export const isMe = (name, me) => !!name && norm(name) === norm(me);
-// 名稱不分大小寫與空白（--me "claude code" 也認得 claude/、orca/ 分支）；不認得的工具回空陣列
+// 名稱不分大小寫與空白（--me "claude code" 也認得 claude/、orca/claude-… 分支）；不認得的工具回空陣列
 export const prefixesOf = me => Object.entries(BRANCH_PREFIX).find(([k]) => norm(k) === norm(me))?.[1] || [];
 // 相容舊介面：只回第一個前綴
 export const prefixOf = me => prefixesOf(me)[0] || "";
@@ -45,9 +47,10 @@ const ambiguous = (b, a) => !!a && !!b && b.at === a.at && b.source !== a.source
 export function pendingFor({ pr, comments = [], checkRuns = [] }, me = "Claude Code") {
   const head = pr.head?.sha || "";
   const prefixes = prefixesOf(me);
-  // 分支名稱誰都能取：fork 開的 claude/…、orca/… 分支不算我的 PR（head 與 base 要是同一個 repo）
+  // 分支名稱誰都能取：fork 開的 claude/…、orca/claude-… 分支不算我的 PR（head 與 base 要是同一個 repo）
   const sameRepo = !!pr.head?.repo?.full_name && pr.head.repo.full_name === pr.base?.repo?.full_name;
-  const ref = String(pr.head?.ref || "");
+  // 不分大小寫：與 workflow 運算式的 startsWith（GitHub 不分大小寫）一致
+  const ref = String(pr.head?.ref || "").toLowerCase();
   const mine = sameRepo && prefixes.some(p => ref.startsWith(p));
   // pr-guard 看板不算協作留言；其他機器人留言只要第一行是協作格式就算（自動審查 workflow 用機器人帳號留言），
   // Vercel 部署通知等不是協作格式，parseAiComment 自然略過。同一來源同一 id 只算一次

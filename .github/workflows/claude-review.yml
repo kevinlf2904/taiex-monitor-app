@@ -1,7 +1,7 @@
 # 自動審查（省流計畫階段 4）：有人留言「請求（… → Claude Code）」，或別人的 PR 推了新 head、CI 通過而 Claude Code 審過舊版時，
 # 開一個全新、短的 Claude Code 對話處理，處理完在 PR 留言就結束。取代「長對話一直訂閱 PR 通知」。
 # 三關過濾，前兩關不花 AI 額度：
-#   1. 下面的 if：只看協作者的「請求（… → Claude Code）」留言、同 repo 非 claude/、orca/ 分支（Claude Code 自己的 PR）的 CI 成功、手動執行
+#   1. 下面的 if：只看協作者的「請求（… → Claude Code）」留言、同 repo 非 claude/、orca/claude-… 分支（Claude Code 自己的 PR；前綴與 scripts/pr-inbox.mjs BRANCH_PREFIX 一致）的 CI 成功、手動執行
 #   2. scripts/claude-review-gate.mjs：留言者要有實際寫入權限；用 pr-inbox 確認最新 head 真的有事（fork 的 PR 不處理）；
 #      沒設 token、今天達上限（DAILY_LIMIT）、試跑都不啟動
 #   3. review job：排隊輪到後用 --final 重新判斷事項與用量，再啟動 claude-code-action。這個 job 的 token 全部唯讀，
@@ -38,7 +38,7 @@ jobs:
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
         !startsWith(github.event.workflow_run.head_branch, 'claude/') &&
-        !startsWith(github.event.workflow_run.head_branch, 'orca/'))
+        !startsWith(github.event.workflow_run.head_branch, 'orca/claude-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
