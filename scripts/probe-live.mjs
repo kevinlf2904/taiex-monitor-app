@@ -566,7 +566,7 @@ if (process.argv[2] === "tpexinsti") {
     const P = Object.entries(sw.paths || {}).filter(([p, v]) => /insti|3insti|institution|法人/i.test(p + JSON.stringify(v).slice(0, 400))); console.log("\nOpenAPI 相關路徑", JSON.stringify(P.map(([p, v]) => [p, v.get?.summary || v.get?.description])));
     for (const [p] of P.slice(0, 6)) await get("https://www.tpex.org.tw/openapi/v1" + p);
   } catch (e) { console.log("swagger 錯誤", e.message); }
-  if (m?.tpexInstiLatest) console.log("\ntpexInstiLatest() →", JSON.stringify(await m.tpexInstiLatest()));
+  if (m?.tpexStats) console.log("\ntpexStats() →", JSON.stringify(await m.tpexStats()));
   const s = await hit("/api/tpexinsti"); console.log("site /api/tpexinsti", s.status ?? s.err, JSON.stringify(s.j)?.slice(0, 600));
   process.exit(0);
 }
