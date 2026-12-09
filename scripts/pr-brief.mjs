@@ -3,7 +3,7 @@
 // 只讀不寫：用本機的 gh CLI 呼叫 GitHub REST API（GET），不留言、不貼標籤、不改任何東西。判斷邏輯在 scripts/pr-guard.mjs。
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { formatBrief, closingRefs, httpStatus, VERSION_FILES, touchesVersionFiles } from "./pr-guard.mjs";
+import { formatBrief, closingRefs, httpStatus, VERSION_FILES, touchesVersionFiles, lastReviewToCompare, reviewDiff } from "./pr-guard.mjs";
 
 const REPO = process.env.PR_BRIEF_REPO || "kevinlf2904/taiex-monitor-app";
 
@@ -63,7 +63,21 @@ export async function collect(number, get = ghGet, repo = REPO) {
     readVerFile(version.base, "learner/version.json", baseRef, `main（${baseRef}）`);
     for (const f of VERSION_FILES) readVerFile(version.head, f, headRef, `head（${String(headRef).slice(0, 7)}）`);
   }
-  return { pr, files, comments, checkRuns, others, refs, version };
+  // 審查後程式變動：最新審查不是針對目前 head 時，比對 base...審查 SHA 與 base...head 兩份 PR 改動。查詢失敗一律當無法判斷
+  let rd = null;
+  const target = lastReviewToCompare(comments, pr.head.sha);
+  if (target) {
+    const baseRef = pr.base?.ref || "main";
+    const cmp = sha => {
+      const res = get(`repos/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(sha)}`);
+      const page = Array.isArray(res) ? res[0] : res; // 多頁時只有第一頁帶 files
+      const fs = page?.files || [];
+      return { files: fs, truncated: fs.length >= 300 };
+    };
+    try { rd = { ...reviewDiff(cmp(target.sha), cmp(pr.head.sha)), sha: target.sha, from: target.from }; }
+    catch (e) { const code = httpStatus(e); rd = { same: null, changed: [], reason: `比對查詢失敗${code ? `（HTTP ${code}）` : ""}，可能是審查的 SHA 已被強制推送蓋掉`, sha: target.sha, from: target.from }; }
+  }
+  return { pr, files, comments, checkRuns, others, refs, version, reviewDiff: rd };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
