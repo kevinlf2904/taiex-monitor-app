@@ -92,7 +92,8 @@ test("審查後程式變動：collect 比對 base...審查 SHA 與 base...head�
   const base = {
     "pulls/5": { number: 5, title: "t", body: "", head: { sha: HEAD, ref: "codex/x" }, base: { ref: "main" } },
     "pulls/5/files": [{ filename: "learner/core.css" }],
-    "issues/5/comments": [{ id: 1, created_at: "1", body: `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 可以合併`, user: { type: "User" } }],
+    "issues/5/comments": [{ id: 1, created_at: "1", body: `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 可以合併`, user: { type: "User", login: "owner" } }],
+    "collaborators/owner/permission": { permission: "admin" },
     "pulls/5/reviews": [],
     "pulls/5/comments": [],
     [`commits/${HEAD}/check-runs`]: { check_runs: [] },
@@ -109,6 +110,14 @@ test("審查後程式變動：collect 比對 base...審查 SHA 與 base...head�
   const data2 = await collect(5, mk(gone), "o/r");
   assert.equal(data2.reviewDiff.same, null);
   assert.match(formatBrief(data2), /無法判斷.*HTTP 404.*強制推送/);
+  const fake = { ...base, "issues/5/comments": [...base["issues/5/comments"], { id: 2, created_at: "2", body: `審查（Codex）：\`${HEAD.slice(0, 7)}\` 可以合併`, user: { type: "User", login: "stranger" } }] };
+  assert.equal((await collect(5, mk(fake), "o/r")).reviewDiff.sha, OLD.slice(0, 7), "非協作者（權限 404）偽造的審查不能改變對照的 SHA（#485 Codex 審查 P2）");
+  const botFake = { ...base, "issues/5/comments": [...base["issues/5/comments"], { id: 3, created_at: "3", body: `審查（Codex）：\`${HEAD.slice(0, 7)}\` 可以合併`, user: { type: "Bot", login: "evil[bot]" } }] };
+  assert.equal((await collect(5, mk(botFake), "o/r")).reviewDiff.sha, OLD.slice(0, 7), "其他機器人帳號的審查不算");
+  const permFail = path => (path.endsWith("/owner/permission") ? (() => { throw Object.assign(new Error("x"), { stderr: "gh: HTTP 502" }); })() : mk(base)(path));
+  const d3 = await collect(5, permFail, "o/r");
+  assert.equal(d3.reviewDiff.same, null, "查不到權限時無法判斷，不能寫「無」");
+  assert.match(formatBrief(d3), /無法判斷.*查不到審查者權限（HTTP 502）/);
   const noReview = { ...base, "issues/5/comments": [] };
   assert.equal((await collect(5, mk(noReview), "o/r")).reviewDiff, null);
   assert.doesNotMatch(formatBrief(await collect(5, mk(noReview), "o/r")), /審查後程式變動/);
