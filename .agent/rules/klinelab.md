@@ -17,7 +17,7 @@
 ## 工具分工
 | 工具 | 職責 | 分支／限制 |
 |---|---|---|
-| Claude Code | 主力開發、預設合併者 | `claude/…` |
+| Claude Code | 主力開發、預設合併者 | `claude/…`；經 Orca 派工時（任何模型）改用 `orca/<實際模型 ID>/<主題>`，與 Claude Code 自己開的 PR 區分 |
 | Codex | 第二開發者；Claude 額度不足時接手；可交叉審查 Claude 高風險 PR | `codex/…` |
 | Gemini Antigravity | 第二開發者（使用者指派即可開發）；未擔任實作者時為預設驗證者 | `gemini/…` |
 | ChatGPT | 需求拆解、PR 獨立稽核；Claude 額度不足時由使用者指定接手開發 | `chatgpt/…` |
