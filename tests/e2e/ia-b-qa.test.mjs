@@ -33,15 +33,15 @@ test("Phase 4.1：五區 × 24 個二級入口＋實戰練習 3 子模式完整�
 
   const EXPECT = {
     market: {
-      labels: ["今日市場", "台股大盤", "國際總經", "資金籌碼", "官方公告"],
-      subs: [["today", "today"], ["tw", "mkt"], ["global", "mkt"], ["flow", "money"], ["official", "mkt"]],
+      labels: ["今日市場", "台股大盤", "市場排行", "國際總經", "資金籌碼", "官方公告"],
+      subs: [["today", "today"], ["tw", "mkt"], ["rank", "rank"], ["global", "mkt"], ["flow", "money"], ["official", "mkt"]],
     },
     watch: {
-      labels: ["自選", "監控與提醒", "熱門排行", "ETF", "盯盤工具"],
-      subs: [["list", "watch"], ["monitor", "mon"], ["rank", "rank"], ["etf", "etf"], ["tools", "tools"]],
+      labels: ["自選", "監控與提醒", "ETF", "盯盤工具"],
+      subs: [["list", "watch"], ["monitor", "mon"], ["etf", "etf"], ["tools", "tools"]],
     },
     research: {
-      labels: ["選股", "財報", "供應鏈", "大戶國會", "財經節目"],
+      labels: ["選股", "財報", "供應鏈", "機構與大戶申報", "財經節目"],
       subs: [["screen", "screen"], ["earnings", "earn"], ["supply", "ind"], ["congress", "cong"], ["podcast", "pod"]],
     },
     asset: {
@@ -129,10 +129,12 @@ test("Phase 4.2：localStorage 完整舊鍵相容性、外資持股分鍵與稅�
   assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB]), ["market", "global"]);
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "us", null, { timeout: 10000 });
 
-  // 跨五區操作所有主要與次級切換（含台股大盤／國際總經／官方公告／資金籌碼→法人→外資持股／選股／財報／資產→年度報稅彙整／學堂實戰練習）
+  // 跨五區操作所有主要與次級切換（含台股大盤／市場排行／國際總經／官方公告／資金籌碼→法人→外資持股／選股／財報／資產→年度報稅彙整／學堂實戰練習）
   await p.click('#zoneNav [data-zsub="tw"]');
-  await f.waitForFunction(() => W.lt === "mkt" && ["tw", "lst", "otc"].includes(W.mkReg), null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "mkt" && ["tw", "lst", "otc", "esb"].includes(W.mkReg), null, { timeout: 10000 });
   await f.click('#lx [data-mk="mkReg"][data-v="otc"]');
+  await p.click('#zoneNav [data-zsub="rank"]');
+  await f.waitForFunction(() => W.lt === "rank", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="official"]');
   await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "off", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="flow"]');
@@ -147,7 +149,6 @@ test("Phase 4.2：localStorage 完整舊鍵相容性、外資持股分鍵與稅�
   await f.waitForFunction(() => W.afFrM === "上市", null, { timeout: 10000 });
 
   await p.click("#tab-btn-watch");
-  await p.click('#zoneNav [data-zsub="rank"]');
   await p.click('#zoneNav [data-zsub="tools"]');
 
   await p.click("#tab-btn-research");
