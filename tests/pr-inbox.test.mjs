@@ -1,7 +1,7 @@
 // 審查收件匣（scripts/pr-inbox.mjs）：只列出需要我動手的事。全部用假資料，不連網路。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pendingFor, formatInbox, inbox, isMe, collectLite, trustedAuthor } from "../scripts/pr-inbox.mjs";
+import { pendingFor, formatInbox, inbox, isMe, collectLite, trustedAuthor, BRANCH_PREFIX, prefixOf, prefixesOf } from "../scripts/pr-inbox.mjs";
 
 const HEAD = "aaaa1111bbbb2222cccc3333dddd4444eeee5555";
 const OLD = "0000999988887777666655554444333322221111";
@@ -153,6 +153,25 @@ test("pr-inbox：fork 開的同名分支不算我的 PR；--me 不分大小寫�
   assert.deepEqual(pendingFor({ pr: prOf("claude/x", HEAD, { full_name: "evil/r" }), comments: [fix], checkRuns: [ci("failure")] }), []);
   assert.deepEqual(pendingFor({ pr: prOf("claude/x", HEAD, null), comments: [fix] }), [], "head repo 已刪除也不算");
   assert.deepEqual(pendingFor({ pr: prOf("claude/x"), comments: [fix] }, "claude  code").map(i => i.type), ["review"]);
+});
+
+test("pr-inbox：Claude Code 也認得 orca/ 分支（Orca 派工），claude/ 照舊；別的工具不認 orca/", () => {
+  assert.deepEqual(BRANCH_PREFIX["Claude Code"], ["claude/", "orca/"]);
+  assert.deepEqual(prefixesOf("claude  code"), ["claude/", "orca/"]);
+  assert.deepEqual(prefixesOf("Codex"), ["codex/"]);
+  assert.deepEqual(prefixesOf("不存在的工具"), []);
+  assert.equal(prefixOf("Claude Code"), "claude/", "舊介面不變");
+  const fix = c(1, "2026-12-09T01:00:00Z", `審查（Codex）：\`${HEAD.slice(0, 7)}\` 修改後再合併`);
+  const orca = prOf("orca/claude-opus-5-5/x");
+  assert.deepEqual(pendingFor({ pr: orca, comments: [fix], checkRuns: [ci("failure")] }).map(i => i.type), ["review", "ci"]);
+  assert.deepEqual(pendingFor({ pr: prOf("claude/x"), comments: [fix], checkRuns: [ci("failure")] }).map(i => i.type), ["review", "ci"]);
+  assert.deepEqual(pendingFor({ pr: orca, comments: [fix], checkRuns: [ci("failure")] }, "Codex"), [], "orca/ 不算 Codex 的 PR");
+  assert.deepEqual(pendingFor({ pr: prOf("orca/x", HEAD, { full_name: "evil/r" }), comments: [fix], checkRuns: [ci("failure")] }), [], "fork 的 orca/ 分支不算");
+  assert.deepEqual(pendingFor({ pr: prOf("xorca/x"), comments: [fix], checkRuns: [ci("failure")] }), [], "只比對開頭");
+  // 我不是實作者時才會請我重審：orca/ 是我的 PR，審過舊版也不列 rereview
+  const old = c(2, "2026-12-09T00:00:00Z", `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 修改後再合併`);
+  assert.deepEqual(pendingFor({ pr: orca, comments: [old], checkRuns: [ci("success")] }), []);
+  assert.deepEqual(pendingFor({ pr: prOf("codex/x"), comments: [old], checkRuns: [ci("success")] }).map(i => i.type), ["rereview"]);
 });
 
 test("pr-inbox：只採信有寫入權限的帳號與 workflow 機器人的協作留言（芙莉蓮審查 P2）", () => {

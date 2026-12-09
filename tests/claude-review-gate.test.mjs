@@ -230,6 +230,7 @@ test("claude-review workflow：權限最小、機器人留言不觸發、判斷�
   assert.match(y, /startsWith\(github\.event\.comment\.body, '請求（'\)/);
   assert.match(y, /head_repository\.full_name == github\.repository/, "fork 不跑");
   assert.match(y, /!startsWith\(github\.event\.workflow_run\.head_branch, 'claude\/'\)/);
+  assert.match(y, /!startsWith\(github\.event\.workflow_run\.head_branch, 'orca\/'\)/, "Orca 派工的 orca/ 分支也是 Claude Code 自己的 PR");
   const gateJob = y.slice(y.indexOf("\n  gate:"), y.indexOf("\n  review:"));
   assert.doesNotMatch(gateJob, /: write/);
   assert.match(gateJob, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
