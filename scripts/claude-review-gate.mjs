@@ -109,7 +109,8 @@ export function diffsFor(results, { get = ghGet, repo = REPO } = {}) {
     try {
       const pr = get(`repos/${repo}/pulls/${r.number}`);
       const { comments } = collectLite(pr, get, repo);
-      const target = lastReviewToCompare(comments, pr.head.sha);
+      // 不可信留言者（collectLite 標 trusted: false）的審查不能決定對照的 SHA，否則可騙到 sonnet 輕量重審（Codex 審查 P2）
+      const target = lastReviewToCompare(comments.filter(c => c.trusted !== false), pr.head.sha);
       if (!target) continue;
       const base = pr.base?.ref || "main";
       const cmp = sha => { const res = get(`repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(sha)}`); const p = Array.isArray(res) ? res[0] : res; const fs = p?.files || []; return { files: fs, truncated: fs.length >= 300 }; };
