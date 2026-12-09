@@ -155,23 +155,30 @@ test("pr-inbox：fork 開的同名分支不算我的 PR；--me 不分大小寫�
   assert.deepEqual(pendingFor({ pr: prOf("claude/x"), comments: [fix] }, "claude  code").map(i => i.type), ["review"]);
 });
 
-test("pr-inbox：Claude Code 認得 claude/ 與 orca/claude-…/（Orca 派工）；orca/ 其他模型不算 Claude Code（ChatGPT 審查 #498 P1）", () => {
-  assert.deepEqual(BRANCH_PREFIX["Claude Code"], ["claude/", "orca/claude-"]);
-  assert.deepEqual(prefixesOf("claude  code"), ["claude/", "orca/claude-"]);
+test("pr-inbox：orca/ 分支（任何模型）一律歸 Orca，不算 Claude Code；claude/ 仍歸 Claude Code（#498 PM 裁示）", () => {
+  assert.deepEqual(BRANCH_PREFIX["Claude Code"], ["claude/"]);
+  assert.deepEqual(BRANCH_PREFIX["Orca"], ["orca/"]);
+  assert.deepEqual(prefixesOf("claude  code"), ["claude/"]);
+  assert.deepEqual(prefixesOf("orca"), ["orca/"]);
   assert.deepEqual(prefixesOf("Codex"), ["codex/"]);
   assert.deepEqual(prefixesOf("不存在的工具"), []);
   assert.equal(prefixOf("Claude Code"), "claude/", "舊介面不變");
+  assert.equal(prefixOf("Orca"), "orca/");
   const fix = c(1, "2026-12-09T01:00:00Z", `審查（Codex）：\`${HEAD.slice(0, 7)}\` 修改後再合併`);
-  const mineOf = ref => pendingFor({ pr: prOf(ref), comments: [fix], checkRuns: [ci("failure")] }).map(i => i.type);
-  for (const ref of ["claude/x", "orca/claude-opus-5-5/x", "orca/claude-sonnet-5-5/y", "Orca/Claude-Opus-5-5/x"]) assert.deepEqual(mineOf(ref), ["review", "ci"], `${ref} 是 Claude Code 的 PR`);
-  for (const ref of ["orca/gpt-6/x", "orca/codex/x", "orca/codex-5/x", "orca/foo", "orca/claude", "orca/x/claude-opus-5-5/x", "xorca/claude-opus-5-5/x", "codex/x"]) assert.deepEqual(mineOf(ref), [], `${ref} 不是 Claude Code 的 PR`);
-  const orca = prOf("orca/claude-opus-5-5/x");
-  assert.deepEqual(pendingFor({ pr: orca, comments: [fix], checkRuns: [ci("failure")] }, "Codex"), [], "orca/claude-… 不算 Codex 的 PR");
-  assert.deepEqual(pendingFor({ pr: prOf("orca/claude-opus-5-5/x", HEAD, { full_name: "evil/r" }), comments: [fix], checkRuns: [ci("failure")] }), [], "fork 的 orca/claude-… 分支不算");
-  // 我不是實作者時才會請我重審：orca/claude-… 是我的 PR，審過舊版也不列 rereview；orca/ 其他模型的 PR 照常列 rereview
+  const typesFor = (ref, me) => pendingFor({ pr: prOf(ref), comments: [fix], checkRuns: [ci("failure")] }, me).map(i => i.type);
+  const ORCA = ["orca/claude-opus-5-5/x", "orca/claude-sonnet-5-5/y", "Orca/Claude-Opus-5-5/x", "orca/gpt-6/x", "orca/codex/x", "orca/codex-5/x", "orca/foo"];
+  for (const ref of ORCA) {
+    assert.deepEqual(typesFor(ref, "Claude Code"), [], `${ref} 不是 Claude Code 的 PR`);
+    assert.deepEqual(typesFor(ref, "Orca"), ["review", "ci"], `${ref} 歸 Orca`);
+  }
+  assert.deepEqual(typesFor("claude/x", "Claude Code"), ["review", "ci"], "claude/x 仍歸 Claude Code");
+  assert.deepEqual(typesFor("claude/x", "Orca"), [], "claude/x 不歸 Orca");
+  for (const ref of ["xorca/x", "codex/x"]) assert.deepEqual(typesFor(ref, "Orca"), [], `${ref} 不歸 Orca（只比對開頭）`);
+  assert.deepEqual(pendingFor({ pr: prOf("orca/claude-opus-5-5/x", HEAD, { full_name: "evil/r" }), comments: [fix], checkRuns: [ci("failure")] }, "Orca"), [], "fork 的 orca/ 分支不算");
+  // Claude Code 審過舊版後，orca/ 的 PR（任何模型）跟其他人的 PR 一樣會列 rereview（會被自動審查）
   const old = c(2, "2026-12-09T00:00:00Z", `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 修改後再合併`);
-  assert.deepEqual(pendingFor({ pr: orca, comments: [old], checkRuns: [ci("success")] }), []);
-  for (const ref of ["codex/x", "orca/gpt-6/x", "orca/codex/x", "orca/foo"]) assert.deepEqual(pendingFor({ pr: prOf(ref), comments: [old], checkRuns: [ci("success")] }).map(i => i.type), ["rereview"], `${ref} 要能被自動重審`);
+  for (const ref of [...ORCA, "codex/x"]) assert.deepEqual(pendingFor({ pr: prOf(ref), comments: [old], checkRuns: [ci("success")] }).map(i => i.type), ["rereview"], `${ref} 要能被自動重審`);
+  assert.deepEqual(pendingFor({ pr: prOf("claude/x"), comments: [old], checkRuns: [ci("success")] }), [], "自己的 claude/ PR 不重審");
 });
 
 test("pr-inbox：只採信有寫入權限的帳號與 workflow 機器人的協作留言（芙莉蓮審查 P2）", () => {
