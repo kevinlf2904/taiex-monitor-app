@@ -1,0 +1,92 @@
+// 審查後程式變動（scripts/pr-guard.mjs 的 reviewDiff 等、scripts/pr-brief.mjs 的 collect）：新推送只是合入 main 或升版本號時看板寫「無」，
+// 有程式變動或無法判斷時不能寫「無」。全部用假資料，不連網路。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { patchFingerprint, prFingerprint, reviewDiff, lastReviewToCompare, formatReviewDiff, formatBrief } from "../scripts/pr-guard.mjs";
+import { collect } from "../scripts/pr-brief.mjs";
+
+const HEAD = "aaaa1111bbbb2222cccc3333dddd4444eeee5555";
+const OLD = "0000999988887777666655554444333322221111";
+const css = { filename: "learner/core.css", status: "modified", patch: "@@ -10,3 +10,3 @@ a {\n .x{\n-  color:red;\n+  color:blue;\n }" };
+const cssMoved = { ...css, patch: css.patch.replace("@@ -10,3 +10,3 @@", "@@ -40,3 +40,3 @@") };
+const footer = (v1, v2) => ({ filename: "learner/index.html", status: "modified", patch: `@@ -1101,1 +1101,1 @@\n-<footer>說明<span class="ver">版本 ${v1}</span></footer>\n+<footer>說明<span class="ver">版本 ${v2}</span></footer>` });
+const bump = [
+  footer("2026.12.09-303", "2026.12.09-304"),
+  { filename: "learner/version.json", status: "modified", patch: '@@ -1 +1 @@\n-{"v":"2026.12.09-303"}\n+{"v":"2026.12.09-304"}' },
+  { filename: "learner/README.md", status: "modified", patch: "@@ -1,0 +1,3 @@\n+### 新功能（2026.12.09-304）\n+- 說明\n+" },
+  { filename: "learner/data/x.json", status: "modified", patch: "@@ -1 +1 @@\n-1\n+2" },
+];
+
+test("審查後程式變動：只差 @@ 行號（main 在前面加了行）視為相同", () => {
+  assert.equal(patchFingerprint(css.patch), patchFingerprint(cssMoved.patch));
+  assert.deepEqual(reviewDiff({ files: [css] }, { files: [cssMoved] }), { same: true, changed: [], reason: "" });
+});
+
+test("審查後程式變動：升版本號（版本字串、version.json、README）與排程資料不算程式變動", () => {
+  assert.equal(patchFingerprint(footer("a", "b").patch), "", "只差版本字串的 hunk 被丟掉");
+  assert.equal(prFingerprint(bump).map.size, 0);
+  assert.equal(reviewDiff({ files: [css] }, { files: [cssMoved, ...bump] }).same, true);
+});
+
+test("審查後程式變動：程式真的變了要列出檔案；版本字串同一行若還改了別的字也算變動", () => {
+  const changedCss = { ...css, patch: css.patch.replace("blue", "green") };
+  assert.deepEqual(reviewDiff({ files: [css] }, { files: [changedCss] }), { same: false, changed: ["learner/core.css"], reason: "" });
+  const added = { filename: "tests/a.test.mjs", status: "added", patch: "@@ -0,0 +1 @@\n+test()" };
+  assert.deepEqual(reviewDiff({ files: [css] }, { files: [css, added] }).changed, ["tests/a.test.mjs"]);
+  assert.deepEqual(reviewDiff({ files: [css, added] }, { files: [css] }).changed, ["tests/a.test.mjs"], "拿掉檔案也算");
+  const sneaky = { filename: "learner/index.html", status: "modified", patch: '@@ -1 +1 @@\n-<footer>說明<span>版本 1</span></footer>\n+<footer>說明<script>x()</script><span>版本 2</span></footer>' };
+  assert.equal(reviewDiff({ files: [] }, { files: [sneaky] }).same, false);
+  const ctx = { ...css, patch: css.patch.replace(" .x{", " .y{") };
+  assert.equal(reviewDiff({ files: [css] }, { files: [ctx] }).same, false, "上下文變了（保守）也算有變動");
+});
+
+test("審查後程式變動：看不到 patch、超過 300 個檔案時無法判斷，不能說成無", () => {
+  const big = { filename: "learner/watch.html", status: "modified", changes: 5000 };
+  const r = reviewDiff({ files: [css, big] }, { files: [css, big] });
+  assert.equal(r.same, null);
+  assert.match(r.reason, /learner\/watch\.html/);
+  assert.equal(reviewDiff({ files: [css], truncated: true }, { files: [css] }).same, null);
+  assert.equal(reviewDiff(null, { files: [] }).same, null);
+  const rename = { filename: "b.js", previous_filename: "a.js", status: "renamed", changes: 0 };
+  assert.equal(reviewDiff({ files: [rename] }, { files: [rename] }).same, true, "純改名沒有 patch 仍可比對");
+  assert.equal(reviewDiff({ files: [big] }, { files: [big, { ...css, patch: "@@ -1 +1 @@\n-a\n+b" }] }).same, false, "已確定有變動時直接回有");
+});
+
+test("審查後程式變動：只對照最新一則審查；最新審查就是 head、機器人或沒附 SHA 的不比", () => {
+  const rv = (id, at, body, extra = {}) => ({ id, created_at: at, body, source: "comment", ...extra });
+  assert.equal(lastReviewToCompare([rv(1, "1", `審查（Codex）：\`${OLD.slice(0, 7)}\` 可以合併`), rv(2, "2", `審查（ChatGPT）：\`${HEAD.slice(0, 7)}\` 可以合併`)], HEAD), null);
+  assert.deepEqual(lastReviewToCompare([rv(1, "2", `審查（Codex）：\`${OLD.slice(0, 7)}\` 可以合併`), rv(2, "1", `審查（ChatGPT）：\`${HEAD.slice(0, 7)}\` 可以合併`)], HEAD).sha, OLD.slice(0, 7));
+  assert.equal(lastReviewToCompare([rv(1, "1", `審查（pr-guard）：\`${OLD}\``, { bot: true })], HEAD), null);
+  assert.equal(lastReviewToCompare([rv(1, "1", "審查（Codex）：可以合併")], HEAD), null);
+  assert.equal(lastReviewToCompare([rv(1, "1", `請求（Codex → Claude Code）：\`${OLD.slice(0, 7)}\``)], HEAD), null, "只看審查");
+  assert.equal(formatReviewDiff(null), null);
+  assert.match(formatReviewDiff({ same: true, changed: [], sha: OLD, from: "Codex" }), /^審查後程式變動：無（對照 Codex 審查的 `0000999`/);
+  assert.match(formatReviewDiff({ same: false, changed: ["a.js"], sha: OLD }), /⚠️ 有.*a\.js/);
+  assert.match(formatReviewDiff({ same: null, changed: [], reason: "x", sha: OLD }), /❓ 無法判斷.*x/);
+});
+
+test("審查後程式變動：collect 比對 base...審查 SHA 與 base...head，看板顯示結果；查詢失敗顯示無法判斷", async () => {
+  const base = {
+    "pulls/5": { number: 5, title: "t", body: "", head: { sha: HEAD, ref: "codex/x" }, base: { ref: "main" } },
+    "pulls/5/files": [{ filename: "learner/core.css" }],
+    "issues/5/comments": [{ id: 1, created_at: "1", body: `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 可以合併`, user: { type: "User" } }],
+    "pulls/5/reviews": [],
+    "pulls/5/comments": [],
+    [`commits/${HEAD}/check-runs`]: { check_runs: [] },
+    "pulls?state=open": [{ number: 5 }],
+    [`compare/main...${OLD.slice(0, 7)}`]: { files: [css] },
+    [`compare/main...${HEAD}`]: { files: [cssMoved, ...bump] },
+  };
+  const mk = fake => path => { const k = path.replace(/^repos\/[^/]+\/[^/]+\//, "").replace(/[?&]per_page=\d+/, ""); if (!(k in fake)) throw Object.assign(new Error("x"), { stderr: "gh: Not Found (HTTP 404)" }); return fake[k]; };
+  const data = await collect(5, mk(base), "o/r");
+  assert.equal(data.reviewDiff.same, true);
+  assert.match(formatBrief(data), /審查後程式變動：無（對照 Claude Code 審查的 `0000999`/);
+  const gone = { ...base };
+  delete gone[`compare/main...${OLD.slice(0, 7)}`];
+  const data2 = await collect(5, mk(gone), "o/r");
+  assert.equal(data2.reviewDiff.same, null);
+  assert.match(formatBrief(data2), /無法判斷.*HTTP 404.*強制推送/);
+  const noReview = { ...base, "issues/5/comments": [] };
+  assert.equal((await collect(5, mk(noReview), "o/r")).reviewDiff, null);
+  assert.doesNotMatch(formatBrief(await collect(5, mk(noReview), "o/r")), /審查後程式變動/);
+});
