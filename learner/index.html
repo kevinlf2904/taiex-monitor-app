@@ -5284,7 +5284,8 @@ function resolveRoute(raw) {
   }
   // 設定頁（#471 E3）：備份同步與推播是全站設定，不屬五區；舊網址 #watch/tools/sync 轉到 #settings/sync。
   // 畫面仍由看盤 iframe 的備份同步面板提供（watchRoute 不變），外層不選任何一區、二級列改成設定列
-  if (a === "settings" || (a === "watch" && b === "tools" && c === "sync")) return { zone: "watch", sub: "tools", watchRoute: "watch/tools/sync", hash: "settings/sync", settings: "sync" };
+  // 只接受 #settings、#settings/sync；未知設定子頁不吞成 sync，交給下方預設路由（Codex P3）
+  if ((a === "settings" && (!b || b === "sync")) || (a === "watch" && b === "tools" && c === "sync")) return { zone: "watch", sub: "tools", watchRoute: "watch/tools/sync", hash: "settings/sync", settings: "sync" };
   // 新五區標準路由：#market/*、#watch/*、#research/*、#asset/*、#school/*
   if (ZONES[a]) {
     if (a === "school") {

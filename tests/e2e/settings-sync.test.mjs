@@ -93,3 +93,13 @@ test("看盤內的入口（我的提醒「推播與同步設定」、交易紀�
   assert.ok(await o.p.evaluate(() => [...document.querySelectorAll("#toolsSeg button")].some(b => b.dataset.tv === "sync")), "獨立版工具分頁保留備份同步");
   await o.ctx.close(); assert.deepEqual(o.errs, []);
 });
+
+test("未知設定子頁 #settings/xyz 不被吞成設定頁（Codex P3）；#settings 仍開設定頁", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "index.html#settings/xyz", { width: 1280 });
+  await p.waitForFunction(() => !!location.hash && location.hash !== "#settings/xyz", null, { timeout: 10000 });
+  assert.notEqual(await p.evaluate(() => location.hash), "#settings/sync");
+  assert.equal(await p.evaluate(() => $("#setNav").hidden), true);
+  await p.evaluate(() => { location.hash = "#settings"; });
+  await p.waitForFunction(onSettings, null, { timeout: 10000 });
+  await ctx.close(); assert.deepEqual(errs, []);
+});
