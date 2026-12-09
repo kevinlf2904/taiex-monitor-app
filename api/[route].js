@@ -35,6 +35,7 @@ const ROUTES = {
   stocks: () => import("./_lib/stocks.js"),
   symbol: () => import("./_lib/symbol.js"),
   tdcc: () => import("./_lib/tdcc.js"),
+  tpexinsti: () => import("./_lib/tpexinsti.js"),
   usearn: () => import("./_lib/usearn.js"),
   usinfo: () => import("./_lib/usinfo.js"),
   usmarket: () => import("./_lib/usmarket.js"),
@@ -52,7 +53,7 @@ export const GET_PARAMS = {
   news: ["code", "q"], oapi: ["code", "earn", "limit", "official", "p", "q", "src", "stock"], quote: ["code", "codes", "src"],
   screen: ["bw"], stockinfo: ["code"], status: ["bench", "key"], sync: ["date", "op"],
   podcast: ["act", "exp", "feed", "n", "name", "q", "tok", "yt", "yts"], poly: [], stocks: [], symbol: ["q"],
-  tdcc: ["code", "from", "to"], usearn: [], usinfo: ["code"], usmarket: [], warn: [], yield: ["code", "codes", "hist"],
+  tdcc: ["code", "from", "to"], tpexinsti: [], usearn: [], usinfo: ["code"], usmarket: [], warn: [], yield: ["code", "codes", "hist"],
 };
 // 有多餘參數就回標準網址，沒有就回 null：只留允許的參數與同一參數的每個值（照 req.query 物件的 key 順序重建；重複 key 已被合併成陣列，不保證和原網址的交錯順序相同，處理程式也只看物件取值，不影響結果）
 export function canonUrl(name, query) {

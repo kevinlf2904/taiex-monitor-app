@@ -24,7 +24,7 @@ body:
     id: branch
     attributes:
       label: "分支"
-      description: "目前開發分支名稱（Claude Code 用 claude/…、Codex 用 codex/…、Antigravity 用 gemini/…、ChatGPT 用 chatgpt/…）。"
+      description: "目前開發分支名稱（Claude Code 用 claude/…、Codex 用 codex/…、Antigravity 用 gemini/…、ChatGPT 用 chatgpt/…；Orca 派工（任何模型）用 orca/<模型 ID>/<主題>）。"
       placeholder: "例如：gemini/handoff-issue-template（尚未開分支可填「無」）"
     validations:
       required: true
