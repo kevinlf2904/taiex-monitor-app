@@ -13,8 +13,9 @@ const openK = async (p, code = "2330", k = "D") => {
   await p.evaluate(() => { const d = $("#klDraw"); if (!d.open) d.open = true; });
 };
 // 點主圖：x、y 是主圖範圍內的比例（避開右側價格軸與副圖）
+// 先把圖捲到畫面中間：390 手機上圖上方的工具列（例如 #475 的事件開關）換行時，主圖下半部會落在畫面外，點不到
 const tapAt = async (p, fx, fy) => {
-  const r = await p.evaluate(([fx, fy]) => { const cv = $("#kChart canvas"), b = cv.getBoundingClientRect(), g = kChart.geo; const top = g.top0 ?? 0, h = g.mainH ?? b.height * 0.5; return { x: b.left + b.width * 0.08 + b.width * 0.75 * fx, y: b.top + top + h * fy }; }, [fx, fy]);
+  const r = await p.evaluate(([fx, fy]) => { $("#kChart canvas").scrollIntoView({ block: "center" }); const cv = $("#kChart canvas"), b = cv.getBoundingClientRect(), g = kChart.geo; const top = g.top0 ?? 0, h = g.mainH ?? b.height * 0.5; return { x: b.left + b.width * 0.08 + b.width * 0.75 * fx, y: b.top + top + h * fy }; }, [fx, fy]);
   await p.mouse.click(r.x, r.y);
 };
 const mine = p => p.evaluate(() => ({ h: (kChart.o.hlines || []).filter(h => /^畫線 /.test(h.label || "")).map(h => h.price), t: (kChart.o.shapes || []).filter(s => s.color === "accent" && s.width === 2 && s.pts.length === 2).map(s => s.pts) }));
