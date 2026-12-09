@@ -150,15 +150,22 @@ export async function futures(now = tpNow()) {
 }
 
 // 融資融券、期貨未平倉是盤後才公布的日資料：盤中同一個函式執行個體 10 分鐘內共用上一次結果，
-// 這樣委買委賣的快取才能縮短到 15 秒，又不會每 15 秒也去打證交所 MI_MARGN 和期交所。拿不到（null 或 error）只留 60 秒；非盤中不共用
+// 這樣委買委賣的快取才能縮短到 15 秒，又不會每 15 秒也去打證交所 MI_MARGN 和期交所。拿不到（null 或 error）只留 60 秒。
+// - 只在同一個台北日期內共用：跨日（即使不到 10 分鐘）一律重抓
+// - 非盤中不共用：先清掉盤中留的再抓，這次抓失敗（丟錯）也不會留下舊資料給之後用（ChatGPT 審查 #490 P1）
+// - 盤中同一個 key 同時進來的請求共用同一次抓取（single-flight），不各自打一次來源（ChatGPT 審查 #490 P2）
 export const SLOW_MS = { ok: 600000, fail: 60000 };
-const slowMemo = new Map();
-export async function slowPart(key, fn, open, now = Date.now(), M = slowMemo) {
-  const c = M.get(key), bad = v => !v || v.error;
-  if (open && c && now - c.at < (bad(c.v) ? SLOW_MS.fail : SLOW_MS.ok)) return c.v;
-  const v = await fn();
-  if (open) M.set(key, { at: now, v }); else M.delete(key);
-  return v;
+const slowMemo = new Map(), slowFlight = new Map();
+const tpDay = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+export function slowPart(key, fn, open, now = Date.now(), M = slowMemo, F = slowFlight) {
+  if (!open) { M.delete(key); return fn(); }
+  const c = M.get(key), day = tpDay(now), bad = v => !v || v.error;
+  if (c && c.day === day && now - c.at < (bad(c.v) ? SLOW_MS.fail : SLOW_MS.ok)) return Promise.resolve(c.v);
+  if (c) M.delete(key); // 過期或跨日：先刪，這次抓失敗也不會沿用舊的
+  const cur = F.get(key); if (cur) return cur;
+  const p = (async () => { try { const v = await fn(); M.set(key, { at: now, day, v }); return v; } finally { F.delete(key); } })();
+  F.set(key, p);
+  return p;
 }
 
 // 資料狀態：委買委賣（isOrd）盤中是今天＝live、不是今天＝delayed；其他（融資融券、期貨未平倉）是今天＝confirmed、不是今天＝pending（盤後才公布）
