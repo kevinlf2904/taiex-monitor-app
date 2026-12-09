@@ -256,6 +256,10 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
   - 委買委賣：證交所 MI_5MINS，上市，每 5 秒的累積委託與成交統計。
   - 融資融券：證交所 MI_MARGN，上市，收盤後公布。
   - 期貨淨未平倉：期交所三大法人台指期、小台淨未平倉與增減；散戶用三大法人小台淨未平倉的相反數估算。收盤後公布。
+- **上櫃三大法人、上櫃融資融券**（`GET /api/tpexinsti`，目前只有 API，畫面另案）：
+  - 三大法人：櫃買中心「三大法人買賣金額彙總表」（`www.tpex.org.tw/www/zh-tw/insti/summary`，備援 OpenAPI `tpex_3insti_summary`），單位億元，口徑同上市 BFI82U。不用舊版 `3itrdsum_result.php`（含權證，數字口徑不同）。
+  - 融資融券：櫃買中心 OpenAPI `tpex_mainboard_margin_balance` 的上櫃合計（同情報局「官方公告」），單位**張**；上市融資是億元，兩邊不加總。
+  - 今天還沒公布時回前一個有資料的交易日並標日期（`dataStatus: pending`）；拿不到的區塊回 null 並列在 `missing`、`errors`。快取同 `/api/mktstats`。
 - **產業概況**：用成分股市值加權自行計算，和券商用的官方類股指數可能略有差異。
 - **類股指數**：證交所盤後公布的，盤中會標出是哪一天的收盤。
 
@@ -344,6 +348,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
+
+### 上櫃三大法人彙總 API（2026.12.10-306）
+- 新增 /api/tpexinsti：上櫃三大法人買賣金額彙總（億元，櫃買中心 insti/summary，備援 OpenAPI tpex_3insti_summary）與上櫃融資融券合計（張）；今天還沒公布時回前一日並標日期，拿不到的區塊回 null 並列出原因（#495）。畫面另案。
 
 ### 大盤盤中更新加快（2026.12.09-305）
 - 委買委賣、熱門股盤中改 15 秒重抓；/api/mktstats 盤中快取 15 秒（融資融券、期貨未平倉盤中共用 10 分鐘），大盤與排行 CDN 舊資料保留縮短到 10 秒（#490）
