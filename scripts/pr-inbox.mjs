@@ -9,7 +9,8 @@
 // - review：我是實作者（本 repo 的分支、前綴相符，Claude Code 是 claude/；fork 的同名分支不算），最新 head 上有別人的審查
 //   （結論不是「可以合併」或看不出結論），之後我沒有「處置（我）」。審查沒附 SHA、也沒有 commit_id 時無法核對，照樣列出請人工確認
 // - ci：我是實作者，最新 head 最新一次 CI test 已結束且失敗（較早失敗、重跑進行中不算）
-// 時間相同時：同一來源（留言／review／行內）依 id 先後；不同來源無法確定先後，當作回覆在後（同秒跨來源極少見）
+// 時間相同時：同一來源（留言／review／行內）依 id 先後；不同來源無法確定先後，一律往「多列」的方向判斷：
+//   同秒跨來源的回覆不算回覆了請求（請求照列並註明請人工確認），同秒跨來源的審查算在處置之後（審查照列）
 // - rereview：我不是實作者，但我審查過舊 SHA；最新 head 的 CI test 已通過，而我還沒審查最新 head
 import { pathToFileURL } from "node:url";
 import { parseAiComment, sameSha, ciStatus, isBoard } from "./pr-guard.mjs";
@@ -24,14 +25,15 @@ const norm = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 export const isMe = (name, me) => !!name && norm(name) === norm(me);
 // 名稱不分大小寫與空白（--me "claude code" 也認得 claude/ 分支）
 export const prefixOf = me => Object.entries(BRANCH_PREFIX).find(([k]) => norm(k) === norm(me))?.[1] || "";
-// b 是否在 a 之後：先比時間；同秒同來源比 id；同秒不同來源無法確定，當作在後
-export const after = (b, a) => {
+// b 是否在 a 之後：先比時間；同秒同來源比 id；同秒不同來源無法確定，回傳 tie（呼叫端依「寧可多列」決定）
+export const after = (b, a, tie = true) => {
   if (!a) return !!b;
   if (!b) return false;
   if (b.at !== a.at) return String(b.at) > String(a.at);
   if (b.source === a.source) return Number(b.id) > Number(a.id);
-  return true;
+  return tie;
 };
+const ambiguous = (b, a) => !!a && !!b && b.at === a.at && b.source !== a.source;
 
 // 單一 PR 的待處理事項。comments：[{ id, created_at, body, bot, source, commit_id }]；checkRuns：GitHub check-runs
 export function pendingFor({ pr, comments = [], checkRuns = [] }, me = "Claude Code") {
@@ -51,9 +53,9 @@ export function pendingFor({ pr, comments = [], checkRuns = [] }, me = "Claude C
     const p = parseAiComment(c.body);
     if (!p) continue;
     const sha = p.sha || c.commit_id || null;
-    ai.push({ ...p, id: c.id, at: c.created_at || "", source: c.source || "comment", sha, latest: sameSha(sha, head) });
+    ai.push({ ...p, id: c.id, at: c.created_at || "", source: c.source || "comment", user: c.user || "", sha, latest: sameSha(sha, head) });
   }
-  ai.sort((a, b) => (after(a, b) && !after(b, a) ? 1 : after(b, a) && !after(a, b) ? -1 : 0));
+  ai.sort((a, b) => (after(a, b, false) ? 1 : after(b, a, false) ? -1 : 0));
   const byMe = ai.filter(x => isMe(x.from, me));
   const lastMine = kinds => byMe.filter(x => !kinds || kinds.includes(x.kind)).reduce((t, x) => (after(x, t) ? x : t), null);
   const items = [];
@@ -61,9 +63,10 @@ export function pendingFor({ pr, comments = [], checkRuns = [] }, me = "Claude C
   // 請求：依時間先後，每個請求配對它之後、還沒被用掉的第一則我的協作留言（回覆內容由我自己判斷）
   const used = new Set();
   for (const r of ai.filter(x => x.kind === "請求" && isMe(x.to, me) && !isMe(x.from, me))) {
-    const reply = byMe.find(x => !used.has(x) && after(x, r));
-    if (reply) used.add(reply);
-    else items.push({ type: "request", id: r.id, at: r.at, text: r.line });
+    const reply = byMe.find(x => !used.has(x) && after(x, r, false));
+    if (reply) { used.add(reply); continue; }
+    const tied = byMe.some(x => !used.has(x) && ambiguous(x, r));
+    items.push({ type: "request", id: r.id, at: r.at, user: r.user, text: tied ? `${r.line}（我有同秒、不同來源的留言，無法確定是否已回覆，請人工確認）` : r.line });
   }
 
   const ci = head ? ciStatus(checkRuns, head) : { ok: false, text: "沒有 head SHA" };
@@ -105,9 +108,9 @@ export function formatInbox(results, me = "Claude Code") {
 export function collectLite(pr, get = ghGet, repo = REPO) {
   const n = pr.number;
   const comments = [
-    ...get(`repos/${repo}/issues/${n}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, bot: isBot(c), source: "comment" })),
-    ...get(`repos/${repo}/pulls/${n}/reviews?per_page=100`).map(r => ({ id: r.id, created_at: r.submitted_at, body: r.body, commit_id: r.commit_id, bot: isBot(r), source: "review" })),
-    ...get(`repos/${repo}/pulls/${n}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, commit_id: c.commit_id, bot: isBot(c), source: "inline" })),
+    ...get(`repos/${repo}/issues/${n}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, bot: isBot(c), source: "comment", user: c.user?.login || "" })),
+    ...get(`repos/${repo}/pulls/${n}/reviews?per_page=100`).map(r => ({ id: r.id, created_at: r.submitted_at, body: r.body, commit_id: r.commit_id, bot: isBot(r), source: "review", user: r.user?.login || "" })),
+    ...get(`repos/${repo}/pulls/${n}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, commit_id: c.commit_id, bot: isBot(c), source: "inline", user: c.user?.login || "" })),
   ];
   const checkRuns = [].concat(get(`repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`)).flatMap(p => p.check_runs || []);
   return { pr, comments, checkRuns };

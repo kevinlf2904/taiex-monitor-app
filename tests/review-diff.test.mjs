@@ -10,6 +10,7 @@ const OLD = "0000999988887777666655554444333322221111";
 const css = { filename: "learner/core.css", status: "modified", patch: "@@ -10,3 +10,3 @@ a {\n .x{\n-  color:red;\n+  color:blue;\n }" };
 const cssMoved = { ...css, patch: css.patch.replace("@@ -10,3 +10,3 @@", "@@ -40,3 +40,3 @@") };
 const footer = (v1, v2) => ({ filename: "learner/index.html", status: "modified", patch: `@@ -1101,1 +1101,1 @@\n-<footer>說明<span class="ver">版本 ${v1}</span></footer>\n+<footer>說明<span class="ver">版本 ${v2}</span></footer>` });
+const watchFooter = (v1, v2) => ({ filename: "learner/watch.html", status: "modified", patch: `@@ -1350,1 +1350,1 @@\n-<p class="disc foot-disc">說明<span class="num" style="margin-left:8px">版本 ${v1}</span></p>\n+<p class="disc foot-disc">說明<span class="num" style="margin-left:8px">版本 ${v2}</span></p>` });
 const bump = [
   footer("2026.12.09-303", "2026.12.09-304"),
   { filename: "learner/version.json", status: "modified", patch: '@@ -1 +1 @@\n-{"v":"2026.12.09-303"}\n+{"v":"2026.12.09-304"}' },
@@ -48,7 +49,11 @@ test("審查後程式變動：同一 hunk 兩行對調、其他檔案的「版�
   assert.equal(reviewDiff({ files: [] }, { files: [jsVer] }).same, false, "不是 index.html／watch.html 就不正規化");
   const loose = { ...footer("1", "2") };
   assert.equal(reviewDiff({ files: [] }, { files: [loose] }).same, false, "index.html 裡不是 YYYY.MM.DD-N 格式的「版本 …」也照算");
-  assert.equal(reviewDiff({ files: [] }, { files: [footer("2026.12.09-303", "2026.12.10-304"), { ...footer("2026.12.09-303", "2026.12.10-304"), filename: "learner/watch.html" }] }).same, true);
+  assert.equal(reviewDiff({ files: [] }, { files: [footer("2026.12.09-303", "2026.12.10-304"), watchFooter("2026.12.09-303", "2026.12.10-304")] }).same, true);
+  const inlineVer = { filename: "learner/index.html", status: "modified", patch: '@@ -1 +1 @@\n-<script>const label = "版本 2026.12.09-303";</script>\n+<script>const label = "版本 2026.12.09-304";</script>' };
+  assert.equal(reviewDiff({ files: [] }, { files: [inlineVer] }).same, false, "index.html 裡不是頁尾元素的版本字串照算（Codex 重審 P2）");
+  const swapped = { ...footer("1", "2"), filename: "learner/watch.html", patch: footer("2026.12.09-303", "2026.12.09-304").patch };
+  assert.equal(reviewDiff({ files: [] }, { files: [swapped] }).same, false, "index 的頁尾寫法出現在 watch.html 也不算");
 });
 
 test("審查後程式變動：看不到 patch、超過 300 個檔案時無法判斷，不能說成無", () => {
