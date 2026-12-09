@@ -5,9 +5,10 @@ import { pendingFor, formatInbox, inbox, isMe } from "../scripts/pr-inbox.mjs";
 
 const HEAD = "aaaa1111bbbb2222cccc3333dddd4444eeee5555";
 const OLD = "0000999988887777666655554444333322221111";
-const prOf = (ref, sha = HEAD) => ({ number: 7, title: "t", head: { sha, ref } });
+const REPO = { full_name: "o/r" };
+const prOf = (ref, sha = HEAD, headRepo = REPO) => ({ number: 7, title: "t", head: { sha, ref, repo: headRepo }, base: { repo: REPO } });
 const c = (id, at, body, extra = {}) => ({ id, created_at: at, body, source: "comment", ...extra });
-const ci = (conclusion, sha = HEAD, status = "completed") => ({ name: "test", head_sha: sha, status, conclusion, started_at: "2026-12-09T01:00:00Z", html_url: "https://ci" });
+const ci = (conclusion, sha = HEAD, status = "completed", started_at = "2026-12-09T01:00:00Z") => ({ name: "test", head_sha: sha, status, conclusion, started_at, html_url: "https://ci" });
 
 test("pr-inbox：工具名稱比對不分大小寫與空白", () => {
   assert.ok(isMe("Claude Code", "claude  code"));
@@ -82,7 +83,7 @@ test("pr-inbox：--me 換成其他工具時，判斷跟著換", () => {
 
 test("pr-inbox：inbox 只讀指定 PR；單一 PR 讀取失敗不影響其他 PR", () => {
   const calls = [];
-  const open = [{ number: 1, title: "a", head: { sha: HEAD, ref: "claude/a" } }, { number: 2, title: "b", head: { sha: HEAD, ref: "claude/b" } }, { number: 3, title: "c", head: { sha: HEAD, ref: "claude/c" } }];
+  const open = [1, 2, 3].map(n => ({ number: n, title: "abc"[n - 1], head: { sha: HEAD, ref: `claude/${"abc"[n - 1]}`, repo: REPO }, base: { repo: REPO } }));
   const get = path => {
     calls.push(path);
     if (path.startsWith("repos/r/pulls?")) return open;
@@ -92,6 +93,7 @@ test("pr-inbox：inbox 只讀指定 PR；單一 PR 讀取失敗不影響其他 P
   };
   const res = inbox({ numbers: [1, 2], get, repo: "r" });
   assert.deepEqual(res.map(r => r.number), [1, 2]);
+  assert.ok(res.every(r => r.fork === false), "本 repo 的分支不是 fork");
   assert.deepEqual(res[0].items.map(i => i.type), ["ci"]);
   assert.match(res[1].error, /HTTP 404/);
   assert.ok(!calls.some(p => p.includes("/3/")), "沒指定的 PR 不讀");
@@ -100,6 +102,40 @@ test("pr-inbox：inbox 只讀指定 PR；單一 PR 讀取失敗不影響其他 P
   assert.match(text, /#1 a/);
   assert.match(text, /CI 失敗/);
   assert.match(text, /#2 b[\s\S]*讀取失敗/);
+});
+
+test("pr-inbox：同秒的請求與回覆依 id 判斷先後；一則回覆只抵一個請求（Codex 審查 #483 P2）", () => {
+  const pr = prOf("codex/x");
+  const T = "2026-12-09T01:00:00Z";
+  const req = c(10, T, "請求（Codex → Claude Code）：請審查");
+  const reply = c(11, T, "處置（Claude Code）：已處理");
+  assert.deepEqual(pendingFor({ pr, comments: [reply, req] }), [], "同秒同來源、回覆 id 較大＝回覆在後");
+  assert.equal(pendingFor({ pr, comments: [c(9, T, "處置（Claude Code）：先前的"), req] }).length, 1, "同秒但 id 較小＝在請求之前");
+  const reqB = c(12, "2026-12-09T01:30:00Z", "請求（ChatGPT → Claude Code）：請驗證");
+  const one = c(13, "2026-12-09T02:00:00Z", "處置（Claude Code）：回覆 Codex");
+  assert.deepEqual(pendingFor({ pr, comments: [req, reqB, one] }).map(i => i.id), [12], "兩個請求只回一次，後一個仍列出");
+  const two = c(14, "2026-12-09T03:00:00Z", "驗證（Claude Code）：回覆 ChatGPT");
+  assert.deepEqual(pendingFor({ pr, comments: [req, reqB, one, two] }), []);
+});
+
+test("pr-inbox：沒附 SHA 也沒有 commit_id 的審查照列，提示人工確認（Codex 審查 #483 P2）", () => {
+  const items = pendingFor({ pr: prOf("claude/x"), comments: [c(1, "2026-12-09T01:00:00Z", "審查（Codex）：修改後再合併")] });
+  assert.deepEqual(items.map(i => i.type), ["review"]);
+  assert.match(items[0].text, /未附 SHA/);
+});
+
+test("pr-inbox：同 head 較早失敗、較新重跑進行中時不列 CI 失敗（Codex 審查 #483 P2）", () => {
+  const pr = prOf("claude/x");
+  const runs = [ci("failure"), ci(null, HEAD, "in_progress", "2026-12-09T02:00:00Z")];
+  assert.deepEqual(pendingFor({ pr, checkRuns: runs }), []);
+  assert.deepEqual(pendingFor({ pr, checkRuns: [ci("success"), ci("failure", HEAD, "completed", "2026-12-09T02:00:00Z")] }).map(i => i.type), ["ci"], "最新一次失敗才列");
+});
+
+test("pr-inbox：fork 開的同名分支不算我的 PR；--me 不分大小寫也認得分支前綴（Codex 審查 #483 P2／P3）", () => {
+  const fix = c(1, "2026-12-09T01:00:00Z", `審查（Codex）：\`${HEAD.slice(0, 7)}\` 修改後再合併`);
+  assert.deepEqual(pendingFor({ pr: prOf("claude/x", HEAD, { full_name: "evil/r" }), comments: [fix], checkRuns: [ci("failure")] }), []);
+  assert.deepEqual(pendingFor({ pr: prOf("claude/x", HEAD, null), comments: [fix] }), [], "head repo 已刪除也不算");
+  assert.deepEqual(pendingFor({ pr: prOf("claude/x"), comments: [fix] }, "claude  code").map(i => i.type), ["review"]);
 });
 
 test("pr-inbox：沒有開著的 PR 或都沒事時印「無待處理」", () => {

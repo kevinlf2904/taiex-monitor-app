@@ -293,25 +293,29 @@ export function checkTemplate({ body = "", files = [], refs = [], headSha = "" }
 // 比的是「PR 自己的改動」：base...審查時的 SHA 與 base...目前 head 兩份檔案差異（GitHub compare API 的 files），不是兩個 SHA 之間的差異
 // （後者會把合入 main 帶進來的別人的程式也算進去）。
 // 排除：排程產物 learner/data/、只放版本號的 learner/version.json、升版本會加一節的 learner/README.md；
-// index.html／watch.html 頁尾的「版本 …」字串換成固定文字後，只差版本字串的區塊（hunk）視為沒變。
+// 只有 bump-version 會改的 learner/index.html、learner/watch.html，把「版本 YYYY.MM.DD-N」換成固定文字後，
+// 刪除行與新增行「依原順序」逐行相同的區塊（hunk）視為沒變；其他檔案、其他寫法的「版本 …」一律照算（#484 Codex 審查 P1）。
 // 保守原則：看不到 patch（大檔、二進位）、檔案超過 300 個、查詢失敗時一律回 same:null（無法判斷），不能說成「無變動」。
 export const REVIEW_DIFF_IGNORED = ["learner/data/", "learner/version.json", "learner/README.md"];
 const ignoredForReview = f => REVIEW_DIFF_IGNORED.some(p => (p.endsWith("/") ? f.startsWith(p) : f === p));
-const normVersion = s => s.replace(/版本[ \t]+[^\s<"']+/g, "版本 X");
+const FOOTER_FILES = ["learner/index.html", "learner/watch.html"];
+const normVersion = s => s.replace(/版本 \d{4}\.\d{2}\.\d{2}-\d+/g, "版本 X");
 
 // 一個檔案的 patch → 去掉 @@ 行號、版本字串正規化、丟掉只差版本字串的 hunk 後的指紋；看不到 patch 回 null
-export function patchFingerprint(patch) {
+// filename 不在 FOOTER_FILES 時不做版本正規化。行的順序要保留：同一 hunk 裡兩行對調也算變動
+export function patchFingerprint(patch, filename = "") {
   if (typeof patch !== "string") return null;
+  const norm = FOOTER_FILES.includes(filename) ? normVersion : s => s;
   const hunks = [];
   let cur = null;
   for (const line of patch.split("\n")) {
     if (line.startsWith("@@")) { cur = []; hunks.push(cur); continue; }
     if (!cur) { cur = []; hunks.push(cur); }
-    cur.push(normVersion(line));
+    cur.push(norm(line));
   }
   const kept = hunks.filter(h => {
-    const minus = h.filter(l => l.startsWith("-")).map(l => l.slice(1)).sort();
-    const plus = h.filter(l => l.startsWith("+")).map(l => l.slice(1)).sort();
+    const minus = h.filter(l => l.startsWith("-")).map(l => l.slice(1));
+    const plus = h.filter(l => l.startsWith("+")).map(l => l.slice(1));
     return !(minus.length === plus.length && minus.every((l, i) => l === plus[i]));
   });
   return kept.map(h => h.join("\n")).join("\n@@\n");
@@ -330,7 +334,7 @@ export function prFingerprint(files = []) {
       unknown.push(name);
       continue;
     }
-    const fp = patchFingerprint(f.patch);
+    const fp = patchFingerprint(f.patch, name);
     if (fp) map.set(key, `${f.status}\n${fp}`);
   }
   return { map, unknown };

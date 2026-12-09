@@ -23,7 +23,7 @@ test("審查後程式變動：只差 @@ 行號（main 在前面加了行）視�
 });
 
 test("審查後程式變動：升版本號（版本字串、version.json、README）與排程資料不算程式變動", () => {
-  assert.equal(patchFingerprint(footer("a", "b").patch), "", "只差版本字串的 hunk 被丟掉");
+  assert.equal(patchFingerprint(footer("2026.12.09-1", "2026.12.09-2").patch, "learner/index.html"), "", "只差版本字串的 hunk 被丟掉");
   assert.equal(prFingerprint(bump).map.size, 0);
   assert.equal(reviewDiff({ files: [css] }, { files: [cssMoved, ...bump] }).same, true);
 });
@@ -38,6 +38,17 @@ test("審查後程式變動：程式真的變了要列出檔案；版本字串�
   assert.equal(reviewDiff({ files: [] }, { files: [sneaky] }).same, false);
   const ctx = { ...css, patch: css.patch.replace(" .x{", " .y{") };
   assert.equal(reviewDiff({ files: [css] }, { files: [ctx] }).same, false, "上下文變了（保守）也算有變動");
+});
+
+test("審查後程式變動：同一 hunk 兩行對調、其他檔案的「版本 N」字串都算變動（#484 Codex 審查 P1）", () => {
+  const swap = { filename: "scripts/a.mjs", status: "modified", patch: "@@ -1,2 +1,2 @@\n-if (a) return;\n-if (b) return;\n+if (b) return;\n+if (a) return;" };
+  assert.notEqual(patchFingerprint(swap.patch, swap.filename), "");
+  assert.equal(reviewDiff({ files: [] }, { files: [swap] }).same, false);
+  const jsVer = { filename: "learner/core.js", status: "modified", patch: '@@ -1 +1 @@\n-const label = "版本 2026.12.09-1";\n+const label = "版本 2026.12.09-2";' };
+  assert.equal(reviewDiff({ files: [] }, { files: [jsVer] }).same, false, "不是 index.html／watch.html 就不正規化");
+  const loose = { ...footer("1", "2") };
+  assert.equal(reviewDiff({ files: [] }, { files: [loose] }).same, false, "index.html 裡不是 YYYY.MM.DD-N 格式的「版本 …」也照算");
+  assert.equal(reviewDiff({ files: [] }, { files: [footer("2026.12.09-303", "2026.12.10-304"), { ...footer("2026.12.09-303", "2026.12.10-304"), filename: "learner/watch.html" }] }).same, true);
 });
 
 test("審查後程式變動：看不到 patch、超過 300 個檔案時無法判斷，不能說成無", () => {
