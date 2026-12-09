@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { inbox, collectLite } from "./pr-inbox.mjs";
 import { lastReviewToCompare, reviewDiff, formatReviewDiff } from "./pr-guard.mjs";
-import { ghGet } from "./pr-brief.mjs";
+import { ghGet, reviewCompare } from "./pr-brief.mjs";
 
 const REPO = process.env.GITHUB_REPOSITORY || "kevinlf2904/taiex-monitor-app";
 export const AUTO_TYPES = ["request", "rereview"];
@@ -113,7 +113,8 @@ export function diffsFor(results, { get = ghGet, repo = REPO } = {}) {
       const target = lastReviewToCompare(comments.filter(c => c.trusted !== false), pr.head.sha);
       if (!target) continue;
       const base = pr.base?.ref || "main";
-      const cmp = sha => { const res = get(`repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(sha)}`); const p = Array.isArray(res) ? res[0] : res; const fs = p?.files || []; return { files: fs, truncated: fs.length >= 300 }; };
+      // 與看板同一套比對（含讀檔確認真正頁尾行號，#484 Codex 第 3 輪 P2）
+      const cmp = sha => reviewCompare(get, repo, base, sha);
       out[r.number] = { ...reviewDiff(cmp(target.sha), cmp(pr.head.sha)), sha: target.sha, from: target.from };
     } catch { out[r.number] = { same: null, changed: [], reason: "比對查詢失敗" }; }
   }
