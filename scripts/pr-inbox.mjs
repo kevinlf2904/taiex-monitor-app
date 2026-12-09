@@ -9,6 +9,9 @@
 // - review：我是實作者（本 repo 的分支、前綴相符，Claude Code 是 claude/；fork 的同名分支不算），最新 head 上有別人的審查
 //   （結論不是「可以合併」或看不出結論），之後我沒有「處置（我）」。審查沒附 SHA、也沒有 commit_id 時無法核對，照樣列出請人工確認
 // - ci：我是實作者，最新 head 最新一次 CI test 已結束且失敗（較早失敗、重跑進行中不算）
+// 留言者身分（芙莉蓮審查 P2）：所有 AI 共用同一個 GitHub 帳號，留言第一行的工具名稱無法用帳號驗證；
+//   能做的是只採信「有寫入權限的帳號」與本 repo 的 workflow 機器人（github-actions[bot]）留的協作留言，
+//   沒有寫入權限的人照格式寫「審查（Claude Code）：… 可以合併」也不算。查不到權限時整個 PR 回報讀取失敗（請人工確認），不默默略過。
 // 時間相同時：同一來源（留言／review／行內）依 id 先後；不同來源無法確定先後，一律往「多列」的方向判斷：
 //   同秒跨來源的回覆不算回覆了請求（請求照列並註明請人工確認），同秒跨來源的審查算在處置之後（審查照列）
 // - rereview：我不是實作者，但我審查過舊 SHA；最新 head 的 CI test 已通過，而我還沒審查最新 head
@@ -48,7 +51,7 @@ export function pendingFor({ pr, comments = [], checkRuns = [] }, me = "Claude C
   const ai = [];
   for (const c of comments) {
     const key = `${c.source || "comment"}:${c.id}`;
-    if (isBoard(c) || seen.has(key)) continue;
+    if (isBoard(c) || seen.has(key) || c.trusted === false) continue;
     seen.add(key);
     const p = parseAiComment(c.body);
     if (!p) continue;
@@ -104,14 +107,31 @@ export function formatInbox(results, me = "Claude Code") {
   return lines.join("\n");
 }
 
+export const TRUSTED_BOTS = ["github-actions[bot]"];
+const WRITE = ["admin", "maintain", "write"];
+// 留言者是否可信：workflow 機器人，或有寫入權限的帳號（perms 快取同一人的查詢結果；查詢失敗直接丟錯）
+export function trustedAuthor(c, { get = ghGet, repo = REPO, perms = new Map() } = {}) {
+  const login = c.user || "";
+  if (c.bot) return TRUSTED_BOTS.includes(login);
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) return false;
+  if (!perms.has(login)) {
+    const res = get(`repos/${repo}/collaborators/${login}/permission`);
+    const p = Array.isArray(res) ? res[0] : res;
+    perms.set(login, WRITE.includes(p?.permission) || WRITE.includes(p?.role_name));
+  }
+  return perms.get(login);
+}
+
 // 讀一個 PR 需要的資料（不讀其他 PR 的檔案清單，比 pr-brief 的 collect 省 API 呼叫）
-export function collectLite(pr, get = ghGet, repo = REPO) {
+// 只有第一行是協作格式的留言才查留言者權限（Vercel 通知等不查，省 API 呼叫）
+export function collectLite(pr, get = ghGet, repo = REPO, perms = new Map()) {
   const n = pr.number;
-  const comments = [
+  const raw = [
     ...get(`repos/${repo}/issues/${n}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, bot: isBot(c), source: "comment", user: c.user?.login || "" })),
     ...get(`repos/${repo}/pulls/${n}/reviews?per_page=100`).map(r => ({ id: r.id, created_at: r.submitted_at, body: r.body, commit_id: r.commit_id, bot: isBot(r), source: "review", user: r.user?.login || "" })),
     ...get(`repos/${repo}/pulls/${n}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, commit_id: c.commit_id, bot: isBot(c), source: "inline", user: c.user?.login || "" })),
   ];
+  const comments = raw.map(c => (parseAiComment(c.body) && !isBoard(c) ? { ...c, trusted: trustedAuthor(c, { get, repo, perms }) } : c));
   const checkRuns = [].concat(get(`repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`)).flatMap(p => p.check_runs || []);
   return { pr, comments, checkRuns };
 }
@@ -120,10 +140,11 @@ export function collectLite(pr, get = ghGet, repo = REPO) {
 export function inbox({ numbers = [], me = "Claude Code", get = ghGet, repo = REPO } = {}) {
   const open = get(`repos/${repo}/pulls?state=open&per_page=100`);
   const list = numbers.length ? open.filter(p => numbers.includes(p.number)) : open;
+  const perms = new Map();
   return list.map(pr => {
     // fork：head 不在本 repo（或已刪除）。自動審查不處理 fork 的 PR
     const base = { number: pr.number, title: pr.title, head: pr.head?.sha, draft: !!pr.draft, fork: !pr.head?.repo?.full_name || pr.head.repo.full_name !== pr.base?.repo?.full_name };
-    try { return { ...base, items: pendingFor(collectLite(pr, get, repo), me) }; }
+    try { return { ...base, items: pendingFor(collectLite(pr, get, repo, perms), me) }; }
     catch (e) { return { ...base, items: [], error: String(e?.stderr || e?.message || e).split("\n")[0] }; }
   });
 }
