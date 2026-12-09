@@ -241,13 +241,15 @@ const partMemo = new Map(), partFlight = new Map(), tpDay = ms => new Date(ms + 
 export function memoPart(key, fn, { ok, fail, bad = v => !v }, now = Date.now(), M = partMemo, F = partFlight) {
   const c = M.get(key), day = tpDay(now);
   if (c && c.day === day && now - c.at < (c.err || bad(c.v) ? fail : ok)) return c.err ? Promise.reject(c.err) : Promise.resolve(c.v);
-  const cur = F.get(key); if (cur) return cur;
+  // 併發共用也限同一台北日期：跨日時前一天還沒回來的請求不給新的一天用；晚回來的舊日結果不蓋掉新日快取
+  const fk = `${day}|${key}`, cur = F.get(fk); if (cur) return cur;
+  const put = e => { const o = M.get(key); if (!o || o.day <= day) M.set(key, e); };
   const p = (async () => {
-    try { const v = await fn(); M.set(key, { at: now, day, v }); return v; }
-    catch (err) { M.set(key, { at: now, day, err }); throw err; }
-    finally { F.delete(key); }
+    try { const v = await fn(); put({ at: now, day, v }); return v; }
+    catch (err) { put({ at: now, day, err }); throw err; }
+    finally { F.delete(fk); }
   })();
-  F.set(key, p); return p;
+  F.set(fk, p); return p;
 }
 export const clearPartMemo = () => { partMemo.clear(); partFlight.clear(); }; // 測試用：每個情境換一組假資料
 const US_IDX = [["^DJI", "道瓊工業"], ["^IXIC", "那斯達克"], ["^GSPC", "S&P 500"], ["^SOX", "費城半導體"]];

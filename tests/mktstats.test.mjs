@@ -214,6 +214,15 @@ test("liveCache：swr 可另外指定，預設仍是 open×2", () => {
 
 // /api/market 的日資料與國際指數記憶體快取（#491）
 import { memoPart, PART_TTL } from "../api/_lib/market.js";
+test("memoPart：跨台北日期時不加入前一天還沒回來的請求，舊日結果晚回來也不蓋掉新日快取（ChatGPT #497 P2）", async () => {
+  const M = new Map(), F = new Map(), O = PART_TTL.day, late = Date.parse("2026-12-09T15:59:00Z"), next = late + 120000;
+  let release; const gate = new Promise(r => (release = r));
+  const old = memoPart("k", () => gate.then(() => "昨天"), O, late, M, F);
+  assert.equal(await memoPart("k", () => Promise.resolve("今天"), O, next, M, F), "今天", "新的一天自己重抓");
+  release(); assert.equal(await old, "昨天", "舊請求照樣回給原本的呼叫者");
+  assert.equal(await memoPart("k", () => Promise.resolve("不該再抓"), O, next + 1000, M, F), "今天", "快取仍是新的一天");
+  assert.equal(F.size, 0);
+});
 test("memoPart：同一台北日期內共用、不完整或丟錯只短留、跨日重抓、併發只抓一次", async () => {
   const T = Date.parse("2026-12-09T02:00:00Z"), M = new Map(), F = new Map(), O = PART_TTL.day;
   let n = 0; const ok = () => Promise.resolve(++n);
