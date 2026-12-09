@@ -69,7 +69,9 @@ function renderThesisView(S) {
   const recon = typeof lgReconLoad === "function" ? lgReconLoad() : null;
   const led = KLLedger.buildReconciledLedger(S, recon, { method: S.method, today }), open = led.positions.filter(p => p.open), codes = open.map(p => p.symbol);
   const reconAlert = typeof lgReconAlertHtml === "function" ? lgReconAlertHtml(recon, led) : "";
-  if (!codes.length) return ($("#lx").innerHTML = head + reconAlert + `<p class="note" style="padding:12px">目前沒有持股。到「交易紀錄」新增買進或匯入庫存快照後，就可以替每檔持股寫投資論點。</p>`);
+  // 從統一動作列「寫論點」帶來、但還沒持有的股票（#471 G3）：先寫好買進理由，表單放在最上面；已有論點就是編輯原本的內容
+  const pre = L.thEdit && !codes.includes(L.thEdit) ? `${L.thMsg ? "" : `<p class="note" style="padding:4px 12px">${esc(nameOf(L.thEdit))} 目前不在持股裡；可以先寫下買進前的論點，之後買進就會出現在下面的持股論點。</p>`}${thForm(L.thEdit, thLoad().items[L.thEdit] || {})}` : "";
+  if (!codes.length) return ($("#lx").innerHTML = head + reconAlert + pre + (L.thMsg ? `<p class="note lgmsg" role="status" style="padding:4px 12px">${esc(L.thMsg)}</p>` : "") + `<p class="note" style="padding:12px">目前沒有持股。到「交易紀錄」新增買進或匯入庫存快照後，就可以替每檔持股寫投資論點。</p>`);
   const st = thLoad(), Sm = KLThesis.summary(st, codes, today), X = W.off ? { busy: false } : thData(), SL = KLThesis.STATUS_LABEL;
   // 停損停利：有設的才抓報價（和配置頁共用）；每檔的價位與狀態
   const anyLv = codes.some(c => st.items[c]?.stop || st.items[c]?.take), Q = (anyLv || codes.some(c => /^\d/.test(c))) && !W.off ? lgAllocData(open) : null, pos = new Map(open.map(p => [p.symbol, p]));
@@ -141,7 +143,7 @@ function renderThesisView(S) {
   $("#lx").innerHTML = head + `<section class="pfcard thsum" data-nofold><h4>投資論點與近期事件</h4>${reconAlert}<div class="pftiles">${tiles}</div>
       ${L.thMsg ? `<p class="note lgmsg" role="status">${esc(L.thMsg)}</p>` : ""}<h5 class="pfh">近期事件（60 天內）</h5>${ev}
       <p class="note">論點是你自己的紀錄（為什麼買、觀察什麼、什麼情況不成立），不是投資建議；只存在這個瀏覽器，有開雲端同步時會一起同步，備份檔也會帶。</p></section>`
-    + codes.map(card).join("");
+    + pre + codes.map(card).join("");
 }
 function thForm(c, it) {
   const SL = KLThesis.STATUS_LABEL, ta = (n, v, ph) => `<textarea name="${n}" rows="3" placeholder="${ph}">${esc(v)}</textarea>`;

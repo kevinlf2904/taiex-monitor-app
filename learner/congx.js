@@ -482,7 +482,7 @@ function cxTwStock(id) {
   const tag = t => `<span class="ctag ${t === "new" || t === "add" ? "many" : "one"}">${{ new: "新進", add: "增持", cut: "減持", sold: "出清" }[t]}</span>`;
   const sgn = v => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
   return `<section class="csec tw-p cxts">${rkPerson("", `${esc(nm)} ${esc(id)}`, `大戶動向一頁看完：千張大戶、內部人申報、政治人物持股${cur ? `　集保 ${cur[0].replace(/-/g, "/")}` : ""}`)}
-    <div class="tw-ctl"><button class="btn sm" data-copen="${esc(id)}">在看盤開啟</button>${typeof wStar === "function" ? wStar(id) : ""}${cxFolBtn("ins", id, nm || id)}</div>
+    <div class="tw-ctl"><button class="btn sm" data-copen="${esc(id)}">在看盤開啟</button>${typeof wStar === "function" ? wStar(id) : ""}${cxFolBtn("ins", id, nm || id)}</div>${typeof stockActionBarHtml === "function" ? stockActionBarHtml(id) : ""}
     ${rkCards([{ t: "千張大戶", sub: d1 != null ? `週 ${sgn(d1)}` : "每週五更新", v: cur ? `${cur[1].toFixed(2)}%` : "—", vc: cls(d1) }, { t: "50 張以下散戶", sub: cur && prev ? `週 ${sgn(+(cur[3] - prev[3]).toFixed(2))}` : "", v: cur?.[3] != null ? `${cur[3].toFixed(2)}%` : "—" },
       { t: "內部人申報轉讓", sub: cxWTxt("ins"), v: `${ins.length} 筆`, vc: ins.some(mkt) ? "down" : "" }, { t: "政治人物持有", sub: W.two?.decl ? "最近一次財產申報" : "載入中…", v: `${PH.filter(x => x.h).length} 位` }])}
     <h4>千張大戶持股走勢</h4>${cxRow("期間", rkSeg("data-rkset", `cxTdW:${w}`, CX_TDP.map(([v, t]) => [`cxTdW:${v}`, t])) + (dP != null ? `<span class="note">${HS[0][0].replace(/-/g, "/")} 起 <b class="${cls(dP)}">${sgn(dP)}</b></span>` : ""))}

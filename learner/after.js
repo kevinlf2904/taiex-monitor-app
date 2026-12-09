@@ -89,7 +89,7 @@ function afRankPanelHtml(rankId, { showBack = false, extraNote = "" } = {}) {
   const upd = A.updated ? `資料：證交所、櫃買中心盤後資料，${new Date(A.updated).toLocaleString("zh-TW", { hour12: false })} 更新` : "";
   return `${head}${extraNote ? `<p class="note" style="padding:0 12px 6px">${extraNote}</p>` : ""}<div class="cochips afchips" role="group" aria-label="${esc(R.title)}分頁">${R.tabs.map(t => `<button type="button" data-aft="${R.id}:${t.id}" aria-pressed="${t.id === T.id}">${esc(t.t)}</button>`).join("")}</div>
     <div class="cotbl-wrap"><table class="tbl aftbl afrank"><thead><tr><th>#</th><th>股票</th><th>收盤</th>${T.keys.map(k => `<th>${AF_COLS[k]?.[0] || k}</th>`).join("")}</tr></thead><tbody>
-    ${T.rows.map((r, i) => `<tr data-sel="${esc(r.c)}"><td class="note">${i + 1}</td><td class="afnm"><b>${esc(r.n || r.c)}</b><small>${esc(r.c)}${r.m === "櫃" ? "・櫃" : ""}</small></td><td><b>${r.p ?? "—"}</b><small class="${cls(r.pct)}">${r.pct == null ? "" : (r.pct > 0 ? "+" : "") + r.pct.toFixed(2) + "%"}</small></td>${T.keys.map(k => { const [s, c] = afFmt(r[k], AF_COLS[k]?.[1]); return `<td class="${c}">${s}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+    ${T.rows.map((r, i) => `<tr data-sel="${esc(r.c)}"><td class="note">${i + 1}</td><td class="afnm"><b>${esc(r.n || r.c)}</b><small>${esc(r.c)}${r.m === "櫃" ? "・櫃" : ""}${typeof sactMore === "function" ? sactMore(r.c) : ""}</small></td><td><b>${r.p ?? "—"}</b><small class="${cls(r.pct)}">${r.pct == null ? "" : (r.pct > 0 ? "+" : "") + r.pct.toFixed(2) + "%"}</small></td>${T.keys.map(k => { const [s, c] = afFmt(r[k], AF_COLS[k]?.[1]); return `<td class="${c}">${s}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
     <p class="note" style="padding:4px 12px">${esc(R.desc || "")}。點股票看個股。${!showBack && upd ? `（${esc(upd)}）` : ""}</p>`;
 }
 // IA-B 2.0「市場 → 資金籌碼 → 盤後籌碼榜」：6 檔盤後籌碼個股榜
@@ -201,7 +201,7 @@ function afterInit() {
 .aftbl { width: 100%; font-size: 13px; } .aftbl td, .aftbl th { white-space: nowrap; text-align: right; } .aftbl td:first-child, .aftbl th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { text-align: left; }
 .aftbl:not(.afrank) td:first-child, .aftbl:not(.afrank) th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { position: sticky; left: 0; background: var(--surface, var(--bg)); z-index: 1; }
 .afrank tr[data-sel] { cursor: pointer; } .afrank td small { display: block; font-size: 11px; color: var(--muted); } .afrank td small.up { color: var(--up); } .afrank td small.down { color: var(--down); }
-.afnm b { font-weight: 500; }
+.afnm b { font-weight: 500; } .afnm .sact-more { font-size: 15px; padding: 0 8px; min-width: 36px; min-height: 32px; margin-left: 4px; vertical-align: middle; }
 .afbars { list-style: none; margin: 0 12px; padding: 0; } .afbars li { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 4.6em; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .afbars li > span, .afbars li > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; } .afbars small { margin-left: 5px; font-size: 11px; color: var(--muted); }
 .afbars i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--s3) var(--w), var(--surface-2) var(--w)); } .afbars i.neg { background: linear-gradient(90deg, var(--down) var(--w), var(--surface-2) var(--w)); }

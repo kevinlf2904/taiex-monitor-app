@@ -173,6 +173,14 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .d-kv b { font-family: var(--font-num); font-weight: 500; font-size: 14px; }
 .d-hold { font-family: var(--font-num); font-size: 13.5px; padding: 6px 10px; border-radius: 4px; background: var(--surface-2); }
 .d-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.d-act .dact-more { display: none; } @media (max-width: 480px) { .d-act .dact-x { display: none; } .d-act .dact-more { display: inline-flex; } } /* 手機：多圖、寫論點、模擬單收進「⋯ 更多」，標頭不多佔一列（#471 G3） */
+.d-act.no-sact .dact-x, .d-act.no-sact .dact-more { display: none !important; }
+.sact { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; } .sact-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); } .sact-col .btn { min-height: 44px; justify-content: center; }
+.sact-sheet { padding: 4px 2px; } .sact-sheet p { margin: 0 0 8px; } .sact-sheet label { display: inline-flex; gap: 6px; align-items: center; margin: 0 12px 8px 0; } .sact-sheet input { width: 110px; }
+.sact-more { flex: none; border: 0; background: none; color: var(--muted); font-size: 17px; line-height: 1; padding: 0 10px; min-width: 40px; cursor: pointer; } .sact-more:hover { color: var(--ink); background: var(--surface-2); }
+.wl li > .sact-more { border-left: 1px solid var(--line); }
+.slist li.sa { display: flex; align-items: stretch; } .slist li.sa > button:first-child { flex: 1; min-width: 0; } .slist li.sa > .wstar, .slist li.sa > .sact-more { width: auto; display: block; border-top: 1px solid var(--line); border-radius: 0; }
+.tw-rank li:has(> .sact-more) { display: flex; align-items: center; } .tw-rank li:has(> .sact-more) > button:first-child { flex: 1; min-width: 0; } .tw-rank li > .sact-more { width: auto; flex: none; } /* 排行列的 button 規則是 width: 100%，「⋯」不能跟著撐滿 */
 @media (max-width: 480px) { .d-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .d-act .btn { min-width: 0; padding: 6px 4px; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } /* 手機：按鈕分 3 欄排（5 個按鈕擠 4 欄時，390px「★ 已在自選」「AI 診斷」會被切掉，tests/e2e/layout-sweep.test.mjs） */
 .back, .dwbtn { display: none; }
 .dtabs { position: sticky; top: 60px; z-index: 5; }
@@ -941,6 +949,8 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .slist b { font: 500 14px var(--font-num); text-align: right; display: flex; flex-direction: column; } .slist b small { color: inherit; } .slist .up { color: var(--up); } .slist .down { color: var(--down); } .slist .rk { color: var(--s1); font: 500 12px var(--font-num); width: 18px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cmp-f { display: flex; gap: 6px; } .cmp-f input { width: 9em; }
+.kdraw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .kdraw .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); font-weight: 500; } :root #klDraw .btn[aria-pressed="true"] { box-shadow: inset 0 -1.5px 0 var(--gold, var(--accent)); } /* 精簡主題（minimal.css）拿掉按鈕底與框：選中改用金色底線，和其他分段按鈕一致 */ .kdraw .btn:disabled { opacity: .45; cursor: default; } .kdraw .note { flex-basis: 100%; }
+.chartbox.drawing canvas { cursor: crosshair; }
 .cmpchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 4px; border: 1.5px solid currentColor; font-size: 12.5px; font-weight: 500; margin-right: 4px; }
 .cmpchip button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 4px; min-width: 24px; min-height: 24px; }
 .kset > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500; }
@@ -1118,6 +1128,8 @@ input.code:focus, select.sel:focus { border-color: var(--ink); } /* 不再拿掉
   .w-main.wide.show-detail .w-detail { display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(800px, 68vw); z-index: 45; overflow-y: auto; overscroll-behavior: contain; background: var(--bg);
     padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 28px; box-shadow: -24px 0 48px rgba(0, 0, 0, .28); animation: drawerIn .3s cubic-bezier(.2, .8, .2, 1); }
   .w-main.wide.show-detail .back { display: inline-flex; }
+  /* 抽屜（z 45）開著時從標頭打開的選單要蓋在抽屜上，不然被分時圖擋住點不到 */
+  body:has(.w-main.wide.show-detail) #sheetBg { z-index: 46; } body:has(.w-main.wide.show-detail) #sheet { z-index: 47; }
   .w-main.wide.show-detail .dwbtn { display: inline-flex; }
   .w-main.wide.dwide.show-detail .w-detail { width: min(1180px, 94vw); } /* ⤢ 寬版：多欄表格不用左右滑 */
   .w-main.wide.show-detail .w-detail > * { flex-shrink: 0; } /* 抽屜是固定高度的直向 flex：子元素不要被壓扁（分頁列曾經被壓成 0 高） */
@@ -1139,7 +1151,7 @@ input.code:focus, select.sel:focus { border-color: var(--ink); } /* 不再拿掉
 .ntbar { display: block; width: 72px; height: 4px; border-radius: 2px; background: var(--surface-2); margin-top: 4px; overflow: hidden; } .ntbar i { display: block; height: 100%; background: var(--accent); }
 .nttbl td { vertical-align: top; } .ntnotes { min-width: 180px; max-width: 360px; white-space: normal; } .ntnotes div { margin-bottom: 3px; }
 /* 條件組合、事件回測、估值地圖、總經敏感度（fundx.js） */
-.cbpre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; } .cbsv { display: inline-flex; align-items: center; gap: 2px; }
+.cbpre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; } .rdlist { list-style: none; margin: 0; padding: 0; } .rdlist > li { padding: 8px 0; border-bottom: 1px solid var(--line); } .rdh, .rdd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .rdd { margin-top: 4px; font-size: 13px; } .rdh > span { font-size: 14px; } .rdh > .note { font-size: 12.5px; } .cbsv { display: inline-flex; align-items: center; gap: 2px; }
 .cbconds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 6px; }
 .cbc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; } .cbc.on { border-color: var(--accent); background: var(--accent-soft, var(--surface-2)); }
 .cbc select { font: inherit; font-size: 13px; padding: 1px 4px; } .cbc .note { font-size: 12px; margin: 0; }
@@ -1227,6 +1239,10 @@ tr.on td { background: var(--surface-2); }
         <button class="btn sm" id="favBtn" type="button">☆ 加入自選</button>
         <button class="btn sm" id="holdBtn" type="button"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5h6v2M3.5 12.5h17"/></svg>記一筆交易</button>
         <button class="btn sm" id="alertBtn" type="button"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>提醒</button>
+        <button class="btn sm dact-x" type="button" data-sact="multi">多圖</button>
+        <button class="btn sm dact-x" type="button" data-sact="thesis">寫論點</button>
+        <button class="btn sm dact-x" type="button" data-sact="paper">模擬單</button>
+        <button class="btn sm dact-more" type="button" id="dactMore" aria-label="更多動作：多圖、寫論點、模擬單">⋯ 更多</button>
         <button class="btn sm" id="refreshBtn" type="button" title="重新抓這檔的報價、K 線、分時、籌碼與新聞（不用瀏覽器快取）">↻ 更新</button>
         <a class="btn sm" id="learnLink" href="./" title="到 K線學堂的 AI 截圖診斷看這一檔"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5"/></svg>AI 診斷</a>
       </div>
@@ -1283,6 +1299,7 @@ tr.on td { background: var(--surface-2); }
         </ol></details>
       </details>
       <details class="kset" id="klCmp"><summary><span>比較走勢</span><span class="note" id="klCmpSum"></span></summary><div class="strat cmp"><span>比較走勢</span><span id="cmpChips"></span><form id="cmpForm" class="cmp-f"><input class="sel" id="cmpIn" placeholder="代號或名稱" aria-label="加入比較的股票" autocomplete="off"><button class="btn sm">加入</button></form><button type="button" class="btn sm" data-cq="T00">＋加權</button><button type="button" class="btn sm" data-cq="O00">＋櫃買</button><span class="note" id="cmpNote">日／週／月 K 才能比較，以開始比較時畫面最左邊那天為基準換算漲跌幅（拖曳時不變；按圖上的「全部」重設基準）</span></div></details>
+      <details class="kset" id="klDraw"><summary><span>畫線</span><span class="note" id="klDrawSum"></span></summary><div class="strat kdraw" role="group" aria-label="自己畫線"><button type="button" class="btn sm" data-kdm="h" aria-pressed="false">水平線</button><button type="button" class="btn sm" data-kdm="t" aria-pressed="false">趨勢線</button><button type="button" class="btn sm" data-kdx="undo">復原上一條</button><button type="button" class="btn sm" data-kdx="clear">清除這檔</button><span class="note" id="kdNote"></span></div></details>
       </div>
       <div class="kbar"><div class="seg" role="group" aria-label="K 線週期" id="kSeg"><button data-k="1">1分</button><button data-k="5">5分</button><button data-k="15">15分</button><button data-k="60">60分</button><button data-k="D" class="gap">日</button><button data-k="W">週</button><button data-k="M">月</button></div></div>
       <div class="chartbox" id="kChart"></div>
@@ -1940,6 +1957,75 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-wsta
   const c = b.dataset.wstar; if (inWatch(c)) unwatch(c, `已把 ${nameOf(c)} 移出自選`); else addToast(c, addTo(c));
   saveGroups(); kick(); const on = inWatch(c); document.querySelectorAll(`[data-wstar="${CSS.escape(c)}"]`).forEach(x => { x.setAttribute("aria-pressed", on); x.textContent = on ? "★" : "☆"; x.setAttribute("aria-label", `${on ? "移出自選" : "加入自選"} ${c}`); x.title = on ? "移出自選" : "加入自選"; });
   if (W.sel === c) renderDetailHead(); }, true);
+/* ---------- 統一動作列（#471 G3）：加自選／多圖／提醒／寫論點／模擬單 ----------
+   用在選股結果、市場排行、盤後排行表、機構與大戶申報、個股頁標頭。清單列只放 ⋯（點了從底部選單選動作），個股頁標頭直接放按鈕（手機收進「⋯ 更多」）。
+   跨區（多圖、提醒、論點、模擬單）在主站一律送 watch-go＋ret，外層記住來源，頂端「‹ 回…」回到原本的選股／排行／個股；獨立 watch.html 直接切過去（內層有自己的返回）。
+   模擬單只寫 kline:watch:paper，不碰真實庫存（kline:pf:v1、kline:pf:recon:v1、kline:watch:hold）；論點已有內容時只打開編輯，不清空。 */
+const sactOk = c => { c = String(c || "").toUpperCase(); return !!c && okCode(c) && !isIdx(c) && !isFut(c); };
+const SACT_T = { multi: "多圖", alert: "提醒", thesis: "寫論點", paper: "模擬單" };
+function stockActionBarHtml(code, { cls: k = "" } = {}) {
+  const c = String(code || "").toUpperCase(); if (!sactOk(c)) return "";
+  const on = inWatch(c), b = (a, t, x = "") => `<button type="button" class="btn sm" data-sact="${a}" data-c="${esc(c)}"${x}>${t}</button>`;
+  return `<div class="sact ${k}" role="group" aria-label="${esc(nameOf(c))} 的動作">${b("watch", on ? "★ 已自選" : "☆ 加自選", ` aria-pressed="${on}"`)}${Object.entries(SACT_T).map(([a, t]) => b(a, t)).join("")}</div>`;
+}
+const sactMore = c => (sactOk(c) ? `<button type="button" class="sact-more" data-sactmore="${esc(String(c).toUpperCase())}" aria-label="更多動作 ${esc(nameOf(c))}" title="加自選、多圖、提醒、寫論點、模擬單">⋯</button>` : "");
+// 去別區：主站送 watch-go（ret：外層先記返回點；從個股頁按的另外帶個股，回來時重開）；獨立版直接套路由
+function sactGo(route, fromDetail = false) {
+  closeSheet();
+  // 先在原區收起個股頁：不然外層換區後，內層收起個股頁時回報的「仍在原區」會蓋掉外層剛記住的返回點（手機看得到）
+  if (EMBED && IA_B && parent !== window) { const c0 = W.sel; if ($("#main").classList.contains("show-detail")) showList(false); post({ type: "watch-go", route, ret: true, ...(fromDetail && c0 ? { stock: { code: c0, ...(W.dtab ? { dtab: W.dtab } : {}) } } : {}) }); return; }
+  const p = route.split("/"); if ($("#main").classList.contains("show-detail")) showList(false); applyIaRoute(p[0], p[1], p.slice(2));
+}
+function sactSyncWatch(c) {
+  const on = inWatch(c);
+  document.querySelectorAll(`[data-wstar="${CSS.escape(c)}"]`).forEach(x => { x.setAttribute("aria-pressed", on); x.textContent = on ? "★" : "☆"; x.setAttribute("aria-label", `${on ? "移出自選" : "加入自選"} ${c}`); x.title = on ? "移出自選" : "加入自選"; });
+  document.querySelectorAll(`[data-sact="watch"][data-c="${CSS.escape(c)}"]`).forEach(x => { x.setAttribute("aria-pressed", on); x.textContent = on ? "★ 已自選" : "☆ 加自選"; });
+  document.querySelectorAll(`[data-star="${CSS.escape(c)}"]`).forEach(x => { x.setAttribute("aria-pressed", on); x.textContent = on ? "★" : "☆"; });
+}
+const sactMulti = () => { const s = store.get("watch:multi", null); return (Array.isArray(s) ? s : typeof multiCodes === "function" ? multiCodes() : []).filter(x => typeof x === "string" && x).slice(0, 4); };
+function handleStockAction(act, c, el) {
+  c = String(c || "").toUpperCase(); if (!sactOk(c)) { toast("指數、期貨沒有這個動作"); return; }
+  const fromDetail = !!(el?.closest("#detail") || el?.hasAttribute?.("data-fromdetail"));
+  if (act === "watch") { if (inWatch(c)) unwatch(c, `已把 ${nameOf(c)} 移出自選`); else addToast(c, addTo(c)); saveGroups(); kick(); sactSyncWatch(c); if (W.sel === c) renderDetailHead(); if (["watch", "rank", "tw", "us"].includes(W.lt)) renderList(); return; }
+  if (act === "multi") {
+    const L = sactMulti();
+    if (L.includes(c)) return sactGo("watch/tools/multi", fromDetail);
+    if (L.length < 4) { L.push(c); store.set("watch:multi", L);
+      return openSheet(`<div class="sact-sheet"><p><b>已加入多股同看（${L.length}/4）</b>：${esc(nameOf(c))} ${esc(c)}</p><div class="sact"><button type="button" class="btn sm primary" data-sactgo="watch/tools/multi"${fromDetail ? " data-fromdetail" : ""}>立即開啟 ›</button><button type="button" class="btn sm" data-sactclose>好</button></div></div>`, false); }
+    // 已滿 4 檔：讓使用者選要取代哪一檔，不默默蓋掉
+    return openSheet(`<div class="sact-sheet"><p><b>多股同看最多 4 檔，已經滿了。</b>要用 ${esc(nameOf(c))} 取代哪一檔？</p><div class="sact">${L.map((x, i) => `<button type="button" class="btn sm" data-sactrep="${i}" data-c="${esc(c)}"${fromDetail ? " data-fromdetail" : ""}>取代 ${esc(nameOf(x))} ${esc(x)}</button>`).join("")}<button type="button" class="btn sm" data-sactclose>取消</button></div></div>`, false);
+  }
+  if (act === "alert") {
+    if (fromDetail && W.sel === c && $("#alertBtn")) { closeSheet(); $("#holdBox").hidden = true; $("#alertBox").hidden = false; $("#alUp")?.focus(); return; }
+    const a = W.alerts[c] || {}, q = W.quotes.get(c);
+    return openSheet(`<form class="sact-sheet" id="sactAlert" data-c="${esc(c)}"><p><b>${esc(nameOf(c))} ${esc(c)} 到價提醒</b>${q?.price != null ? `<span class="note">　現價 ${fmtPx(q.price, c)}</span>` : ""}</p>
+      <label>漲到 <input type="number" name="up" min="0" step="any" inputmode="decimal" value="${a.up ?? ""}" placeholder="價格"></label><label>跌到 <input type="number" name="dn" min="0" step="any" inputmode="decimal" value="${a.dn ?? ""}" placeholder="價格"></label>
+      <div class="sact"><button type="submit" class="btn sm primary">儲存</button><button type="button" class="btn sm" data-sactgo="watch/monitor/alert" data-alc="${esc(c)}">進階指標提醒 ›</button><button type="button" class="btn sm" data-sactclose>取消</button></div>
+      <p class="note">報價更新時觸發；留空＝不設這一邊。</p></form>`, false);
+  }
+  if (act === "thesis") return sactGo("asset/journal/thesis/" + encodeURIComponent(c), fromDetail);
+  if (act === "paper") return sactGo("asset/journal/paper/" + encodeURIComponent(c), fromDetail);
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-sact]"), m = e.target.closest("[data-sactmore]"), g = e.target.closest("[data-sactgo]"), r = e.target.closest("[data-sactrep]"), x = e.target.closest("[data-sactclose]");
+  if (!a && !m && !g && !r && !x) return; e.preventDefault(); e.stopPropagation();
+  if (x) return closeSheet();
+  if (m) { const c = m.dataset.sactmore; return openSheet(`<div class="sact-sheet"><p><b>${esc(nameOf(c))}</b> <span class="note">${esc(c)}</span></p>${stockActionBarHtml(c, { cls: "sact-col" })}</div>`, false); }
+  if (a) return handleStockAction(a.dataset.sact, a.dataset.c || W.sel, a);
+  if (r) { const L = sactMulti(), c = r.dataset.c; L[+r.dataset.sactrep] = c; store.set("watch:multi", [...new Set(L)]); return sactGo("watch/tools/multi", r.hasAttribute("data-fromdetail")); }
+  if (g) { if (g.dataset.alc) W.irPre = g.dataset.alc; return sactGo(g.dataset.sactgo, g.hasAttribute("data-fromdetail")); }
+}, true);
+document.addEventListener("submit", e => {
+  if (e.target.id !== "sactAlert") return; e.preventDefault();
+  const f = e.target, c = f.dataset.c, num = n => { const v = String(f.elements[n].value || "").trim(); if (!v) return null; const x = +v; return isFinite(x) && x > 0 ? x : NaN; }, up = num("up"), dn = num("dn");
+  if (Number.isNaN(up) || Number.isNaN(dn)) return toast("價格要是大於 0 的數字");
+  const px = W.quotes.get(c)?.price; // 和個股頁的到價提醒同一套檢查
+  if (px && up != null && up <= px) return toast(`「漲到」要高於現價 ${fmtPx(px, c)}`);
+  if (px && dn != null && dn >= px) return toast(`「跌到」要低於現價 ${fmtPx(px, c)}`);
+  if (up == null && dn == null) { delete W.alerts[c]; toast(`已取消 ${nameOf(c)} 的到價提醒`); }
+  else { W.alerts[c] = { up, dn, name: nameOf(c) }; toast(`已設 ${nameOf(c)} 的到價提醒${up != null ? `：漲到 ${up}` : ""}${dn != null ? `${up != null ? "、" : "："}跌到 ${dn}` : ""}`); }
+  store.set("watch:alerts", W.alerts); closeSheet(); if (W.sel === c) renderDetailHead(); if (["watch", "rank", "tw", "us"].includes(W.lt)) renderList();
+});
 document.addEventListener("click", e => { if (e.target.closest("[data-gsearch-add]")) gsOpen("", true); else if (e.target.closest("[data-gsearch]")) gsOpen(); });
 document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && $("#gsearch").hidden) { e.preventDefault(); gsOpen(); } });
 // 個股頁上方的跳轉列：直接回到大盤、自選、選股…，不用一頁一頁返回
@@ -2240,7 +2326,7 @@ function rowHtml(c, q, { rank, metric, star } = {}) {
     <span class="pc ${cls(q.chg)}">${q.chgPct != null ? (q.chgPct > 0 ? "+" : "") + (+q.chgPct).toFixed(2) + "%" : "—"}</span>
     <span class="sub"><span class="rng" title="今日最低 ${lo ?? "—"} ～ 最高 ${hi ?? "—"}">${rng ? `${q.prev ? `<u style="left:${pos(q.prev)}%"></u>` : ""}<i style="left:calc(${pos(q.price)}% - 1px)"></i>` : ""}</span><span>${metric || `量 ${fmtVol(q.vol)}${q.vol != null ? " " + volUnit(c) : ""}${(() => { const y = isTW(c) && !isIdx(c) ? yldNow(c, q.price) : null; if (isTW(c) && !isIdx(c) && !W.yld?.[c]) yldWant(c); return y != null && y > 0 ? `・殖利率 ${y.toFixed(2)}%` : ""; })()}`}</span></span>
     ${hp ? `<span class="hold ${cls(hp.pnl)}">持股 ${W.hold[c].sh.toLocaleString()} 股・損益 ${hp.pnl >= 0 ? "+" : ""}${Math.round(hp.pnl).toLocaleString()}${hp.pct != null ? `（${hp.pct >= 0 ? "+" : ""}${hp.pct.toFixed(2)}%）` : ""}</span>` : ""}
-  </button>${star ? `<button class="star" data-star="${c}" aria-pressed="${inAny}" aria-label="${inAny ? "已在自選" : "加入自選"} ${nm}">${inAny ? "★" : "☆"}</button>` : ""}</li>`;
+  </button>${star ? `<button class="star" data-star="${c}" aria-pressed="${inAny}" aria-label="${inAny ? "已在自選" : "加入自選"} ${nm}">${inAny ? "★" : "☆"}</button>${sactMore(c)}` : ""}</li>`;
 }
 /* ---------- 自選清單欄位視圖（#471 G1）：行情／估值／籌碼／營收 ----------
    只用全市場批次資料，切換視圖不會對清單每一檔各發一次請求：
@@ -3212,7 +3298,7 @@ const mtile = raw => {
   const r = liveQuote(raw);
   return `<button type="button" class="mtile ${cls(r.chgPct ?? r.chg)}" data-sel="${r.code}"><span>${esc(r.name || nameOf(r.code))}</span><b>${fmtPx(r.price, r.code)}</b><small>${r.chgPct != null ? `${arrow(r.chgPct)}${Math.abs(r.chgPct).toFixed(2)}%` : ""}</small>${extTag(r.ext ? r : raw)}</button>`;
 };
-const scrRow = (r, i) => `<li><button type="button" data-sel="${r.code}"><span class="rk">${i + 1}</span><span class="nm">${esc(r.name || nameOf(r.code))}<small>${r.code}${r.note || r.why ? "・" + esc(r.note || r.why) : ""}</small></span><b class="${cls(r.chgPct)}">${fmtPx(r.price, r.code)}<small>${r.chgPct != null ? (r.chgPct > 0 ? "+" : "") + r.chgPct + "%" : ""}</small></b></button></li>`;
+const scrRow = (r, i) => `<li class="sa"><button type="button" data-sel="${r.code}"><span class="rk">${i + 1}</span><span class="nm">${esc(r.name || nameOf(r.code))}<small>${r.code}${r.note || r.why ? "・" + esc(r.note || r.why) : ""}</small></span><b class="${cls(r.chgPct)}">${fmtPx(r.price, r.code)}<small>${r.chgPct != null ? (r.chgPct > 0 ? "+" : "") + r.chgPct + "%" : ""}</small></b></button>${wStar(r.code)}${sactMore(r.code)}</li>`;
 // 沒有 group 的舊格式清單依 id 歸類
 const scrGroup = L => L.group || { chips: "chips", trust3: "chips", yield: "fund", lowpe: "fund" }[L.id] || "hot";
 // 某一組的所有清單（伺服器的或客戶端掃描的），統一成 { id, title, desc, side, rows }
@@ -5729,7 +5815,7 @@ function renderCong() {
     const b90 = all.filter(t => t.k === "buy" && t.traded >= congFrom(90)).map(t => t.traded).sort(), lags = all.map(t => congDays(t.traded, t.filed)).sort((a, b) => a - b), ppl = new Set(all.map(t => t.pid));
     h += `<section class="csec tw-p">${rkPerson(rkMono(rkInit(T), "#3fa36b", true), esc(T), `${esc(asset)}`)}
       <p class="tw-lead">${esc(T)} 共有 ${ppl.size} 位議員申報過 ${all.length} 筆交易（買進 ${all.filter(t => t.k === "buy").length}、賣出 ${all.filter(t => t.k === "sell").length}）${lags.length ? `，從交易到公開的時間中位數是 ${lags[lags.length >> 1]} 天` : ""}。</p>
-      <div class="tw-ctl"><button class="btn sm" data-copen="${esc(T)}">在看盤開啟</button><button class="btn sm" data-cask="stock:${esc(T)}">${ico("ai")}問 AI 整理</button></div>
+      <div class="tw-ctl"><button class="btn sm" data-copen="${esc(T)}">在看盤開啟</button><button class="btn sm" data-cask="stock:${esc(T)}">${ico("ai")}問 AI 整理</button></div>${stockActionBarHtml(T)}
       ${rkCards([st(30), st(90), { t: "買進日期（近 90 天）", sub: b90.length > 1 ? `相隔 ${congDays(b90[0], b90[b90.length - 1])} 天・${congDays(b90[0], b90[b90.length - 1]) <= 14 ? "集中在相近日期" : "分散在不同時間"}` : "", v: b90.length ? `${b90[0].slice(5).replace("-", "/")}～${b90[b90.length - 1].slice(5).replace("-", "/")}` : "—" }])}
       ${congAIHtml("stock:" + T)}<div class="chartbox" id="congChart"></div><p class="note">人物標記對應交易日期，標在當天的收盤價，<strong>不是實際成交價</strong>（申報只有日期和金額區間）。</p>
       ${cxF13Of(T)}
@@ -5963,7 +6049,7 @@ function renderDetailHead() {
     $("#dTags").innerHTML = `<span class="ind">期交所・${esc(q.symbol || "近月")}</span><span class="tag ${q.session === "night" ? "hot" : ""}">${q.fsession === "closed" ? "收盤" : q.session === "night" ? "夜盤交易中" : "日盤交易中"}</span>`;
   }
   $("#dExt").hidden = !q?.ext; if (q?.ext) { const x = q.ext; $("#dExt").innerHTML = `<span>${x.label}</span><b class="${cls(x.chg)}">${fmtPx(x.price, c)}</b><span class="${cls(x.chg)}">${x.chg > 0 ? "+" : ""}${x.chg}（${x.chgPct > 0 ? "+" : ""}${x.chgPct}%）</span><span class="note">${x.time}（美東）</span>`; }
-  const fav = W.groups.some(g => g.list.includes(c)); $("#favBtn").textContent = fav ? "★ 已在自選" : "☆ 加入自選"; $("#favBtn").hidden = isIdx(c); $("#holdBtn").hidden = isIdx(c);
+  const fav = W.groups.some(g => g.list.includes(c)); $("#favBtn").textContent = fav ? "★ 已在自選" : "☆ 加入自選"; $("#favBtn").hidden = isIdx(c); $("#holdBtn").hidden = isIdx(c); $("#favBtn").parentElement.classList.toggle("no-sact", !sactOk(c));
   const fc = $("#finCmpBtn"); if (fc) fc.hidden = !isTW(c) || isEtf(c) || isIdx(c);
   const a = W.alerts[c] || {};
   if (document.activeElement !== $("#alUp")) $("#alUp").value = a.up ?? ""; if (document.activeElement !== $("#alDn")) $("#alDn").value = a.dn ?? "";
@@ -6397,7 +6483,7 @@ new ResizeObserver(() => { if (W.ftab === "flow" && !$("#fBox").hidden) drawFlow
 
 /* ---------- K 線：每一種週期往左拉到底都會自動載入更早的資料 ---------- */
 // 離最左邊還有一個半畫面就先載更早的資料，滑到邊之前已經接上
-const kChart = new Chart($("#kChart"), { onRange: r => { if (r.a <= Math.max(3, (r.b - r.a) * 1.5) && kChart.view && !W.busyOlder) loadOlder(); } });
+const kChart = new Chart($("#kChart"), { onTap: (pos, price) => kdTap(pos, price), onRange: r => { if (r.a <= Math.max(3, (r.b - r.a) * 1.5) && kChart.view && !W.busyOlder) loadOlder(); } });
 ["pointerdown", "pointermove", "wheel"].forEach(t => $("#kChart").addEventListener(t, () => { W.kTouchAt = Date.now(); }, { passive: true, capture: true }));
 overlayMigrate("watch2");
 // 指標（主圖、副圖）和疊加分析分成兩個可以收合的區塊；舊版存在同一組設定（ind:watch2）裡的疊加，第一次搬到 ind:watch2ov
@@ -6455,7 +6541,7 @@ $("#stratCfgBox").addEventListener("click", e => {
 });
 $("#stratSel").innerHTML = Object.entries(STRATS).map(([k, v]) => `<option value="${k}" ${k === W.strat ? "selected" : ""}>${v.name}</option>`).join("");
 // 四個區塊各自記住開或關（第一次：寬螢幕打開指標）
-["klInd", "klOv", "klStrat", "klCmp"].forEach(id => { const k = $("#" + id), v = store.get("watch:" + id, null); k.open = v == null ? id === "klInd" && !isMobile() : v; k.addEventListener("toggle", () => { store.set("watch:" + id, k.open); postHeight(); }); });
+["klInd", "klOv", "klStrat", "klCmp", "klDraw"].forEach(id => { const k = $("#" + id), v = store.get("watch:" + id, null); k.open = v == null ? id === "klInd" && !isMobile() : v; k.addEventListener("toggle", () => { store.set("watch:" + id, k.open); postHeight(); }); });
 function ksetSummary() {
   const on = id => [...$(id).querySelectorAll('[aria-pressed="true"]')].map(b => b.textContent.trim()).join("、");
   $("#klIndSum").textContent = on("#dIbar"); $("#klOvSum").textContent = on("#dObar") || "沒有開";
@@ -6539,6 +6625,68 @@ $("#cmpForm").addEventListener("submit", e => { e.preventDefault(); addCmp($("#c
 $(".cmp").addEventListener("click", e => { const q = e.target.closest("[data-cq]"), x = e.target.closest("[data-cx]");
   if (q) addCmp(q.dataset.cq); else if (x) { W.cmp.splice(+x.dataset.cx, 1); store.set("watch:cmp", W.cmp); renderCmp(); drawK(); } });
 renderCmp();
+/* ---------- 自己畫線（#471 N1）：每檔股票記住自己畫的水平線與趨勢線 ----------
+   存在 kline:draw:v1（新鍵，不動舊資料）：{ 代號: { l: [{ k: "h", p } | { k: "t", d1, p1, d2, p2 }], at } }，依畫的先後排，「復原」拿掉最後一條。
+   位置用「日期＋價格」記，換日／週／月 K 都對得回同一根（週、月 K 的日期是那一期最後一天，找第一根日期 ≥ 畫線日的 K 棒）。
+   分 K 只顯示水平線，趨勢線要在日／週／月 K 畫。上限：每檔 20 條、最多 200 檔（超過刪最久沒動的那檔）。畫完一條就離開畫線模式，避免誤點又多一條。 */
+const KD_KEY = "draw:v1", KD_MAX = 20, KD_CODES = 200;
+const kdOkP = v => typeof v === "number" && isFinite(v) && v > 0, kdOkD = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const kdOkL = x => x && (x.k === "h" ? kdOkP(x.p) : x.k === "t" && kdOkD(x.d1) && kdOkD(x.d2) && kdOkP(x.p1) && kdOkP(x.p2));
+function kdAll() { const v = store.get(KD_KEY, null); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
+function kdOf(c) { const x = kdAll()[c]; return (Array.isArray(x?.l) ? x.l : []).filter(kdOkL); }
+function kdSave(c, L) {
+  const A = kdAll();
+  if (!L.length) delete A[c]; else A[c] = { l: L, at: Date.now() };
+  const ks = Object.keys(A); if (ks.length > KD_CODES) ks.sort((p, q) => (+A[p]?.at || 0) - (+A[q]?.at || 0)).slice(0, ks.length - KD_CODES).forEach(k => delete A[k]);
+  if (store.set(KD_KEY, A) === false) toast("畫線沒有存起來（瀏覽器儲存空間不足）");
+}
+const kdDay = x => String(x?.d || "").slice(0, 10);
+// 日期 → K 棒位置：第一根日期 ≥ d 的 K 棒；d 比最後一根還晚、或比第一根所在的那一期還早，就不在這段資料裡（回 -1）
+function kdIdx(D, d) {
+  const n = D.length; if (!n || kdDay(D[n - 1]) < d) return -1;
+  const per = W.k === "W" ? weekKey : W.k === "M" ? x => x.slice(0, 7) : x => x;
+  if (d < kdDay(D[0]) && per(d) !== per(kdDay(D[0]))) return -1;
+  let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (kdDay(D[m]) < d) lo = m + 1; else hi = m; } return lo;
+}
+function kdAttach(D, ex, minute) {
+  renderDraw(); const c = W.sel; if (!c || !D?.length) return;
+  kdOf(c).forEach(l => {
+    if (l.k === "h") ex.hlines.push({ price: l.p, color: "accent", label: `畫線 ${fmtPx(l.p, c)}` });
+    else if (!minute) { const i1 = kdIdx(D, l.d1), i2 = kdIdx(D, l.d2); if (i1 >= 0 && i2 >= 0 && i1 !== i2) ex.shapes.push({ pts: [[i1, l.p1], [i2, l.p2]], color: "accent", width: 2 }); }
+  });
+  const P = W.kdPend; if (P && P.c === c && !minute) { const i = kdIdx(D, P.d); if (i >= 0) ex.shapes.push({ pts: [[i - 0.6, P.p], [i + 0.6, P.p]], color: "accent", width: 6 }); }
+}
+function renderDraw() {
+  const m = W.kdMode || null, c = W.sel, L = c ? kdOf(c) : [], nt = L.filter(l => l.k === "t").length;
+  document.querySelectorAll("[data-kdm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.kdm === m)));
+  document.querySelectorAll("[data-kdx]").forEach(b => { b.disabled = !L.length; });
+  $("#kChart").classList.toggle("drawing", !!m);
+  $("#klDrawSum").textContent = L.length ? `這檔 ${L.length} 條` : "";
+  $("#kdNote").textContent = m === "h" ? "點圖上要畫水平線的價位" : m === "t" ? (W.kdPend ? "再點第二個點，連成趨勢線" : "點趨勢線的第一個點") : minuteK() && nt ? `分 K 只顯示水平線；趨勢線（${nt} 條）切到日／週／月 K 才看得到` : `每檔最多 ${KD_MAX} 條，存在這台裝置（開了備份同步會一起同步）`;
+}
+function kdTap(pos, price) {
+  const m = W.kdMode; if (!m) return false; // 沒在畫線：照原本點一下固定十字線
+  if (pos == null || price == null || !kdOkP(price)) return true; // 點到副圖：不畫，也不固定十字線
+  if (m === "t" && minuteK()) { $("#kdNote").textContent = "趨勢線請切到日／週／月 K 再畫"; return true; }
+  const c = W.sel, D = kSeries(); if (!c || !D?.length) return true;
+  const L = kdOf(c); if (L.length >= KD_MAX) { $("#kdNote").textContent = `這檔已經畫了 ${KD_MAX} 條，先按「復原上一條」或「清除這檔」`; return true; }
+  const p = +(+price).toPrecision(6);
+  if (m === "h") { L.push({ k: "h", p }); kdSave(c, L); W.kdMode = null; drawK(); return true; }
+  const i = Math.max(0, Math.min(D.length - 1, Math.round(pos - 0.5))), d = kdDay(D[i]); if (!kdOkD(d)) return true;
+  const P = W.kdPend;
+  if (!P || P.c !== c) { W.kdPend = { c, d, p }; drawK(); return true; }
+  if (P.d === d) { $("#kdNote").textContent = "第二個點要點在別根 K 棒上"; return true; }
+  const [u, v] = P.d < d ? [P, { d, p }] : [{ d, p }, P];
+  L.push({ k: "t", d1: u.d, p1: u.p, d2: v.d, p2: v.p }); kdSave(c, L); W.kdPend = null; W.kdMode = null; drawK(); return true;
+}
+$(".kdraw").addEventListener("click", e => {
+  const mb = e.target.closest("[data-kdm]"), xb = e.target.closest("[data-kdx]"); if (!mb && !xb) return;
+  if (mb) { W.kdMode = W.kdMode === mb.dataset.kdm ? null : mb.dataset.kdm; W.kdPend = null; if (W.kdMode) { kChart.pinned = false; kChart.hover = null; } drawK(); return; }
+  const c = W.sel; if (!c) return; const L = kdOf(c), snap = [...L];
+  if (xb.dataset.kdx === "undo") { L.pop(); kdSave(c, L); }
+  else { kdSave(c, []); toast(`已清除 ${nameOf(c) || c} 的畫線`, 5000, () => { kdSave(c, snap); drawK(); }); }
+  W.kdMode = null; W.kdPend = null; drawK();
+});
 // 量能區的單位與顯示：加權、櫃買分 K 的量是成交金額（億元，富果才有）；個股張、美股千股、期貨口。
 // 指數分 K 整段都沒有成交金額（例如富果失敗改用 Yahoo）時不藏量能區，寫出「成交金額暫缺」和來源，價格 K 線照畫
 // 加權 K 線（日 K、分 K）畫今日市場「技術攻防」的壓力、分水嶺、支撐：中性色 --level（推估不是行情）；收盤後是下一交易日的推估，標出日期。
@@ -6601,6 +6749,7 @@ function drawK(fresh = false, shift = 0) {
   if (W.sel === "T00") D.isIndex = true; // TAPI 用加權的成交金額（億元）；櫃買指數的量是千股，不算 TAPI
   if ((W.sel === "T00" || W.sel === "O00") && W.k === "D") breadthAttach(D);
   const I = applyIndCfg(D, indicators(D)), S = STRATS[W.strat], sigs = S?.fn ? (() => { try { return S.fn(D, I); } catch { return []; } })() : [], ex = overlays(D, I);
+  kdAttach(D, ex, minute); // 自己畫的水平線、趨勢線（#471 N1）
   // 回測：只在「回測期間」裡買賣（訊號用整段資料算），資金用設定的初始資金；固定張數買不起時資金自動放大
   const win = S?.fn ? btWindow(D) : null; let bt = null;
   if (win) try { const Dw = D.slice(win.a, win.b + 1), sw = sigs.filter(g => g.i >= win.a && g.i <= win.b).map(g => ({ ...g, i: g.i - win.a })), units = W.btOpt.size === "units" && !isFut(W.sel);
@@ -7005,6 +7154,7 @@ function coHoldHtml(J) {
 $("#coBox").addEventListener("click", e => { const b = e.target.closest("[data-co]"); if (!b) return; const [k, v] = b.dataset.co.split(":"); W.coView = { ...W.coView, [k]: v }; store.set("watch:cov", W.coView); renderCo(); });
 
 /* ---------- 價格提醒 ---------- */
+$("#dactMore").addEventListener("click", () => { const c = W.sel; if (!sactOk(c)) return; openSheet(`<div class="sact-sheet"><p><b>${esc(nameOf(c))}</b> <span class="note">${esc(c)}</span></p><div class="sact sact-col">${Object.entries(SACT_T).filter(([a]) => a !== "alert").map(([a, t]) => `<button type="button" class="btn sm" data-sact="${a}" data-c="${esc(c)}" data-fromdetail>${t}</button>`).join("")}</div></div>`, false); });
 $("#alertBtn").addEventListener("click", () => { $("#alertBox").hidden = !$("#alertBox").hidden; $("#holdBox").hidden = true; if (!$("#alertBox").hidden) $("#alUp").focus(); });
 $("#refreshBtn").addEventListener("click", refreshDetail);
 $("#alSave").addEventListener("click", async () => {
@@ -7370,6 +7520,10 @@ function applyIaRoute(a, b, rest) {
         }
       } else if (W.lt === "hold" && allow.includes(holdPage())) target = holdPage();
       if (!target) target = def;
+      // 統一動作列（#471 G3）帶代號過來：模擬單預填代號；論點打開那一檔的表單（已有內容就是編輯原本的，不清空）
+      const coded = subKey === "journal" && r1 && okCode(r1) && !isIdx(r1) ? r1 : null;
+      if (coded && target === "paper") W.paperPre = coded;
+      if (coded && target === "thesis") { const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" }); L.thEdit = coded; L.thLog = null; L.thMsg = ""; }
       if (HOLD_TOOL.has(target) || HOLD_OWN.has(target)) {
         W.holdView = target;
       } else {
