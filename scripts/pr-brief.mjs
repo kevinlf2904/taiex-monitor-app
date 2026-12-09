@@ -3,7 +3,7 @@
 // 只讀不寫：用本機的 gh CLI 呼叫 GitHub REST API（GET），不留言、不貼標籤、不改任何東西。判斷邏輯在 scripts/pr-guard.mjs。
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { formatBrief, closingRefs, httpStatus, VERSION_FILES, touchesVersionFiles, lastReviewToCompare, reviewDiff } from "./pr-guard.mjs";
+import { formatBrief, closingRefs, httpStatus, VERSION_FILES, touchesVersionFiles, lastReviewToCompare, reviewDiff, parseAiComment, isBoard } from "./pr-guard.mjs";
 
 const REPO = process.env.PR_BRIEF_REPO || "kevinlf2904/taiex-monitor-app";
 
@@ -29,14 +29,32 @@ export function decodeContent(res, get = ghGet, repo = REPO) {
   return "";
 }
 
+// 審查後程式變動只對照可信的審查：本 repo 的 workflow 機器人，或有寫入權限的帳號（所有 AI 共用同一帳號，工具名稱無法驗證；
+// 沒有寫入權限的人照格式貼一則「審查（…）：`中間 SHA` 可以合併」就能讓看板錯寫「無」，#485 Codex 審查 P2）。
+// 權限 API 對非協作者回 404，當成不可信；其他查詢失敗丟錯，由呼叫端標示無法判斷
+export const TRUSTED_BOTS = ["github-actions[bot]"];
+export function trustedReviewer(c, { get = ghGet, repo = REPO, perms = new Map() } = {}) {
+  const login = c.user || "";
+  if (c.bot) return TRUSTED_BOTS.includes(login);
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) return false;
+  if (!perms.has(login)) {
+    let res;
+    try { res = get(`repos/${repo}/collaborators/${login}/permission`); }
+    catch (e) { if (httpStatus(e) === 404) { perms.set(login, false); return false; } throw e; }
+    const p = Array.isArray(res) ? res[0] : res;
+    perms.set(login, ["admin", "maintain", "write"].includes(p?.permission) || ["admin", "maintain", "write"].includes(p?.role_name));
+  }
+  return perms.get(login);
+}
+
 export async function collect(number, get = ghGet, repo = REPO) {
   const pr = get(`repos/${repo}/pulls/${number}`);
   const files = get(`repos/${repo}/pulls/${number}/files?per_page=100`);
   // AGENTS.md：開工要讀全部留言與審查——一般留言、review、行內審查留言三個來源都要讀
   const comments = [
-    ...get(`repos/${repo}/issues/${number}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, bot: isBot(c), source: "comment" })),
-    ...get(`repos/${repo}/pulls/${number}/reviews?per_page=100`).map(r => ({ id: r.id, created_at: r.submitted_at, body: r.body, commit_id: r.commit_id, bot: isBot(r), source: "review" })),
-    ...get(`repos/${repo}/pulls/${number}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, commit_id: c.commit_id, path: c.path, bot: isBot(c), source: "inline" })),
+    ...get(`repos/${repo}/issues/${number}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, bot: isBot(c), source: "comment", user: c.user?.login || "" })),
+    ...get(`repos/${repo}/pulls/${number}/reviews?per_page=100`).map(r => ({ id: r.id, created_at: r.submitted_at, body: r.body, commit_id: r.commit_id, bot: isBot(r), source: "review", user: r.user?.login || "" })),
+    ...get(`repos/${repo}/pulls/${number}/comments?per_page=100`).map(c => ({ id: c.id, created_at: c.created_at, body: c.body, commit_id: c.commit_id, path: c.path, bot: isBot(c), source: "inline", user: c.user?.login || "" })),
   ];
   const checkRuns = [].concat(get(`repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`)).flatMap(p => p.check_runs || []);
   const open = get(`repos/${repo}/pulls?state=open&per_page=100`).filter(o => o.number !== pr.number);
@@ -65,8 +83,17 @@ export async function collect(number, get = ghGet, repo = REPO) {
   }
   // 審查後程式變動：最新審查不是針對目前 head 時，比對 base...審查 SHA 與 base...head 兩份 PR 改動。查詢失敗一律當無法判斷
   let rd = null;
-  const target = lastReviewToCompare(comments, pr.head.sha);
-  if (target) {
+  let target = null, trustError = null;
+  try {
+    const perms = new Map();
+    const usable = comments.filter(c => isBoard(c) || parseAiComment(c.body)?.kind !== "審查" || trustedReviewer(c, { get, repo, perms }));
+    target = lastReviewToCompare(usable, pr.head.sha);
+  } catch (e) { trustError = e; }
+  if (trustError) {
+    const t = lastReviewToCompare(comments, pr.head.sha);
+    const code = httpStatus(trustError);
+    if (t) rd = { same: null, changed: [], reason: `查不到審查者權限${code ? `（HTTP ${code}）` : ""}`, sha: t.sha, from: t.from };
+  } else if (target) {
     const baseRef = pr.base?.ref || "main";
     const cmp = sha => {
       const res = get(`repos/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(sha)}`);
