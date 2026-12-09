@@ -19,7 +19,8 @@ async function mockNews(p, fail = new Set()) {
       { title: "同一則大盤新聞", source: "測試報", link: "https://example.com/same", at: now - 10 * H },
       { title: `${c} 很久以前`, source: "測試報", link: `https://example.com/${c}/old`, at: now - 5 * 24 * H },
       { title: `${c} 壞連結`, source: "測試報", link: "javascript:alert(1)", at: now - 2 * H },
-      { title: `${c} 沒有日期`, source: "測試報", link: `https://example.com/${c}/nodate`, at: null }] });
+      { title: `${c} 沒有日期`, source: "測試報", link: `https://example.com/${c}/nodate`, at: null },
+      { title: `${c} 預定發布`, source: "測試報", link: `https://example.com/${c}/future`, at: now + 24 * H }] });
   });
   return calls;
 }
@@ -53,6 +54,7 @@ for (const [w, opt] of [[390, { width: 390, touch: true }], [1280, { width: 1280
     assert.equal(L.some(x => /很久以前/.test(x[0])), false, "只留 3 天內");
     assert.equal(L.some(x => /壞連結/.test(x[0])), false, "非 http 連結不顯示");
     assert.equal(L.some(x => /沒有日期/.test(x[0])), false, "沒有日期無法確認是 3 天內，不顯示");
+    assert.equal(L.some(x => /預定發布/.test(x[0])), false, "未來時間的新聞不顯示");
     assert.ok(L.every(x => /^https:\/\//.test(x[2])));
     assert.equal(await p.getAttribute("#lx .mynews a", "target"), "_blank"); assert.equal(await p.getAttribute("#lx .mynews a", "rel"), "noopener noreferrer");
     assert.deepEqual(await p.evaluate(() => store.get("mynews:v1")), { auto: true }, "記住要自動載入");
