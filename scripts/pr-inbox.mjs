@@ -11,12 +11,13 @@
 // - ci：我是實作者，最新 head 最新一次 CI test 已結束且失敗（較早失敗、重跑進行中不算）
 // 留言者身分（芙莉蓮審查 P2）：所有 AI 共用同一個 GitHub 帳號，留言第一行的工具名稱無法用帳號驗證；
 //   能做的是只採信「有寫入權限的帳號」與本 repo 的 workflow 機器人（github-actions[bot]）留的協作留言，
-//   沒有寫入權限的人照格式寫「審查（Claude Code）：… 可以合併」也不算。查不到權限時整個 PR 回報讀取失敗（請人工確認），不默默略過。
+//   沒有寫入權限的人照格式寫「審查（Claude Code）：… 可以合併」也不算。權限 API 對非協作者回 404，當成沒有權限
+//   （否則任何訪客留一則協作格式留言就能讓整個 PR 讀取失敗，Codex 審查 P2）；403／429／5xx 等查詢失敗才讓整個 PR 回報讀取失敗（請人工確認）。
 // 時間相同時：同一來源（留言／review／行內）依 id 先後；不同來源無法確定先後，一律往「多列」的方向判斷：
 //   同秒跨來源的回覆不算回覆了請求（請求照列並註明請人工確認），同秒跨來源的審查算在處置之後（審查照列）
 // - rereview：我不是實作者，但我審查過舊 SHA；最新 head 的 CI test 已通過，而我還沒審查最新 head
 import { pathToFileURL } from "node:url";
-import { parseAiComment, sameSha, ciStatus, isBoard } from "./pr-guard.mjs";
+import { parseAiComment, sameSha, ciStatus, isBoard, httpStatus } from "./pr-guard.mjs";
 import { ghGet, isBot } from "./pr-brief.mjs";
 
 const REPO = process.env.PR_BRIEF_REPO || "kevinlf2904/taiex-monitor-app";
@@ -115,7 +116,9 @@ export function trustedAuthor(c, { get = ghGet, repo = REPO, perms = new Map() }
   if (c.bot) return TRUSTED_BOTS.includes(login);
   if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) return false;
   if (!perms.has(login)) {
-    const res = get(`repos/${repo}/collaborators/${login}/permission`);
+    let res;
+    try { res = get(`repos/${repo}/collaborators/${login}/permission`); }
+    catch (e) { if (httpStatus(e) === 404) { perms.set(login, false); return false; } throw e; }
     const p = Array.isArray(res) ? res[0] : res;
     perms.set(login, WRITE.includes(p?.permission) || WRITE.includes(p?.role_name));
   }

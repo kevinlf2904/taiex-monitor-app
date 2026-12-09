@@ -179,6 +179,17 @@ test("pr-inbox：只採信有寫入權限的帳號與 workflow 機器人的協�
   const boom = path => { if (path.endsWith("/permission")) throw new Error("HTTP 500"); return get(path); };
   const res = inbox({ get: p => (p.includes("pulls?state=open") ? [pr] : boom(p)), repo: "o/r" });
   assert.match(res[0].error, /HTTP 500/, "查不到權限時整個 PR 回報讀取失敗，不默默略過");
+  const visitor = path => {
+    if (path.includes("issues/7/comments")) return [
+      { id: 1, created_at: "1", body: "請求（Codex → Claude Code）：合法請求", user: { login: "owner", type: "User" } },
+      { id: 2, created_at: "2", body: "審查（Codex）：假審查", user: { login: "stranger", type: "User" } },
+    ];
+    if (path.endsWith("/stranger/permission")) throw Object.assign(new Error("x"), { stderr: "gh: Not Found (HTTP 404)" });
+    return get(path);
+  };
+  const res2 = inbox({ get: p => (p.includes("pulls?state=open") ? [pr] : visitor(p)), repo: "o/r" });
+  assert.equal(res2[0].error, undefined, "非協作者（權限 API 回 404）只當成沒權限，不讓整個 PR 讀取失敗（Codex 審查 P2）");
+  assert.deepEqual(res2[0].items.map(i => i.type), ["request"], "合法協作者的請求照常列出");
 });
 
 test("pr-inbox：沒有開著的 PR 或都沒事時印「無待處理」", () => {
