@@ -10,6 +10,7 @@
 // 權限分離（#485 Codex 審查 P1）：Claude 執行的 review job 只有唯讀 token，審查結果寫成 review-out/<PR>.md；
 // 留言由不含 AI 的 post job（本檔 --post）發出，只發到這次核准的 PR、只接受協作格式第一行。
 // 每日上限（#485 Codex 審查 P2）：gate 先粗篩；review job 在排隊序列化之後（--final）重新判斷事項與用量才啟動，
+// --final 掃全部開著的 PR（不只觸發的那個）：排隊中的 run 被較新的取代時，被擠掉的事項由下一次 --final 一併處理（Codex 重審 P2）。
 // 同時觸發的兩個 gate 不會一起超出上限，前一次已回覆的請求也不會重複處理。
 // 模型：全部都是「新 head 待重審」且看板比對「審查後程式變動：無」時用 sonnet（只要確認、維持原結論）；其他用 opus。
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
@@ -130,7 +131,11 @@ export function canWrite(user, { get = ghGet, repo = REPO } = {}) {
 
 export function gate({ numbers = [], dryRun = false, hasToken = false, cap = 10, get = ghGet, repo = REPO, now = new Date(), commenter = "", excludeRun = null } = {}) {
   if (commenter && !canWrite(commenter, { get, repo })) return { run: false, reason: `留言者 ${commenter} 沒有寫入權限，不啟動`, prs: [] };
-  const results = inbox({ numbers, me: "Claude Code", get, repo });
+  // 請求只認有寫入權限的人留的（同一人只查一次）；--final 會掃全部開著的 PR，不能只靠觸發留言的檢查
+  const perm = new Map();
+  const writer = u => { if (!perm.has(u)) perm.set(u, canWrite(u, { get, repo })); return perm.get(u); };
+  const results = inbox({ numbers, me: "Claude Code", get, repo })
+    .map(r => ({ ...r, items: r.items.filter(i => i.type !== "request" || writer(i.user)) }));
   const candidates = results.filter(r => r.items.some(i => AUTO_TYPES.includes(i.type)) && !r.draft && !r.fork);
   if (!candidates.length) return decide(results, { hasToken, cap, used: 0, dryRun });
   let used;

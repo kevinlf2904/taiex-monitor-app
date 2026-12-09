@@ -71,7 +71,7 @@ jobs:
     if: needs.gate.outputs.start == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # 一次只跑一個，排隊不取消（避免兩次同時回覆同一則請求）；排隊中最多保留一個，被擠掉的事項下次觸發時 pr-inbox 仍會列出
+    # 一次只跑一個，排隊不取消（避免兩次同時回覆同一則請求）；排隊中最多保留一個，被取代的事項由留下的那次 --final 全面掃描處理
     concurrency:
       group: claude-review
       cancel-in-progress: false
@@ -93,14 +93,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      # 排隊輪到後重新判斷：前一次可能已回覆同一則請求，用量也要重算（不算自己這次）
+      # 排隊輪到後重新判斷：掃全部開著的 PR（排隊中被取代的 run 的事項也會在這裡處理），
+      # 前一次可能已回覆同一則請求，用量也要重算（不算自己這次）
       - id: final
-        run: node scripts/claude-review-gate.mjs --final $PR_NUMBERS
+        run: node scripts/claude-review-gate.mjs --final
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           DAILY_LIMIT: "10"
-          PR_NUMBERS: ${{ needs.gate.outputs.prs }}
       - name: claude
         if: steps.final.outputs.start == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296

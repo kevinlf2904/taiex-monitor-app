@@ -65,8 +65,8 @@ test("claude-review-gate：每日上限用台北日期；只算 claude 步驟真
     return [];
   };
   const pr = { number: 9, title: "t", head: { sha: HEAD, ref: "codex/x", repo: { full_name: "r" } }, base: { ref: "main", repo: { full_name: "r" } } };
-  const issueComments = [{ id: 1, created_at: "2", body: "請求（Codex → Claude Code）：請審查", user: { type: "User" } }];
-  const get2 = path => (path.includes("issues/9/comments") ? issueComments : fake([pr])(path));
+  const issueComments = [{ id: 1, created_at: "2", body: "請求（Codex → Claude Code）：請審查", user: { type: "User", login: "owner" } }];
+  const get2 = path => (path.includes("issues/9/comments") ? issueComments : path.endsWith("/permission") ? { permission: "admin" } : fake([pr])(path));
   const d = gate({ numbers: [9], hasToken: true, cap: 10, get: get2, repo: "r" });
   assert.equal(d.run, false);
   assert.match(d.reason, /達上限/, "查不到用量時保守不啟動");
@@ -80,7 +80,7 @@ test("claude-review-gate：gate 整體——有請求就啟動，提示詞帶事
     "pulls/9": pr,
     "issues/9/comments": [
       { id: 1, created_at: "1", body: `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 修改後再合併`, user: { type: "Bot" } },
-      { id: 2, created_at: "2", body: `請求（Antigravity → Claude Code）：請重審 \`${HEAD.slice(0, 7)}\``, user: { type: "User" } },
+      { id: 2, created_at: "2", body: `請求（Antigravity → Claude Code）：請重審 \`${HEAD.slice(0, 7)}\``, user: { type: "User", login: "owner" } },
       { id: 3, created_at: "3", body: "檢查（pr-guard）：x\n<!-- pr-guard -->", user: { type: "Bot" } },
     ],
     "pulls/9/reviews": [],
@@ -91,6 +91,7 @@ test("claude-review-gate：gate 整體——有請求就啟動，提示詞帶事
   };
   const get = path => {
     if (path.includes("/actions/workflows/")) return { workflow_runs: [] };
+    if (path.endsWith("collaborators/owner/permission")) return { permission: "admin" };
     const k = path.replace(/^repos\/[^/]+\//, "").replace(/[?&]per_page=\d+/, "");
     assert.ok(k in fake, k);
     return fake[k];
@@ -141,6 +142,24 @@ test("claude-review-gate：留言觸發要查實際寫入權限；查不到、�
   assert.match(d.reason, /沒有寫入權限/);
 });
 
+test("claude-review-gate：--final 掃全部開著的 PR，排隊中被取代的事項不會遺失；請求只認有寫入權限的人（Codex 重審 P2）", () => {
+  const mk = n => ({ number: n, title: `t${n}`, head: { sha: HEAD, ref: "codex/x", repo: { full_name: "r" } }, base: { ref: "main", repo: { full_name: "r" } } });
+  const open = [mk(1), mk(2), mk(3)];
+  const comments = { 1: "alice", 2: "alice", 3: "mallory" };
+  const get = path => {
+    if (path.includes("pulls?state=open")) return open;
+    if (path.includes("/actions/workflows/")) return { workflow_runs: [] };
+    if (path.endsWith("/permission")) return { permission: path.includes("/alice/") ? "write" : "read" };
+    const m = path.match(/issues\/(\d+)\/comments/);
+    if (m) return [{ id: 1, created_at: "1", body: "請求（Codex → Claude Code）：請審查", user: { type: "User", login: comments[m[1]] } }];
+    if (path.includes("check-runs")) return { check_runs: [] };
+    return [];
+  };
+  const d = gate({ hasToken: true, cap: 10, get, repo: "r" });
+  assert.equal(d.run, true);
+  assert.deepEqual(d.prs.map(r => r.number), [1, 2], "沒指定 PR 時三個都掃；沒寫入權限的人留的請求不算");
+});
+
 test("claude-review-gate：post 只發到核准的 PR、第一行要是協作格式；review-out 收集只收 <數字>.md（#485 Codex 審查 P1）", () => {
   const plan = planPosts({ 1: "審查（Claude Code）：`abc1234` 可以合併\n- P0：無", 2: "處置（Claude Code）：`abc` 需要使用者開對話", 3: "審查（Claude Code）：x", 4: "隨便一段話" }, "1 2 4");
   assert.deepEqual(plan.map(p => [p.pr, p.ok]), [["1", true], ["2", true], ["3", false], ["4", false]]);
@@ -166,7 +185,7 @@ test("claude-review workflow：權限最小、機器人留言不觸發、判斷�
   const post = y.slice(y.indexOf("\n  post:"));
   assert.match(review, /contents: read/);
   assert.doesNotMatch(review, /: write/, "Claude 所在的 job 全部唯讀（#485 Codex 審查 P1）");
-  assert.match(review, /--final \$PR_NUMBERS/, "排隊輪到後重新判斷");
+  assert.match(review, /run: node scripts\/claude-review-gate\.mjs --final\n/, "排隊輪到後重新判斷，掃全部開著的 PR（不帶 PR 編號）");
   assert.match(review, /name: claude\n\s+if: steps\.final\.outputs\.start == 'true'/);
   assert.match(review, /Write\(review-out\/\*\*\)/);
   assert.doesNotMatch(post, /claude-code-action|CLAUDE_CODE_OAUTH_TOKEN/, "發留言的 job 不含 AI");
