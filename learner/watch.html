@@ -5136,7 +5136,7 @@ function mktPostStatsHtml(sec) {
     const mgSt = evalDataStatus({ type: "margin", source: M.source || "證交所 MI_MARGN", dataDate: M.dataDate || M.date, sourceTime: M.sourceTime, fetchedAt: S.at ?? S.fetchedAt, isSuccess: true, isComplete: M.finBal != null, session: W.session, today: W.today });
     const dinfo = typeof mktDataInfoHtml === "function" ? mktDataInfoHtml(mgSt, { freq: "每個交易日盤後約 21:00 公布" }) : "";
     h += sec("融資融券（上市）", `<ul class="mrows"><li><span>融資餘額</span><b>${M.finBal.toLocaleString()} 億</b><span>${sg(M.finChg, " 億", 2)}</span></li><li><span>融券餘額</span><b>${n(M.shortBal)} 張</b><span>${sg(M.shortChg, " 張")}</span></li></ul>
-    <p class="note">融資增加＝散戶借錢買股變多；融券增加＝放空變多。指數跌、融資卻大增，常被視為籌碼變亂。上櫃法人、資券目前未提供大盤合計。</p>${dinfo}`, mktStatusTag(mgSt, { showDate: true }));
+    <p class="note">融資增加＝散戶借錢買股變多；融券增加＝放空變多。指數跌、融資卻大增，常被視為籌碼變亂。上櫃資券目前未提供大盤合計。</p>${dinfo}`, mktStatusTag(mgSt, { showDate: true }));
   }
   // 主站 IA：大盤只留摘要，完整的期貨＋選擇權未平倉（Put/Call、最大痛點）集中在「市場 › 資金籌碼 › 籌碼動向 › 期權籌碼」（#471 G4）
   h += futOiHtml(sec, IA_B);
@@ -5665,7 +5665,7 @@ function renderMkt() {
     });
     const instInfo = typeof mktDataInfoHtml === "function" ? mktDataInfoHtml(instSt, { freq: "每個交易日盤後約 15:00～16:30 公布" }) : "";
     const instWait = W.session !== "open" && W.today && J.inst.date && J.inst.date < W.today && W.today === q("T00")?.date && new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16) < "17:00"; // 今天有開盤、法人還沒公布
-    h += sec("三大法人買賣超（上市）" + infoTip("inst"), `${instWait ? `<p class="note">今日盤後籌碼結算中（約 15:00～16:30 公布），下面先顯示 ${esc(J.inst.date.slice(5).replace("-", "/"))} 的資料。</p>` : ""}<ul class="mrows">${[["外資", J.inst.foreign, "foreign"], ["投信", J.inst.trust, "trust"], ["自營商", J.inst.dealer, "dealer"], ["合計", J.inst.total, "total"]].map(([k, v, go]) => `<li data-mk="goInst" data-v="${go}" role="button" tabindex="0"><span>${k}</span><b class="${cls(v)}">${sgn(v, 2)} 億</b><span></span></li>`).join("")}</ul><p class="note">上櫃法人、資券目前未提供大盤合計。</p>${instInfo}`, mktStatusTag(instSt, { showDate: true }));
+    h += sec("三大法人買賣超（上市）" + infoTip("inst"), `${instWait ? `<p class="note">今日盤後籌碼結算中（約 15:00～16:30 公布），下面先顯示 ${esc(J.inst.date.slice(5).replace("-", "/"))} 的資料。</p>` : ""}<ul class="mrows">${[["外資", J.inst.foreign, "foreign"], ["投信", J.inst.trust, "trust"], ["自營商", J.inst.dealer, "dealer"], ["合計", J.inst.total, "total"]].map(([k, v, go]) => `<li data-mk="goInst" data-v="${go}" role="button" tabindex="0"><span>${k}</span><b class="${cls(v)}">${sgn(v, 2)} 億</b><span></span></li>`).join("")}</ul><p class="note">上櫃法人目前未提供大盤合計。</p>${instInfo}`, mktStatusTag(instSt, { showDate: true }));
   }
   h += mktPostStatsHtml(sec);
   if (J.indices?.length) h += sec("類股指數", `<ul class="mrows">${J.indices.map(x => `<li data-mk="goSec" data-v="${esc(x.name.replace(/類指數$/, "").replace(/類$/, ""))}" role="button" tabindex="0"><span>${esc(x.name.replace(/類指數$/, ""))}</span><b>${x.close.toLocaleString()}</b><span class="${cls(x.chg)}">${arrow(x.chg)}${Math.abs(x.chg ?? 0).toFixed(2)}（${Math.abs(x.chgPct ?? 0).toFixed(2)}%）</span></li>`).join("")}</ul>`, J.indices[0]?.date && J.indices[0].date !== (W.today || J.date) ? `${J.indices[0].date.slice(5).replace("-", "/")} 收盤（證交所盤後公布）` : "收盤（證交所盤後公布）");

@@ -322,9 +322,13 @@ for (const width of [390, 1280]) test(`大盤總覽 ${width}px：委買委賣／
   const h3 = await f.$$eval("#lx section.mk > h3", L => L.map(h => h.firstChild?.textContent?.trim() || ""));
   for (const t of ["委買委賣（上市）", "融資融券（上市）", "三大法人買賣超（上市）"]) assert.ok(h3.some(x => x.startsWith(t)), `h3 要有「${t}」（目前：${h3.join("、")}）`);
   assert.ok(!h3.some(x => /^(委買委賣|融資融券)$/.test(x)), "不可再有沒標市場的委買委賣／融資融券標題");
-  const notes = await f.$$eval("#lx section.mk", L => L.filter(s => /^(三大法人買賣超|融資融券)（上市）/.test(s.querySelector("h3")?.textContent || "")).map(s => s.textContent));
-  assert.equal(notes.length, 2);
-  for (const n of notes) assert.match(n, /上櫃法人、資券目前未提供大盤合計/);
+  const secText = re => f.$$eval("#lx section.mk", (L, src) => L.filter(s => new RegExp(src).test(s.querySelector("h3")?.textContent || "")).map(s => s.textContent), re);
+  const inst = await secText("^三大法人買賣超（上市）"), mg = await secText("^融資融券（上市）");
+  assert.equal(inst.length, 1); assert.equal(mg.length, 1);
+  // 各區只寫自己那一句，不重複同一句（owner 2026-12-10）
+  assert.match(inst[0], /上櫃法人目前未提供大盤合計/); assert.doesNotMatch(inst[0], /資券目前未提供/);
+  assert.match(mg[0], /上櫃資券目前未提供大盤合計/); assert.doesNotMatch(mg[0], /法人目前未提供/);
+  assert.doesNotMatch(inst[0] + mg[0], /上櫃法人、資券/);
   assert.ok(await noHOverflow(p), `market/tw 外層 ${width}px 不可溢位`);
   assert.ok(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `大盤頁 iframe ${width}px 不可溢位`);
   await ctx.close(); assert.deepEqual(errs, []);
