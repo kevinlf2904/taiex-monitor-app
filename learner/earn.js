@@ -8,11 +8,12 @@
 // ["|", "名稱"] 是分組標籤：子頁籤多，分成幾段比較好找
 const ER_VIEWS = { tw: [["sum", "總覽"], ["cal", "行事曆"], ["|", "排行"], ["rev", "月營收"], ["streak", "連續成長"], ["eps", "EPS"], ["pm", "獲利能力"], ["turn", "三率轉折"], ["ind", "產業比較"], ["|", "比較"], ["my", "我的持股"], ["cmp", "同業比較"], ["map", "估值地圖"], ["|", "研究"], ["evt", "事件回測"], ["learn", "小學堂"]],
   us: [["recent", "最近公布"], ["up", "即將公布"], ["week", "財報週"], ["|", "驚喜"], ["beat", "優於預期"], ["miss", "低於預期"], ["rev", "營收驚喜"], ["guide", "財測"], ["|", "研究"], ["learn", "小學堂"]] };
-// IA-B 嵌入模式：將台股 13 頁與美股 8 頁收斂為「4／3 主分組＋該組子頁」，減少單列過度橫滑
+// IA-B 嵌入模式：將台股與美股收斂為「4／3 主分組＋該組子頁」，台股業績排行承接盤後 3 檔基本面榜（市值／營收總表／股利估值）
+const ER_AF_MAP = { mcap: ["mcap", "市值排行", "上市櫃普通股依收盤市值（不含 ETF）盤後排行。"], afrev: ["rev", "營收總表", "盤後月營收 Top 40（含當日收盤與漲跌幅）；若要依產業別篩選並看產業排名，請看左側「月營收」。"], div: ["div", "股利估值榜", "上市高殖利率、低本益比與低淨值比盤後排行（限日成交量 ≥ 300 張）。"] };
 const ER_IA_GROUPS = {
   tw: [
     ["ovw", "總覽行事曆", ["sum", "cal"]],
-    ["rank", "業績排行", ["rev", "streak", "eps", "pm", "turn", "ind"]],
+    ["rank", "業績排行", ["rev", "streak", "eps", "pm", "turn", "ind", "mcap", "afrev", "div"]],
     ["cmp", "持股與比較", ["my", "cmp", "map"]],
     ["study", "進階研究", ["evt", "learn"]],
   ],
@@ -23,7 +24,7 @@ const ER_IA_GROUPS = {
   ],
 };
 const erIsIa = () => typeof IA_B !== "undefined" && IA_B;
-const erLabelMap = reg => Object.fromEntries(ER_VIEWS[reg].filter(([k]) => k !== "|"));
+const erLabelMap = reg => ({ ...Object.fromEntries(ER_VIEWS[reg].filter(([k]) => k !== "|")), ...(reg === "tw" ? Object.fromEntries(Object.entries(ER_AF_MAP).map(([k, [, t]]) => [k, t])) : {}) });
 const erGrpOf = (reg, v) => (ER_IA_GROUPS[reg] || ER_IA_GROUPS.tw).find(([, , L]) => L.includes(v)) || (ER_IA_GROUPS[reg] || ER_IA_GROUPS.tw)[0];
 const ER_K = { c: 0, n: 1, i: 2, m: 3, rev: 4, mom: 5, yoy: 6, cum: 7, eps: 8, qrev: 9, ni: 10, gm: 11, om: 12, nm: 13 };
 // 排行：[鍵, 標題, 欄位, 由大到小?, 說明]
@@ -32,7 +33,12 @@ const ER_RANKS = {
   eps: [["eps", "EPS 最高", "eps", 1, "本季基本每股盈餘（元）"], ["loss", "虧損", "eps", 0, "本季 EPS 為負"], ["ni", "淨利最大", "ni", 1, "本季稅後淨利（億）"]],
   pm: [["gm", "毛利率最高", "gm", 1, "營業毛利 ÷ 營業收入"], ["om", "營益率最高", "om", 1, "營業利益 ÷ 營業收入"], ["nm", "淨利率最高", "nm", 1, "稅後純益 ÷ 營業收入"]],
 };
-const ER = () => (W.er ||= { reg: "tw", view: "sum", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ...(store.get("watch:er", null) || {}), ...(erIsIa() ? store.get("nav:v1:earn", null) || {} : {}), ...(store.get("watch:erx", null) || {}), data: null, us: null, tr: {}, open: null, gm: {} });
+const ER = () => {
+  const E = (W.er ||= { reg: "tw", view: "sum", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ...(store.get("watch:er", null) || {}), ...(erIsIa() ? store.get("nav:v1:earn", null) || {} : {}), ...(store.get("watch:erx", null) || {}), data: null, us: null, tr: {}, open: null, gm: {} });
+  const okTw = new Set([...ER_VIEWS.tw.filter(([k]) => k !== "|").map(([k]) => k), ...(erIsIa() ? Object.keys(ER_AF_MAP) : [])]);
+  if (!okTw.has(E.view)) E.view = "sum";
+  return E;
+};
 const erSave = () => { const E = ER(); store.set(erIsIa() ? "nav:v1:earn" : "watch:er", { reg: E.reg, view: E.view, usv: E.usv, rk: E.rk, mk: E.mk, min: E.min, big: E.big, ind: E.ind || "" }); };
 const erYm = s => (s && s.length >= 5 ? `${+s.slice(0, s.length - 2) + 1911} 年 ${+s.slice(-2)} 月` : "");
 const erYq = s => { const m = String(s || "").match(/^(\d+)Q(\d)$/); return m ? `${+m[1] + 1911} 年第 ${m[2]} 季` : ""; };
@@ -128,6 +134,12 @@ function renderEarnBody() {
   const box = $("#lx"), foot = us ? "美股財報行事曆來自 Nasdaq（每天整理兩次），走勢來自 SEC 財報與 Finnhub；只整理公開數字，不構成投資建議。" : "月營收、EPS、營益分析來自證交所與櫃買中心開放資料（公開資訊觀測站彙整），每天更新；點公司看營收、EPS 走勢。只整理公開數字，不構成投資建議。";
   if (W.off) { box.innerHTML = `${subBar}<p class="note gnote">需要部署到網站才有財報資料。</p>`; return ""; }
   if (us) { box.innerHTML = `<div class="earn us">${subBar}${renderEarnUs(E)}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`; return ""; }
+  if (ER_AF_MAP[E.view]) {
+    const [rankId, , extraNote] = ER_AF_MAP[E.view];
+    const body = typeof afRankPanelHtml === "function" ? afRankPanelHtml(rankId, { extraNote }) : `<p class="note gnote">載入盤後排行…</p>`;
+    box.innerHTML = `<div class="earn tw earn-af">${subBar}${body}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`;
+    return "";
+  }
   const D = E.data; if (!D || (!D.loading && Date.now() - D.at > 30 * 60e3)) setTimeout(erLoad, 0);
   if (!D || D.err) { box.innerHTML = `${subBar}${D?.err ? `<p class="note gnote">⚠︎ ${esc(D.err)}</p>` : skel("向證交所、櫃買中心抓最新月營收與財報…", 6)}`; return ""; }
   const mk = E.mk, mf = mineF(), all = D.rows.filter(r => (mk === "全部" || r[3] === mk) && mf(r[0])), big = r => !E.min || (r[4] ?? 0) >= 1 || (r[9] ?? 0) >= 3; // 排除營收很小的公司（基期小，年增率容易失真）

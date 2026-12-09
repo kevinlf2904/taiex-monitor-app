@@ -50,10 +50,10 @@ test("公開測試版 (Beta) 頁：沒有價格方案、收更新通知、免責
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("去識別化：量價動能矩陣、節目頭像、供應鏈說明與籌碼標籤、大戶與國會情報", async () => {
+test("去識別化：量價動能矩陣、節目頭像、供應鏈說明與籌碼標籤、機構與大戶申報", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
   await ctx.route("**/data/podcast/**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ shows: [{ feed: "f1", name: "測試節目", author: "主持人", art: "https://example.com/cover.jpg" }], eps: [] }) }));
-  const tabs = await p.evaluate(() => $("#lTabs").innerText); assert.match(tabs, /資金籌碼[\s\S]*供應鏈[\s\S]*財經節目[\s\S]*大戶國會/); assert.doesNotMatch(tabs, /名人/);
+  const tabs = await p.evaluate(() => $("#lTabs").innerText); assert.match(tabs, /資金籌碼[\s\S]*供應鏈[\s\S]*財經節目[\s\S]*大戶申報/); assert.doesNotMatch(tabs, /名人/);
   assert.deepEqual(await p.evaluate(() => Object.values(FLOW_Q).map(x => x[0])), ["強勢突破區", "高檔調節區", "主力吸籌區", "量縮整理區"]);
   await p.evaluate(() => { setLt("money"); W.mf.view = "bubble"; renderList(); });
   assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /潮汐|漲潮|退潮|泡泡/);
@@ -67,7 +67,7 @@ test("去識別化：量價動能矩陣、節目頭像、供應鏈說明與籌�
   const ind = await p.evaluate(() => $("#lx").innerText);
   assert.match(ind, /2330・(上游|中游|下游|產業鏈)/); assert.match(ind, /借券賣出異常 5,000 張/); assert.match(ind, /內部人申報 1 筆/);
   await p.evaluate(() => { setLt("cong"); W.cv = "home"; renderList(); });
-  assert.match(await p.evaluate(() => $("#lTools").innerText), /大戶與國會情報/); assert.match(await p.evaluate(() => $(".foot-disc").innerText), new RegExp(DISC));
+  assert.match(await p.evaluate(() => $("#lTools").innerText), /機構與大戶申報/); assert.match(await p.evaluate(() => $(".foot-disc").innerText), new RegExp(DISC));
   // 免責聲明只在頁尾出現一次，不在每個清單、子頁重複
   assert.equal(await p.evaluate(() => (document.body.innerText.match(/不構成任何證券投資顧問/g) || []).length), 1);
   // 台股、美股熱門併進排行：清單分頁沒有獨立的熱門，排行上方可以切換
