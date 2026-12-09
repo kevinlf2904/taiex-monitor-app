@@ -27,7 +27,7 @@ const myCodes = () => [...new Set(W.groups.flatMap(g => g.list))].filter(c => !i
 // ★ 只看我的自選：財報、法說會、節目共識、大戶國會共用同一個開關（W.mine，記在 watch:mine），範圍是自選＋庫存
 const mineCodes = () => new Set([...myCodes(), ...Object.keys(W.hold || {})]);
 const mineF = () => { if (!W.mine) return () => true; const S = mineCodes(); return c => S.has(String(c || "").toUpperCase()); };
-const mineBtn = () => `<button type="button" class="ichip minebtn" data-mine aria-pressed="${!!W.mine}" title="財報、法說會、節目共識、大戶國會都只列自選與庫存的股票">★ 只看我的自選</button>${W.mine && !mineCodes().size ? `<span class="note mineempty">自選和庫存都是空的，所以下面沒有東西。<button type="button" class="linkbtn" data-onb="fill">✨ 載入範例自選（2330／2317／2454／NVDA／AAPL）</button></span>` : ""}`;
+const mineBtn = () => `<button type="button" class="ichip minebtn" data-mine aria-pressed="${!!W.mine}" title="財報、法說會、節目共識、機構與大戶申報都只列自選與庫存的股票">★ 只看我的自選</button>${W.mine && !mineCodes().size ? `<span class="note mineempty">自選和庫存都是空的，所以下面沒有東西。<button type="button" class="linkbtn" data-onb="fill">✨ 載入範例自選（2330／2317／2454／NVDA／AAPL）</button></span>` : ""}`;
 
 /* ---------- 指標條件 ---------- */
 // [id, 名稱, 參數名稱（沒有就 null）, 預設參數, 判斷(D, I, p) → 最後一根成立就回傳說明]
@@ -239,7 +239,7 @@ async function rsRun() {
 /* ---------- 多因子排行（quant.js 的 factorRaw／factorScore）：動能、價值、低波動、趨勢的百分位分數，權重可調；
    前幾名附 ATR 參考停損與目標（marketState＋atrSetup），可以跑每月再平衡的歷史回測（factorBacktest，價值因子沒有歷史資料不算） ---------- */
 const MF = () => (W.mfx ||= { w: { ...FACTOR_W0, ...(store.get("watch:mfw", null) || {}) }, uni: store.get("watch:mfu", "") || "", top: 10 });
-const mfVis = () => W.lt === "screen" && W.scrG === "score" && W.scoreMode === "factor";
+const mfVis = () => W.lt === "screen" && (W.scrG === "mf" || ((typeof IA_B === "undefined" || !IA_B) && W.scrG === "score" && W.scoreMode === "factor"));
 async function mfValLoad() { if (W.mfVal) return W.mfVal; try { const j = await getJ("/api/screen?bw=1", true); W.mfVal = j.ok ? j.rows : {}; } catch { W.mfVal = {}; } return W.mfVal; }
 async function mfRun() {
   const S = MF(), mk = S.uni === "market"; W.mfRes = { busy: true, done: 0, total: 0, rows: [] }; W.mfBt = null; renderList();
@@ -288,8 +288,8 @@ function calDeadlines(a, b) {
 }
 
 /* ---------- 畫面 ---------- */
-// 這些畫面也被別的分頁借用：條件選股、相對強弱在「選股」，內部人申報在「申報」
-const toolsOn = () => W.lt === "tools" || monAlertOn() || W.lt === "today" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")) || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
+// 這些畫面也被別的分頁借用：條件選股、相對強弱、多因子在「選股」，內部人申報在「申報」
+const toolsOn = () => W.lt === "tools" || monAlertOn() || W.lt === "today" || (W.lt === "hold" && (W.holdView === "paper" || W.holdView === "journal")) || (W.lt === "after" && afView() === "chipx") || (W.lt === "money" && W.mf?.view === "chips") || (W.lt === "mkt" && W.mkReg === "off" && typeof IA_B !== "undefined" && IA_B && W.offMode === "oapi") || (W.lt === "screen" && (W.scrG === "custom" || W.scrG === "rs" || W.scrG === "mf" || (W.scrG === "score" && W.scoreMode === "factor"))) || (W.lt === "cong" && (W.cv === "ins" || String(W.cv).startsWith("tw")));
 const scanVis = () => W.lt === "screen" && W.scrG === "custom", rsVis = () => W.lt === "screen" && W.scrG === "rs", insVis = () => W.lt === "cong" && W.cv === "ins";
 function renderTools() {
   const ia = typeof IA_B !== "undefined" && IA_B;
@@ -1135,7 +1135,7 @@ function chipxHtml() {
     <h4>臺指選擇權未平倉分佈與最大痛點</h4>${X ? txoHtml(X.txo) : skel("載入臺指選擇權未平倉…", 6)}</section>`;
   }
   const tdccBlock = isIa
-    ? `<div class="watch-xref"><span class="note"><b>集保千張大戶每週動向</b>（多週期排行、自選篩選與主題熱圖）已整合於「研究 → 大戶國會」：</span><button type="button" class="linkbtn" data-iago="research/congress/tdcc">前往千張大戶排行 ›</button></div>`
+    ? `<div class="watch-xref"><span class="note"><b>集保千張大戶每週動向</b>（多週期排行、自選篩選與主題熱圖）已整合於「研究 → 機構與大戶申報」：</span><button type="button" class="linkbtn" data-iago="research/congress/tdcc">前往千張大戶排行 ›</button></div>`
     : `<h4>千張大戶持股週變化 ${T?.date ? `<span class="note">集保 ${T.date}</span>` : ""}</h4>
     ${T?.up ? `<div class="tgrid"><div>${tb(["增加最多", "週變化", "千張%"], T.up.slice(0, 15).map(r => `<tr><td>${a(r[0])}</td><td class="up">+${r[1]}</td><td>${r[2]}%</td></tr>`).join(""))}</div><div>${tb(["減少最多", "週變化", "千張%"], T.down.slice(0, 15).map(r => `<tr><td>${a(r[0])}</td><td class="down">${r[1]}</td><td>${r[2]}%</td></tr>`).join(""))}</div></div>` : T ? `<p class="note">${esc(T.err || "還沒有排行（集保每週公布一次，累積兩週後才算得出週變化）")}</p>` : skel("載入千張大戶排行…", 6)}
     <p class="note">千張大戶＝持有 1000 張以上的股東，週變化是持股比例的百分點；大戶比例上升、散戶下降常被當成籌碼集中的跡象，但也可能只是集保帳戶移轉。</p>`;
@@ -1160,7 +1160,7 @@ function usHoldersHtml(c) {
   let h = `<h3 class="sxh">機構持股（13F）<span class="note">${F?.funds?.length ? `追蹤的 ${F.funds.length} 家機構` : ""}</span></h3>`;
   h += !F ? `<p class="note">載入中…</p>` : rows.length ? `<div class="cotbl-wrap"><table class="tbl sxtbl"><thead><tr><th>機構</th><th>占該機構</th><th>股數</th><th>本季</th></tr></thead><tbody>${rows.map(({ f, r }) => `<tr><td>${esc(f.who)}<div class="note">${f.period}</div></td><td>${r.chg === "sold" ? "—" : r.pct + "%"}</td><td>${r.sh ? Math.round(r.sh).toLocaleString() : "0"}</td><td>${f13Tag(r.chg)}${r.psh && r.chg !== "same" && r.chg !== "sold" ? ` <span class="note">${retPct(r.sh / r.psh - 1)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">追蹤的知名機構最近一季都沒有申報持有 ${esc(c)}。</p>`;
   h += `<h3 class="sxh">國會議員交易 <span class="note">近 180 天・依交易日</span></h3>`;
-  h += !W.cong ? `<p class="note">載入中…</p>` : T.length ? `<p>買進 <b class="up">${new Set(b.map(t => t.pid)).size} 人／${b.length} 筆</b>、賣出 <b class="down">${new Set(s.map(t => t.pid)).size} 人／${s.length} 筆</b>。最近：${T.slice().sort((x, y) => y.traded.localeCompare(x.traded)).slice(0, 4).map(t => `${esc(pName(t.pid))} ${t.k === "buy" ? "買" : t.k === "sell" ? "賣" : "換"}（${t.traded}，${amtTxt(t.amount)}）`).join("、")}</p><p class="note">完整明細在「大戶國會」分頁點這檔股票。</p>` : `<p class="note">近 180 天沒有議員申報交易 ${esc(c)}。</p>`;
+  h += !W.cong ? `<p class="note">載入中…</p>` : T.length ? `<p>買進 <b class="up">${new Set(b.map(t => t.pid)).size} 人／${b.length} 筆</b>、賣出 <b class="down">${new Set(s.map(t => t.pid)).size} 人／${s.length} 筆</b>。最近：${T.slice().sort((x, y) => y.traded.localeCompare(x.traded)).slice(0, 4).map(t => `${esc(pName(t.pid))} ${t.k === "buy" ? "買" : t.k === "sell" ? "賣" : "換"}（${t.traded}，${amtTxt(t.amount)}）`).join("、")}</p><p class="note">完整明細在「機構與大戶申報」分頁點這檔股票。</p>` : `<p class="note">近 180 天沒有議員申報交易 ${esc(c)}。</p>`;
   return h + `<p class="note">13F 是上一季底的部位、國會申報最晚交易後 45 天才公開，都不是即時動向。</p>`;
 }
 function chipsExtra(c) {

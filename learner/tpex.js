@@ -17,7 +17,7 @@ const OTC_RNG = [["20", "1 個月"], ["60", "3 個月"], ["120", "半年"], ["25
 const otcIsIa = () => typeof IA_B !== "undefined" && IA_B;
 const otcViews = X => {
   if (!otcIsIa()) return X.views;
-  return X.views.filter(([k]) => k !== "chip").map(([k, t]) => (k === "esb" ? ["esb", "興櫃"] : [k, t]));
+  return X.views.filter(([k]) => k !== "chip" && k !== "esb");
 };
 const mkxKey = () => (W.mkReg === "lst" ? "lst" : "otc"), mkx = () => MKX[mkxKey()];
 const OTC = (k = mkxKey()) => {
@@ -32,7 +32,7 @@ async function otcLoad(force = false) {
   O.loading = true;
   try { const r = await fetch(MKX[k].file, { cache: "no-cache", signal: tmo(15000) }); if (!r.ok) throw new Error(r.status === 404 ? "排程還沒跑完第一次，收盤後再來看" : `HTTP ${r.status}`); O.data = { ...(await r.json()), got: Date.now() }; }
   catch (e) { O.data = { err: e.message, got: Date.now() }; } finally { O.loading = false; }
-  if (W.lt === "mkt" && W.mkReg === k) renderList();
+  if (W.lt === "mkt" && (W.mkReg === k || (k === "otc" && W.mkReg === "esb"))) renderList();
 }
 // data-mk="otc…" 的點擊
 function otcMk(k, v) {
@@ -55,19 +55,21 @@ const otcMd = d => (d ? d.slice(5).replace("-", "/") : "—");
 const otcSec = (title, sub, body) => `<section class="mk otc"><h3>${title}${sub ? `<span class="note">${sub}</span>` : ""}</h3>${body}</section>`;
 const otcNone = t => `<p class="note" style="padding:4px 2px">${t}</p>`;
 
+// IA-B 2.0「市場 → 台股大盤 → 興櫃」獨立平級視圖（合併興櫃即時行情與興櫃 EPS）
+function renderEsb(top) {
+  const O = OTC("otc"), D = O.data, X = MKX.otc;
+  const qHtml = typeof offFlowPanel === "function" ? offFlowPanel("esb") : "";
+  let epsHtml = "";
+  if (!D) { epsHtml = skel(`載入${X.org}興櫃 EPS…`); otcLoad(); }
+  else if (D.err) epsHtml = `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`;
+  else epsHtml = otcEsbHtml(D);
+  $("#lx").innerHTML = top + `<div class="otcbox">${qHtml}${epsHtml}</div><p class="note" style="padding:4px 12px 12px">資料：${X.org} OpenAPI、公開資訊觀測站；行情約 15 分鐘更新，EPS 排程每個交易日 ${X.upd} 更新${D?.updated ? `（整理於 ${new Date(Date.parse(D.updated) + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ")}）` : ""}。不是投資建議。</p>`;
+}
+
 function renderOtc(top) {
   const O = OTC(), D = O.data;
   const X = mkx(), views = otcViews(X), V = views.some(([k]) => k === O.view) ? O.view : "ix";
   const bar = `<div class="mn-days mkseg otcv">${views.map(([k, t]) => `<button type="button" data-mk="otcV" data-v="${k}" aria-pressed="${V === k}">${t}</button>`).join("")}</div>`;
-  if (otcIsIa() && V === "esb") {
-    const qHtml = typeof offFlowPanel === "function" ? offFlowPanel("esb") : "";
-    let epsHtml = "";
-    if (!D) { epsHtml = skel(`載入${X.org}興櫃 EPS…`); otcLoad(); }
-    else if (D.err) epsHtml = `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`;
-    else epsHtml = otcEsbHtml(D);
-    $("#lx").innerHTML = top + bar + `<div class="otcbox">${qHtml}${epsHtml}</div><p class="note" style="padding:4px 12px 12px">資料：${X.org} OpenAPI、公開資訊觀測站；行情約 15 分鐘更新，EPS 排程每個交易日 ${X.upd} 更新${D?.updated ? `（整理於 ${new Date(Date.parse(D.updated) + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ")}）` : ""}。不是投資建議。</p>`;
-    return;
-  }
   if (!D) { $("#lx").innerHTML = top + bar + skel(`載入${X.org}資料…`); otcLoad(); return; }
   if (D.err) { $("#lx").innerHTML = top + bar + `<p class="note err" style="padding:12px">⚠︎ ${esc(D.err)}</p>`; return; }
   const f = { ix: otcIxHtml, vol: otcVolHtml, rev: otcRevHtml, hi: otcHiHtml, fc: otcFcHtml, dir: otcDirHtml, wt: otcWtHtml, sus: otcSusHtml, esb: otcEsbHtml, gold: otcGoldHtml, cb: otcCbHtml, sec: otcSecHtml, chip: otcChipHtml }[V] || otcIxHtml;
