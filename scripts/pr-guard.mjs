@@ -289,11 +289,131 @@ export function checkTemplate({ body = "", files = [], refs = [], headSha = "" }
 }
 
 // pr-guard 狀態看板留言的記號（.github/workflows/pr-guard.yml 用它找到同一則留言原地更新；摘要本身不列入留言清單）
+// ---- 審查後程式變動（省流計畫階段 3）：新推送只是合入 main 或升版本號時，不必叫 AI 重審 ----
+// 比的是「PR 自己的改動」：base...審查時的 SHA 與 base...目前 head 兩份檔案差異（GitHub compare API 的 files），不是兩個 SHA 之間的差異
+// （後者會把合入 main 帶進來的別人的程式也算進去）。
+// 排除：排程產物 learner/data/、只放版本號的 learner/version.json、升版本會加一節的 learner/README.md；
+// 只有 bump-version 會改的 learner/index.html、learner/watch.html，把「版本 YYYY.MM.DD-N」換成固定文字後，
+// 刪除行與新增行「依原順序」逐行相同的區塊（hunk）視為沒變；其他檔案、其他寫法的「版本 …」一律照算（#484 Codex 審查 P1）。
+// 保守原則：看不到 patch（大檔、二進位）、檔案超過 300 個、查詢失敗時一律回 same:null（無法判斷），不能說成「無變動」。
+export const REVIEW_DIFF_IGNORED = ["learner/data/", "learner/version.json", "learner/README.md"];
+const ignoredForReview = f => REVIEW_DIFF_IGNORED.some(p => (p.endsWith("/") ? f.startsWith(p) : f === p));
+// 只認頁尾那一行（bump-version 改的位置）：整行要以頁尾元素開頭（行首就是 <footer>／<p class="note foot">），
+// 並以版本元素結尾，整行只有一個版本字串。其他文案、inline script 字串裡的同樣片段照算（#484 Codex 重審 P2）。
+// 光看 patch 分不出多行 template literal 裡長得一樣的假頁尾（#484 Codex 第 3 輪 P2），所以還要讀實際檔案：
+// footerLine 找出 <script> 區塊外「唯一」符合的那一行，patch 裡只有落在這個行號的行才正規化；找不到或不只一行就不正規化（照算變動）。
+const V = "版本 \\d{4}\\.\\d{2}\\.\\d{2}-\\d+";
+const FOOTER_VERSION = {
+  "learner/index.html": new RegExp(`^(<footer>(?:(?!版本 \\d).)*<span class="ver">)${V}(</span></footer>)$`),
+  "learner/watch.html": new RegExp(`^(<p class="note foot">(?:(?!版本 \\d).)*<span class="num" style="margin-left:8px">)${V}(</span></p>)$`),
+};
+
+export const FOOTER_FILES = Object.keys(FOOTER_VERSION);
+
+// 檔案內容 → 真正頁尾的行號（1 起算）。<script>…</script> 裡的行不算（瀏覽器也是遇到 </script> 才結束 script，
+// 所以 template literal 裡的假頁尾一定落在 script 區塊內）；符合的行不只一個（例如 HTML 註解裡也有）時回 null，寧可照算變動
+export function footerLine(text, filename) {
+  const re = FOOTER_VERSION[filename];
+  if (!re || typeof text !== "string") return null;
+  let inScript = false, found = null, count = 0;
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\r$/, "");
+    if (!inScript && !/<script\b/i.test(line) && re.test(line)) { found = i + 1; count++; }
+    const lower = line.toLowerCase(), open = lower.lastIndexOf("<script"), close = lower.lastIndexOf("</script");
+    if (open >= 0 && open > close) inScript = true;
+    else if (close >= 0) inScript = false;
+  }
+  return count === 1 ? found : null;
+}
+
+// 一個檔案的 patch → 去掉 @@ 行號、版本字串正規化、丟掉只差版本字串的 hunk 後的指紋；看不到 patch 回 null
+// footer：{ old, new }，真正頁尾在比對基準（merge base）與該 SHA 檔案裡的行號（footerLine）；沒給或對不上行號就不做版本正規化。
+// 行的順序要保留：同一 hunk 裡兩行對調也算變動
+export function patchFingerprint(patch, filename = "", footer = null) {
+  if (typeof patch !== "string") return null;
+  const re = FOOTER_VERSION[filename];
+  // patch 每行第一個字是 +／-／空白，比對其後的內容；只有刪除行落在舊檔頁尾行號、新增行落在新檔頁尾行號才正規化
+  const norm = (line, oldNo, newNo) => {
+    if (!re || !footer) return line;
+    const hit = (line[0] === "-" && oldNo === footer.old) || (line[0] === "+" && newNo === footer.new);
+    return hit ? line[0] + line.slice(1).replace(re, "$1版本 X$2") : line;
+  };
+  const hunks = [];
+  let cur = null, oldNo = 0, newNo = 0;
+  for (const line of patch.split("\n")) {
+    if (line.startsWith("@@")) {
+      const m = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+      oldNo = m ? +m[1] : NaN; newNo = m ? +m[2] : NaN;
+      cur = []; hunks.push(cur); continue;
+    }
+    if (!cur) { cur = []; hunks.push(cur); }
+    if (line[0] === "-") { cur.push(norm(line, oldNo, null)); oldNo++; }
+    else if (line[0] === "+") { cur.push(norm(line, null, newNo)); newNo++; }
+    else if (line[0] === "\\") cur.push(line);
+    else { cur.push(line); oldNo++; newNo++; }
+  }
+  const kept = hunks.filter(h => {
+    const minus = h.filter(l => l.startsWith("-")).map(l => l.slice(1));
+    const plus = h.filter(l => l.startsWith("+")).map(l => l.slice(1));
+    return !(minus.length === plus.length && minus.every((l, i) => l === plus[i]));
+  });
+  return kept.map(h => h.join("\n")).join("\n@@\n");
+}
+
+// files：compare API 的 files；footers：檔名→{ old, new }（見 patchFingerprint）。回傳 { map: 檔名→指紋, unknown: [看不到 patch 的檔名] }；空指紋（只差版本字串）不列
+export function prFingerprint(files = [], footers = {}) {
+  const map = new Map(), unknown = [];
+  for (const f of files) {
+    const name = f.filename;
+    if (!name || ignoredForReview(name)) continue;
+    const key = f.previous_filename && f.previous_filename !== name ? `${f.previous_filename} → ${name}` : name;
+    if (f.patch == null) {
+      // 純改名（沒有內容差異）沒有 patch，用狀態當指紋；其他沒有 patch 的（大檔、二進位）無法比對
+      if (f.status === "renamed" && !f.changes) { map.set(key, "renamed"); continue; }
+      unknown.push(name);
+      continue;
+    }
+    const fp = patchFingerprint(f.patch, name, footers[name] || null);
+    if (fp) map.set(key, `${f.status}\n${fp}`);
+  }
+  return { map, unknown };
+}
+
+// reviewed／head：{ files, truncated?, footers? }。回傳 { same: true|false|null, changed: [檔名], reason }
+export function reviewDiff(reviewed, head) {
+  if (!reviewed || !head) return { same: null, changed: [], reason: "查不到比對資料" };
+  if (reviewed.truncated || head.truncated) return { same: null, changed: [], reason: "改動檔案超過 300 個，GitHub 不提供完整清單" };
+  const a = prFingerprint(reviewed.files, reviewed.footers), b = prFingerprint(head.files, head.footers);
+  const unknown = [...new Set([...a.unknown, ...b.unknown])];
+  const changed = [...new Set([...a.map.keys(), ...b.map.keys()])].filter(k => a.map.get(k) !== b.map.get(k)).sort();
+  if (changed.length) return { same: false, changed, reason: "" };
+  if (unknown.length) return { same: null, changed: [], reason: `看不到這些檔案的差異內容（大檔或二進位）：${unknown.join("、")}` };
+  return { same: true, changed: [], reason: "" };
+}
+
+// 最新一則審查（任何工具；pr-guard 看板除外，自動審查 workflow 用機器人帳號發的審查照算）。回傳 { sha, line } 或 null；
+// 最新審查就是目前 head 時回 null（不用比）
+export function lastReviewToCompare(comments, headSha) {
+  const reviews = summarizeComments(comments.filter(c => !isBoard(c)), headSha).filter(a => a.kind === "審查" && a.sha);
+  if (!reviews.length) return null;
+  const last = reviews.sort((x, y) => String(x.at || "").localeCompare(String(y.at || "")))[reviews.length - 1];
+  return last.state === "latest" ? null : { sha: last.sha, line: last.line, from: last.from };
+}
+
+export function formatReviewDiff(rd) {
+  if (!rd) return null;
+  const who = `對照 ${rd.from ? `${rd.from} ` : ""}審查的 \`${String(rd.sha).slice(0, 7)}\``;
+  if (rd.same === true) return `審查後程式變動：無（${who}；已排除 learner/data/、版本號檔與版本字串）`;
+  if (rd.same === false) return `審查後程式變動：⚠️ 有（${who}）：${rd.changed.slice(0, 10).join("、")}${rd.changed.length > 10 ? ` 等 ${rd.changed.length} 個檔案` : ""}`;
+  return `審查後程式變動：❓ 無法判斷（${who}）：${rd.reason}，請自行比對`;
+}
+
 export const BOARD_MARK = "<!-- pr-guard -->";
 // 看板＝機器人貼的一般留言、內文帶記號；人寫的留言就算提到記號字串也不算（不會被藏起來）
 export const isBoard = x => !!x?.bot && (x.source || "comment") === "comment" && String(x.body || "").includes(BOARD_MARK);
 
-export function formatBrief({ pr, files, comments = [], checkRuns = [], others = [], refs = [], version }) {
+export function formatBrief({ pr, files, comments = [], checkRuns = [], others = [], refs = [], version, reviewDiff: rd }) {
   const head = pr.head.sha;
   const c = classify(files);
   const ci = ciStatus(checkRuns, head);
@@ -310,6 +430,8 @@ export function formatBrief({ pr, files, comments = [], checkRuns = [], others =
   L.push(`檢查（pr-guard）：\`${head}\``, "");
   L.push(`#${pr.number} ${pr.title}${pr.draft ? "（draft）" : ""}｜分支 ${pr.head.ref}｜${files.length} 個檔案`);
   L.push(`CI：${ci.ok ? "✅" : "⏳／❌"} ${ci.text}${ci.url ? `（${ci.url}）` : ""}`);
+  const rdLine = formatReviewDiff(rd);
+  if (rdLine) L.push(rdLine);
   L.push(`標籤：${c.labels.length ? c.labels.join("、") : "無"}`);
   for (const r of c.reasons) L.push(`- ${r}`);
   for (const w of c.warnings) L.push(`- ⚠️ ${w}`);
