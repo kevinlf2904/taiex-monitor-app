@@ -51,7 +51,14 @@ async function mockResearchApis(ctx) {
   await ctx.route("**/data/congress.json**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(CONG_FIX) }));
   await ctx.route("**/data/podcast/index.json**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(POD_FIX) }));
   await ctx.route("**/api/podcast**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, audio: false, notes: false, shows: [] }) }));
-  await ctx.route("**/data/market/after.json**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ date: "2026-11-24", updated: "2026-11-24T09:45:00Z", hist: [], ranks: [] }) }));
+  await ctx.route("**/data/market/after.json**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({
+    date: "2026-11-24", updated: "2026-11-24T09:45:00Z", hist: [],
+    ranks: [
+      { id: "mcap", title: "市值排行", desc: "收盤市值排行", tabs: [{ id: "cap", t: "市值", keys: ["cap", "v"], rows: [{ c: "2330", n: "台積電", p: 1050, pct: 1.45, cap: 272000, v: 28500 }] }] },
+      { id: "rev", title: "營收總表排行", desc: "月營收排行", tabs: [{ id: "yoy", t: "年增率", keys: ["rev", "yoy"], rows: [{ c: "2330", n: "台積電", p: 1050, pct: 1.45, rev: 3300, yoy: 36.2 }] }, { id: "rv", t: "營收最高", keys: ["rev", "yoy"], rows: [{ c: "2317", n: "鴻海", p: 210, pct: 1.9, rev: 7800, yoy: 12.1 }] }] },
+      { id: "div", title: "股利總表排行", desc: "殖利率與估值排行", tabs: [{ id: "dy", t: "殖利率最高", keys: ["dy", "pe"], rows: [{ c: "2603", n: "長榮", p: 210, pct: 0.5, dy: 9.8, pe: 6.2 }] }, { id: "pe", t: "本益比最低", keys: ["dy", "pe"], rows: [{ c: "2609", n: "陽明", p: 72, pct: -0.2, dy: 8.1, pe: 5.4 }] }] },
+    ],
+  }) }));
 }
 
 async function openResearchIa(path, { width = 1280, touch = false, seed = null } = {}) {
@@ -67,7 +74,7 @@ async function openResearchIa(path, { width = 1280, touch = false, seed = null }
   return { ctx, p, errs };
 }
 
-test("選股：IA-B 5 大分組收斂減橫滑、子頁記憶、深連結與絕不覆寫舊鍵 kline:watch:scrg", async () => {
+test("選股：IA-B 5 大分組收斂減橫滑（多因子升至 L4）、子頁記憶、深連結與絕不覆寫舊鍵 kline:watch:scrg", async () => {
   const { ctx, p, errs } = await openResearchIa("index.html#research/screen", {
     width: 1280,
     seed: { "watch:scrg": "fund" },
@@ -92,11 +99,15 @@ test("選股：IA-B 5 大分組收斂減橫滑、子頁記憶、深連結與絕�
   await f.click('#scrSubSeg [data-sg="custom"]');
   await f.waitForFunction(() => W.scrG === "custom");
 
-  // 切到評分強弱：僅顯示 2 顆子鈕，且 IA-B 說明對齊「市場 → 資金籌碼」
+  // 切到評分強弱：IA-B 2.0 多因子（mf）升至 L4 顯示 3 顆子鈕，綜合評分不再出現 L5 data-scm 列
   await f.click('#scrCatSeg [data-scrcat="rank"]');
   await f.waitForFunction(() => W.scrG === "score" && !W.mf.loading && (W.mf.days.length > 0 || !!W.mf.err), null, { timeout: 10000 });
-  assert.deepEqual(await f.$$eval("#scrSubSeg button", L => L.map(b => b.textContent.trim())), ["評分", "相對強弱"]);
+  assert.deepEqual(await f.$$eval("#scrSubSeg button", L => L.map(b => b.textContent.trim())), ["評分", "多因子", "相對強弱"]);
+  assert.equal(await f.locator("#lx [data-scm]").count(), 0, "IA-B 2.0 綜合評分移除 L5 評分方式切換列");
   assert.match(await f.textContent("#lx"), /市場 → 資金籌碼/);
+  await f.click('#scrSubSeg [data-sg="mf"]');
+  await f.waitForFunction(() => W.scrG === "mf", null, { timeout: 5000 });
+  assert.match(await f.textContent("#lx"), /多因子/);
 
   // 切到訊號回測：1 次點擊直達且無第二列
   await f.click('#scrCatSeg [data-scrcat="backtest"]');
@@ -107,7 +118,9 @@ test("選股：IA-B 5 大分組收斂減橫滑、子頁記憶、深連結與絕�
   assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:nav:v1:scrG"))), "sig");
   assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:scrg"))), "fund", "絕不可覆寫既有 kline:watch:scrg");
 
-  // 深連結直達子頁與切出切回保留
+  // 深連結直達子頁（含 research/screen/mf 與 kline）與切出切回保留
+  await p.evaluate(() => goTab("research/screen/mf"));
+  await f.waitForFunction(() => W.lt === "screen" && W.scrG === "mf", null, { timeout: 10000 });
   await p.evaluate(() => goTab("research/screen/kline"));
   await f.waitForFunction(() => W.lt === "screen" && W.scrG === "kline", null, { timeout: 10000 });
   await p.click('#zoneNav [data-zsub="podcast"]');
@@ -118,7 +131,7 @@ test("選股：IA-B 5 大分組收斂減橫滑、子頁記憶、深連結與絕�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("財報：IA-B 一列篩選＋一列檢視（台股 4 組／美股 3 組攤成一排）、獨立記憶 nav:v1:earn（不覆寫 watch:er）與深連結", async () => {
+test("財報：IA-B 一列篩選＋一列檢視（承接盤後 3 檔基本面榜）、獨立記憶 nav:v1:earn（不覆寫 watch:er）與深連結", async () => {
   const { ctx, p, errs } = await openResearchIa("index.html#research/earnings", {
     width: 1280,
     seed: { "watch:er": { reg: "tw", view: "pm", usv: "recent", rk: {}, mk: "全部", min: true, big: true, ind: "" } },
@@ -126,10 +139,10 @@ test("財報：IA-B 一列篩選＋一列檢視（台股 4 組／美股 3 組攤
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "earn" && document.querySelectorAll("#erViewSeg .tgrp").length === 4, null, { timeout: 10000 });
 
-  // 尊重既有 watch:er 偏好（pm → 業績排行）；分組名稱當小標籤，子頁全部在同一排（#457 B-08）
+  // 尊重既有 watch:er 偏好（pm → 業績排行）；分組名稱當小標籤，子頁全部在同一排（含盤後 3 檔基本面榜）
   assert.deepEqual(await f.$$eval("#erViewSeg .tgrp", L => L.map(b => b.textContent.trim())), ["總覽行事曆", "業績排行", "持股與比較", "進階研究"]);
   assert.equal(await f.getAttribute('#erViewSeg [data-ergrp-lab="rank"]', "data-on"), "");
-  assert.deepEqual(await f.$$eval("#erViewSeg button[data-erv]", L => L.map(b => b.textContent.trim())), ["總覽", "行事曆", "月營收", "連續成長", "EPS", "獲利能力", "三率轉折", "產業比較", "我的持股", "同業比較", "估值地圖", "事件回測", "小學堂"]);
+  assert.deepEqual(await f.$$eval("#erViewSeg button[data-erv]", L => L.map(b => b.textContent.trim())), ["總覽", "行事曆", "月營收", "連續成長", "EPS", "獲利能力", "三率轉折", "產業比較", "市值排行", "營收總表", "股利估值榜", "我的持股", "同業比較", "估值地圖", "事件回測", "小學堂"]);
   assert.equal(await f.getAttribute('#erViewSeg [data-erv="pm"]', "aria-pressed"), "true");
   assert.equal(await f.locator("#erSubSeg").count(), 0, "不再有第二排子頁");
   // 篩選列：台股／美股、只看自選，加上內容裡的市場別與排除小型公司
@@ -138,6 +151,19 @@ test("財報：IA-B 一列篩選＋一列檢視（台股 4 組／美股 3 組攤
   await f.click('#erFilt [data-ermk="上市"]');
   await f.waitForFunction(() => ER().mk === "上市", null, { timeout: 5000 });
   await f.click('#erFilt [data-ermk="全部"]');
+
+  // 切到盤後 3 檔基本面榜：市值排行／營收總表／股利估值榜，並測 [data-aft] 子分頁切換
+  await f.click('#erViewSeg [data-erv="mcap"]');
+  await f.waitForSelector("#lx .earn-af .afrank tbody tr", { timeout: 10000 });
+  assert.match(await f.textContent("#lx .earn-af"), /市值排行[\s\S]*台積電/);
+  await f.click('#erViewSeg [data-erv="afrev"]');
+  await f.waitForSelector('#lx .earn-af [data-aft="rev:rv"]', { timeout: 10000 });
+  await f.click('#lx .earn-af [data-aft="rev:rv"]');
+  await f.waitForFunction(() => /鴻海/.test($("#lx .earn-af")?.innerText || ""), null, { timeout: 5000 });
+  await f.click('#erViewSeg [data-erv="div"]');
+  await f.waitForSelector('#lx .earn-af [data-aft="div:pe"]', { timeout: 10000 });
+  await f.click('#lx .earn-af [data-aft="div:pe"]');
+  await f.waitForFunction(() => /陽明/.test($("#lx .earn-af")?.innerText || ""), null, { timeout: 5000 });
 
   // 切到總覽 → 點「看前 50 名 ›」自動切回業績排行 → 月營收
   await f.click('#erViewSeg [data-erv="sum"]');
@@ -157,7 +183,9 @@ test("財報：IA-B 一列篩選＋一列檢視（台股 4 組／美股 3 組攤
   assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:er")).reg), "tw", "絕不可覆寫既有 kline:watch:er");
   assert.equal(await f.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:er")).view), "pm", "絕不可覆寫既有 kline:watch:er.view");
 
-  // 深連結直達台股 eps 與美股 beat，切出再回不重置為 sum
+  // 深連結直達台股 eps、mcap 與美股 beat，切出再回不重置為 sum
+  await p.evaluate(() => goTab("research/earnings/mcap"));
+  await f.waitForFunction(() => ER().reg === "tw" && ER().view === "mcap", null, { timeout: 10000 });
   await p.evaluate(() => goTab("research/earnings/eps"));
   await f.waitForFunction(() => ER().reg === "tw" && ER().view === "eps", null, { timeout: 10000 });
   await p.evaluate(() => goTab("research/earnings/us/beat"));
@@ -170,7 +198,7 @@ test("財報：IA-B 一列篩選＋一列檢視（台股 4 組／美股 3 組攤
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("供應鏈、大戶國會與財經節目：跨區導流市場資金籌碼、正名一致、深連結與子頁保留", async () => {
+test("供應鏈、機構與大戶申報與財經節目：跨區導流市場資金籌碼、正名一致、深連結與子頁保留", async () => {
   const { ctx, p, errs } = await openResearchIa("index.html#research/supply/rel", { width: 1280 });
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "ind" && W.indS.view === "rel", null, { timeout: 10000 });
@@ -188,12 +216,13 @@ test("供應鏈、大戶國會與財經節目：跨區導流市場資金籌碼�
   await f.waitForFunction(() => W.lt === "money", null, { timeout: 10000 });
   await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "flow", null, { timeout: 10000 });
 
-  // 大戶國會：IA-B 三組分隔標籤（美股／台股／彙整）、正名 aria-label、深連結與子頁保留
+  // 機構與大戶申報：IA-B 三組分隔標籤（美股／台股／彙整）、正名標題與 aria-label、深連結與子頁保留
   await p.evaluate(() => goTab("research/congress"));
   await f.waitForFunction(() => W.lt === "cong" && document.querySelectorAll("#congSeg button").length === 7, null, { timeout: 10000 });
-  assert.equal(await f.getAttribute("#congSeg", "aria-label"), "大戶國會分頁");
+  assert.equal(await f.textContent("#lTools .cg-t"), "機構與大戶申報");
+  assert.equal(await f.getAttribute("#congSeg", "aria-label"), "機構與大戶申報分頁");
   assert.deepEqual(await f.$$eval("#congSeg .tgrp", L => L.map(s => s.textContent.trim())), ["美股", "台股", "彙整"]);
-  assert.match(await f.evaluate(() => usHoldersHtml("AAPL")), /「大戶國會」分頁/);
+  assert.match(await f.evaluate(() => usHoldersHtml("AAPL")), /「機構與大戶申報」分頁/);
 
   await p.evaluate(() => goTab("research/congress/tdcc"));
   await f.waitForFunction(() => W.lt === "cong" && W.cv === "tdcc", null, { timeout: 10000 });
