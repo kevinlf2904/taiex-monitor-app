@@ -53,9 +53,9 @@ test("統一設定 <dialog>：主題、字體、大按鈕、版面風格即套�
   await p.mouse.click(8, 8);
   assert.equal(await p.evaluate(() => $("#settingsDialog").open), false, "輕點背景可關閉設定視窗");
 
-  // 透過設定快捷進入看盤工具（備份同步與推播）
+  // 透過設定進入設定頁（備份同步與推播，#471 E3）
   await p.click("#settingsBtn");
-  await p.click('#settingsDialog [data-setgo="tools/sync"]');
+  await p.click('#settingsDialog [data-setgo="settings/sync"]');
   assert.equal(await p.evaluate(() => $("#settingsDialog").open), false);
   await f.waitForFunction(() => W.lt === "tools" && W.tv === "sync", null, { timeout: 10000 });
   assert.deepEqual(await f.evaluate(() => [W.lt, W.tv]), ["tools", "sync"]);

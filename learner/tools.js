@@ -3,8 +3,9 @@
    資料都存在這台裝置的瀏覽器（localStorage）；指標用日 K 判斷，日 K 每 5 分鐘重抓一次。 */
 
 const TOOLS_VIEWS = [["alert", "提醒"], ["notes", "筆記追蹤"], ["paper", "模擬交易"], ["journal", "交易日記"], ["multi", "多圖並排"], ["oapi", "官方資料"], ["sync", "備份同步"]];
-// IA-B：提醒移到「看盤 → 監控與提醒 → 我的提醒」（#457 B-07），盯盤工具保留多圖並排、筆記追蹤、備份與推播，並留捷徑
-const WATCH_TOOLS_VIEWS = [["multi", "多圖並排"], ["notes", "筆記追蹤"], ["sync", "備份與推播"]];
+// IA-B：提醒移到「看盤 → 監控與提醒 → 我的提醒」（#457 B-07），盯盤工具保留多圖並排、筆記追蹤，並留捷徑；
+// 備份與推播是全站設定，移到設定頁 #settings/sync（#471 E3），面板仍由這裡的 syncHtml 畫
+const WATCH_TOOLS_VIEWS = [["multi", "多圖並排"], ["notes", "筆記追蹤"]];
 const monAlertOn = () => W.lt === "mon" && typeof IA_B !== "undefined" && IA_B && W.monPane === "alert";
 const toolsDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 // 日 K（6 個月）：5 分鐘內重複用
@@ -302,6 +303,7 @@ function renderTools() {
   if (ia && W.tv === "oapi") { W.tv = "alert"; W.mkReg = "off"; W.offMode = "oapi"; store.set("nav:v1:offMode", "oapi"); setTimeout(() => setLt("mkt"), 0); return ""; } // IA-B 官方開放資料已併入「市場 → 官方公告」
   if (ia && (W.tv === "paper" || W.tv === "journal")) { const target = W.tv; W.tv = "alert"; setTimeout(() => { W.holdView = target; if (typeof assetIaSave === "function") assetIaSave(target); setLt("hold"); }, 0); return ""; } // IA-B 模擬交易與交易日記已併入「資產 → 交易與論點」
   if (ia && (!W.tv || W.tv === "alert")) { const m = store.get("nav:v1:watchTool", "multi"); W.tv = WATCH_TOOLS_VIEWS.some(x => x[0] === m) ? m : "multi"; } // 舊的「提醒」記憶（nav:v1:watchTool=alert）不改寫；盯盤工具改開多圖並排，提醒到監控與提醒
+  if (ia && W.tv === "sync") { $("#lTools").innerHTML = ""; const r = toolsBody("sync"); $("#lx").innerHTML = r.h; return r.note; } // 設定頁：外層已有「⚙ 設定 › 資料備份、同步與推播」列，不顯示盯盤工具分頁
   const views = ia ? WATCH_TOOLS_VIEWS : TOOLS_VIEWS;
   const allow = views.map(x => x[0]);
   if (!allow.includes(W.tv)) W.tv = views[0][0];
@@ -377,7 +379,7 @@ function toolsBody(v) {
       <h4>價格提醒 <span class="note">在個股頁按「提醒」設定漲到、跌到某價</span></h4><div class="ctbl"><table><tbody>${Object.entries(W.alerts || {}).filter(([, a]) => a?.up || a?.dn).map(([c, a]) => `<tr><td><button type="button" class="linkbtn" data-tsel="${c}">${esc(nameOf(c))} ${c}</button></td><td>${a.up ? `漲到 <b class="up">${fmtP(a.up)}</b>` : ""}${a.up && a.dn ? "、" : ""}${a.dn ? `跌到 <b class="down">${fmtP(a.dn)}</b>` : ""}</td><td class="note">現價 ${fmtP(W.quotes.get(c)?.price)}</td><td><button type="button" class="linkbtn" data-paldel="${c}">刪除</button></td></tr>`).join("") || `<tr><td class="note">沒有價格提醒</td></tr>`}</tbody></table></div>
       ${evaHtml()}
       <h4>最近的提醒紀錄</h4><ul class="tlist">${(W.irLog ||= store.get("watch:irlog", []) || []).slice(0, 20).map(x => `<li><span class="note">${x.d} ${x.t}</span> ${esc(nameOf(x.code))} ${x.code}：${esc(x.msg)}</li>`).join("") || "<li class='note'>沒有</li>"}</ul></section>`;
-    note = `技術指標提醒與價格提醒都在這裡管理；在「${ia ? "備份與推播" : "備份同步"}」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。`;
+    note = `技術指標提醒與價格提醒都在這裡管理；在「${ia ? "⚙ 設定 → 資料與同步" : "備份同步"}」綁定 Telegram 或開啟瀏覽器推播後，收盤後也會推播。`;
   } else if (v === "paper") {
     paperFill(); const A = PA(), E = paEquity(); paSave(); if (A.orders.length) paStart();
     const pos = Object.entries(A.pos).map(([c, p]) => { const px = paPx(c) ?? p.cost / p.sh; return { c, ...p, px, mv: px * p.sh, us: paUS(c) }; }), m = (v, us) => (us ? "$" + (+v.toFixed(2)).toLocaleString() : Math.round(v).toLocaleString());
@@ -396,7 +398,7 @@ function toolsBody(v) {
       ${A.orders.length ? `<h4>掛單中</h4><div class="ctbl"><table><tbody>${A.orders.map((o, i) => `<tr><td>${esc(nameOf(o.c))} ${o.c}</td><td>${o.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} ${o.sh.toLocaleString()} 股</td><td>${o.type === "limit" ? "限價" : "停損／突破"} ${fmtP(o.px)}</td><td class="note">現價 ${fmtP(paPx(o.c))}${o.err ? "・⚠︎ " + esc(o.err) : ""}</td><td><button type="button" class="linkbtn" data-paodel="${i}">取消</button></td></tr>`).join("")}</tbody></table></div>` : ""}
       <div class="ctbl"><table><thead><tr><th>股票</th><th>股數</th><th>平均成本</th><th>現價</th><th>未實現損益</th></tr></thead><tbody>${pos.map(x => `<tr><td><button type="button" class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${x.sh.toLocaleString()}</td><td>${fmtP(x.cost / x.sh)}</td><td>${fmtP(x.px)}</td><td class="${cls(x.mv - x.cost)}">${m(x.mv - x.cost, x.us)}（${((x.mv / x.cost - 1) * 100).toFixed(2)}%）</td></tr>`).join("") || `<tr><td colspan="5" class="note">還沒有持股</td></tr>`}</tbody></table></div>
       <h4>成交紀錄</h4><div class="ctbl"><table><tbody>${A.hist.slice(0, 40).map(x => `<tr><td class="note">${new Date(x.t + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ")}</td><td>${esc(nameOf(x.c))} ${x.c}</td><td>${x.side === "buy" ? "<b class='up'>買</b>" : "<b class='down'>賣</b>"} ${x.sh.toLocaleString()} 股 @ ${fmtP(x.px)} <span class="note">${esc(x.how || "市價")}</span></td><td class="note">${x.fee ? "費 " + x.fee : ""}${x.tax ? `・稅 ${x.tax}` : ""}</td><td class="${cls(x.pnl)}">${x.pnl != null ? "損益 " + x.pnl.toLocaleString() : ""}</td></tr>`).join("") || `<tr><td class="note">沒有</td></tr>`}</tbody></table></div></section>`;
-    note = `模擬交易只記在這台裝置（可以在「${ia ? "看盤 → 盯盤工具 → 備份與推播" : "備份同步"}」同步到其他裝置），用來練習，不會真的下單。`; setTimeout(paCurve, 0);
+    note = `模擬交易只記在這台裝置（可以在「${ia ? "⚙ 設定 → 資料與同步" : "備份同步"}」同步到其他裝置），用來練習，不會真的下單。`; setTimeout(paCurve, 0);
   } else if (v === "journal") {
     const { closed, open } = jClosed(), win = closed.filter(x => x.pnl > 0), loss = closed.filter(x => x.pnl <= 0), avg = a => (a.length ? a.reduce((s, x) => s + x.ret, 0) / a.length : 0);
     h = `<section class="csec"><h3>交易日記 <button type="button" class="linkbtn" data-tx="jexport">匯出</button> <button type="button" class="btn sm" data-tx="jai">${ico("ai")}AI 檢討</button></h3>
@@ -468,6 +470,7 @@ function toolsClick(e) {
   if (b.hasAttribute("data-mfbt")) return mfBacktest();
   if (d.tv && (W.lt === "tools" || monAlertOn())) { // 監控與提醒的「我的提醒」裡按「推播設定」等：到盯盤工具對應頁
     const ia = typeof IA_B !== "undefined" && IA_B;
+    if (ia && d.tv === "sync") return openSync();
     if (ia && d.tv === "alert") { W.monPane = "alert"; store.set("nav:v1:monPane", "alert"); if (W.lt !== "mon") setLt("mon"); else { renderList(); navPush(); } return; }
     W.tv = d.tv; if (ia && WATCH_TOOLS_VIEWS.some(x => x[0] === d.tv)) store.set("nav:v1:watchTool", d.tv);
     if (W.lt !== "tools") setLt("tools"); else { renderList(); navPush(); } }

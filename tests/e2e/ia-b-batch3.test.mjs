@@ -145,7 +145,7 @@ test("B-08：研究區每頁可見分段列 ≤ 2 排（390），功能數不變
 test("Antigravity #460 審查 P3：同一子分頁的第三層（財報毛利率／營收）只釘一個，不出現同名按鈕", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html#research/earnings/pm", { width: 1280 });
   await watchFrame(p);
-  assert.deepEqual(await p.evaluate(() => [pinRoute("research/earnings/pm"), pinRoute("research/earnings/rev"), pinRoute("watch/tools/sync"), pinRoute("lab")]), ["research/earnings", "research/earnings", "watch/tools/sync", "lab"]);
+  assert.deepEqual(await p.evaluate(() => [pinRoute("research/earnings/pm"), pinRoute("research/earnings/rev"), pinRoute("watch/tools/sync"), pinRoute("lab")]), ["research/earnings", "research/earnings", "settings/sync", "lab"]);
   await p.click("#settingsBtn");
   await p.click("#settingsDialog [data-pinadd]");
   await p.keyboard.press("Escape");

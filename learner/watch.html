@@ -2510,7 +2510,7 @@ function renderList0() {
     if (HOLD_TOOL.has(W.holdView)) { $("#wl").innerHTML = ""; const r = toolsBody(W.holdView); $("#lx").innerHTML = r.h; holdToolNote = r.note; }
     else if (W.holdView === "ana") renderHoldAna(); else if (W.holdView === "risk") renderHoldRisk(); else if (W.holdView === "macro") lazyRun("earn", () => renderHoldMacro()); else if (W.holdView === "tx") lazyRun("ledger", () => renderLedger()); else renderHold();
     // 交易紀錄頁的說明：依實際會不會同步分開寫（和 tools.js 的 syncBoot 同一套條件：有同步碼、沒關自動同步、雲端服務可用），不斷言一定已經同步
-    const bkPath = IA_B ? "「看盤 → 盯盤工具 → 備份與推播」" : "「盯盤工具 → 備份同步」";
+    const bkPath = IA_B ? "「⚙ 設定 → 資料與同步」" : "「盯盤工具 → 備份同步」";
     note = W.holdView === "tx" ? (() => { let S = {}; try { S = JSON.parse(localStorage.getItem("kline-sync") || "{}") || {}; } catch {}
       const pre = "投資組合的資料（交易紀錄、融資帳戶）", bk = `換手機或清除瀏覽資料前，請到${bkPath}匯出備份檔`;
       if (!S.id) return `${pre}只存在這個瀏覽器；這台裝置沒有開雲端同步，不會上傳。${bk}，或開啟雲端同步。`;
@@ -7225,7 +7225,7 @@ $("#sheet").addEventListener("click", e => {
   else if (m === "theme") { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; applyTheme(t); store.set("theme", t); }
   else if (m === "alerts") $("#sheetExtra").innerHTML = alertsHtml();
   else if (m === "port") { closeSheet(); showList(); setLt("hold"); }
-  else if (m === "sync") { closeSheet(); showList(); W.tv = "sync"; setLt("tools"); } // 工具 → 備份同步
+  else if (m === "sync") { closeSheet(); showList(); openSync(); } // 備份同步（主站內是設定頁，獨立版在工具）
   else if (m === "fund") { closeSheet(); goTab(isTW(W.sel) ? "fund" : "trend"); }
   else if (m === "install") $("#sheetExtra").innerHTML = `<h3>加入主畫面</h3><p class="note" style="font-size:14px;line-height:1.7">iPhone／iPad：Safari 下方分享按鈕 →「加入主畫面」。Android：Chrome 選單 →「安裝應用程式」。之後從主畫面打開會全螢幕顯示，價格提醒也能跳系統通知。</p>`;
   else if (m.startsWith("open:")) { closeSheet(); select(m.slice(5)); }
@@ -7450,12 +7450,14 @@ function applyIaRoute(a, b, rest) {
       if (r0 === "oapi") return applyIaRoute("market", "official", ["oapi"]);
       if (IA_B && (r0 === "paper" || r0 === "journal")) return applyIaRoute("asset", "journal", [r0]);
       if (IA_B && r0 === "alert") return applyIaRoute("watch", "monitor", ["alert"]); // 提醒已移到監控與提醒（#457 B-07），舊連結自動導過去
+      // #471 E3：主站的備份同步是設定頁（外層 #settings/sync），不再是盯盤工具分頁，也不寫進 nav:v1:watchTool；
+      // 舊值 nav:v1:watchTool=sync 只讀不改寫，開盯盤工具時改開多圖並排
       if (["alert", "multi", "notes", "sync", "paper", "journal"].includes(r0)) {
         W.tv = r0;
-        if (IA_B && ["multi", "notes", "sync"].includes(r0)) store.set("nav:v1:watchTool", r0);
-      } else if (IA_B && (!W.tv || !["multi", "notes", "sync"].includes(W.tv))) {
+        if (IA_B && ["multi", "notes"].includes(r0)) store.set("nav:v1:watchTool", r0);
+      } else if (IA_B && (!W.tv || !["multi", "notes"].includes(W.tv))) {
         const saved = store.get("nav:v1:watchTool", "multi");
-        W.tv = ["multi", "notes", "sync"].includes(saved) ? saved : "multi";
+        W.tv = ["multi", "notes"].includes(saved) ? saved : "multi";
       }
       return goLt("tools");
     }
@@ -7561,6 +7563,11 @@ function applyRoute(r) {
   return true;
 }
 // 目前畫面的路由（分享圖卡、外層網址用）
+// 開備份同步與推播：主站（IA-B 嵌入）是全站設定頁 #settings/sync，交給外層切換並記住原頁（#471 E3）；獨立看盤仍在工具 → 備份同步
+function openSync() {
+  if (EMBED && IA_B) { post({ type: "watch-go", route: "settings/sync", ret: true }); return; }
+  W.tv = "sync"; setLt("tools");
+}
 function routeOf() {
   const sub = (lt, v) => { const e = Object.entries(ROUTES).find(([, R]) => R[0] === lt); if (!e) return null; const k = Object.entries(e[1][1]).find(([, x]) => x === v)?.[0]; return e[0] + (k ? "/" + k : ""); };
   if (W.lt === "today") return "daily";
@@ -7580,7 +7587,7 @@ function routeOf() {
     if (W.lt === "watch") return "watch/list";
     if (W.lt === "rank" || W.lt === "us") return "market/rank" + (W.lt === "us" ? "/us" : "");
     if (W.lt === "etf") return "watch/etf" + (W.etfCat && W.etfCat !== "cap" ? "/" + W.etfCat : "");
-    if (W.lt === "tools") return "watch/tools" + (W.tv && W.tv !== "multi" && W.tv !== "alert" ? "/" + W.tv : "");
+    if (W.lt === "tools") return W.tv === "sync" ? "settings/sync" : "watch/tools" + (W.tv && W.tv !== "multi" && W.tv !== "alert" ? "/" + W.tv : "");
     if (W.lt === "screen") return "research/screen" + (W.scrG && W.scrG !== "smart" ? "/" + W.scrG : "");
     if (W.lt === "earn" && lazyOk("earn") && ER().reg === "tw" && ["mcap", "afrev", "div"].includes(ER().view)) return "research/earnings/" + ER().view;
     if (W.lt === "hold") {
