@@ -1911,7 +1911,7 @@ async function mnLoad(codes) {
   const one = async c => { try { const j = await getJ(`/api/news?code=${encodeURIComponent(c)}&q=${encodeURIComponent(nameOf(c) || c)}`); if (j?.ok === false) throw new Error(j.error || "沒有資料"); (j.items || []).forEach(x => got.push({ ...x, c })); } catch { fail.push(c); } };
   await Promise.all([0, 1].map(async () => { while (q.length) await one(q.shift()); }));
   const from = Date.now() - MN_DAYS * 864e5, seen = new Set();
-  M.items = got.filter(x => x.title && /^https?:\/\//.test(x.link || "") && (!x.at || x.at >= from)).sort((a, b) => (b.at || 0) - (a.at || 0)).filter(x => !seen.has(x.title) && seen.add(x.title)).slice(0, 40);
+  M.items = got.filter(x => x.title && /^https?:\/\//.test(x.link || "") && Number.isFinite(x.at) && x.at >= from).sort((a, b) => (b.at || 0) - (a.at || 0)).filter(x => !seen.has(x.title) && seen.add(x.title)).slice(0, 40);
   M.fail = fail; M.at = Date.now(); M.busy = false; if (fail.length === codes.length) M.err = "新聞暫時拿不到";
   if (W.lt === "today") renderList();
 }
