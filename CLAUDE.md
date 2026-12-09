@@ -15,6 +15,7 @@
   1. 雲端 session：用 `get_session`（不給 session_id）取 `ccr.id`，再用 `list_events`（該 id、`kinds: ["rate_limit_event"]`、`limit: 100`）取上次回報後的額度事件；`has_more` 為 true 且最舊一筆仍晚於上次回報時，用 `before_id` 往前翻。把每筆整理成 `{"t":created_at,"h5":five_hour.utilization,"d7":seven_day.utilization,"h5r":five_hour.resetsAt,"d7r":seven_day.resetsAt}` 寫進暫存區的 JSON 檔；`get_session` 回應裡的 `external_metadata.usage` 另存一個 JSON 檔（伺服器統計，含 Claude Code 背景請求）。
   2. 在專案根目錄執行 `node scripts/token-usage.mjs --quota <額度檔> --server <伺服器統計檔>`（非雲端或取不到時省略對應參數，並註明「額度：未取得」），把輸出原樣貼在回報最後。
   3. 百分比以 rate_limit_event 回報為準，不從 token 推算。
-- 留言自動讀取（AGENTS.md「AI 之間的溝通與留言自動讀取」）：在雲端 session 開始處理、審查或驗證某個 PR 時，馬上用 `subscribe_pr_activity` 訂閱該 PR，不必等使用者提醒；PR 合併或關閉後用 `unsubscribe_pr_activity` 取消。收到 GitHub 事件就用 `ReadNotifications` 讀完，依 AGENTS.md 判斷與處理。
+- 留言自動讀取（AGENTS.md「AI 之間的溝通與留言自動讀取」）：在雲端 session 等其他 AI 回覆審查、驗證或請求時，用 `subscribe_pr_activity` 訂閱該 PR，不必等使用者提醒；回報完成、改等使用者決定、改等 CI，或 PR 合併、關閉時，用 `unsubscribe_pr_activity` 取消。等 CI 用背景指令輪詢，不靠訂閱。收到 GitHub 事件就用 `ReadNotifications` 讀完，依 AGENTS.md 判斷與處理；只是 pr-guard 看板、Vercel 預覽或 CI 進行中的通知，回一行即可，不呼叫其他工具。
+  - 每個沒事可做的叫醒都要重讀整段對話（對話越長越貴，閒置超過 1 小時快取過期時更貴），所以不要讓已回報完的長對話一直開著訂閱。
   - 訂閱或通知工具不存在、權限不足或任何一步失敗時，立即改成手動讀取：用 `gh api` 讀該 PR 全部留言、reviews 與 review threads，並以最新 head SHA 核對；之後每次開工或回報前都再手動讀一次。同時在 PR 留言一次「處置（Claude Code）：無法訂閱留言，改為每次開工手動讀取」，不得在沒有實際讀到最新留言時宣稱已自動讀取。
 - 等 CI 時用背景指令輪詢同一 head SHA 的 check run，不要反覆手動查；等待用的迴圈不要用 `pgrep -f` 比對會出現在自己指令列裡的字串。
