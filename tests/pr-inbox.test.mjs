@@ -27,11 +27,17 @@ test("pr-inbox：給我的請求沒回覆才列出；我回過任何協作留言
   assert.deepEqual(pendingFor({ pr, comments: [c(5, "2026-12-09T01:00:00Z", "請求（ChatGPT → Codex）：請審查")] }), [], "別人之間的請求不算");
 });
 
-test("pr-inbox：機器人留言（pr-guard 看板、Vercel）一律忽略", () => {
-  const pr = prOf("claude/x");
-  const board = c(1, "2026-12-09T01:00:00Z", `檢查（pr-guard）：\`${HEAD}\``, { bot: true });
-  const fake = c(2, "2026-12-09T01:00:00Z", "請求（Codex → Claude Code）：假的", { bot: true });
-  assert.deepEqual(pendingFor({ pr, comments: [board, fake], checkRuns: [ci("success")] }), []);
+test("pr-inbox：pr-guard 看板與 Vercel 通知忽略；機器人帳號發的協作留言（自動審查）照算", () => {
+  const pr = prOf("codex/x");
+  const board = c(1, "2026-12-09T01:00:00Z", `檢查（pr-guard）：\`${HEAD}\`\n<!-- pr-guard -->`, { bot: true });
+  const vercel = c(2, "2026-12-09T01:00:00Z", "[vc]: 部署預覽", { bot: true });
+  assert.deepEqual(pendingFor({ pr, comments: [board, vercel], checkRuns: [ci("success")] }), []);
+  const req = c(3, "2026-12-09T01:00:00Z", "請求（Codex → Claude Code）：請審查");
+  const botReply = c(4, "2026-12-09T02:00:00Z", `審查（Claude Code）：\`${HEAD.slice(0, 7)}\` 可以合併`, { bot: true });
+  assert.equal(pendingFor({ pr, comments: [req] }).length, 1);
+  assert.deepEqual(pendingFor({ pr, comments: [req, botReply] }), [], "自動審查回覆後不再列，避免重複觸發");
+  const old = c(5, "2026-12-09T00:00:00Z", `審查（Claude Code）：\`${OLD.slice(0, 7)}\` 修改後再合併`, { bot: true });
+  assert.deepEqual(pendingFor({ pr, comments: [old], checkRuns: [ci("success")] }).map(i => i.type), ["rereview"]);
 });
 
 test("pr-inbox：我是實作者——最新 head 上別人的審查要處置；可以合併、舊 SHA、已處置都不列", () => {

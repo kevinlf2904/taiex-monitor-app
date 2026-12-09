@@ -4,12 +4,12 @@
 // 只讀不寫：用 gh CLI 呼叫 GitHub REST API（GET），不留言、不貼標籤。留言格式判斷沿用 scripts/pr-guard.mjs。
 //
 // 判斷規則（以最新 head SHA 為準）：
-// - request：有「請求（… → 我）」，之後我沒有任何協作留言回覆
+// - request：有「請求（… → 我）」，之後我沒有任何協作留言回覆（機器人帳號代我發的協作留言也算我的）
 // - review：我是實作者（分支前綴，Claude Code 是 claude/），最新 head 上有別人的審查（結論不是「可以合併」或看不出結論），之後我沒有「處置（我）」
 // - ci：我是實作者，最新 head 的 CI test 已結束且失敗
 // - rereview：我不是實作者，但我審查過舊 SHA；最新 head 的 CI test 已通過，而我還沒審查最新 head
 import { pathToFileURL } from "node:url";
-import { parseAiComment, sameSha, ciStatus } from "./pr-guard.mjs";
+import { parseAiComment, sameSha, ciStatus, isBoard } from "./pr-guard.mjs";
 import { ghGet, isBot } from "./pr-brief.mjs";
 
 const REPO = process.env.PR_BRIEF_REPO || "kevinlf2904/taiex-monitor-app";
@@ -25,12 +25,13 @@ const later = (a, b) => String(a || "") > String(b || "");
 export function pendingFor({ pr, comments = [], checkRuns = [] }, me = "Claude Code") {
   const head = pr.head?.sha || "";
   const mine = (BRANCH_PREFIX[me] && String(pr.head?.ref || "").startsWith(BRANCH_PREFIX[me])) || false;
-  // 機器人留言（pr-guard 看板、Vercel）不算協作留言；同一來源同一 id 只算一次
+  // pr-guard 看板不算協作留言；其他機器人留言只要第一行是協作格式就算（自動審查 workflow 用機器人帳號留言），
+  // Vercel 部署通知等不是協作格式，parseAiComment 自然略過。同一來源同一 id 只算一次
   const seen = new Set();
   const ai = [];
   for (const c of comments) {
     const key = `${c.source || "comment"}:${c.id}`;
-    if (c.bot || seen.has(key)) continue;
+    if (isBoard(c) || seen.has(key)) continue;
     seen.add(key);
     const p = parseAiComment(c.body);
     if (!p) continue;
