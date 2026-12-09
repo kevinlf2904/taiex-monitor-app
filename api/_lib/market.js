@@ -316,7 +316,7 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
   if (all.length && !newHL && !failed.includes("hilo")) failed.push("hilo");
   if (all.length && (!M?.length || M.missing?.length)) failed.push("indices");
   const taiexPrev = indexPrev(taiex, mktDate);
-  res.setHeader("Cache-Control", failed.length && !L?.live ? "s-maxage=30, stale-while-revalidate=60" : liveCache(L?.live, 10));
+  res.setHeader("Cache-Control", failed.length && !L?.live ? "s-maxage=30, stale-while-revalidate=60" : liveCache(L?.live, 10, 10));
   return res.status(200).json({
     ok: true,
     failed,

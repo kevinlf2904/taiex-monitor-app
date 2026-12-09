@@ -345,6 +345,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 大盤盤中更新加快（2026.12.09-305）
+- 委買委賣、熱門股盤中改 15 秒重抓；/api/mktstats 盤中快取 15 秒（融資融券、期貨未平倉盤中共用 10 分鐘），大盤與排行 CDN 舊資料保留縮短到 10 秒（#490）
+
 ### 設定頁：備份同步與推播移到 #settings/sync（2026.12.09-304）
 - 備份同步、雲端同步與推播設定從「看盤 › 盯盤工具」移出，改為獨立設定頁 #settings/sync；舊網址、釘選與搜尋入口相容，左上可返回原頁（#471 E3）
 

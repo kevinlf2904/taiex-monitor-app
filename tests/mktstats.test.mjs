@@ -2,7 +2,8 @@
 // #393 FIN-01：期交所盤後還沒結算完成時，當天的列未平倉欄位全是 0（佔位），不能當成有效資料
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFutRows, csvRows, futures, oapiRows, FUT_OAPI, FUT_CSV } from "../api/_lib/mktstats.js";
+import { parseFutRows, csvRows, futures, oapiRows, FUT_OAPI, FUT_CSV, slowPart, SLOW_MS } from "../api/_lib/mktstats.js";
+import { liveCache } from "../api/_lib/_live.js";
 
 const HEAD = "日期,商品名稱,身份別,多方交易口數,多方交易契約金額(千元),空方交易口數,空方交易契約金額(千元),多空交易口數淨額,多空交易契約金額淨額(千元),多方未平倉口數,多方未平倉契約金額(千元),空方未平倉口數,空方未平倉契約金額(千元),多空未平倉口數淨額,多空未平倉契約金額淨額(千元)";
 // [日期, 商品, 身份, 多方未平倉, 空方未平倉, 淨額]；交易欄位隨便給非 0，確認判斷只看未平倉
@@ -151,4 +152,62 @@ test("futures()：CSV 結束日是今天（期交所還沒公布）回 HTML 錯�
   assert.deepEqual(seen, ["2026/12/01", "2026/11/30"]); assert.deepEqual([f.date, f.rows[0].txChg], ["2026-11-27", -2503]);
   let n = 0; const e = await withFetch({ [FUT_OAPI]: fail(503), [FUT_CSV]: () => { n++; return ok(html)(); } }, () => futures(NOW));
   assert.equal(n, 3); assert.match(e.error, /CSV：期交所回錯誤頁/);
+});
+
+// 盤中 /api/mktstats 快取縮到 15 秒：融資融券、期貨未平倉（盤後日資料）在同一個執行個體 10 分鐘內共用，失敗只留 60 秒，非盤中不共用
+const TPE = s => Date.parse(s + "+08:00");
+test("slowPart：盤中共用日資料、失敗短留、非盤中每次重抓", async () => {
+  const M = new Map(), F = new Map(); let n = 0; const fn = async () => ({ date: "2026-12-08", k: ++n });
+  const T = TPE("2026-12-09T10:00:00");
+  assert.equal((await slowPart("m", fn, true, T, M, F)).k, 1);
+  assert.equal((await slowPart("m", fn, true, T + SLOW_MS.ok - 1, M, F)).k, 1, "10 分鐘內共用");
+  assert.equal((await slowPart("m", fn, true, T + SLOW_MS.ok, M, F)).k, 2, "滿 10 分鐘重抓");
+  let f = 0; const bad = async () => (++f, null), err = async () => (++f, { error: "x" });
+  await slowPart("b", bad, true, T, M, F); await slowPart("b", bad, true, T + SLOW_MS.fail - 1, M, F);
+  assert.equal(f, 1, "null 在 60 秒內不重抓");
+  await slowPart("b", bad, true, T + SLOW_MS.fail, M, F); assert.equal(f, 2, "null 滿 60 秒重抓");
+  await slowPart("e", err, true, T, M, F); await slowPart("e", err, true, T + SLOW_MS.fail, M, F); assert.equal(f, 4, "error 也只留 60 秒");
+  n = 0; await slowPart("c", fn, false, T, M, F); await slowPart("c", fn, false, T + 1, M, F);
+  assert.equal(n, 2, "非盤中不共用"); assert.equal(M.has("c"), false);
+  await assert.rejects(slowPart("t", async () => { throw new Error("boom"); }, true, T, M, F)); assert.equal(M.has("t"), false, "丟錯不記"); assert.equal(F.has("t"), false, "丟錯後清掉進行中的抓取");
+});
+test("slowPart：跨收盤抓失敗不留舊資料、隔日不命中前一天的（ChatGPT #490 P1）", async () => {
+  const M = new Map(), F = new Map(); let n = 0; const fn = async () => ({ date: "2026-12-08", k: ++n }), boom = async () => { throw new Error("TWSE 503"); };
+  const T = TPE("2026-12-09T13:25:00");
+  await slowPart("m", fn, true, T, M, F); assert.equal(M.get("m").v.k, 1);
+  // 13:31 收盤後抓失敗：盤中留的那份要先清掉，不能留到之後
+  await assert.rejects(slowPart("m", boom, false, TPE("2026-12-09T13:31:00"), M, F));
+  assert.equal(M.has("m"), false, "收盤後抓失敗也要清掉盤中留的");
+  // 就算之後又被當成盤中（例如時段判斷邊界），也不能拿到 13:25 那份
+  assert.equal((await slowPart("m", fn, true, TPE("2026-12-09T13:32:00"), M, F)).k, 2);
+  // 隔日：前一天 23:58 留的（不到 10 分鐘）在 00:02 也不能命中
+  const M2 = new Map(); n = 0;
+  await slowPart("f", fn, true, TPE("2026-12-09T23:58:00"), M2, F);
+  assert.equal((await slowPart("f", fn, true, TPE("2026-12-10T00:02:00"), M2, F)).k, 2, "跨日一律重抓");
+  // 盤中過期後重抓失敗：舊的也不能留著
+  const M3 = new Map(); n = 0;
+  await slowPart("g", fn, true, T, M3, F);
+  await assert.rejects(slowPart("g", boom, true, T + SLOW_MS.ok, M3, F));
+  assert.equal(M3.has("g"), false, "過期後重抓失敗不沿用舊的");
+});
+test("slowPart：盤中同一個 key 併發只抓一次（ChatGPT #490 P2）", async () => {
+  const M = new Map(), F = new Map(); let n = 0, go;
+  const gate = new Promise(r => { go = r; }), fn = async () => { const k = ++n; await gate; return { date: "2026-12-08", k }; };
+  const T = TPE("2026-12-09T10:00:00");
+  const ps = [slowPart("m", fn, true, T, M, F), slowPart("m", fn, true, T + 5, M, F), slowPart("m", fn, true, T + 9, M, F)];
+  const other = slowPart("f", fn, true, T, M, F); // 不同 key 各自抓
+  assert.equal(n, 2, "同一個 key 三個請求只呼叫一次，另一個 key 一次");
+  go(); const r = await Promise.all(ps); await other;
+  assert.deepEqual(r.map(x => x.k), [1, 1, 1]); assert.equal(F.size, 0, "完成後清掉進行中的抓取");
+  // 併發中途失敗：大家一起收到錯誤，之後的請求重新抓
+  let m = 0, rej; const g2 = new Promise((_, j) => { rej = j; }), bad = async () => { m++; return g2; };
+  const qs = [slowPart("x", bad, true, T, M, F), slowPart("x", bad, true, T + 1, M, F)];
+  rej(new Error("boom")); const rs = await Promise.allSettled(qs);
+  assert.deepEqual(rs.map(x => x.status), ["rejected", "rejected"]); assert.equal(m, 1);
+  assert.equal(M.has("x"), false); assert.equal(F.has("x"), false);
+});
+test("liveCache：swr 可另外指定，預設仍是 open×2", () => {
+  // session() 依現在時間：盤中／盤前回 open 的設定；收盤回 300 秒。live=true 一律走盤中設定
+  assert.equal(liveCache(true, 10, 10), "s-maxage=10, stale-while-revalidate=10");
+  assert.equal(liveCache(true, 20), "s-maxage=20, stale-while-revalidate=40");
 });
