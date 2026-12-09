@@ -47,6 +47,25 @@ export function trustedReviewer(c, { get = ghGet, repo = REPO, perms = new Map()
   return perms.get(login);
 }
 
+// base...sha 的檔案差異，給 reviewDiff 用（collect 與 scripts/claude-review-gate.mjs 共用）：{ files, truncated, footers }
+// 頁尾檔案要讀實際內容確認真正頁尾的行號（舊側是 merge base、新側是該 SHA）；讀不到就不給，照算變動（#484 Codex 第 3 輪 P2）
+export function reviewCompare(get, repo, baseRef, sha) {
+  const res = get(`repos/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(sha)}`);
+  const page = Array.isArray(res) ? res[0] : res; // 多頁時只有第一頁帶 files
+  const fs = page?.files || [];
+  const footers = {};
+  for (const f of fs) {
+    if (!FOOTER_FILES.includes(f.filename) || f.status !== "modified" || typeof f.patch !== "string") continue;
+    try {
+      const read = ref => decodeContent(get(`repos/${repo}/contents/${f.filename.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`), get, repo);
+      const mb = page?.merge_base_commit?.sha;
+      const line = { old: mb ? footerLine(read(mb), f.filename) : null, new: footerLine(read(sha), f.filename) };
+      if (line.old && line.new) footers[f.filename] = line;
+    } catch { /* 讀不到就不正規化 */ }
+  }
+  return { files: fs, truncated: fs.length >= 300, footers };
+}
+
 export async function collect(number, get = ghGet, repo = REPO) {
   const pr = get(`repos/${repo}/pulls/${number}`);
   const files = get(`repos/${repo}/pulls/${number}/files?per_page=100`);
@@ -95,23 +114,7 @@ export async function collect(number, get = ghGet, repo = REPO) {
     if (t) rd = { same: null, changed: [], reason: `查不到審查者權限${code ? `（HTTP ${code}）` : ""}`, sha: t.sha, from: t.from };
   } else if (target) {
     const baseRef = pr.base?.ref || "main";
-    const cmp = sha => {
-      const res = get(`repos/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(sha)}`);
-      const page = Array.isArray(res) ? res[0] : res; // 多頁時只有第一頁帶 files
-      const fs = page?.files || [];
-      // 頁尾檔案要讀實際內容確認真正頁尾的行號（舊側是 merge base、新側是該 SHA）；讀不到就不給，照算變動（#484 Codex 第 3 輪 P2）
-      const footers = {};
-      for (const f of fs) {
-        if (!FOOTER_FILES.includes(f.filename) || f.status !== "modified" || typeof f.patch !== "string") continue;
-        try {
-          const read = ref => decodeContent(get(`repos/${repo}/contents/${f.filename.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`), get, repo);
-          const mb = page?.merge_base_commit?.sha;
-          const line = { old: mb ? footerLine(read(mb), f.filename) : null, new: footerLine(read(sha), f.filename) };
-          if (line.old && line.new) footers[f.filename] = line;
-        } catch { /* 讀不到就不正規化 */ }
-      }
-      return { files: fs, truncated: fs.length >= 300, footers };
-    };
+    const cmp = sha => reviewCompare(get, repo, baseRef, sha);
     try { rd = { ...reviewDiff(cmp(target.sha), cmp(pr.head.sha)), sha: target.sha, from: target.from }; }
     catch (e) { const code = httpStatus(e); rd = { same: null, changed: [], reason: `比對查詢失敗${code ? `（HTTP ${code}）` : ""}，可能是審查的 SHA 已被強制推送蓋掉`, sha: target.sha, from: target.from }; }
   }
