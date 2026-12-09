@@ -178,6 +178,32 @@ if (process.argv[2] === "fred") {
   console.log("FRED", j.ok ? "成功" : "失敗", `${Date.now() - t0}ms`, "數列", j.series?.length ?? 0, "拿不到", (j.notes || []).length, j.error ? j.error.slice(0, 600) : (j.notes || []).slice(0, 5).join("；"));
   process.exit(0);
 }
+if (process.argv[2] === "us235") {
+  // 美股 23/5 夜盤：看 Yahoo 原始 meta 的交易時段欄位、含盤前盤後的 5 分 K 在美東各小時有沒有成交，以及網站目前的時段判斷（只讀）
+  const Y = await import("../api/_lib/_yahoo.js"), now = Date.now() / 1000;
+  const etH = sec => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(new Date(sec * 1000));
+  const hm = sec => sec ? new Date(sec * 1000).toLocaleString("sv-SE", { timeZone: "America/New_York" }) + " ET" : sec;
+  console.log("現在", hm(now), "日曆判斷", JSON.stringify(Y.lastUsTradingDate(now * 1000)));
+  for (const c of ["SPY", "QQQ", "AAPL", "NVDA", "TSM", "^GSPC"]) {
+    try {
+      const j = await (await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(c)}?range=5d&interval=5m&includePrePost=true`, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) })).json();
+      const r = j?.chart?.result?.[0], m = r?.meta; if (!m) { console.log(`\n## ${c} 沒有 meta`, JSON.stringify(j?.chart?.error)); continue; }
+      console.log(`\n## ${c} meta 欄位：${Object.keys(m).join(",")}`);
+      const ctp = m.currentTradingPeriod || {};
+      console.log("currentTradingPeriod 欄位", Object.keys(ctp).join(","), "→", Object.entries(ctp).map(([k, v]) => `${k}:${hm(v?.start)}~${hm(v?.end)}`).join("｜"));
+      if (m.tradingPeriods) console.log("tradingPeriods 範例", JSON.stringify(m.tradingPeriods).slice(0, 400));
+      for (const k of Object.keys(m).filter(k => /overnight|extended|marketState|hasPrePost|regularMarketTime|regularMarketPrice|postMarket|preMarket/i.test(k))) console.log(" ", k, "=", k.endsWith("Time") ? hm(m[k]) : m[k]);
+      const ts = r.timestamp || [], v = r.indicators?.quote?.[0]?.volume || [], cl = r.indicators?.quote?.[0]?.close || [], by = new Map();
+      ts.forEach((t, i) => { const k = etH(t); const o = by.get(k) || { n: 0, vol: 0, px: 0 }; o.n++; o.vol += v[i] || 0; if (cl[i] != null) o.px++; by.set(k, o); });
+      console.log("5 分 K 依美東小時（根數/有價根數/量）", [...by].map(([k, o]) => `${k}:${o.n}/${o.px}/${o.vol}`).join(" "));
+      const night = ts.filter(t => { const h = +etH(t).slice(-2); return h >= 20 || h < 4; }).length;
+      console.log("美東 20:00–04:00 的 K 根數", night, "；網站 sessionOf →", JSON.stringify(Y.sessionOf(m, now)));
+    } catch (e) { console.log(`\n## ${c} 錯誤`, e.message); }
+  }
+  for (const u of ["https://query1.finance.yahoo.com/v7/finance/quote?symbols=SPY,AAPL,TSM", "https://query2.finance.yahoo.com/v7/finance/quote?symbols=SPY,AAPL,TSM"]) await raw(u, 1500);
+  const q = await hit("/api/quote?codes=SPY,AAPL,TSM"); console.log("\n網站 /api/quote", q.status, JSON.stringify({ session: q.j?.session, quotes: q.j?.quotes?.map(x => [x.code, x.price, x.date, x.time, x.session?.state, x.session?.subState, x.dataStatus]) }).slice(0, 800));
+  process.exit(0);
+}
 if (process.argv[2] === "yt") {
   // YouTube：搜尋頻道、用 @帳號找頻道、讀影片 RSS（Podcast 觀點的 YouTube 來源）
   const P = await import("../api/_lib/podcast.js");
