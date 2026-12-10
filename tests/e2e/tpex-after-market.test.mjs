@@ -60,6 +60,10 @@ for (const width of [390, 1280]) test(`上櫃盤後區 ${width}px：成功、前
   // 7. 單項是 null（明細不齊）顯示 —，不當成 0；API 若標 summed 才標「（明細加總）」
   r = await render(p, tpi("2026-12-09", { inst: { ...tpi().inst, dealer: null, summed: ["foreign"] } }));
   assert.match(strip(r.inst), /自營商 — 億/); assert.match(strip(r.inst), /外資 （明細加總） \+12\.34 億/);
+  // 7b. 上櫃資券 finBal 是 null（來源缺值）：顯示「—」，不當成 0；其餘欄位照常（#502 審查 P3）
+  r = await render(p, tpi("2026-12-09", { margin: { ...tpi().margin, finBal: null } }));
+  assert.match(strip(r.margin), /融資餘額 — 張/); assert.doesNotMatch(strip(r.margin), /融資餘額 0 張/);
+  assert.match(strip(r.margin), /融資餘額 — 張 \+2,345 張/); assert.match(strip(r.margin), /融券餘額 45,678 張/);
   // 8. 還沒載入：顯示載入中，不報錯
   r = await render(p, undefined);
   assert.match(r.inst, /載入中/); assert.match(r.margin, /載入中/);
