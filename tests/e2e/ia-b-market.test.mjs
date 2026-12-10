@@ -307,28 +307,34 @@ test("P2-2 回歸（#492）：獨立 watch.html 舊值 esb 回落大盤總覽、
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-// #492：大盤總覽的委買委賣、融資融券、三大法人都是上市資料，標題要寫明；並註明上櫃沒有大盤合計
-for (const width of [390, 1280]) test(`大盤總覽 ${width}px：委買委賣／融資融券／三大法人標題含「上市」並註明上櫃未提供合計，且不溢出`, async () => {
+// #492：大盤總覽的委買委賣、融資融券、三大法人都是上市資料，標題要寫明。
+// 任務 C 階段 2：上櫃另有「三大法人買賣超（上櫃）」（億元）與「融資融券（上櫃）」（張）區塊（/api/tpexinsti），取代原本「上櫃…目前未提供大盤合計」兩句加註
+for (const width of [390, 1280]) test(`大盤總覽 ${width}px：委買委賣／融資融券／三大法人標題含「上市」，上櫃分開顯示各標單位，且不溢出`, async () => {
   const touch = width < 700;
   const ctx = await B.newContext({ viewport: { width, height: 860 }, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
   await mockMarketApis(ctx);
   await ctx.route("**/api/market**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, source: "測試", date: today, indices: [], inst: { date: today, foreign: 120.5, trust: 18.2, dealer: -5.4, total: 133.3 } }) }));
   await ctx.route("**/api/mktstats**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, at: Date.now(), orders: { date: today, time: "13:30:00", bidVol: 5200000, bidCnt: 1200000, askVol: 4800000, askCnt: 1100000, dealVol: 3000000, dealCnt: 900000, dealAmt: 3500 }, margin: { date: today, finBal: 3200.5, finChg: 12.3, shortBal: 210000, shortChg: -1200 } }) }));
+  await ctx.route("**/api/tpexinsti**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, market: "上櫃", missing: [], datesMatch: true, inst: { date: today, unit: "億元", foreign: 7.25, trust: 1.1, dealer: -0.4, total: 7.95 }, margin: { date: today, unit: "張", finBal: 1234567, finChg: 2345, shortBal: 45678, shortChg: -890 } }) }));
   await ctx.addInitScript(() => localStorage.setItem("kline:watch:onbOff", "true"));
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
   await p.goto(`${S.url}/learner/index.html#market/tw`, { waitUntil: "domcontentloaded" });
   const f = await watchFrame(p);
-  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "tw" && /融資融券/.test(document.querySelector("#lx")?.textContent || ""), null, { timeout: 10000 });
+  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "tw" && /融資融券（上市）/.test(document.querySelector("#lx")?.textContent || "") && /1,234,567 張/.test(document.querySelector("#lx")?.textContent || ""), null, { timeout: 10000 });
   const h3 = await f.$$eval("#lx section.mk > h3", L => L.map(h => h.firstChild?.textContent?.trim() || ""));
   for (const t of ["委買委賣（上市）", "融資融券（上市）", "三大法人買賣超（上市）"]) assert.ok(h3.some(x => x.startsWith(t)), `h3 要有「${t}」（目前：${h3.join("、")}）`);
   assert.ok(!h3.some(x => /^(委買委賣|融資融券)$/.test(x)), "不可再有沒標市場的委買委賣／融資融券標題");
   const secText = re => f.$$eval("#lx section.mk", (L, src) => L.filter(s => new RegExp(src).test(s.querySelector("h3")?.textContent || "")).map(s => s.textContent), re);
   const inst = await secText("^三大法人買賣超（上市）"), mg = await secText("^融資融券（上市）");
   assert.equal(inst.length, 1); assert.equal(mg.length, 1);
-  // 各區只寫自己那一句，不重複同一句（owner 2026-12-10）
-  assert.match(inst[0], /上櫃法人目前未提供大盤合計/); assert.doesNotMatch(inst[0], /資券目前未提供/);
-  assert.match(mg[0], /上櫃資券目前未提供大盤合計/); assert.doesNotMatch(mg[0], /法人目前未提供/);
-  assert.doesNotMatch(inst[0] + mg[0], /上櫃法人、資券/);
+  // 上櫃有資料時顯示上櫃區塊，不再出現「目前未提供大盤合計」加註；上市數字不含上櫃（不加總）
+  assert.doesNotMatch(inst[0] + mg[0], /未提供大盤合計|上櫃法人、資券/);
+  assert.match(inst[0], /\+120\.50 億/); assert.match(mg[0], /3,200\.5 億/); assert.match(mg[0], /210,000 張/);
+  const oInst = await secText("^三大法人買賣超（上櫃）"), oMg = await secText("^融資融券（上櫃）");
+  assert.equal(oInst.length, 1, "要有上櫃三大法人區塊"); assert.equal(oMg.length, 1, "要有上櫃融資融券區塊");
+  assert.match(oInst[0], /\+7\.25 億/); assert.match(oInst[0], /單位：億元/); assert.doesNotMatch(oInst[0], /張/);
+  assert.match(oMg[0], /1,234,567 張/); assert.match(oMg[0], /單位：張/);
+  assert.ok(h3.findIndex(x => x.startsWith("三大法人買賣超（上市）")) + 1 === h3.findIndex(x => x.startsWith("三大法人買賣超（上櫃）")), "上櫃法人緊接在上市之後");
   assert.ok(await noHOverflow(p), `market/tw 外層 ${width}px 不可溢位`);
   assert.ok(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `大盤頁 iframe ${width}px 不可溢位`);
   await ctx.close(); assert.deepEqual(errs, []);
