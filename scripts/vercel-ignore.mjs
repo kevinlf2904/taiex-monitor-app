@@ -41,8 +41,35 @@ export function decide({ prev = process.env.VERCEL_GIT_PREVIOUS_SHA, head = proc
   return dataOnly(files) ? { skip: true, why: `只改排程資料（${files.length} 個檔）` } : { skip: false, why: `有 ${files.filter(f => !f.startsWith("learner/data/")).length} 個非資料檔` };
 }
 
+// PR 分支的預覽（VERCEL_ENV=preview）：整個分支和 main 比（三點差異，不含 main 自己新進的改動），只改到不影響網站的檔案就不建預覽，
+// 這樣的預覽和 main 一模一樣，建了只會吃每天的部署次數（12/10 撞到 Hobby 每天 100 次上限，大半是只改 scripts／.github／docs／tests 的分支）。
+// 網站＝learner/（排程資料 learner/data/ 除外，網頁從 GitHub 讀）、api/、vercel.json、package*.json 與其他沒列出的檔案；判斷不了一律照常部署。
+const NON_SITE = ["scripts/", ".github/", "docs/", "tests/", ".agent/", ".claude/", "learner/data/"];
+export const nonSite = files => files.length > 0 && files.every(f => NON_SITE.some(p => f.startsWith(p)) || /^[^/]+\.md$/.test(f));
+
+export function previewDecide({ head = process.env.VERCEL_GIT_COMMIT_SHA || "HEAD", env = process.env, git = args => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60000 }) } = {}) {
+  if (env.VERCEL_ENV !== "preview") return { skip: false, why: "不是預覽部署" };
+  const { VERCEL_GIT_PROVIDER: p, VERCEL_GIT_REPO_OWNER: o, VERCEL_GIT_REPO_SLUG: s } = env;
+  const remotes = ["origin"]; if (p === "github" && /^[\w.-]+$/.test(o || "") && /^[\w.-]+$/.test(s || "")) remotes.push(`https://github.com/${o}/${s}.git`);
+  const tried = [];
+  for (const r of remotes) {
+    try {
+      // 先記下 main 的 SHA：之後 --deepen 也會改寫 FETCH_HEAD
+      git(["fetch", "--quiet", "--no-tags", "--depth=200", r, "main"]); const main = git(["rev-parse", "FETCH_HEAD"]).trim();
+      if (!/^[0-9a-f]{40}$/i.test(main)) throw new Error("讀不到 main 的提交");
+      git(["fetch", "--quiet", "--deepen=200"]);
+      const base = git(["merge-base", main, head]).trim();
+      if (!/^[0-9a-f]{40}$/i.test(base)) throw new Error("找不到共同祖先");
+      const files = git(["diff", "--name-only", base, head]).split("\n").map(x => x.trim()).filter(Boolean);
+      return nonSite(files) ? { skip: true, why: `預覽：分支只改不影響網站的檔案（${files.length} 個檔）` } : { skip: false, why: `預覽：分支改到網站檔案（${files.filter(f => !(NON_SITE.some(p => f.startsWith(p)) || /^[^/]+\.md$/.test(f))).slice(0, 3).join("、")}…）` };
+    } catch (e) { tried.push(`${r === "origin" ? "從 origin 比 main" : "從 GitHub 比 main"}：${errLine(e)}`); }
+  }
+  return { skip: false, why: `預覽：比不出和 main 的差異（${tried.join("；")}）` };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
-  const r = decide();
+  let r = decide();
+  if (!r.skip && process.env.VERCEL_ENV === "preview") { const p = previewDecide(); r = p.skip ? p : { skip: false, why: `${r.why}；${p.why}` }; }
   console.log(`vercel-ignore：${r.skip ? "略過部署" : "照常部署"}（${r.why}）`);
   process.exit(r.skip ? 0 : 1);
 }
