@@ -234,12 +234,32 @@ async function instLatest(fetchedAt = new Date().toISOString()) {
   }
   return null;
 }
+// 盤中每次執行都要的日資料（公司產業、法人、類股指數）與國際指數，在同一執行個體記憶體快取，不必每 10 秒重抓（#491）
+// 同一台北日期內有效（跨日一律重抓）；結果不完整（bad）或丟錯只留 fail 毫秒；同一 key 併發只抓一次（single-flight）
+export const PART_TTL = { day: { ok: 600000, fail: 60000 }, idx: { ok: 60000, fail: 20000 } };
+const partMemo = new Map(), partFlight = new Map(), tpDay = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+export function memoPart(key, fn, { ok, fail, bad = v => !v }, now = Date.now(), M = partMemo, F = partFlight) {
+  const c = M.get(key), day = tpDay(now);
+  if (c && c.day === day && now - c.at < (c.err || bad(c.v) ? fail : ok)) return c.err ? Promise.reject(c.err) : Promise.resolve(c.v);
+  // 併發共用也限同一台北日期：跨日時前一天還沒回來的請求不給新的一天用；晚回來的舊日結果不蓋掉新日快取
+  const fk = `${day}|${key}`, cur = F.get(fk); if (cur) return cur;
+  const put = e => { const o = M.get(key); if (!o || o.day <= day) M.set(key, e); };
+  const p = (async () => {
+    try { const v = await fn(); put({ at: now, day, v }); return v; }
+    catch (err) { put({ at: now, day, err }); throw err; }
+    finally { F.delete(fk); }
+  })();
+  F.set(fk, p); return p;
+}
+export const clearPartMemo = () => { partMemo.clear(); partFlight.clear(); }; // 測試用：每個情境換一組假資料
 const US_IDX = [["^DJI", "道瓊工業"], ["^IXIC", "那斯達克"], ["^GSPC", "S&P 500"], ["^SOX", "費城半導體"]];
 // 國際指數：依地區分組（Yahoo Finance，收盤或盤中延遲報價）
 export const WORLD_IDX = [["us", "美國", [["^IXIC", "那斯達克"], ["^SOX", "費城半導體"], ["^NDX", "NASDAQ-100"], ["^DJI", "道瓊工業"], ["^GSPC", "S&P 500"], ["^VIX", "VIX 恐慌指數"]]],
   ["jp", "日本", [["^N225", "日經 225"]]], ["kr", "韓國", [["^KS11", "韓國綜合"]]], ["hk", "香港", [["^HSI", "恆生指數"]]],
   ["cn", "中國", [["000001.SS", "上證指數"], ["399001.SZ", "深證成指"]]], ["eu", "歐洲", [["^GDAXI", "德國 DAX"], ["^FTSE", "英國富時 100"], ["^STOXX50E", "歐洲 STOXX 50"]]]];
-async function idxQuote([s, name]) {
+// 美國四大指數在 usIndices、worldIndices 都有：依代號快取，同一次執行只抓一次
+const idxQuote = ([s, name]) => memoPart(`y:${s}`, () => idxQuote0([s, name]), PART_TTL.idx);
+async function idxQuote0([s, name]) {
   const p = await yahooBars(s, 5, { isIdx: true });
   const q = quoteFromMeta(s, p.meta);
   return {
@@ -297,10 +317,10 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
   const fetchedAt = new Date().toISOString();
   const [a, b, info, inst, us, world] = await Promise.allSettled([
     marketFetcher(), hilo(req.headers?.host),
-    companies(), instLatest(fetchedAt), usIndices(), worldIndices(),
+    memoPart("companies", companies, { ...PART_TTL.day, bad: v => !v?.size }), memoPart("inst", () => instLatest(fetchedAt), PART_TTL.day), usIndices(), worldIndices(),
   ]);
   const L = a.value, all = L?.rows || [], twse = all.filter(r => r.market === "上市"), tpex = all.filter(r => r.market === "上櫃"), I = info.value || new Map();
-  const M = await fetchMiIndex(L?.date);
+  const M = await memoPart(`idx:${L?.date || ""}`, () => fetchMiIndex(L?.date), { ...PART_TTL.day, bad: v => !v?.length || v.missing?.length });
   if (!all.length && !(us.value || []).length) return res.status(200).json({ ok: false, error: `拿不到大盤資料（${a.reason ? errText(a.reason) : "沒有資料"}）` });
   const taiex = M.find(x => /^發行量加權股價指數$/.test(x.name));
   const pickIdx = ["電子類指數", "半導體類指數", "金融保險類指數", "航運類指數", "臺灣50指數", "櫃買指數"].map(n => M.find(x => x.name === n || (n === "電子類指數" && x.name === "電子工業類指數"))).filter(Boolean);
