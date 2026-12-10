@@ -18,8 +18,8 @@ test("報價請求卡住後會恢復更新", async () => {
   await p.addInitScript(() => { window.W_TMO = 1500; });
   await p.goto(`${S.url}/learner/watch.html`);
   await p.waitForFunction(() => W.quotes.get("T00")?.price, null, { timeout: 15000 });
-  await p.waitForTimeout(3000); assert.ok(hung); // 卡住的請求逾時後，每秒更新要繼續
-  const after = n; await p.waitForTimeout(2200); assert.ok(n > after, `卡住之後沒有再更新（${after} → ${n}）`);
+  for (let i = 0; i < 30 && !hung; i++) await p.waitForTimeout(500); assert.ok(hung); // 卡住的請求逾時後，盤中每 5 秒（LIVE_MS）的更新要繼續
+  await p.waitForTimeout(1600); const after = n; await p.waitForTimeout(6500); assert.ok(n > after, `卡住之後沒有再更新（${after} → ${n}）`);
   await ctx.close();
 });
 

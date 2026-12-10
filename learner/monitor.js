@@ -184,7 +184,7 @@ function monSrvState(runs, now = Date.now()) {
 }
 
 /* ---------- 網頁：每 20 秒抓一次「大盤＋自選＋台股庫存」的報價（不放進每秒的報價更新），偵測、存檔、通知 ---------- */
-const MON_EVERY = 20e3, MON_BATCH = 40; // /api/quote?src=mis 一次最多 40 檔（api/_lib/quote.js），超過就分批
+const MON_EVERY = 60e3, MON_BATCH = 40; // /api/quote?src=mis 一次最多 40 檔（api/_lib/quote.js），超過就分批
 const monE = d => (W.monE?.d === d ? W.monE.E : (W.monE = { d, E: store.get(monKey(d), null)?.ev || {} }).E);
 const monSave = d => store.set(monKey(d), { v: 1, ev: monE(d) });
 // 要監控的代號：自選（全部清單）＋庫存（台股、不含範例），去重；大盤另外算
