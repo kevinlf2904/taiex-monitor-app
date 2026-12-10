@@ -3,6 +3,7 @@
 # Claude Code 專用
 
 - 開發分支用 `claude/…`。
+- Orca 派工的分支一律用 `orca/<模型 ID>/<主題>`，不論模型都不算 Claude Code 的 PR，歸屬為 Orca。
 - 日常本機測試：只跑相關檔案，`PW=/opt/node22/lib/node_modules/playwright node --test --test-concurrency=1 tests/<相關>.test.mjs tests/e2e/<相關>.test.mjs`；完整測試以同一 head SHA 的 CI `test` 為準（AGENTS.md「測試與品質」）。
 - 需要在本機完整重現時才跑 `PW=/opt/node22/lib/node_modules/playwright node scripts/test-summary.mjs`（一樣是跑整套 `tests/run.mjs`，只印通過／失敗數與失敗項目）；要看完整輸出才直接跑 `node tests/run.mjs`。這個開發環境有 1 項已知失敗（Issue #236 第 2 項：手機分頁從 iframe 上觸控捲動；第 1 項已由 #261 修正）。是否通過仍以同一 head SHA 的 CI 實際結果為準，不得預設 CI 一定成功。
 - 合併前改版本號：`node scripts/bump-version.mjs "標題" "這次改了什麼"`。
