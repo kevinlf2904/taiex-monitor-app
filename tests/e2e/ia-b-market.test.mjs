@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium, serve, open, watchFrame, noHOverflow } from "./_harness.mjs";
 import { officialPack } from "../../api/_lib/official.js";
+import { readFileSync } from "node:fs";
 
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
@@ -81,6 +82,7 @@ test("台股大盤與國際總經：子導覽各司其職（含平級興櫃）�
 
   // IA-B 2.0：台股大盤顯示「大盤總覽／上市／櫃買／興櫃」4 項平級，不混入國際總經或官方公告
   assert.deepEqual(await f.$$eval("#lx .mkreg .mkseg button", L => L.map(b => b.textContent.trim())), ["大盤總覽", "上市", "櫃買", "興櫃"]);
+  assert.deepEqual(await f.$$eval("#lx .mkreg .mkseg button", L => L.map(b => b.dataset.v)), ["tw", "lst", "otc", "esb"], "IA 台股大盤子頁順序與 MK_REGS 一致");
 
   // 切到興櫃 → 再切國際總經 → 切總經數據 → 切回台股大盤仍記得興櫃、切回國際總經仍記得總經數據
   await f.click('#lx [data-mk="mkReg"][data-v="esb"]');
@@ -246,9 +248,114 @@ test("6 斷點（375/390/430/768/834/1280）無橫向溢位與 44px 觸控目標
     await p.evaluate(() => setLt("mkt"));
     await p.waitForSelector("#lx .mkreg .mkseg button");
     assert.equal(await p.locator("#lx .mkreg .mkseg button:not(.segall)").count(), 9, "獨立 watch.html 保留完整 9 項大盤分頁");
+    // #492：獨立版標籤與 IA 統一為「大盤總覽」；順序、分組標題固定，不含興櫃（P2-2）、含官方公告
+    assert.deepEqual(await p.$$eval("#lx .mkreg .mkseg > :not(.segall)", L => L.map(b => (b.classList.contains("tgrp") ? "|" : b.dataset.v) + ":" + b.textContent.trim())),
+      ["|:台股", "tw:大盤總覽", "lst:上市", "otc:櫃買", "off:官方公告", "|:國際", "us:美股大盤", "gl:原物料外匯", "|:總經", "news:總經消息", "macro:總經數據", "poly:預測市場"]);
+    assert.equal(await p.locator('#lx .mkreg [data-v="esb"]').count(), 0, "獨立版不得出現興櫃");
+    assert.equal(await p.locator('#lx .mkreg [data-v="off"]').count(), 1, "獨立版保留官方公告");
     await p.evaluate(() => setLt("money"));
     await p.waitForSelector("#lx .scrseg [data-mv]");
     assert.deepEqual(await p.$$eval("#lx .scrseg [data-mv]", L => L.map(b => b.textContent.trim())), ["動能矩陣", "排行"]);
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+});
+
+// #492：大盤子頁清單收斂成 MK_REGS 單一來源；IA 與獨立版只差 esb／off，白名單都由同一張表導出，index.html 舊偏好轉址的國際 key 要同步
+test("MK_REGS 單一來源：IA／獨立版清單差集只有 esb、off，白名單與選單一致，index.html 國際 key 同步", async () => {
+  const { ctx, p, errs } = await openMkt("index.html#market/tw", { width: 1280 });
+  const f = await watchFrame(p);
+  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "tw", null, { timeout: 10000 });
+  const M = await f.evaluate(() => ({ regs: MK_REGS, tw: MK_TW_KEYS, twSa: MK_TW_SA_KEYS, gl: MK_GL_KEYS, ia: MK_IA_KEYS, sa: MK_SA_KEYS, twOpts: MK_TW_OPTS, glOpts: MK_GL_OPTS, saOpts: MK_SA_OPTS }));
+  await ctx.close(); assert.deepEqual(errs, []);
+  const keys = M.regs.map(x => x.k);
+  assert.equal(new Set(keys).size, keys.length, "MK_REGS key 不可重複");
+  const iaShown = [...M.twOpts, ...M.glOpts].map(x => x[0]), saShown = M.saOpts.filter(x => x[0] !== "|").map(x => x[0]);
+  const diff = [...iaShown.filter(k => !saShown.includes(k)), ...saShown.filter(k => !iaShown.includes(k))].sort();
+  assert.deepEqual(diff, ["esb", "off"], "IA 子導覽與獨立版大盤列只差興櫃（IA 才有）與官方公告（IA 另有專區）");
+  assert.deepEqual(M.twOpts.map(x => x[0]), M.tw, "IA 台股白名單＝IA 台股選單");
+  assert.deepEqual(M.glOpts.map(x => x[0]), M.gl, "國際白名單＝國際選單");
+  assert.deepEqual(saShown, M.sa, "獨立版白名單＝獨立版選單");
+  assert.deepEqual(M.twSa, M.tw.filter(k => k !== "esb"), "獨立版台股白名單＝IA 台股白名單去掉興櫃");
+  assert.deepEqual(M.ia, keys, "IA 白名單涵蓋全部子頁");
+  assert.ok(!M.sa.includes("esb") && !M.twSa.includes("esb"), "P2-2：獨立版白名單不得含 esb");
+  assert.equal(M.twOpts.find(x => x[0] === "tw")[1], M.saOpts.find(x => x[0] === "tw")[1], "兩邊標籤一致");
+  assert.equal(M.twOpts.find(x => x[0] === "tw")[1], "大盤總覽");
+  // learner/index.html 舊偏好（watch:mkReg）轉址用的國際 key 與 watch.html 的 MK_GL_KEYS 相同
+  const idx = readFileSync(new URL("../../learner/index.html", import.meta.url), "utf8");
+  const m = idx.match(/const r = store\.get\("watch:mkReg", "tw"\);[\s\S]{0,300}?return r === "off" \? "market\/official" : (\[[^\]]*\])\.includes\(r\) \? "market\/global"/);
+  assert.ok(m, "找不到 index.html 舊偏好轉址的國際 key 清單");
+  assert.deepEqual(JSON.parse(m[1]).sort(), [...M.gl].sort(), "index.html 與 watch.html 國際 key 相同");
+});
+
+test("P2-2 回歸（#492）：獨立 watch.html 舊值 esb 回落大盤總覽、點 esb 與 navApply esb 都不寫入 watch:mkReg", async () => {
+  const ctx = await B.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: "block" });
+  await mockMarketApis(ctx);
+  await ctx.addInitScript(() => { localStorage.setItem("kline:watch:onbOff", "true"); localStorage.setItem("kline:watch:lt", JSON.stringify("mkt")); localStorage.setItem("kline:watch:mkReg", JSON.stringify("esb")); });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+  await p.goto(`${S.url}/learner/watch.html`, { waitUntil: "domcontentloaded" });
+  await p.waitForFunction(() => typeof W === "object" && W.lt === "mkt");
+  assert.equal(await p.evaluate(() => W.mkReg), "tw", "獨立版讀到舊的 esb 要回落 tw");
+  await p.evaluate(() => localStorage.setItem("kline:watch:mkReg", JSON.stringify("lst")));
+  // 模擬有人塞進一顆 data-v="esb" 的大盤按鈕：獨立版不得切換、不得寫入
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.mk = "mkReg"; b.dataset.v = "esb"; b.id = "esbProbe"; document.querySelector("#lx").prepend(b); });
+  await p.click("#esbProbe");
+  assert.equal(await p.evaluate(() => W.mkReg), "tw");
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:mkReg"))), "lst", "點 esb 不可寫入 watch:mkReg");
+  await p.evaluate(() => navApply({ lt: "mkt", mk: "esb" }, 0));
+  assert.notEqual(await p.evaluate(() => W.mkReg), "esb", "返回鍵還原 esb 也不可在獨立版生效");
+  assert.notEqual(await p.evaluate(() => JSON.parse(localStorage.getItem("kline:watch:mkReg"))), "esb");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+// #492：大盤總覽的委買委賣、融資融券、三大法人都是上市資料，標題要寫明；並註明上櫃沒有大盤合計
+for (const width of [390, 1280]) test(`大盤總覽 ${width}px：委買委賣／融資融券／三大法人標題含「上市」並註明上櫃未提供合計，且不溢出`, async () => {
+  const touch = width < 700;
+  const ctx = await B.newContext({ viewport: { width, height: 860 }, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
+  await mockMarketApis(ctx);
+  await ctx.route("**/api/market**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, source: "測試", date: today, indices: [], inst: { date: today, foreign: 120.5, trust: 18.2, dealer: -5.4, total: 133.3 } }) }));
+  await ctx.route("**/api/mktstats**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, at: Date.now(), orders: { date: today, time: "13:30:00", bidVol: 5200000, bidCnt: 1200000, askVol: 4800000, askCnt: 1100000, dealVol: 3000000, dealCnt: 900000, dealAmt: 3500 }, margin: { date: today, finBal: 3200.5, finChg: 12.3, shortBal: 210000, shortChg: -1200 } }) }));
+  await ctx.addInitScript(() => localStorage.setItem("kline:watch:onbOff", "true"));
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+  await p.goto(`${S.url}/learner/index.html#market/tw`, { waitUntil: "domcontentloaded" });
+  const f = await watchFrame(p);
+  await f.waitForFunction(() => W.lt === "mkt" && W.mkReg === "tw" && /融資融券/.test(document.querySelector("#lx")?.textContent || ""), null, { timeout: 10000 });
+  const h3 = await f.$$eval("#lx section.mk > h3", L => L.map(h => h.firstChild?.textContent?.trim() || ""));
+  for (const t of ["委買委賣（上市）", "融資融券（上市）", "三大法人買賣超（上市）"]) assert.ok(h3.some(x => x.startsWith(t)), `h3 要有「${t}」（目前：${h3.join("、")}）`);
+  assert.ok(!h3.some(x => /^(委買委賣|融資融券)$/.test(x)), "不可再有沒標市場的委買委賣／融資融券標題");
+  const secText = re => f.$$eval("#lx section.mk", (L, src) => L.filter(s => new RegExp(src).test(s.querySelector("h3")?.textContent || "")).map(s => s.textContent), re);
+  const inst = await secText("^三大法人買賣超（上市）"), mg = await secText("^融資融券（上市）");
+  assert.equal(inst.length, 1); assert.equal(mg.length, 1);
+  // 各區只寫自己那一句，不重複同一句（owner 2026-12-10）
+  assert.match(inst[0], /上櫃法人目前未提供大盤合計/); assert.doesNotMatch(inst[0], /資券目前未提供/);
+  assert.match(mg[0], /上櫃資券目前未提供大盤合計/); assert.doesNotMatch(mg[0], /法人目前未提供/);
+  assert.doesNotMatch(inst[0] + mg[0], /上櫃法人、資券/);
+  assert.ok(await noHOverflow(p), `market/tw 外層 ${width}px 不可溢位`);
+  assert.ok(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `大盤頁 iframe ${width}px 不可溢位`);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+// Owner 回報（2026-12-10）：獨立版開 #market/tw/esb 後重新整理，網址還停在 IA 專用的 esb、storage 卻是 otc。
+// 網址進入的路由也要套 esb 護欄：退回獨立版有效子頁（櫃買 › 興櫃 EPS），網址用 replaceState 改成 #market/tw/otc/esb（不多一筆上一頁），storage 不寫 esb
+test("獨立 watch.html 直接開 #market/tw/esb 與重新整理：網址、畫面都退回櫃買 › 興櫃 EPS，不多歷史、不寫 esb", async () => {
+  const land = async p => {
+    await p.waitForFunction(() => W.lt === "mkt" && W.mkReg === "otc" && typeof OTC === "function" && OTC("otc").view === "esb" && !!document.querySelector('#lx .mkreg [data-v="otc"][aria-pressed="true"]'), null, { timeout: 10000 });
+    return p.evaluate(() => ({ hash: location.hash, hist: history.length, mk: W.mkReg, ls: JSON.parse(localStorage.getItem("kline:watch:mkReg")), pressed: [...document.querySelectorAll('#lx .mkreg [aria-pressed="true"]')].map(b => b.dataset.v), esbBtn: document.querySelectorAll('#lx .mkreg [data-v="esb"]').length }));
+  };
+  // 基準：本來就有效的 #market/tw/otc/esb 不改網址
+  let base;
+  { const { ctx, p, errs } = await open(B, S.url, "watch.html#market/tw/otc/esb", { width: 1280 });
+    base = await land(p); assert.equal(base.hash, "#market/tw/otc/esb"); await ctx.close(); assert.deepEqual(errs, []); }
+  for (const width of [390, 1280]) {
+    const { ctx, p, errs } = await open(B, S.url, "watch.html#market/tw/esb", { width, touch: width < 700 });
+    for (const step of ["直接開", "重新整理"]) {
+      if (step === "重新整理") await p.reload({ waitUntil: "domcontentloaded" });
+      const r = await land(p);
+      assert.equal(r.hash, "#market/tw/otc/esb", `${width}px ${step}：網址要退回有效子頁`);
+      assert.equal(r.hist, base.hist, `${width}px ${step}：改網址用 replaceState，不可多一筆上一頁`);
+      assert.deepEqual(r.pressed, ["otc"], `${width}px ${step}：畫面停在櫃買`);
+      assert.equal(r.esbBtn, 0, `${width}px ${step}：獨立版沒有興櫃子頁`);
+      assert.equal(r.ls, "otc", `${width}px ${step}：P2-2 storage 不寫 esb`);
+    }
     await ctx.close(); assert.deepEqual(errs, []);
   }
 });
