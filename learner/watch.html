@@ -1347,7 +1347,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.10-308</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.10-309</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -5113,6 +5113,46 @@ async function loadMktStats(force = false) {
   W.mksLoading = true; try { const j = await getJ("/api/mktstats", true); W.mks = { ...j, at: gotAt(j) }; } catch (e) { W.mks = { err: e.message, at: Date.now() }; } finally { W.mksLoading = false; }
   if ((W.lt === "mkt" && W.mkReg === "tw") || (W.lt === "money" && W.mf?.view === "chips" && W.mf.chipsSub === "deriv")) { W.ticking = true; try { renderList(); } finally { W.ticking = false; } }
 }
+// 上櫃三大法人（億元）與融資融券（張）（/api/tpexinsti，盤後公布；10 分鐘內不重抓）。拿不到只影響上櫃區塊，不影響上市
+async function loadTpexInsti(force = false) {
+  if (W.off || W.tpiLoading || (!force && W.tpi && Date.now() - W.tpi.at < 600000)) return;
+  W.tpiLoading = true; try { const j = await getJ("/api/tpexinsti", true); W.tpi = { ...j, at: gotAt(j) }; } catch (e) { W.tpi = { err: e.message, at: Date.now() }; } finally { W.tpiLoading = false; }
+  if (W.lt === "mkt" && W.mkReg === "tw") { W.ticking = true; try { renderList(); } finally { W.ticking = false; } }
+}
+// 上櫃區塊共用：k＝"inst"｜"margin" → { v（該塊資料，拿不到是 null）, why（拿不到的原因）, wait（還在載入）}
+function tpexPart(k) {
+  const T = W.tpi; if (!T) return { v: null, wait: !W.off };
+  if (T.err) return { v: null, why: T.err };
+  const v = T[k] || null;
+  return { v, why: v ? "" : T.errors?.[k] || T.error || "沒有資料" };
+}
+const tpexDate = v => esc(String(v.dataDate || v.date || "").slice(5).replace("-", "/"));
+function tpexStatus(v, type, src) {
+  return evalDataStatus({ type, source: v.source || src, dataDate: v.dataDate || v.date, sourceTime: v.sourceTime, fetchedAt: W.tpi?.at ?? v.fetchedAt, isSuccess: true, isComplete: true, session: W.session, today: W.today });
+}
+// 三大法人買賣超（上櫃）：單位億元，口徑同上市 BFI82U；不和上市加總
+function tpexInstHtml(sec) {
+  const { v: I, why, wait } = tpexPart("inst"), title = "三大法人買賣超（上櫃）";
+  if (!I) return wait ? sec(title, `<p class="note">載入中…</p>`) : W.off ? "" : sec(title, `<p class="note">⚠︎ 暫時拿不到上櫃三大法人資料（${esc(why)}）。上市資料不受影響，稍後會自動重試。</p>`);
+  const st = tpexStatus(I, "inst", "櫃買中心 三大法人買賣金額彙總表");
+  const info = typeof mktDataInfoHtml === "function" ? mktDataInfoHtml(st, { freq: "每個交易日盤後約 15:00～16:30 公布" }) : "";
+  const d = I.dataDate || I.date, wait1 = W.session !== "open" && W.today && d && d < W.today && W.today === W.quotes.get("T00")?.date; // 今天有開盤、上櫃法人還沒公布：先顯示前一個交易日
+  // 外資、自營商：API 有彙總列用彙總列；彙總列不是數字時改用齊全的明細加總（api/_lib/tpexinsti.js instOfTable）。
+  // 目前 API 沒有標示哪一列是加總值；若之後 API 加上 inst.summed（例如 ["foreign"]），這裡會在名稱後標「（明細加總）」。
+  const sum = new Set(Array.isArray(I.summed) ? I.summed : []);
+  const rows = [["外資", I.foreign, "foreign"], ["投信", I.trust, "trust"], ["自營商", I.dealer, "dealer"], ["合計", I.total, "total"]];
+  return sec(title, `${wait1 ? `<p class="note">今日盤後籌碼結算中，下面先顯示 ${tpexDate(I)} 的資料。</p>` : ""}<ul class="mrows tpex-inst">${rows.map(([k, v, key]) => `<li><span>${k}${sum.has(key) ? ` <small class="note">（明細加總）</small>` : ""}</span><b class="${cls(v)}">${sgn(v, 2)} 億</b><span></span></li>`).join("")}</ul><p class="note">單位：億元（口徑同上市）。上市、上櫃分開統計，不加總。</p>${info}`, mktStatusTag(st, { showDate: true }));
+}
+// 融資融券（上櫃）：單位「張」（上市融資是億元），不和上市加總或混用
+function tpexMarginHtml(sec) {
+  const { v: M, why, wait } = tpexPart("margin"), title = "融資融券（上櫃）";
+  if (!M) return wait ? sec(title, `<p class="note">載入中…</p>`) : W.off ? "" : sec(title, `<p class="note">⚠︎ 暫時拿不到上櫃融資融券資料（${esc(why)}）。上市資料不受影響，稍後會自動重試。</p>`);
+  const st = tpexStatus(M, "margin", "櫃買中心 OpenAPI tpex_mainboard_margin_balance");
+  const info = typeof mktDataInfoHtml === "function" ? mktDataInfoHtml(st, { freq: "每個交易日盤後公布" }) : "";
+  const n = v => (v == null ? "—" : Math.round(v).toLocaleString()), sg = v => (v == null ? "—" : `<b class="${cls(v)}">${v > 0 ? "+" : ""}${Math.round(v).toLocaleString()} 張</b>`);
+  return sec(title, `<ul class="mrows tpex-margin"><li><span>融資餘額</span><b>${n(M.finBal)} 張</b><span>${sg(M.finChg)}</span></li><li><span>融券餘額</span><b>${n(M.shortBal)} 張</b><span>${sg(M.shortChg)}</span></li></ul>
+    <p class="note">單位：張（上市融資是億元），兩邊單位不同，不加總。</p>${info}`, mktStatusTag(st, { showDate: true }));
+}
 function mktOrderStatsHtml(sec) {
   const S = W.mks; if (!S) return ""; if (S.err || !S.ok) return sec("委買委賣・融資融券・期貨籌碼", `<p class="note">⚠︎ ${esc(S.err || S.error || "暫時拿不到")}</p>`);
   const wan = v => (v == null ? "—" : v >= 1e4 ? (v / 1e4).toFixed(v >= 1e6 ? 0 : 1) + " 萬" : Math.round(v).toLocaleString());
@@ -5128,7 +5168,7 @@ function mktOrderStatsHtml(sec) {
       <p class="note">委買÷委賣（張）${O.askVol ? (O.bidVol / O.askVol).toFixed(2) : "—"}・成交 ${O.dealAmt != null ? O.dealAmt.toLocaleString() + " 億" : "—"}。委買張數明顯多於委賣，代表掛單偏向買方（但大量掛單可能撤單，只是參考）。</p>${dinfo}`, mktStatusTag(ordSt, { showDate: true, showTime: true }));
 }
 function mktPostStatsHtml(sec) {
-  const S = W.mks; if (!S || S.err || !S.ok) return "";
+  const S = W.mks; if (!S || S.err || !S.ok) return W.lt === "mkt" ? tpexMarginHtml(sec) : ""; // 上市拿不到時，上櫃資券照常顯示（各自降級）
   const n = v => (v == null ? "—" : Math.round(v).toLocaleString()), sg = (v, u = "", d = 0) => (v == null ? "—" : `<b class="${cls(v)}">${v > 0 ? "+" : ""}${d ? v.toFixed(d) : Math.round(v).toLocaleString()}${u}</b>`);
   let h = "";
   const M = S.margin;
@@ -5136,8 +5176,9 @@ function mktPostStatsHtml(sec) {
     const mgSt = evalDataStatus({ type: "margin", source: M.source || "證交所 MI_MARGN", dataDate: M.dataDate || M.date, sourceTime: M.sourceTime, fetchedAt: S.at ?? S.fetchedAt, isSuccess: true, isComplete: M.finBal != null, session: W.session, today: W.today });
     const dinfo = typeof mktDataInfoHtml === "function" ? mktDataInfoHtml(mgSt, { freq: "每個交易日盤後約 21:00 公布" }) : "";
     h += sec("融資融券（上市）", `<ul class="mrows"><li><span>融資餘額</span><b>${M.finBal.toLocaleString()} 億</b><span>${sg(M.finChg, " 億", 2)}</span></li><li><span>融券餘額</span><b>${n(M.shortBal)} 張</b><span>${sg(M.shortChg, " 張")}</span></li></ul>
-    <p class="note">融資增加＝散戶借錢買股變多；融券增加＝放空變多。指數跌、融資卻大增，常被視為籌碼變亂。上櫃資券目前未提供大盤合計。</p>${dinfo}`, mktStatusTag(mgSt, { showDate: true }));
+    <p class="note">融資增加＝散戶借錢買股變多；融券增加＝放空變多。指數跌、融資卻大增，常被視為籌碼變亂。</p>${dinfo}`, mktStatusTag(mgSt, { showDate: true }));
   }
+  if (W.lt === "mkt") h += tpexMarginHtml(sec); // 融資融券（上櫃）：緊接在上市之後、分開顯示（單位張）
   // 主站 IA：大盤只留摘要，完整的期貨＋選擇權未平倉（Put/Call、最大痛點）集中在「市場 › 資金籌碼 › 籌碼動向 › 期權籌碼」（#471 G4）
   h += futOiHtml(sec, IA_B);
   return h;
@@ -5169,7 +5210,7 @@ function mktStatsHtml(sec) {
 async function loadMkt(force = false) {
   if (W.off || (!force && W.mkt && Date.now() - W.mkt.at < 300000)) return renderList();
   const fut = c => getJ(`/api/futures?cid=${c}&bars=0`, true).then(j => j.quote).catch(() => null);
-  loadMktStats(force); loadIxSpark(force); loadIndRt(force);
+  loadMktStats(force); loadTpexInsti(force); loadIxSpark(force); loadIndRt(force);
   // 電指近、金指近先到先顯示，不用等大盤統計（證交所慢的時候大盤統計可能要等比較久）
   const exP = fut("EXF"), fxP = fut("FXF");
   Promise.all([exP, fxP]).then(([ex, fx]) => { W.futx = { EXF: ex || W.futx?.EXF || null, FXF: fx || W.futx?.FXF || null }; if (W.lt === "mkt") renderList(); }).catch(() => {});
@@ -5665,8 +5706,9 @@ function renderMkt() {
     });
     const instInfo = typeof mktDataInfoHtml === "function" ? mktDataInfoHtml(instSt, { freq: "每個交易日盤後約 15:00～16:30 公布" }) : "";
     const instWait = W.session !== "open" && W.today && J.inst.date && J.inst.date < W.today && W.today === q("T00")?.date && new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16) < "17:00"; // 今天有開盤、法人還沒公布
-    h += sec("三大法人買賣超（上市）" + infoTip("inst"), `${instWait ? `<p class="note">今日盤後籌碼結算中（約 15:00～16:30 公布），下面先顯示 ${esc(J.inst.date.slice(5).replace("-", "/"))} 的資料。</p>` : ""}<ul class="mrows">${[["外資", J.inst.foreign, "foreign"], ["投信", J.inst.trust, "trust"], ["自營商", J.inst.dealer, "dealer"], ["合計", J.inst.total, "total"]].map(([k, v, go]) => `<li data-mk="goInst" data-v="${go}" role="button" tabindex="0"><span>${k}</span><b class="${cls(v)}">${sgn(v, 2)} 億</b><span></span></li>`).join("")}</ul><p class="note">上櫃法人目前未提供大盤合計。</p>${instInfo}`, mktStatusTag(instSt, { showDate: true }));
+    h += sec("三大法人買賣超（上市）" + infoTip("inst"), `${instWait ? `<p class="note">今日盤後籌碼結算中（約 15:00～16:30 公布），下面先顯示 ${esc(J.inst.date.slice(5).replace("-", "/"))} 的資料。</p>` : ""}<ul class="mrows">${[["外資", J.inst.foreign, "foreign"], ["投信", J.inst.trust, "trust"], ["自營商", J.inst.dealer, "dealer"], ["合計", J.inst.total, "total"]].map(([k, v, go]) => `<li data-mk="goInst" data-v="${go}" role="button" tabindex="0"><span>${k}</span><b class="${cls(v)}">${sgn(v, 2)} 億</b><span></span></li>`).join("")}</ul>${instInfo}`, mktStatusTag(instSt, { showDate: true }));
   }
+  h += tpexInstHtml(sec); // 三大法人買賣超（上櫃）：緊接在上市之後、分開顯示（單位億元）
   h += mktPostStatsHtml(sec);
   if (J.indices?.length) h += sec("類股指數", `<ul class="mrows">${J.indices.map(x => `<li data-mk="goSec" data-v="${esc(x.name.replace(/類指數$/, "").replace(/類$/, ""))}" role="button" tabindex="0"><span>${esc(x.name.replace(/類指數$/, ""))}</span><b>${x.close.toLocaleString()}</b><span class="${cls(x.chg)}">${arrow(x.chg)}${Math.abs(x.chg ?? 0).toFixed(2)}（${Math.abs(x.chgPct ?? 0).toFixed(2)}%）</span></li>`).join("")}</ul>`, J.indices[0]?.date && J.indices[0].date !== (W.today || J.date) ? `${J.indices[0].date.slice(5).replace("-", "/")} 收盤（證交所盤後公布）` : "收盤（證交所盤後公布）");
   // 處置股與注意股
