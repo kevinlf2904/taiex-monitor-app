@@ -211,3 +211,46 @@ test("liveCache：swr 可另外指定，預設仍是 open×2", () => {
   assert.equal(liveCache(true, 10, 10), "s-maxage=10, stale-while-revalidate=10");
   assert.equal(liveCache(true, 20), "s-maxage=20, stale-while-revalidate=40");
 });
+
+// /api/market 的日資料與國際指數記憶體快取（#491）
+import { memoPart, PART_TTL } from "../api/_lib/market.js";
+test("memoPart：跨台北日期時不加入前一天還沒回來的請求，舊日結果晚回來也不蓋掉新日快取（ChatGPT #497 P2）", async () => {
+  const M = new Map(), F = new Map(), O = PART_TTL.day, late = Date.parse("2026-12-09T15:59:00Z"), next = late + 120000;
+  let release; const gate = new Promise(r => (release = r));
+  const old = memoPart("k", () => gate.then(() => "昨天"), O, late, M, F);
+  assert.equal(await memoPart("k", () => Promise.resolve("今天"), O, next, M, F), "今天", "新的一天自己重抓");
+  release(); assert.equal(await old, "昨天", "舊請求照樣回給原本的呼叫者");
+  assert.equal(await memoPart("k", () => Promise.resolve("不該再抓"), O, next + 1000, M, F), "今天", "快取仍是新的一天");
+  assert.equal(F.size, 0);
+});
+test("memoPart：同一台北日期內共用、不完整或丟錯只短留、跨日重抓、併發只抓一次", async () => {
+  const T = Date.parse("2026-12-09T02:00:00Z"), M = new Map(), F = new Map(), O = PART_TTL.day;
+  let n = 0; const ok = () => Promise.resolve(++n);
+  assert.equal(await memoPart("a", ok, O, T, M, F), 1);
+  assert.equal(await memoPart("a", ok, O, T + O.ok - 1, M, F), 1, "10 分鐘內共用");
+  assert.equal(await memoPart("a", ok, O, T + O.ok, M, F), 2, "過期重抓");
+  // 跨日：台北 23:59 抓到的，00:01 不能用
+  const late = Date.parse("2026-12-09T15:59:00Z"); M.clear(); n = 0;
+  assert.equal(await memoPart("a", ok, O, late, M, F), 1);
+  assert.equal(await memoPart("a", ok, O, late + 120000, M, F), 2, "跨台北日期重抓");
+  // 不完整（bad）只留 fail 毫秒
+  M.clear(); let v = [];
+  const part = () => Promise.resolve(v), B = { ...O, bad: x => !x.length };
+  assert.deepEqual(await memoPart("b", part, B, T, M, F), []);
+  v = [1]; assert.deepEqual(await memoPart("b", part, B, T + O.fail - 1, M, F), [], "短留期間沿用");
+  assert.deepEqual(await memoPart("b", part, B, T + O.fail, M, F), [1], "短留過後重抓");
+  // 丟錯：短留錯誤（不在 60 秒內反覆打來源），過後重抓
+  M.clear(); let calls = 0; const boom = () => { calls++; return Promise.reject(new Error("403")); };
+  await assert.rejects(memoPart("c", boom, O, T, M, F), /403/);
+  await assert.rejects(memoPart("c", boom, O, T + 1000, M, F), /403/); assert.equal(calls, 1, "失敗短留期間不重打");
+  const before = n; assert.equal(await memoPart("c", ok, O, T + O.fail, M, F), before + 1, "失敗短留過後重抓");
+  // 併發：同一 key 只抓一次，失敗也一起拿到錯誤
+  M.clear(); let c2 = 0, release; const gate = new Promise(r => (release = r));
+  const slow = () => { c2++; return gate.then(() => "x"); };
+  const ps = [memoPart("d", slow, O, T, M, F), memoPart("d", slow, O, T, M, F)]; release();
+  assert.deepEqual(await Promise.all(ps), ["x", "x"]); assert.equal(c2, 1); assert.equal(F.size, 0);
+  let c3 = 0, rel2; const g2 = new Promise(r => (rel2 = r));
+  const slowBad = () => { c3++; return g2.then(() => { throw new Error("逾時"); }); };
+  const qs = [memoPart("e", slowBad, O, T, M, F), memoPart("e", slowBad, O, T, M, F)]; rel2();
+  for (const q of qs) await assert.rejects(q, /逾時/); assert.equal(c3, 1);
+});

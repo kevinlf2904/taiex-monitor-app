@@ -7053,8 +7053,9 @@ async function loadInfo() {
 function peerPk(c) {
   if (!isTW(c) || isIdx(c) || W.off) return "";
   if (lazyOk("earn") && ER().data?.rows && W.mfVal) return fxPeer(c);
-  if (!W.pkBusy) { W.pkBusy = true; lazy("earn").then(() => Promise.all([ER().data?.rows ? null : erLoad(), mfValLoad()])).catch(() => {}).finally(() => { W.pkBusy = false; if (W.sel === c && W.dtab === "fin" && ER().data?.rows) renderInfo(); }); }
-  return ER().data?.err ? "" : `<section class="pkbox"><h3 class="fh">同業 PK</h3>${skel("載入同業財報與估值…", 3)}</section>`;
+  if (!W.pkBusy) { W.pkBusy = true; lazy("earn").then(() => Promise.all([ER().data?.rows ? null : erLoad(), mfValLoad()])).catch(() => {}).finally(() => { W.pkBusy = false; if (W.sel === c && W.dtab === "fin" && lazyOk("earn") && ER().data?.rows) renderInfo(); }); }
+  // 財報模組（earnx.js 的 ER）還沒載好時不能呼叫 ER()：先顯示載入中，載好後上面的 finally 會重畫（#465）
+  return lazyOk("earn") && ER().data?.err ? "" : `<section class="pkbox"><h3 class="fh">同業 PK</h3>${skel("載入同業財報與估值…", 3)}</section>`;
 }
 function renderInfo() {
   const j = W.info, D = W.daily?.data;

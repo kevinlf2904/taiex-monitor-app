@@ -91,12 +91,16 @@ export async function main() {
   return run();
 }
 // 正常模式：讀還沒讀過的每一期，整理成 learner/data/tw-officials.json；讀過的期別記在 tw-officials-docs.json
-export async function run() {
-  const OUT = DATA + "tw-officials.json", DOCS = DATA + "tw-officials-docs.json";
+// 列表頁讀不到（監察院網站常對 GitHub Actions 回 403、逾時）：保留既有申報、照樣更新收盤價，不讓排程失敗；
+// 連續讀不到超過 LIST_GRACE 才讓排程失敗，提醒網站可能改版或長期封鎖（#434）
+export const LIST_GRACE = 14 * 86400e3;
+export async function run({ dir = DATA, now = Date.now() } = {}) {
+  const OUT = dir + "tw-officials.json", DOCS = dir + "tw-officials-docs.json";
   let old = { issues: [], decl: [] }, docs = { done: [] }; try { old = JSON.parse(await readFile(OUT, "utf8")); } catch {} try { docs = JSON.parse(await readFile(DOCS, "utf8")); } catch {}
-  const list = parseList(await getText(LIST)), onList = new Set(list.map(x => x.no));
-  // 解析方式改版：列表上的期別全部重讀；網站已下架（超過 6 個月）的舊期別無法重讀，保留原本的結果
-  if (docs._v !== VER) { console.log("解析版本更新，重讀列表上的期別"); old = { issues: (old.issues || []).filter(i => !onList.has(i.no)), decl: (old.decl || []).filter(d => !onList.has(d.issue)) }; docs = { done: (docs.done || []).filter(n => !onList.has(n)) }; }
+  let list = [], listErr = null; try { list = parseList(await getText(LIST)); if (!list.length) throw new Error("列表頁沒有期別（網站可能改版）"); } catch (e) { listErr = e; list = []; console.log(`::warning::廉政專刊列表讀取失敗，沿用上次的申報資料：${e.message}`); }
+  const onList = new Set(list.map(x => x.no)), listFail = listErr ? (Number.isFinite(Date.parse(docs.listFail)) ? docs.listFail : new Date(now).toISOString()) : undefined; // 舊值缺少或不是合法時間（手動編輯、損壞）就從這次重新起算，免得 14 天門檻永遠不成立
+  // 解析方式改版：列表上的期別全部重讀；網站已下架（超過 6 個月）的舊期別無法重讀，保留原本的結果（列表讀不到時等下次再重讀）
+  if (!listErr && docs._v !== VER) { console.log("解析版本更新，重讀列表上的期別"); old = { issues: (old.issues || []).filter(i => !onList.has(i.no)), decl: (old.decl || []).filter(d => !onList.has(d.issue)) }; docs = { done: (docs.done || []).filter(n => !onList.has(n)) }; }
   const todo = list.filter(x => !docs.done.includes(x.no)).slice(0, 40); console.log("要讀", todo.map(x => x.no).join("、") || "沒有新的期別");
   // 股票簡稱 → 代號（上市＋上櫃全部股票與 ETF 的當天行情名稱）
   const map = new Map(), close = new Map(); let pxDate = null; try { const { parseTwseAll, parseTpexAll } = await import("../api/_lib/hot.js"); const get = async u => (await fetch(u, { headers: UA, signal: AbortSignal.timeout(30000) })).json();
@@ -121,7 +125,8 @@ export async function run() {
   const held = new Set(decl.flatMap(d => d.stocks.map(x => x.code).filter(Boolean))), px = {};
   for (const c of held) { const v = close.get(c) ?? old.px?.[c]; if (v != null) px[c] = v; }
   await writeFile(OUT, JSON.stringify({ updated: new Date().toISOString(), source: "監察院廉政專刊（陽光法令主題網）", pxDate: close.size ? pxDate : old.pxDate || null, px, issues, decl }));
-  await writeFile(DOCS, JSON.stringify({ _v: VER, done: [...new Set(docs.done)].sort((a, b) => b - a) }));
+  await writeFile(DOCS, JSON.stringify({ _v: listErr ? docs._v : VER, done: [...new Set(docs.done)].sort((a, b) => b - a), ...(listFail ? { listFail } : {}) }));
   console.log("完成：", decl.length, "份申報，", new Set(decl.map(d => d.pid)).size, "人");
+  if (listErr && now - Date.parse(listFail) > LIST_GRACE) throw new Error(`廉政專刊列表自 ${listFail} 起連續讀不到（${listErr.message}）`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main().catch(e => { console.error(e); process.exit(1); });

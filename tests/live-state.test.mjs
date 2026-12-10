@@ -857,7 +857,7 @@ test("Scenario 34: [P1-2 驗證] marketRows() 各來源路徑完整保留 dateCo
 
 test("Scenario 35: [P1-2 驗證] /api/market 與 /api/hot 頂層 JSON 完整回傳 dateVerified 與 dateConsistent", async () => {
   // 動態載入 market handler
-  const marketMod = await import("../api/_lib/market.js");
+  const marketMod = await import("../api/_lib/market.js"); marketMod.clearPartMemo();
   const hotMod = await import("../api/_lib/hot.js");
 
   // 模擬 req, res 接收 JSON 結果
@@ -1099,7 +1099,7 @@ test("Scenario 38: [第三輪驗證] 反矛盾契約測試 (四來源路徑於�
   assert.equal(resRwd.dateConsistent, false);
 
   // 3. /api/market 與 /api/hot 透過注入 degraded marketFetcher 驗證頂層 JSON 絕不回傳矛盾狀態
-  const marketMod = await import("../api/_lib/market.js");
+  const marketMod = await import("../api/_lib/market.js"); marketMod.clearPartMemo();
   const hotMod = await import("../api/_lib/hot.js");
   function createMockRes() {
     const r = {
@@ -1130,7 +1130,7 @@ test("Scenario 38: [第三輪驗證] 反矛盾契約測試 (四來源路徑於�
 });
 
 test("Scenario 39: [第三輪驗證] Metadata 三態 (undefined, null, false, true) 邊界契約測試", async () => {
-  const marketMod = await import("../api/_lib/market.js");
+  const marketMod = await import("../api/_lib/market.js"); marketMod.clearPartMemo();
   function createMockRes() {
     const r = {
       statusCode: 200,
@@ -1291,7 +1291,7 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
   try {
     // 測試不連外部網站：大盤用注入的假資料，其他對外請求一律失敗 → 法人、美股、世界指數、產業、新高新低都拿不到
     globalThis.fetch = async () => { throw new Error("測試不連外部網站"); };
-    const marketMod = await import("../api/_lib/market.js");
+    const marketMod = await import("../api/_lib/market.js"); marketMod.clearPartMemo();
     const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: "2026-10-28" }], date: "2026-10-28", live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
     const m = mockRes(); await marketMod.default({ query: {}, headers: {} }, m, { marketFetcher: fake });
     assert.equal(m.body.ok, true);
@@ -1312,6 +1312,7 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     const ALL = ["發行量加權股價指數", "電子工業類指數", "半導體類指數", "金融保險類指數", "航運類指數", "臺灣50指數"];
     for (const [roc, IDX, want] of [["1151028", ALL, false], ["1151027", ALL, false], ["1151028", ALL.slice(0, 3), true]]) {
       globalThis.fetch = async u => { if (String(u).includes("openapi.twse.com.tw/v1/exchangeReport/MI_INDEX")) return { ok: true, status: 200, json: async () => IDX.map(n => ({ 日期: roc, 指數: n, 收盤指數: "20000", 漲跌: "+", 漲跌點數: "100", 漲跌百分比: "0.5" })) }; throw new Error("測試不連外部網站"); };
+      marketMod.clearPartMemo(); // 類股指數有記憶體快取（#491）：每組假資料重新抓
       const mi = mockRes(); await marketMod.default({ query: {}, headers: {} }, mi, { marketFetcher: fake });
       assert.equal(mi.body.failed.includes("indices"), want, `指數 ${roc}／${IDX.length} 個：${mi.body.failed}`);
     }
