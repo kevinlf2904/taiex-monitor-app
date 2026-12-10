@@ -249,7 +249,7 @@ export default async function handler(req, res) {
   }
   const usP = us.length ? usQuotes() : Promise.resolve([]);
   const key = (misOnly ? "mis:" : "") + all.join(","), hit = cache.get(key), cacheTtl = sess === "closed" ? 30000 : 900;
-  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=30" : "s-maxage=1"); return res.status(200).json(hit.body); }
+  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=30" : "s-maxage=4, stale-while-revalidate=6"); return res.status(200).json(hit.body); }
   const fugleKey = (process.env.FUGLE_API_KEY || "").trim(), errors = [];
   const backupSrc = fugleKey ? "富果指數＋Yahoo（備援）" : "Yahoo Finance（備援，可能延遲）";
   const respond = async (source, quotes, isFallback) => {
@@ -266,7 +266,7 @@ export default async function handler(req, res) {
     const body = { ok: true, source, backup: isFallback ? errors.join("；") : undefined, isFallback, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: sess === "open" || sess === "pre" ? "live" : "after_close", quotes: enriched, missing: all.filter(c => !allQuotes.some(q => q.code === c)) };
     cache.set(key, { at: nowMs, body });
     // 盤中只快取幾秒；收盤後快取久一點
-    res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=1, stale-while-revalidate=2"); // 盤中每秒更新
+    res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=4, stale-while-revalidate=6"); // 盤中：前端每 5 秒問一次；同一組代號 4 秒內由 CDN 回應，不叫醒函式（省 Vercel Active CPU）
     return res.status(200).json(body);
   };
   if (fugleKey && !misOnly) {

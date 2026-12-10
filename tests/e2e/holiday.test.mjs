@@ -1,4 +1,4 @@
-// 休市日判斷：平日的國定假日不跑每秒的報價；休市日表抓不到時 30 秒一次、頁首寫「交易日待確認」；正常交易日照舊每秒；報價佐證確認開盤後恢復
+// 休市日判斷：平日的國定假日不跑每秒的報價；休市日表抓不到時 30 秒一次、頁首寫「交易日待確認」；正常交易日照舊每 5 秒（LIVE_MS）；報價佐證確認開盤後恢復
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium, serve, open } from "./_harness.mjs";
@@ -10,15 +10,15 @@ test.after(async () => { await B.close(); S.close(); });
 const delayOf = (p, fn) => p.evaluate(fn => { const st = window.setTimeout; let ms = null; window.setTimeout = (f, d, ...a) => { if (ms == null) ms = d; return st(f, d, ...a); }; try { window[fn](); } finally { window.setTimeout = st; } return ms; }, fn);
 const setHol = (p, hol) => p.evaluate(hol => { Object.assign(TWHOL, { set: null, year: "", mark: null, failAt: Date.now() }); if (hol) twHolSet(hol); }, hol);
 
-test("看盤：交易日每秒、國定假日 5 分鐘、休市日表抓不到 30 秒並標示待確認，報價佐證開盤後恢復每秒 390", async () => {
+test("看盤：交易日每 5 秒、國定假日 5 分鐘、休市日表抓不到 30 秒並標示待確認，報價佐證開盤後恢復每 5 秒 390", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
   await p.clock.setFixedTime(new Date("2026-10-27T10:00:00+08:00")); // 週二 10:00
   await setHol(p, [{ date: "2026-01-01", name: "開國紀念日" }]);
-  assert.equal(await p.evaluate(() => twDayState()), "trade"); assert.equal(await delayOf(p, "schedule"), 1000, "正常交易日：照舊每秒");
+  assert.equal(await p.evaluate(() => twDayState()), "trade"); assert.equal(await delayOf(p, "schedule"), 5000, "正常交易日：照舊每 5 秒（LIVE_MS）");
   await setHol(p, [{ date: "2026-01-01", name: "開國紀念日" }, { date: "2026-10-27", name: "測試假日" }]);
   assert.equal(await p.evaluate(() => mktSession()), "closed"); assert.equal(await delayOf(p, "schedule"), 300000, "國定假日：和週末一樣 5 分鐘");
   await setHol(p, [{ date: "2026-01-01", name: "開國紀念日" }, { date: "2026-10-27", name: "國曆新年開始交易日" }]);
-  assert.equal(await delayOf(p, "schedule"), 1000, "「開始交易日」有開盤");
+  assert.equal(await delayOf(p, "schedule"), 5000, "「開始交易日」有開盤");
   await setHol(p, null); // 表抓不到
   assert.equal(await p.evaluate(() => twDayState()), "unknown"); assert.equal(await delayOf(p, "schedule"), 30000, "不知道有沒有開盤：不跑每秒，30 秒一次");
   await p.evaluate(() => { W.session = "open"; W.err = null; renderTop(); });
@@ -26,7 +26,7 @@ test("看盤：交易日每秒、國定假日 5 分鐘、休市日表抓不到 3
   // 報價佐證：加權的報價日期是今天（測試報價的日期是 2026-10-05，所以把時間調到那天）→ 確定開盤、恢復每秒
   await p.clock.setFixedTime(new Date("2026-10-05T10:00:00+08:00")); await setHol(p, null);
   await p.evaluate(() => pollList());
-  assert.equal(await p.evaluate(() => twDayState()), "trade"); assert.equal(await delayOf(p, "schedule"), 1000);
+  assert.equal(await p.evaluate(() => twDayState()), "trade"); assert.equal(await delayOf(p, "schedule"), 5000);
   await p.evaluate(() => { renderTop(); }); assert.notEqual(await p.textContent("#statText"), "交易日待確認");
   await p.evaluate(() => clearTimeout(W.timer));
   await ctx.close(); assert.deepEqual(errs, []);

@@ -1840,7 +1840,9 @@ const liveTag = (J, closed) => {
   if (st.isLive) return `<span class="livetag" title="來源更新時間（台北 UTC+8）；瀏覽器收到：${J.at ? new Date(J.at + 8 * 3600e3).toISOString().slice(11, 19) : "—"}"><i></i>${st.text}・更新於 ${esc(String(st.sourceTime || "").slice(0, 8))}</span>`;
   return mktStatusTag(st, { showDate: true });
 };
-// 每秒只更新報價（自選、庫存、熱門清單與個股頁），每 5 秒做一次完整更新（分時、逐筆、各分頁資料）
+// 盤中每 LIVE_MS（5 秒）只更新報價（自選、庫存、熱門清單與個股頁），每 FULL_EVERY 次（10 秒）做一次完整更新（分時、逐筆、各分頁資料）
+// 原本每秒 3 支 API（報價清單、個股、期貨），每個開著的分頁每小時叫醒 Vercel 函式上萬次，Hobby 的 Active CPU 額度撐不住；報價來源本身也只有數秒一更
+const LIVE_MS = 5000, FULL_EVERY = 2;
 async function fastTick() {
   if (W.off || (W.busy && Date.now() - W.busy < 30000) || (W.fbusy && Date.now() - W.fbusy < 30000) || document.visibilityState === "hidden" || frameOff()) return;
   W.fbusy = Date.now(); try { const r = await Promise.allSettled([pollList(), pollDetail()]); if (!r.some(x => x.status === "rejected")) { W.lastOk = Date.now(); W.err = null; } } finally { W.fbusy = 0; }
@@ -1853,7 +1855,7 @@ async function fastTick() {
 function listHidden() { return isMobile() && $("#main").classList.contains("show-detail"); }
 function schedule() { clearTimeout(W.timer); if (W.off) return; const open = anyOpen();
   if (!TWHOL.set || Date.now() - TWHOL.at > 12 * 3600e3) twHolEnsure().then(ok => { if (ok) { renderTop(); schedule(); } }); // 休市日表到了就照新的判斷重排
-  W.timer = setTimeout(async () => { W.tn = (W.tn || 0) + 1; if (open && W.tn % 5) await fastTick(); else await tick(); schedule(); }, open ? 1000 : twUnsure() ? 30000 : 300000); }
+  W.timer = setTimeout(async () => { W.tn = (W.tn || 0) + 1; if (open && W.tn % FULL_EVERY) await fastTick(); else await tick(); schedule(); }, open ? LIVE_MS : twUnsure() ? 30000 : 300000); }
 const kick = () => { monLoop(); return tick().then(schedule); }; // 盤中監控（monitor.js）另外每 20 秒一次
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kick(); });
 addEventListener("pageshow", e => { if (e.persisted) kick(); }); // iPad Safari 從上一頁快取回來時計時器可能停了，重新開始輪詢
@@ -2514,7 +2516,7 @@ function renderList0() {
       : IA_B
         ? `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「市場 › 市場排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-iago="market/rank" data-iaret="1">前往市場排行 ›</button> <button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`
         : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「熱門排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
-    note = `${curList().length} 檔・${anyOpen() ? "盤中每秒自動更新" : "收盤後每 5 分鐘確認一次"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
+    note = `${curList().length} 檔・${anyOpen() ? "盤中每 5 秒自動更新" : "收盤後每 5 分鐘確認一次"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
     holdSrcApply(); // 交易紀錄有改（新增交易、匯入備份）就換成新的持股
