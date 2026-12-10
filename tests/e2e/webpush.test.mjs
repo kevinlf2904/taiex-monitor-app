@@ -38,5 +38,9 @@ for (const width of [390, 1280]) test(`瀏覽器推播 ${width}`, async () => {
   const denied = await withPerm("denied"), dflt = await withPerm("default");
   assert.match(denied, /class="note warn"[^>]*>⚠︎ 瀏覽器已經封鎖了這個網站的通知/); assert.match(denied, /data-sy="wpon"/);
   assert.doesNotMatch(dflt, /瀏覽器已經封鎖了這個網站的通知/, "沒封鎖時不顯示"); assert.match(dflt, /data-sy="wpon"/);
+  // 雲端設定還沒回來（W.syncCfg === null）時兩個區段都顯示「檢查中…」，不誤報「需要先設定雲端儲存」；事件提醒說明也提到瀏覽器推播（#401）
+  const pending = await p.evaluate(() => { const c = W.syncCfg; W.syncCfg = null; try { return syncHtml(); } finally { W.syncCfg = c; } });
+  assert.doesNotMatch(pending, /需要先設定雲端儲存/); assert.match(pending, /Telegram 收盤提醒<\/h4><p class="note">檢查中…/); assert.match(pending, /不用 Telegram<\/span><\/h4><p class="note">檢查中…/);
+  assert.match(await p.evaluate(() => evaHtml()), /綁定 Telegram 或開啟瀏覽器推播/);
   await ctx.close(); assert.deepEqual(errs, []);
 });
