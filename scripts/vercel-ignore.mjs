@@ -54,8 +54,11 @@ export function previewDecide({ head = process.env.VERCEL_GIT_COMMIT_SHA || "HEA
   const tried = [];
   for (const r of remotes) {
     try {
-      git(["fetch", "--quiet", "--no-tags", "--depth=200", r, "main"]); git(["fetch", "--quiet", "--deepen=200"]);
-      const base = git(["merge-base", "FETCH_HEAD", head]).trim();
+      // 先記下 main 的 SHA：之後 --deepen 也會改寫 FETCH_HEAD
+      git(["fetch", "--quiet", "--no-tags", "--depth=200", r, "main"]); const main = git(["rev-parse", "FETCH_HEAD"]).trim();
+      if (!/^[0-9a-f]{40}$/i.test(main)) throw new Error("讀不到 main 的提交");
+      git(["fetch", "--quiet", "--deepen=200"]);
+      const base = git(["merge-base", main, head]).trim();
       if (!/^[0-9a-f]{40}$/i.test(base)) throw new Error("找不到共同祖先");
       const files = git(["diff", "--name-only", base, head]).split("\n").map(x => x.trim()).filter(Boolean);
       return nonSite(files) ? { skip: true, why: `預覽：分支只改不影響網站的檔案（${files.length} 個檔）` } : { skip: false, why: `預覽：分支改到網站檔案（${files.filter(f => !(NON_SITE.some(p => f.startsWith(p)) || /^[^/]+\.md$/.test(f))).slice(0, 3).join("、")}…）` };

@@ -89,18 +89,19 @@ test("vercel-ignore：PR 預覽只改不影響網站的檔案才略過；網站�
   assert.equal(nonSite([]), false, "沒有差異交給 Vercel");
   const B = "a".repeat(40), env = { VERCEL_ENV: "preview", VERCEL_GIT_PROVIDER: "github", VERCEL_GIT_REPO_OWNER: "kevinlf2904", VERCEL_GIT_REPO_SLUG: "taiex-monitor-app" };
   const calls = [];
-  const g = files => a => { calls.push(a.join(" ")); if (a[0] === "merge-base") return B + "\n"; if (a[0] === "diff") { assert.deepEqual(a, ["diff", "--name-only", B, "HEAD"], "三點差異：從共同祖先比"); return files; } return ""; };
+  const M = "b".repeat(40), g = files => a => { calls.push(a.join(" ")); if (a[0] === "rev-parse") return M + "\n"; if (a[0] === "merge-base") { assert.deepEqual(a, ["merge-base", M, "HEAD"], "用先記下的 main，不用被 --deepen 改寫的 FETCH_HEAD"); return B + "\n"; } if (a[0] === "diff") { assert.deepEqual(a, ["diff", "--name-only", B, "HEAD"], "三點差異：從共同祖先比"); return files; } return ""; };
   assert.equal(previewDecide({ head: "HEAD", env, git: g("scripts/x.mjs\nAGENTS.md\n") }).skip, true);
   assert.ok(calls.some(c => c === "fetch --quiet --no-tags --depth=200 origin main"), "先抓 main");
   assert.equal(previewDecide({ head: "HEAD", env, git: g("scripts/x.mjs\nlearner/watch.html\n") }).skip, false, "改到網站要建預覽");
   assert.equal(previewDecide({ head: "HEAD", env: { ...env, VERCEL_ENV: "production" }, git: g("docs/a.md") }).skip, false, "正式站不適用");
   assert.equal(previewDecide({ head: "HEAD", env: {}, git: g("docs/a.md") }).skip, false, "沒有 VERCEL_ENV 不適用");
   // origin 抓不到改用公開 GitHub；都失敗照常部署，網址不寫進紀錄
-  const viaGh = a => { if (a.includes("origin")) throw new Error("x"); if (a[0] === "merge-base") return B; if (a[0] === "diff") return "docs/a.md"; return ""; };
+  const viaGh = a => { if (a.includes("origin")) throw new Error("x"); if (a[0] === "rev-parse") return M; if (a[0] === "merge-base") return B; if (a[0] === "diff") return "docs/a.md"; return ""; };
   assert.equal(previewDecide({ head: "HEAD", env, git: viaGh }).skip, true);
   const fail = previewDecide({ head: "HEAD", env, git: () => { throw Object.assign(new Error("x"), { stderr: "fatal: unable to access 'https://x-access-token:abc@github.com/o/r.git/': 403\n" }); } });
   assert.equal(fail.skip, false); assert.doesNotMatch(fail.why, /abc|x-access-token/);
-  assert.equal(previewDecide({ head: "HEAD", env, git: a => a[0] === "merge-base" ? "" : "" }).skip, false, "找不到共同祖先照常部署");
+  assert.equal(previewDecide({ head: "HEAD", env, git: a => a[0] === "rev-parse" ? M : "" }).skip, false, "找不到共同祖先照常部署");
+  assert.equal(previewDecide({ head: "HEAD", env, git: () => "" }).skip, false, "讀不到 main 照常部署");
 });
 
 
