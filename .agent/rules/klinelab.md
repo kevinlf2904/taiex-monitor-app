@@ -27,6 +27,7 @@
 - Orca 派工的分支一律用 `orca/<模型 ID>/<主題>`，不論模型都不算 Claude Code（或其他工具）自己的 PR，歸屬為 Orca。
 - 使用者可直接指派 Antigravity 開發，不限 Claude 額度不足時。Claude 額度不足時，須由使用者指定 Codex、Antigravity 或 ChatGPT 接手。被指派者及接手者可依本規則開發及開 PR；只有使用者明確說「直接幫我合併」才可合併。工具無法合併時，推分支、開 PR、CI 通過後請使用者在 GitHub 選 **Create a merge commit**。
 - Antigravity 驗證時，使用 PR 預覽與真實資料操作 390px 手機、1280px 桌面；截圖留證並在 PR 留言以「驗證：」開頭，只回報問題、不改他人分支。
+- 驗證或查看預覽／正式站後，關閉本次由自己開啟的 KLineLab 分頁（含預覽與舊部署網址），並結束本次啟動的 Playwright 等自動化瀏覽器；不得關閉使用者原有的分頁或其他工作階段，發現使用者開著已合併 PR 的預覽或舊部署分頁時，在回報中提醒使用者關閉。原因：背景分頁仍會定時呼叫 `/api`，持續消耗 Vercel 免費額度（12/10 曾因已合併 PR 的預覽分頁未關，耗盡 Fluid Active CPU）。
 - 實作者不得驗證自己的 PR：Antigravity 擔任實作者時，390／1280 驗證改由 Claude Code 依同樣方式執行，留言以「驗證（Claude Code）：」開頭。
 - 普通 Claude 與 Claude Code 共用額度，僅用於困難問題。
 - 自動審查（`.github/workflows/claude-review.yml`）：由 GitHub Actions 自動開一個短的 Claude Code 對話，只處理「請求（… → Claude Code）」與別人 PR 新 head 的重審（CI 通過、Claude Code 審過舊版）；只讀程式並在 PR 留言，不推送、不合併、不升版本，要改程式時回覆請使用者開對話。留言用機器人帳號，第一行照樣寫「審查（Claude Code）：」等協作格式。需要 Claude Code 審查時留「請求（工具 → Claude Code）：…」即可觸發（留言者須有 repo 寫入權限；fork 的 PR 不處理；Claude 只拿到唯讀權限，留言由不含 AI 的步驟檢查格式後代發）；每日上限與觸發條件見該 workflow，未設定 `CLAUDE_CODE_OAUTH_TOKEN` 時不會啟動。
