@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-import { dataOnly, decide, errLine, fetchPlans } from "../scripts/vercel-ignore.mjs";
+import { dataOnly, decide, errLine, fetchPlans, nonSite, previewDecide } from "../scripts/vercel-ignore.mjs";
 
 const SRC = await readFile(new URL("../learner/datasrc.js", import.meta.url), "utf8");
 const RAW = "https://raw.githubusercontent.com/kevinlf2904/taiex-monitor-app/main/learner/data/";
@@ -80,6 +80,27 @@ test("vercel-ignore：淺層 clone 依序從 origin、公開 GitHub、往前 200
   assert.doesNotMatch(all.why, /abc|x-access-token/, "遠端網址可能帶權杖，不能寫進紀錄");
   assert.equal(errLine(""), "未知錯誤");
   assert.equal(errLine({ stderr: "\nfatal: bad object x\nmore" }), "fatal: bad object x", "只留第一行非空白");
+});
+
+
+test("vercel-ignore：PR 預覽只改不影響網站的檔案才略過；網站檔、判斷不了、非預覽都照常部署", () => {
+  assert.equal(nonSite(["scripts/a.mjs", ".github/workflows/x.yml", "docs/a.md", "tests/a.test.mjs", ".agent/rules/klinelab.md", "AGENTS.md", "learner/data/x.json"]), true);
+  for (const f of ["learner/watch.html", "learner/README.md", "api/_lib/quote.js", "vercel.json", "package.json", "package-lock.json", "docs.html", "learner/datasrc.js"]) assert.equal(nonSite(["docs/a.md", f]), false, f);
+  assert.equal(nonSite([]), false, "沒有差異交給 Vercel");
+  const B = "a".repeat(40), env = { VERCEL_ENV: "preview", VERCEL_GIT_PROVIDER: "github", VERCEL_GIT_REPO_OWNER: "kevinlf2904", VERCEL_GIT_REPO_SLUG: "taiex-monitor-app" };
+  const calls = [];
+  const g = files => a => { calls.push(a.join(" ")); if (a[0] === "merge-base") return B + "\n"; if (a[0] === "diff") { assert.deepEqual(a, ["diff", "--name-only", B, "HEAD"], "三點差異：從共同祖先比"); return files; } return ""; };
+  assert.equal(previewDecide({ head: "HEAD", env, git: g("scripts/x.mjs\nAGENTS.md\n") }).skip, true);
+  assert.ok(calls.some(c => c === "fetch --quiet --no-tags --depth=200 origin main"), "先抓 main");
+  assert.equal(previewDecide({ head: "HEAD", env, git: g("scripts/x.mjs\nlearner/watch.html\n") }).skip, false, "改到網站要建預覽");
+  assert.equal(previewDecide({ head: "HEAD", env: { ...env, VERCEL_ENV: "production" }, git: g("docs/a.md") }).skip, false, "正式站不適用");
+  assert.equal(previewDecide({ head: "HEAD", env: {}, git: g("docs/a.md") }).skip, false, "沒有 VERCEL_ENV 不適用");
+  // origin 抓不到改用公開 GitHub；都失敗照常部署，網址不寫進紀錄
+  const viaGh = a => { if (a.includes("origin")) throw new Error("x"); if (a[0] === "merge-base") return B; if (a[0] === "diff") return "docs/a.md"; return ""; };
+  assert.equal(previewDecide({ head: "HEAD", env, git: viaGh }).skip, true);
+  const fail = previewDecide({ head: "HEAD", env, git: () => { throw Object.assign(new Error("x"), { stderr: "fatal: unable to access 'https://x-access-token:abc@github.com/o/r.git/': 403\n" }); } });
+  assert.equal(fail.skip, false); assert.doesNotMatch(fail.why, /abc|x-access-token/);
+  assert.equal(previewDecide({ head: "HEAD", env, git: a => a[0] === "merge-base" ? "" : "" }).skip, false, "找不到共同祖先照常部署");
 });
 
 
