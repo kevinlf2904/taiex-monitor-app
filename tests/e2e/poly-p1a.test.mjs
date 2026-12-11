@@ -1,0 +1,101 @@
+// 大盤 → 預測市場 P1a：事件卡、選項、分析裡的事件可以點（原地展開詳情）、歸類依據、搜尋與排序、重畫後保留展開與捲動位置
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chromium, serve, open, noHOverflow } from "./_harness.mjs";
+
+const S = await serve(), B = await (await chromium()).launch();
+test.after(async () => { await B.close(); S.close(); });
+
+const CATS = [["聯準會與利率", "Fed"], ["台海與地緣政治", "Taiwan"], ["美股與企業", "Nvidia"], ["原物料與加密貨幣", "Gold"], ["關稅與貿易", "Tariff"]];
+// 50 件固定假資料：分類輪流、24 小時成交遞減、結算日不照順序；第 9 件用標籤命中、第 1 件是聯準會多選項
+const ev = (i, rev = false) => { const [cat, kw] = i === 1 ? CATS[0] : CATS[i % CATS.length];
+  return { id: "e" + i, title: i === 1 ? "Fed decision in January?" : `${kw} question number ${i}?`, url: `https://polymarket.com/event/q${i}`, cat,
+    by: i === 9 ? { src: "tag", kw: "Tariff", tag: "Tariffs" } : { src: "title", kw }, vol: 1e6 * ((i * 7) % 50 + 1), vol24: rev ? 1e6 + i * 1000 : 1e6 - i * 1000, end: `2027-0${(i % 9) + 1}-15`,
+    markets: i === 1 ? [{ q: "Will the Fed decrease rates by 25 bps?", label: "25 bps decrease", yes: 0.6, d1: 0.05, vol: 2e6 }, { q: "Will the Fed not change rates?", label: "No change", yes: 0.38, d1: -0.04, vol: 1e6 }]
+      : [{ q: `${kw} question number ${i}?`, label: "", yes: i % 2 ? 0.5 : 0.95, d1: i === 3 ? 0.08 : 0, vol: 5e5 }] }; };
+const data = (rev = false) => ({ ok: true, at: "2026-12-11T00:00:00Z", source: "Polymarket", events: Array.from({ length: 50 }, (_, i) => ev(i + 1, rev)) });
+
+for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  let rev = false; await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(data(rev)) }));
+  await p.evaluate(() => setLt("mkt")); await p.waitForTimeout(500);
+  await p.click('#lx [data-mk="mkReg"][data-v="poly"]'); await p.waitForFunction(() => document.querySelector("#lx .pmrows"));
+  await p.evaluate(() => document.addEventListener("click", e => { if (e.target.closest("a")) e.preventDefault(); })); // 外連只檢查不真的開
+
+  // 歸類依據：每張卡都看得到；標籤命中的寫出標籤
+  const why = await p.$$eval("#lx .mk.pm .pmwhy1", L => L.map(x => x.textContent));
+  assert.equal(why.length, await p.$$eval("#lx .mk.pm", L => L.length)); assert.equal(why.length, 40, "預設先列 40 件");
+  assert.match(why.find(t => /Tariffs/.test(t)), /歸類依據：標籤「Tariffs」含「Tariff」 → 歸到「關稅與貿易」/);
+  assert.match(why[0], /標題含「Fed」 → 歸到「聯準會與利率」/);
+
+  // 整張卡可點：點卡片空白處（成交量那行）展開，標題連結保留外連且不會切換展開
+  const card = k => `#lx .mk.pm[data-pmk="c:${k}"]`;
+  assert.equal(await p.getAttribute(`${card("e2")} h3 a`, "href"), "https://polymarket.com/event/q2");
+  assert.equal(await p.getAttribute(`${card("e2")} h3 a`, "target"), "_blank");
+  await p.click(`${card("e2")} h3 a`); assert.equal(await p.$(`${card("e2")} .pmdet`), null, "點標題連結不展開");
+  await p.click(`${card("e2")} h3 .note`); await p.waitForSelector(`${card("e2")} .pmdet`);
+  assert.match(await p.textContent(`${card("e2")} .pmdet`), /歸類依據[\s\S]*結算日[\s\S]*2027-03-15[\s\S]*是 95%・否 5%[\s\S]*到 Polymarket 看原始頁面/);
+  assert.equal(await p.getAttribute(`${card("e2")} .pmtog`, "aria-expanded"), "true");
+  await p.click(`${card("e2")} .pmdet .d-kv`); assert.ok(await p.$(`${card("e2")} .pmdet`), "詳情裡面點不收合");
+  await p.click(`${card("e2")} [data-pmclose]`); await p.waitForFunction(() => !document.querySelector('#lx [data-pmk="c:e2"] .pmdet'));
+
+  // 選項可點：展開並標出點的那個選項；再點同一個收合
+  await p.click(`${card("e1")} [data-pmopt="1"]`); await p.waitForSelector(`${card("e1")} .pmdet`);
+  assert.equal(await p.getAttribute(`${card("e1")} [data-pmopt="1"]`, "aria-pressed"), "true");
+  assert.match(await p.textContent(`${card("e1")} .pmdet li.pmsel`), /No change[\s\S]*Will the Fed not change rates\?[\s\S]*是 38%・否 62%/);
+  await p.click(`${card("e1")} [data-pmopt="0"]`); await p.waitForFunction(() => document.querySelector('#lx [data-pmk="c:e1"] .pmdet li.pmsel')?.textContent.includes("25 bps"));
+  await p.click(`${card("e1")} [data-pmopt="0"]`); await p.waitForFunction(() => !document.querySelector('#lx [data-pmk="c:e1"] .pmdet'));
+
+  // 分析（只在「全部」）裡的事件可點，原地展開；鍵盤 Enter 也可以，焦點留在原處
+  const split = '#lx details[data-fold="mx-split"] li[data-pmk="a:split:e1"]';
+  await p.evaluate(() => { const d = document.querySelector('#lx details[data-fold="mx-split"]'); d.open = true; });
+  await p.click(`${split} > span`); await p.waitForSelector(`${split} .pmdet`);
+  assert.equal(await p.getAttribute(split, "aria-expanded"), "true");
+  assert.equal(await p.$(`${card("e1")} .pmdet`), null, "分析與清單各自展開");
+  await p.focus(split); await p.keyboard.press("Enter"); await p.waitForFunction(s => !document.querySelector(s + " .pmdet"), split);
+  assert.equal(await p.evaluate(() => document.activeElement?.dataset.pmk), "a:split:e1");
+  const fed = '#lx li[data-pmk="a:fed:e1"]';
+  await p.evaluate(() => { document.querySelector('#lx details[data-fold="mx-fed"]').open = true; });
+  await p.click(fed); await p.waitForSelector(`${fed} .pmdet`);
+  const mv = '#lx .pmli li[data-pmk="a:mv:e3"]'; await p.click(mv); await p.waitForSelector(`${mv} .pmdet`);
+
+  // 搜尋：只重畫清單，輸入框不換掉；找不到時有說明；分類也能搜
+  await p.fill("#pmQ", "number 4"); await p.waitForFunction(() => /符合「number 4」11 件/.test(document.querySelector("#lx .pmcount")?.textContent));
+  assert.equal(await p.evaluate(() => document.activeElement?.id), "pmQ");
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 11);
+  await p.fill("#pmQ", "zzz"); await p.waitForFunction(() => /沒有符合的事件/.test($("#pmList").textContent));
+  await p.fill("#pmQ", "台海"); await p.waitForFunction(() => /符合「台海」9 件/.test(document.querySelector("#lx .pmcount")?.textContent));
+  await p.fill("#pmQ", ""); await p.waitForFunction(() => /共 50 件/.test(document.querySelector("#lx .pmcount")?.textContent));
+
+  // 排序：結算日近 → 1 月結算的在前；總成交；機率變化大
+  await p.click('#lx [data-mk="pmSort"][data-v="end"]'); await p.waitForFunction(() => W.pmSort === "end");
+  assert.deepEqual((await p.$$eval("#lx .mk.pm", L => L.slice(0, 3).map(x => x.dataset.pmk))), ["c:e9", "c:e18", "c:e27"]);
+  await p.click('#lx [data-mk="pmSort"][data-v="move"]'); await p.waitForFunction(() => W.pmSort === "move");
+  assert.equal(await p.$eval("#lx .mk.pm", x => x.dataset.pmk), "c:e3");
+  await p.click('#lx [data-mk="pmSort"][data-v="vol"]'); await p.waitForFunction(() => W.pmSort === "vol");
+  const vols = await p.evaluate(() => [...document.querySelectorAll("#lx .mk.pm")].map(x => W.pm.events.find(e => "c:" + e.id === x.dataset.pmk).vol));
+  assert.deepEqual(vols, vols.slice().sort((a, b) => b - a));
+  await p.click('#lx [data-mk="pmSort"][data-v="vol24"]'); await p.waitForFunction(() => W.pmSort === "vol24");
+  assert.equal(await p.evaluate(() => store.get("watch:pmSort", null)), null, "排序不寫 localStorage");
+
+  // 「再顯示」：列出全部 50 件
+  await p.click("#lx [data-pmall]"); await p.waitForFunction(() => document.querySelectorAll("#lx .mk.pm").length === 50);
+
+  // 重畫保留：展開第 30 件、捲到它，每 5 秒的重畫與 5 分鐘重抓（資料順序變了）後，仍展開且停在同一個位置
+  await p.click(`${card("e30")} .pmtog`); await p.waitForSelector(`${card("e30")} .pmdet`);
+  await p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); window.scrollBy(0, r.top - 200); }, card("e30"));
+  await p.waitForTimeout(300);
+  const pos = () => p.evaluate(s => [Math.round(document.querySelector(s).getBoundingClientRect().top), Math.round(scrollY)], card("e30"));
+  const [t0, y0] = await pos(); assert.ok(y0 > 500, `有捲下去 ${y0}`);
+  await p.evaluate(() => { W.ticking = true; try { renderList(); } finally { W.ticking = false; } });
+  assert.deepEqual(await pos(), [t0, y0], "5 秒重畫不動");
+  rev = true; // 重抓到的資料 24 小時成交量順序整個反過來：第 30 件在清單裡的位置會變
+  await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !W.pmLoading); await p.waitForTimeout(200);
+  assert.ok(await p.$(`${card("e30")} .pmdet`), "5 分鐘重抓後仍展開");
+  assert.ok(await p.$(`${fed} .pmdet`), "分析裡展開的也保留");
+  assert.equal(await p.$eval("#lx .mk.pm", x => x.dataset.pmk), "c:e50", "新資料已套用");
+  const [t1] = await pos(); assert.ok(Math.abs(t1 - t0) <= 2, `重抓後事件停在原位 ${t0} → ${t1}`);
+
+  assert.ok(await noHOverflow(p));
+  await ctx.close(); assert.deepEqual(errs, []);
+});

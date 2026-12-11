@@ -298,6 +298,22 @@ test("Polymarket：分類、機率", async () => {
   assert.equal(e.cat, "聯準會與利率"); assert.equal(e.markets[0].yes, 0.82); assert.equal(e.markets[0].label, "25 bps decrease"); assert.equal(e.url, "https://polymarket.com/event/fed-oct");
   assert.equal(normEvent({ id: 2, title: "Lakers vs Celtics", markets: [{ outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.5\",\"0.5\"]" }] }), null);
 });
+test("Polymarket：歸類依據、oil／gold 不再誤判（turmoil、Goldman Sachs）", async () => {
+  const { catBy, catOf, normEvent } = await import("../api/_lib/poly.js");
+  // 依據：標題命中、標籤命中
+  assert.deepEqual(catBy("Fed decision in December?"), { cat: "聯準會與利率", by: { src: "title", kw: "Fed" } });
+  assert.deepEqual(catBy("Who will win?", [{ label: "Sports" }, { label: "Tariffs" }]), { cat: "關稅與貿易", by: { src: "tag", kw: "Tariff", tag: "Tariffs" } });
+  // 已知誤判：turmoil 不是油、Goldman Sachs 不是黃金
+  assert.equal(catOf("Market turmoil by year end?"), null);
+  assert.equal(catOf("Goldman Sachs CEO out?"), null);
+  assert.equal(catBy("Goldman Sachs stock above $700?").cat, "美股與企業");
+  // 真正的 oil、gold 仍歸到原物料
+  assert.equal(catOf("Will oil hit $100?"), "原物料與加密貨幣");
+  assert.equal(catOf("Gold above $5,000 in 2026?"), "原物料與加密貨幣");
+  assert.equal(catOf("Crude Oil (CL) price end of year"), "原物料與加密貨幣");
+  const e = normEvent({ id: 9, title: "Gold price on Dec 31?", volume: 1e6, markets: [{ question: "Above 4000?", outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.6\",\"0.4\"]" }] });
+  assert.deepEqual(e.by, { src: "title", kw: "Gold" }); assert.equal(e.id, "9");
+});
 
 test("美股財報行事曆：Nasdaq 欄位解析（$、括號負數、N/A、市值門檻、驚喜% 只用 Nasdaq 的）", async () => {
   const { parseDay } = await import("../api/_lib/usearn.js");
