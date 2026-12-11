@@ -153,3 +153,39 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+// 資料健康度：重抓失敗保留舊清單＋提示、第一次就失敗才顯示錯誤、更新時間（台北）、交易量低標記
+for (const width of [1280, 390]) test(`預測市場資料健康度 ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  let mode = "fail";
+  const body = () => mode === "fail" ? { ok: false, error: "暫時拿不到 Polymarket 資料（HTTP 503）" }
+    : { ...data(), at: mode === "ok2" ? "2026-12-11T01:05:00Z" : "2026-12-11T00:00:00Z", events: data().events.map((e, i) => ({ ...e, low: i === 1 })) };
+  await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(body()) }));
+  await p.evaluate(() => setLt("mkt")); await p.waitForTimeout(500);
+  // 第一次就失敗（沒有舊資料）：顯示錯誤訊息，沒有清單
+  await p.click('#lx [data-mk="mkReg"][data-v="poly"]'); await p.waitForSelector("#lx .note.err");
+  assert.match(await p.textContent("#lx .note.err"), /暫時拿不到 Polymarket 資料（HTTP 503）/);
+  assert.equal(await p.$("#lx .mk.pm"), null); assert.equal(await p.$("#lx .pmstale"), null);
+  // 成功：更新時間是伺服器 at 的台北時間；沒有失敗提示；交易量低的事件有標記（只有那一件）
+  mode = "ok"; await p.evaluate(() => loadPoly(true)); await p.waitForSelector("#lx .mk.pm");
+  assert.match(await p.textContent("#lx .gnote"), /更新於 08:00/); assert.equal(await p.$("#lx .pmstale"), null);
+  assert.deepEqual(await p.$$eval("#lx .mk.pm .pmlow", L => L.map(x => [x.closest("[data-pmk]").dataset.pmk, x.textContent])), [["c:e2", "交易量低，機率參考性有限"]]);
+  await p.click('#lx .mk.pm[data-pmk="c:e2"] .pmtog'); await p.waitForSelector('#lx [data-pmk="c:e2"] .pmdet');
+  assert.equal(await p.$$eval('#lx [data-pmk="c:e2"] .pmlow', L => L.length), 1, "卡片展開後不重複標記");
+  const n0 = await p.$$eval("#lx .mk.pm", L => L.length);
+  // 重抓失敗：舊清單與展開狀態都還在，上方提示舊資料的時間
+  mode = "fail"; await p.evaluate(() => loadPoly(true)); await p.waitForSelector("#lx .pmstale");
+  assert.equal((await p.textContent("#lx .pmstale")).trim(), "⚠︎ 更新失敗，以下為 08:00 的資料");
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), n0, "舊清單保留"); assert.ok(await p.$('#lx [data-pmk="c:e2"] .pmdet'), "展開保留");
+  assert.equal(await p.$("#lx .note.err"), null, "有舊資料時不顯示錯誤訊息");
+  assert.ok(await p.evaluate(() => W.pm.ok && W.pm.events.length === 50 && !!W.pm.fail));
+  // 失敗提示在清單上方（搜尋框之前）
+  assert.ok(await p.evaluate(() => $("#lx .pmstale").compareDocumentPosition($("#pmQ")) & Node.DOCUMENT_POSITION_FOLLOWING));
+  // 再次失敗仍保留；之後成功：提示消失、時間更新
+  await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !W.pmLoading);
+  assert.ok(await p.$("#lx .pmstale")); assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), n0);
+  mode = "ok2"; await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !document.querySelector("#lx .pmstale"));
+  assert.match(await p.textContent("#lx .gnote"), /更新於 09:05/);
+  assert.ok(await noHOverflow(p));
+  await ctx.close(); assert.deepEqual(errs, []);
+});
