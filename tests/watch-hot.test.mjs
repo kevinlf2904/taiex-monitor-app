@@ -20,7 +20,7 @@ const liveQuoteMtileCode = extractBlock("function liveQuote(r)", "const scrRow =
 const loadMkHotCode = extractBlock("const MK_HOT_TTL =", "// 選項裡的 [") +
   "\r\nthis.loadMkHot = loadMkHot;\r\nthis.hotSec = hotSec;\r\nthis.MK_HOT_TTL = MK_HOT_TTL;\r\nthis.MK_HOT_ERR_TTL = MK_HOT_ERR_TTL;";
 const liveRefreshCode = extractBlock("function liveRefresh()", "// 大盤盤中只重抓個股統計與期貨") + "\r\nthis.liveRefresh = liveRefresh;";
-const liveTagCode = extractBlock("const liveTag =", "// 每秒只更新報價") + "\r\nthis.liveTag = liveTag;";
+const liveTagCode = extractBlock("const liveTag =", "// 盤中每 LIVE_MS") + "\r\nthis.liveTag = liveTag;";
 
 const pollListCode = extractBlock("async function pollList()", "async function pollDetail()") + "\r\nthis.pollList = pollList;";
 const pollDetailCode = extractBlock("async function pollDetail()", "// 嵌在首頁、切到別的分頁時") + "\r\nthis.pollDetail = pollDetail;";

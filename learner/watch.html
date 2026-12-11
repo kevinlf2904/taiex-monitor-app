@@ -1722,15 +1722,15 @@ function liveRefresh() {
   else if (W.lt === "mkt" && W.mkReg === "esb") { if (lazyOk("mkx")) { offLoad(); otcLoad(); } }
   else if (W.lt === "mkt" && W.mkReg === "off") { if (lazyOk("mkx")) offLoad(); }
   else if (W.lt === "mkt") {
-    if (open && age({ at: W.mkt?.tryAt ?? W.mkt?.at }) > 10000 && !(W.mktLoading && Date.now() - W.mktLoading < 40000)) { loadMktLive(); if (age(W.mks) > 15000) loadMktStats(true); }
+    if (open && age({ at: W.mkt?.tryAt ?? W.mkt?.at }) > 30000 && !(W.mktLoading && Date.now() - W.mktLoading < 40000)) { loadMktLive(); if (age(W.mks) > 30000) loadMktStats(true); }
     const curHot = W.hot["rank:" + W.mkHot];
     const hotExp = !curHot || (curHot.err ? Date.now() - (curHot.errAt || 0) > MK_HOT_ERR_TTL : (!Array.isArray(curHot.rows) || Date.now() - (curHot.at || 0) > MK_HOT_TTL));
     if (open && W.mkHot !== "surge" && hotExp) {
       loadMkHot(W.mkHot);
     }
   }
-  else if (W.lt === "tw" && open && age(W.hot.tw) > 15000) loadHot("tw");
-  else if (W.lt === "rank" && open && !["foreign", "trust"].includes(W.rankType) && age(W.hot["rank:" + W.rankType]) > 15000) loadHot("tw-rank");
+  else if (W.lt === "tw" && open && age(W.hot.tw) > 30000) loadHot("tw");
+  else if (W.lt === "rank" && open && !["foreign", "trust"].includes(W.rankType) && age(W.hot["rank:" + W.rankType]) > 30000) loadHot("tw-rank");
   else if (W.lt === "screen" && open && age(W.scr) > 60000 && !W.scrLoading) loadScreen(true);
   else if (W.lt === "etf" && W.etfCat === "rank" && open && age(W.etfRank) > 30000) loadEtfRank(true);
   else if (W.lt === "money") { const F = W.mf, today = t.toISOString().slice(0, 10), last = F.days[F.days.length - 1]?.date;
@@ -1840,7 +1840,9 @@ const liveTag = (J, closed) => {
   if (st.isLive) return `<span class="livetag" title="來源更新時間（台北 UTC+8）；瀏覽器收到：${J.at ? new Date(J.at + 8 * 3600e3).toISOString().slice(11, 19) : "—"}"><i></i>${st.text}・更新於 ${esc(String(st.sourceTime || "").slice(0, 8))}</span>`;
   return mktStatusTag(st, { showDate: true });
 };
-// 每秒只更新報價（自選、庫存、熱門清單與個股頁），每 5 秒做一次完整更新（分時、逐筆、各分頁資料）
+// 盤中每 LIVE_MS（5 秒）只更新報價（自選、庫存、熱門清單與個股頁），每 FULL_EVERY 次（10 秒）做一次完整更新（分時、逐筆、各分頁資料）
+// 原本每秒 3 支 API（報價清單、個股、期貨），每個開著的分頁每小時叫醒 Vercel 函式上萬次，Hobby 的 Active CPU 額度撐不住；報價來源本身也只有數秒一更
+const LIVE_MS = 5000, FULL_EVERY = 2; // 大盤即時、熱門股、排行改 30 秒重抓（見 bgRefresh 那段）
 async function fastTick() {
   if (W.off || (W.busy && Date.now() - W.busy < 30000) || (W.fbusy && Date.now() - W.fbusy < 30000) || document.visibilityState === "hidden" || frameOff()) return;
   W.fbusy = Date.now(); try { const r = await Promise.allSettled([pollList(), pollDetail()]); if (!r.some(x => x.status === "rejected")) { W.lastOk = Date.now(); W.err = null; } } finally { W.fbusy = 0; }
@@ -1853,7 +1855,7 @@ async function fastTick() {
 function listHidden() { return isMobile() && $("#main").classList.contains("show-detail"); }
 function schedule() { clearTimeout(W.timer); if (W.off) return; const open = anyOpen();
   if (!TWHOL.set || Date.now() - TWHOL.at > 12 * 3600e3) twHolEnsure().then(ok => { if (ok) { renderTop(); schedule(); } }); // 休市日表到了就照新的判斷重排
-  W.timer = setTimeout(async () => { W.tn = (W.tn || 0) + 1; if (open && W.tn % 5) await fastTick(); else await tick(); schedule(); }, open ? 1000 : twUnsure() ? 30000 : 300000); }
+  W.timer = setTimeout(async () => { W.tn = (W.tn || 0) + 1; if (open && W.tn % FULL_EVERY) await fastTick(); else await tick(); schedule(); }, open ? LIVE_MS : twUnsure() ? 30000 : 300000); }
 const kick = () => { monLoop(); return tick().then(schedule); }; // 盤中監控（monitor.js）另外每 20 秒一次
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kick(); });
 addEventListener("pageshow", e => { if (e.persisted) kick(); }); // iPad Safari 從上一頁快取回來時計時器可能停了，重新開始輪詢
@@ -2239,7 +2241,7 @@ function renderEtf() {
   return `ETF 是一籃子股票或債券，買一張就分散到很多標的。名單是常見、成交量較大的 ETF，方便比較，不是推薦。${us ? "美股報價來自 Yahoo Finance，可能延遲 15 分鐘。" : "台股 ETF 盤中每秒更新。"}`;
 }
 /* ---------- 清單：自選群組／台股熱門／美股熱門／排行 ---------- */
-// 盤中即時排名：排行資料每 15 秒向伺服器重抓一次，中間用每秒更新的報價（漲跌幅、成交量、成交值）重新排序
+// 盤中即時排名：排行資料每 30 秒向伺服器重抓一次，中間用每 5 秒更新的報價（漲跌幅、成交量、成交值）重新排序
 function liveRank(rows, key) {
   const L = rows.map(r => { const q = W.quotes.get(r.code); if (!q || q.price == null) return r; const vol = q.vol ?? r.vol, value = !isUS(r.code) && vol != null ? +(vol * q.price / 1e5).toFixed(2) : r.value;
     return { ...r, price: q.price, chg: q.chg ?? r.chg, chgPct: q.chgPct ?? r.chgPct, vol, value, live: true }; });
@@ -2514,7 +2516,7 @@ function renderList0() {
       : IA_B
         ? `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「市場 › 市場排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-iago="market/rank" data-iaret="1">前往市場排行 ›</button> <button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`
         : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「熱門排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
-    note = `${curList().length} 檔・${anyOpen() ? "盤中每秒自動更新" : "收盤後每 5 分鐘確認一次"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
+    note = `${curList().length} 檔・${anyOpen() ? "盤中每 5 秒自動更新" : "收盤後每 5 分鐘確認一次"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
     holdSrcApply(); // 交易紀錄有改（新增交易、匯入備份）就換成新的持股
@@ -5226,8 +5228,8 @@ const spark = (a, up) => { if (!a?.length) return ""; const mn = Math.min(...a),
 const SEC_SHORT = { 塑膠: "塑膠", 電子零組件: "電零", 半導體: "半導", 油電燃氣: "油電", 通信網路: "通信", 紡織纖維: "紡織", 建材營造: "營建", 電腦及週邊: "電腦", 生技醫療: "生技", 金融保險: "金融", 化學: "化學", 鋼鐵: "鋼鐵", 橡膠: "橡膠", 汽車: "汽車", 航運: "航運", 觀光餐旅: "觀光", 貿易百貨: "貿百", 電機機械: "電機", 電器電纜: "電纜", 玻璃陶瓷: "玻陶", 造紙: "造紙", 食品: "食品", 水泥: "水泥", 電子通路: "通路", 資訊服務: "資服", 其他電子: "其他電", 光電: "光電", 綠能環保: "綠能", 數位雲端: "雲端", 運動休閒: "運動", 居家生活: "居家", 文化創意: "文創", 農業科技: "農科", 電子商務: "電商", 其他: "其他", 綜合: "綜合" };
 const secShort = n => SEC_SHORT[n] || SEC_SHORT[String(n).replace(/(工業|業|類)$/, "")] || String(n).slice(0, 2);
 const MK_HOT = [["value", "最多人看"], ["gain", "大盤強勢"], ["surge", "急拉股"], ["volume", "量大股"]];
-const MK_HOT_TTL = 15000; // 大盤的熱門股盤中 15 秒重抓（伺服器 /api/hot 快取 10 秒）
-const MK_HOT_ERR_TTL = 15000;
+const MK_HOT_TTL = 30000; // 大盤的熱門股盤中 30 秒重抓（原本 15 秒；省 Vercel Active CPU）
+const MK_HOT_ERR_TTL = 15000; // 出錯後的重試冷卻維持 15 秒
 // 熱門股：台股（最多人看、大盤強勢、急拉股、量大股）、美股（最活躍、漲幅、跌幅）放在同一區；台股大盤、美股大盤都用這一區，預設看自己的市場
 function hotSec(sec, page) {
   const m = W.hotM?.[page] || page, tw = m === "tw"; let rows, err;
