@@ -48,11 +48,11 @@ export function normEvent(e) {
 let memo = null;
 export const resetPolyMemo = () => { memo = null; }; // 測試用
 export default async function handler(req, res) {
-  if (memo && Date.now() - memo.at < (memo.v.ok ? OK_TTL : FAIL_TTL)) { if (memo.v.ok) res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=900"); return res.status(200).json(memo.v); }
+  if (memo && Date.now() - memo.at < (memo.v.ok ? OK_TTL : FAIL_TTL)) { res.setHeader("Cache-Control", memo.v.ok ? "s-maxage=300, stale-while-revalidate=900" : "no-store"); return res.status(200).json(memo.v); }
   const got = await Promise.allSettled(TAGS.map(async t => { const r = await fetch(`${GAMMA}?active=true&closed=false&archived=false&limit=40&order=volume24hr&ascending=false&tag_slug=${t}`, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)" }, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
   const seen = new Set(), events = [];
   for (const g of got) if (g.status === "fulfilled" && Array.isArray(g.value)) for (const e of g.value) { if (seen.has(String(e.id))) continue; seen.add(String(e.id)); const x = normEvent(e); if (x && x.vol >= 50000) events.push(x); }
-  if (!events.length) { const v = { ok: false, error: `暫時拿不到 Polymarket 資料（${got.map(g => g.reason && errText(g.reason)).filter(Boolean)[0] || "沒有符合的事件"}）` }; memo = { at: Date.now(), v }; return res.status(200).json(v); }
+  if (!events.length) { const v = { ok: false, error: `暫時拿不到 Polymarket 資料（${got.map(g => g.reason && errText(g.reason)).filter(Boolean)[0] || "沒有符合的事件"}）` }; memo = { at: Date.now(), v }; res.setHeader("Cache-Control", "no-store"); return res.status(200).json(v); }
   events.sort((a, b) => b.vol24 - a.vol24);
   const v = { ok: true, at: new Date().toISOString(), source: "Polymarket（gamma-api 公開資料）", events: events.slice(0, 80) };
   memo = { at: Date.now(), v };

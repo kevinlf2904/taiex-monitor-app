@@ -345,11 +345,11 @@ test("Polymarket：失敗也短暫快取（FAIL_TTL），部分標籤失敗仍�
   try {
     P.resetPolyMemo();
     let r = await call(); assert.equal(r.v.ok, false); assert.match(r.v.error, /HTTP 503/); assert.equal(n, 11, "未命中：11 個標籤各抓一次");
-    assert.equal(r.hd["Cache-Control"], undefined, "失敗不讓 CDN 快取");
-    now += 29e3; r = await call(); assert.equal(r.v.ok, false); assert.equal(n, 11, "30 秒內失敗走快取，不重打");
+    assert.equal(r.hd["Cache-Control"], "no-store", "全標籤失敗明確不讓 CDN 快取");
+    now += 29e3; r = await call(); assert.equal(r.v.ok, false); assert.equal(n, 11, "30 秒內失敗走快取，不重打"); assert.equal(r.hd["Cache-Control"], "no-store", "memo 命中失敗也明確 no-store");
     now += 2e3; mode = "part"; r = await call(); assert.equal(n, 22, "過了 30 秒重抓");
-    assert.equal(r.v.ok, true, "部分標籤失敗仍回成功標籤的事件"); assert.deepEqual(r.v.events.map(e => e.id), ["1"]);
-    now += 100e3; mode = "fail"; r = await call(); assert.equal(r.v.ok, true); assert.equal(n, 22, "成功快取 120 秒");
+    assert.equal(r.v.ok, true, "部分標籤失敗仍回成功標籤的事件"); assert.deepEqual(r.v.events.map(e => e.id), ["1"]); assert.equal(r.hd["Cache-Control"], "s-maxage=300, stale-while-revalidate=900", "成功回應快取不變");
+    now += 100e3; mode = "fail"; r = await call(); assert.equal(r.v.ok, true); assert.equal(n, 22, "成功快取 120 秒"); assert.equal(r.hd["Cache-Control"], "s-maxage=300, stale-while-revalidate=900", "memo 命中成功快取不變");
   } finally { globalThis.fetch = of; Date.now = on; P.resetPolyMemo(); }
 });
 test("Polymarket：交易量低標記（24 小時成交 < LOW_VOL24）", async () => {

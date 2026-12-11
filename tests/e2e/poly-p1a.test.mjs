@@ -197,6 +197,8 @@ for (const width of [1280, 390]) test(`預測市場資料健康度 ${width}`, as
   await p.click('#lx [data-pmk="a:mv:e3"] [data-pmbtn]'); await p.waitForSelector('#lx [data-pmk="a:mv:e3"] .pmdet');
   assert.equal(await p.$$eval('#lx [data-pmk="a:mv:e3"] .pmlow', L => L.length), 1, "展開後不重複標記");
   for (const k of ["a:mv:e3", "a:split:e3"]) { const r = await p.$eval(`#lx [data-pmk="${k}"] .pmlow`, x => { const a = x.getBoundingClientRect(), b = x.closest("[data-pmk]").getBoundingClientRect(); return [a.left >= b.left - 0.5, a.right <= b.right + 0.5, a.width < b.width]; }); assert.deepEqual(r, [true, true, true], k + " 標記在列內、不撐滿整列"); }
+  // 分析列標記與前一元素同一行時要有間距（≥4px），換行時不與前一元素重疊
+  for (const k of ["a:fed:e1", "a:split:e1", "a:split:e3", "a:risk:e6"]) { const [gap, same, over] = await p.$eval(`#lx [data-pmk="${k}"] .pmlow`, x => { const a = x.getBoundingClientRect(), pr = x.previousElementSibling.getClientRects(), b = pr[pr.length - 1]; const same = a.top < b.bottom - 2 && a.bottom > b.top + 2; return [a.left - b.right, same, a.top < b.bottom - 0.5 && a.left < b.right - 0.5]; }); if (same) assert.ok(gap >= 4, `${k} 標記與前一元素間距 ${gap}px`); assert.ok(!over, k + " 標記不與前一元素重疊"); if (width === 1280 && k === "a:split:e3") assert.ok(same && gap >= 4, `1280 下 ${k} 同行且間距 ≥4px（${gap}px）`); }
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);
 });
