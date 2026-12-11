@@ -159,7 +159,7 @@ for (const width of [1280, 390]) test(`預測市場資料健康度 ${width}`, as
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
   let mode = "fail";
   const body = () => mode === "fail" ? { ok: false, error: "暫時拿不到 Polymarket 資料（HTTP 503）" }
-    : { ...data(), at: mode === "ok2" ? "2026-12-11T01:05:00Z" : "2026-12-11T00:00:00Z", events: data().events.map((e, i) => ({ ...e, low: i === 1 })) };
+    : { ...data(), at: mode === "ok2" ? "2026-12-11T01:05:00Z" : "2026-12-11T00:00:00Z", events: data().events.map((e, i) => ({ ...e, low: mode === "low" ? [0, 2, 5].includes(i) : i === 1 })) };
   await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(body()) }));
   await p.evaluate(() => setLt("mkt")); await p.waitForTimeout(500);
   // 第一次就失敗（沒有舊資料）：顯示錯誤訊息，沒有清單
@@ -186,6 +186,17 @@ for (const width of [1280, 390]) test(`預測市場資料健康度 ${width}`, as
   assert.ok(await p.$("#lx .pmstale")); assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), n0);
   mode = "ok2"; await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !document.querySelector("#lx .pmstale"));
   assert.match(await p.textContent("#lx .gnote"), /更新於 09:05/);
+  // 失敗提示不是 live region：tick 每次重畫都會重插節點，role="status" 會讓螢幕閱讀器反覆朗讀
+  mode = "fail"; await p.evaluate(() => loadPoly(true)); await p.waitForSelector("#lx .pmstale");
+  assert.equal(await p.$eval("#lx .pmstale", x => [x.getAttribute("role"), x.getAttribute("aria-live")].join()), ",");
+  // 收合狀態就看得到交易量低：分析（聯準會 e1、分歧 e1、e3，風險 e6）與機率變化最大（e1、e3）的列；不是低成交量的列沒有標記
+  mode = "low"; await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !document.querySelector("#lx .pmstale"));
+  const lowRows = await p.$$eval("#lx [data-pmk^='a:'] .pmlow", L => L.map(x => x.closest("[data-pmk]").dataset.pmk).sort());
+  assert.deepEqual(lowRows, ["a:fed:e1", "a:mv:e1", "a:mv:e3", "a:risk:e6", "a:split:e1", "a:split:e3"]);
+  assert.equal(await p.$$eval("#lx [data-pmk^='a:'] .pmdet", L => L.length), 0, "都是收合狀態");
+  await p.click('#lx [data-pmk="a:mv:e3"] [data-pmbtn]'); await p.waitForSelector('#lx [data-pmk="a:mv:e3"] .pmdet');
+  assert.equal(await p.$$eval('#lx [data-pmk="a:mv:e3"] .pmlow', L => L.length), 1, "展開後不重複標記");
+  for (const k of ["a:mv:e3", "a:split:e3"]) { const r = await p.$eval(`#lx [data-pmk="${k}"] .pmlow`, x => { const a = x.getBoundingClientRect(), b = x.closest("[data-pmk]").getBoundingClientRect(); return [a.left >= b.left - 0.5, a.right <= b.right + 0.5, a.width < b.width]; }); assert.deepEqual(r, [true, true, true], k + " 標記在列內、不撐滿整列"); }
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);
 });

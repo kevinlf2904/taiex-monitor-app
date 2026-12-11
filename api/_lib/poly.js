@@ -1,9 +1,9 @@
 // 預測市場：Polymarket 公開 API（gamma-api，不需要金鑰）裡會影響股市的賭盤，給 learner/watch.html「大盤 → 預測市場」使用。
-// GET /api/poly → { ok, at, events: [{ id, title, url, cat, by, tags, vol, vol24, end, markets: [{ q, label, yes, d1, vol }] }] }
+// GET /api/poly → { ok, at, events: [{ id, title, url, cat, by, tags, vol, vol24, low, end, markets: [{ q, label, yes, d1, vol }] }] }
 // by＝歸類依據 { src: "title"|"tag", kw: 命中的字, tag?: 命中的標籤 }（P1a：畫面顯示「為什麼歸到這一類」）
 // low＝24 小時成交低於 LOW_VOL24（交易量低，機率參考性有限；畫面加標記）
 // 失敗（全部標籤都抓不到或沒有符合的事件）也快取 FAIL_TTL，避免每次請求都重打 11 次標籤查詢
-// tags＝事件全部標籤的名稱（去重、最多 20 個）：給畫面搜尋用，不影響分類（分類只看 catBy）
+// tags＝事件全部標籤的名稱（去重、全部保留）：給畫面搜尋用，不影響分類（分類只看 catBy）
 // 依標籤抓成交量最大的進行中事件，再用關鍵字分類（聯準會、經濟數據、關稅貿易、地緣政治、美股、加密貨幣…），快取 5 分鐘。
 import { errText } from "./_err.js";
 const GAMMA = "https://gamma-api.polymarket.com/events";
@@ -23,6 +23,7 @@ export const CATS = [
 // 幾百到幾千美元的單子就能把機率推動好幾個百分點，價格也可能是幾小時前的成交，參考性有限
 export const LOW_VOL24 = 10000;
 export const isLowVol = e => !(Number(e?.vol24) >= LOW_VOL24);
+// OK_TTL／FAIL_TTL 是伺服器記憶體 TTL；CDN 快取另計（成功回應 s-maxage=300＋stale-while-revalidate=900，既有行為）
 export const OK_TTL = 120e3, FAIL_TTL = 30e3;
 const J = s => { try { return Array.isArray(s) ? s : JSON.parse(s || "[]"); } catch { return []; } };
 export const catOf = t => CATS.find(([, re]) => re.test(t))?.[0] || null;
@@ -41,7 +42,7 @@ export function normEvent(e) {
     .filter(m => m.yes != null).sort((a, b) => b.yes - a.yes).slice(0, 8);
   if (!markets.length) return null;
   const tags = [...new Set((Array.isArray(e.tags) ? e.tags : []).map(t => String(t?.label || "").trim()).filter(Boolean))]; // 上游沒有保證標籤數的上限：全部保留，搜尋才不會漏
-  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), low: isLowVol({ vol24: Math.round(+e.volume24hr || 0) }), end: String(e.endDate || "").slice(0, 10) || null, markets };
+  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), low: isLowVol({ vol24: +e.volume24hr || 0 }) /* 用原始值判斷：9999.6 四捨五入成 10000 會漏標 */, end: String(e.endDate || "").slice(0, 10) || null, markets };
 }
 
 let memo = null;

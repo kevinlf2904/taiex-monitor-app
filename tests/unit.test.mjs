@@ -358,6 +358,8 @@ test("Polymarket：交易量低標記（24 小時成交 < LOW_VOL24）", async (
   assert.equal(isLowVol({ vol24: 9999 }), true); assert.equal(isLowVol({ vol24: 10000 }), false); assert.equal(isLowVol({ vol24: 0 }), true); assert.equal(isLowVol({}), true, "沒有 24 小時成交視為低");
   const mk = v24 => normEvent({ id: 1, title: "Fed?", volume: 1e6, volume24hr: v24, markets: [{ question: "?", outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.6\",\"0.4\"]" }] });
   assert.equal(mk(9999.4).low, true); assert.equal(mk(10000).low, false); assert.equal(mk(undefined).low, true); assert.equal(mk("2e6").low, false);
+  // 邊界：用原始 volume24hr 判斷，不先四捨五入（9999.6 → vol24 顯示 10000，但仍是低成交量）
+  assert.equal(mk(9999.6).low, true); assert.equal(mk(9999.6).vol24, 10000, "顯示用 vol24 仍四捨五入"); assert.equal(mk(9999.5).low, true); assert.equal(mk(10000).low, false);
 });
 
 test("美股財報行事曆：Nasdaq 欄位解析（$、括號負數、N/A、市值門檻、驚喜% 只用 Nasdaq 的）", async () => {
