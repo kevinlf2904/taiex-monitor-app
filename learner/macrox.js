@@ -133,6 +133,7 @@ function mxNewsHtml(J) {
 // 分析裡的事件 li：可點、展開時在底下接站內詳情；標題是展開按鈕（鍵盤、螢幕閱讀器用）。watch.html 沒載到這些函式時照舊只顯示
 const mxPmLi = (sec, e) => (typeof pmOpenAttr === "function" ? " " + pmOpenAttr(`a:${sec}:${e.id}`) : "");
 const mxPmBtn = (sec, e, html) => (typeof pmBtn === "function" ? pmBtn(`a:${sec}:${e.id}`, html) : html);
+const mxPmLow = e => (typeof pmLow === "function" ? pmLow(e) : ""); // 交易量低標記：收合時就看得到
 const mxPmDet = (sec, e) => (typeof pmDetail === "function" ? pmDetail(e, `a:${sec}:${e.id}`) : "");
 const mxBps = s => { const t = String(s || ""); if (/no change|hold|unchanged|pause/i.test(t)) return 0; const m = t.match(/(\d+)\+?\s*(?:bps?|basis)/i); if (!m) return null; return /increase|hike|raise/i.test(t) ? +m[1] : /decrease|cut|lower/i.test(t) ? -m[1] : null; };
 function mxPolyHtml(J) {
@@ -142,19 +143,19 @@ function mxPolyHtml(J) {
   let h = "";
   // 1. 聯準會利率路徑：每場會議的選項換成基點，算機率加權的預期變動
   const F = E.filter(e => e.cat === "聯準會與利率").map(e => { const M = e.markets.map(m => ({ ...m, bp: mxBps(m.label || m.q) })).filter(m => m.bp != null); const s = M.reduce((a, m) => a + m.yes, 0); return M.length >= 2 && s > 0.5 ? { e, M, exp: M.reduce((a, m) => a + m.yes * m.bp, 0) / s, cut: M.filter(m => m.bp < 0).reduce((a, m) => a + m.yes, 0) / s } : null; }).filter(Boolean).sort((a, b) => (a.e.end || "9").localeCompare(b.e.end || "9"));
-  if (F.length) h += mxSec("fed", "聯準會利率路徑", "市場用真錢押的機率", `<ul class="mx-kv">${F.slice(0, 4).map(f => `<li${mxPmLi("fed", f.e)}><span>${mxPmBtn("fed", f.e, esc(f.e.title))}${f.e.end ? ` <small class="note">${f.e.end.slice(5).replace("-", "/")}</small>` : ""}</span><p>降息機率 <b class="${f.cut > 0.5 ? "mx-fav" : ""}">${pct(f.cut)}</b>・預期變動 <b class="${-f.exp > 0 ? "mx-fav" : -f.exp < 0 ? "mx-adv" : ""}">${f.exp > 0 ? "+" : ""}${Math.round(f.exp)} 個基點</b>（${f.M.map(m => `${m.bp > 0 ? "+" : ""}${m.bp}bp ${pct(m.yes)}`).join("、")}）</p>${mxPmDet("fed", f.e)}</li>`).join("")}</ul>
+  if (F.length) h += mxSec("fed", "聯準會利率路徑", "市場用真錢押的機率", `<ul class="mx-kv">${F.slice(0, 4).map(f => `<li${mxPmLi("fed", f.e)}><span>${mxPmBtn("fed", f.e, esc(f.e.title))}${f.e.end ? ` <small class="note">${f.e.end.slice(5).replace("-", "/")}</small>` : ""}${mxPmLow(f.e)}</span><p>降息機率 <b class="${f.cut > 0.5 ? "mx-fav" : ""}">${pct(f.cut)}</b>・預期變動 <b class="${-f.exp > 0 ? "mx-fav" : -f.exp < 0 ? "mx-adv" : ""}">${f.exp > 0 ? "+" : ""}${Math.round(f.exp)} 個基點</b>（${f.M.map(m => `${m.bp > 0 ? "+" : ""}${m.bp}bp ${pct(m.yes)}`).join("、")}）</p>${mxPmDet("fed", f.e)}</li>`).join("")}</ul>
     <p class="note">預期變動＝各選項的利率變動 × 機率加總（各選項機率先換算成合計 100%；100 個基點＝1%，25 個基點＝一碼）。降息機率越高，對成長股、科技股越有利。</p>`);
   // 2. 市場最分歧（機率 35%～65%）與幾乎確定（≥ 90% 或 ≤ 10%）
   const top = e => e.markets[0], split = E.filter(e => { const y = top(e)?.yes; return y != null && y >= 0.35 && y <= 0.65; }).sort((a, b) => b.vol24 - a.vol24).slice(0, 6);
   const sure = E.filter(e => { const y = top(e)?.yes; return y != null && (y >= 0.9 || y <= 0.1); });
-  h += mxSec("split", "市場最分歧的事件", `${split.length} 件・另有 ${sure.length} 件幾乎確定`, split.length ? `<ul class="mx-kv">${split.map(e => `<li${mxPmLi("split", e)}><span>${mxPmBtn("split", e, esc(e.title))} <small class="note">${esc(e.cat)}</small></span><p>${esc(top(e).label || top(e).q)} <b>${pct(top(e).yes)}</b>・24 小時成交 ${usd(e.vol24)}</p>${mxPmDet("split", e)}</li>`).join("")}</ul>` : `<p class="note">目前成交量大的事件都有明顯共識。</p>`)
+  h += mxSec("split", "市場最分歧的事件", `${split.length} 件・另有 ${sure.length} 件幾乎確定`, split.length ? `<ul class="mx-kv">${split.map(e => `<li${mxPmLi("split", e)}><span>${mxPmBtn("split", e, esc(e.title))} <small class="note">${esc(e.cat)}</small>${mxPmLow(e)}</span><p>${esc(top(e).label || top(e).q)} <b>${pct(top(e).yes)}</b>・24 小時成交 ${usd(e.vol24)}</p>${mxPmDet("split", e)}</li>`).join("")}</ul>` : `<p class="note">目前成交量大的事件都有明顯共識。</p>`)
     .replace("</details>", `<p class="note">機率接近一半代表市場還沒有共識，結果揭曉時對股市的衝擊通常最大；幾乎確定的事件多半已經反映在價格裡。</p></details>`);
   // 3. 注意力分布：24 小時成交量依分類
   const C = [...E.reduce((m, e) => m.set(e.cat, (m.get(e.cat) || 0) + e.vol24), new Map())].sort((a, b) => b[1] - a[1]), tot = C.reduce((a, x) => a + x[1], 0) || 1;
   h += mxSec("attn", "資金注意力分布", "24 小時成交量占比", `<ul class="mx-bars">${C.map(([c, v]) => `<li><span>${esc(c)}</span><i style="width:${Math.round(v / tot * 100)}%"></i><b>${Math.round(v / tot * 100)}%</b></li>`).join("")}</ul><p class="note">大家把錢押在哪一類事件，代表市場現在最在意什麼。</p>`);
   // 4. 重大風險機率：衰退、台海與地緣政治
   const risk = E.filter(e => e.cat === "台海與地緣政治" || (e.cat === "經濟數據與衰退" && /recession/i.test(e.title))).sort((a, b) => b.vol - a.vol).slice(0, 6);
-  if (risk.length) h += mxSec("risk", "重大風險的機率", "", `<ul class="mx-kv">${risk.map(e => `<li${mxPmLi("risk", e)}><span>${mxPmBtn("risk", e, esc(e.title))}</span><p>${esc(top(e).label || "是")} <b class="${top(e).yes >= 0.3 ? "mx-adv" : ""}">${pct(top(e).yes)}</b>${top(e).d1 ? `・24 小時 ${top(e).d1 > 0 ? "▲" : "▼"}${Math.abs(top(e).d1 * 100).toFixed(1)}` : ""}</p>${mxPmDet("risk", e)}</li>`).join("")}</ul><p class="note">這類事件機率突然升高時，台股（尤其外資持股多的權值股）容易出現避險賣壓。</p>`);
+  if (risk.length) h += mxSec("risk", "重大風險的機率", "", `<ul class="mx-kv">${risk.map(e => `<li${mxPmLi("risk", e)}><span>${mxPmBtn("risk", e, esc(e.title))}${mxPmLow(e)}</span><p>${esc(top(e).label || "是")} <b class="${top(e).yes >= 0.3 ? "mx-adv" : ""}">${pct(top(e).yes)}</b>${top(e).d1 ? `・24 小時 ${top(e).d1 > 0 ? "▲" : "▼"}${Math.abs(top(e).d1 * 100).toFixed(1)}` : ""}</p>${mxPmDet("risk", e)}</li>`).join("")}</ul><p class="note">這類事件機率突然升高時，台股（尤其外資持股多的權值股）容易出現避險賣壓。</p>`);
   return `<div class="mxbox">${h}</div>`;
 }
 { const css = document.createElement("style"); css.textContent = `.mxbox{padding:0 12px}.mx.mkfold{margin:8px 0}.mx-big{font-size:17px;margin:4px 0}.mx-big b{font-weight:600}
@@ -168,7 +169,7 @@ function mxPolyHtml(J) {
 .mx{--mx-fav:#0b8a55;--mx-cau:#a86f00;--mx-adv:#d42a33}
 :root[data-theme="dark"] .mx{--mx-fav:#2fbf80;--mx-cau:#e0ac2b;--mx-adv:#f2555d}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mx{--mx-fav:#2fbf80;--mx-cau:#e0ac2b;--mx-adv:#f2555d}}
 .mx .mx-fav{color:var(--mx-fav)}.mx .mx-cau{color:var(--mx-cau)}.mx .mx-adv{color:var(--mx-adv)}
-.mx-kv{list-style:none;margin:0;padding:0}.mx-kv li{padding:7px 0;border-bottom:1px solid var(--line)}.mx-kv li>span{display:block;font-weight:500}.mx-kv p{margin:3px 0 0;font-size:13.5px;overflow-wrap:anywhere}
+.mx-kv{list-style:none;margin:0;padding:0}.mx-kv li{padding:7px 0;border-bottom:1px solid var(--line)}.mx-kv li>span{display:block;font-weight:500}.mx-kv .pmlow{margin-left:6px}.mx-kv p{margin:3px 0 0;font-size:13.5px;overflow-wrap:anywhere}
 .mx-gauge{position:relative;display:flex;justify-content:space-between;height:26px;margin:10px 0 4px;border-radius:13px;background:linear-gradient(90deg,color-mix(in srgb,var(--mx-fav) 45%,transparent),transparent,color-mix(in srgb,var(--mx-adv) 45%,transparent));font-size:11.5px;align-items:center;padding:0 10px;color:var(--muted)}
 .mx-gauge i{position:absolute;top:-3px;width:4px;height:32px;margin-left:-2px;background:var(--ink);border-radius:2px}
 .mx-tbl td,.mx-tbl th{font-size:12.5px}.mx-tbl td:first-child,.mx-tbl th:first-child,.mx-tbl td:last-child{text-align:left;white-space:normal;min-width:7em}.mx-mean2{display:none}@media (max-width:600px){.mx-tbl .mx-mean{display:none}.mx-mean2{display:block;font-size:11px;margin-top:2px}.mx-tbl td:first-child,.mx-tbl th:first-child{min-width:5.5em}.mx-tbl td,.mx-tbl th{padding-left:4px;padding-right:4px}.mx-tbl .mx-pbar{width:24px;margin-right:4px}}.mx-pbar{display:inline-block;width:46px;height:5px;margin-right:6px;background:var(--line);border-radius:3px;vertical-align:middle;overflow:hidden}.mx-pbar i{display:block;height:100%;background:var(--accent)}

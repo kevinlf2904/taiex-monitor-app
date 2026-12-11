@@ -601,6 +601,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .mcrow > summary { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 7px 0; cursor: pointer; } .mcrow > summary b { font: 600 15px var(--font-num); text-align: right; } .mcrow > summary > span:last-child { text-align: right; font-size: 12px; }
 .mcchart { width: 100%; height: 90px; display: block; margin-top: 4px; } .mcax { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .mk.pm { cursor: pointer; } .mk.pm.pmopen { cursor: auto; box-shadow: inset 3px 0 0 var(--accent); } .pmwhy1 { margin: 2px 0 0 !important; font-size: 12px !important; }
+.pmlow { display: inline-block; margin-top: 4px; font-weight: 400; } .pmli > li > .pmlow { align-self: flex-start; margin: 0; } .pmstale { margin: 0 12px 8px; }
 .pmtog { margin: 4px 0 0; font-size: 12.5px; } .pmdet { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); cursor: auto; font-size: 13px; } .pmdet .d-kv { margin: 6px 0; }
 .pmwhy { margin: 0 0 6px; } .pmwhy > span, .pmdet .pm-imp > span { margin-right: 6px; color: var(--muted); } .pmdrows { list-style: none; margin: 6px 0; padding: 0; } .pmdrows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; padding: 5px 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .pmdet .pmdrows li > span { display: block; flex: 1 1 12em; min-width: 0; font-weight: 400; } .pmdet .pmdrows li > span:last-child { flex: 0 1 auto; margin-left: auto; text-align: right; font-family: var(--font-num); } .pmdet .pmdrows small { display: block; } .pmdet .d-kv span, .pmdet .d-kv b { white-space: normal; overflow-wrap: anywhere; } .pmdrows li.pmsel { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
 .pmdact { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0 0; } .pmli > li[data-pmk], .mx-kv > li[data-pmk] { cursor: pointer; } .pmbtn { display: inline; padding: 0; margin: 0; font: inherit; font-weight: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; } .pmbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; } .pmli .pmdet, .mx-kv .pmdet { font-weight: 400; }
@@ -1352,7 +1353,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.11-310</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.12-311</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -5536,7 +5537,9 @@ function renderMnews(top) {
 }
 async function loadPoly(force = false) {
   if (W.off || W.pmLoading || (!force && W.pm && Date.now() - W.pm.at < 300000)) return;
-  W.pmLoading = true; try { const j = await getJ("/api/poly", true); W.pm = { ...j, ts: j.at, at: Date.now() }; pmCatCheck(); } catch (e) { W.pm = { err: e.message, at: Date.now() }; } finally { W.pmLoading = false; }
+  W.pmLoading = true; try { const j = await getJ("/api/poly", true); W.pm = { ...j, ts: j.at, at: Date.now() }; pmCatCheck(); }
+  // 重抓失敗：已有舊清單就保留，只記下失敗（畫面上方提示「更新失敗，以下為 HH:MM 的資料」）；第一次就失敗才顯示錯誤。at 照樣更新，5 分鐘後再試
+  catch (e) { W.pm = W.pm?.ok ? { ...W.pm, fail: { msg: e.message, at: Date.now() }, at: Date.now() } : { err: e.message, at: Date.now() }; } finally { W.pmLoading = false; }
   if (W.lt !== "mkt" || W.mkReg !== "poly") return;
   // 5 分鐘重抓完成時整塊重畫：正在搜尋框打字就把焦點與游標放回去（文字本來就記在 W.pmQ）
   const ae = document.activeElement, q = ae?.id === "pmQ" ? [ae.selectionStart, ae.selectionEnd, ae.selectionDirection] : null;
@@ -5606,9 +5609,12 @@ function pmDetail(e, k) {
     ${PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>對股市</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
     <p class="pmdact"><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">到 Polymarket 看原始頁面 ↗</a><button type="button" class="linkbtn" data-pmclose>收合</button></p></div>`;
 }
+// 資料時間（伺服器 at）→ 台北 HH:MM；交易量低的事件（後端依 24 小時成交標的 low）加標記
+const pmHm = ts => { const t = Date.parse(ts); return Number.isFinite(t) ? new Date(t + 8 * 3600e3).toISOString().slice(11, 16) : "—"; };
+const pmLow = e => (e.low ? `<span class="dh-tag status-partial pmlow">交易量低，機率參考性有限</span>` : "");
 function pmCard(e) {
   const k = "c:" + e.id, sel = W.pmOpen?.[k], open = sel !== undefined;
-  return `<section class="mk pm${open ? " pmopen" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.title)}</a><span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${e.end ? `・${e.end.slice(5).replace("-", "/")} 結算` : ""}</span></h3>
+  return `<section class="mk pm${open ? " pmopen" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.title)}</a><span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${e.end ? `・${e.end.slice(5).replace("-", "/")} 結算` : ""}</span>${pmLow(e)}</h3>
     <p class="note pmwhy1">歸類依據：${pmWhy(e)}</p>
     <ul class="pmrows">${e.markets.map((m, i) => `<li><button type="button" class="pmopt" data-pmopt="${i}" aria-pressed="${open && sel === i}"><span>${esc(m.label || m.q)}</span><i style="--w:${Math.round((m.yes || 0) * 100)}%"></i><b>${pmPct(m.yes)}</b>${pmD1(m.d1)}</button></li>`).join("")}</ul>
     ${!open && PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>對股市</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
@@ -5630,12 +5636,13 @@ function renderPoly(top) {
   if (J.err || !J.ok) { $("#lx").innerHTML = top + `<p class="note err" style="padding:12px">⚠︎ ${esc(J.err || J.error || "暫時拿不到預測市場資料")}</p>`; return; }
   W.pmOpen ||= {};
   const cats = [...new Set(J.events.map(e => e.cat))], cur = cats.includes(W.pmCat) ? W.pmCat : "", L = pmCurList();
-  let h = top + `<p class="note gnote">${esc(J.source)}・機率＝目前「是」的成交價，代表市場用真錢押注的機率・${new Date(Date.parse(J.ts) + 8 * 3600e3).toISOString().slice(11, 16)} 更新</p>
+  let h = top + `<p class="note gnote">${esc(J.source)}・機率＝目前「是」的成交價，代表市場用真錢押注的機率・更新於 ${pmHm(J.ts)}</p>
+    ${J.fail ? `<p class="dh-stale pmstale" title="${esc(J.fail.msg || "")}">⚠︎ 更新失敗，以下為 ${pmHm(J.ts)} 的資料</p>` : ""}
     <div class="mksegrow" style="padding:0 12px">${mkSeg("pmCat", cur, [["", "全部"], ...cats.map(c => [c, c])])}</div>`;
   if (!cur && typeof mxPolyHtml === "function") h += mxPolyHtml(J); // 利率路徑、分歧度、資金注意力（macrox.js）
   // 24 小時機率變化最大的事件：市場預期正在改變，最可能影響股市
   const mv = L.map(e => ({ e, m: e.markets.slice().sort((a, b) => Math.abs(b.d1 || 0) - Math.abs(a.d1 || 0))[0] })).filter(x => Math.abs(x.m?.d1 || 0) >= 0.03).sort((a, b) => Math.abs(b.m.d1) - Math.abs(a.m.d1)).slice(0, 5);
-  if (mv.length) h += `<section class="mk"><h3>機率變化最大（24 小時）<span class="note">市場預期正在改變的事件・點一下看詳情</span></h3><ul class="mc-imp pmli">${mv.map(({ e, m }) => `<li ${pmOpenAttr("a:mv:" + e.id)}><b>${pmBtn("a:mv:" + e.id, `${esc(e.title)}：${esc(m.label || m.q)} ${pmPct(m.yes)} ${pmD1(m.d1)}`)}</b><span>${esc(PM_IMPACT[e.cat] || "")}</span>${pmDetail(e, "a:mv:" + e.id)}</li>`).join("")}</ul></section>`;
+  if (mv.length) h += `<section class="mk"><h3>機率變化最大（24 小時）<span class="note">市場預期正在改變的事件・點一下看詳情</span></h3><ul class="mc-imp pmli">${mv.map(({ e, m }) => `<li ${pmOpenAttr("a:mv:" + e.id)}><b>${pmBtn("a:mv:" + e.id, `${esc(e.title)}：${esc(m.label || m.q)} ${pmPct(m.yes)} ${pmD1(m.d1)}`)}</b>${pmLow(e)}<span>${esc(PM_IMPACT[e.cat] || "")}</span>${pmDetail(e, "a:mv:" + e.id)}</li>`).join("")}</ul></section>`;
   h += `<div class="pmtools"><input type="search" id="pmQ" placeholder="搜尋事件或選項（英文原文，也可打分類）" aria-label="搜尋預測市場事件" value="${esc(W.pmQ || "")}" autocomplete="off"><span class="mkseg pmsort" role="group" aria-label="排序">${PM_SORTS.map(([k, t]) => `<button type="button" data-mk="pmSort" data-v="${k}" aria-pressed="${(W.pmSort || "vol24") === k}">${t}</button>`).join("")}</span></div>
     <div id="pmList">${pmListHtml(L)}</div>`;
   // 重畫前後讓畫面上第一個看得到的事件留在同一個高度（資料更新後排序變了，也不會跳到別的事件）

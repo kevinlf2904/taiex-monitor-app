@@ -334,6 +334,34 @@ test("Polymarket：完整標籤（tags）給搜尋用，不改分類", async () 
   assert.equal(d.tags.length, 25); assert.equal(d.tags[20], "Tag 21"); assert.equal(d.tags[24], "Tag 25");
 });
 
+test("Polymarket：失敗也短暫快取（FAIL_TTL），部分標籤失敗仍回成功標籤的事件", async () => {
+  const P = await import("../api/_lib/poly.js"), h = P.default;
+  assert.equal(P.FAIL_TTL, 30e3); assert.equal(P.OK_TTL, 120e3);
+  const call = async () => { const res = { hd: {}, setHeader(k, v) { this.hd[k] = v; }, status(c) { this.code = c; return this; }, json(v) { this.v = v; return this; } }; await h({}, res); return res; };
+  const of = globalThis.fetch, on = Date.now; let now = 1.8e12, n = 0, mode = "fail";
+  const okEv = { id: 1, title: "Fed decision?", slug: "fed", volume: 1e6, volume24hr: 5e4, markets: [{ question: "Cut?", outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.6\",\"0.4\"]" }] };
+  globalThis.fetch = async u => { n++; if (mode === "fail" || (mode === "part" && !/tag_slug=fed-rates/.test(u))) return { ok: false, status: 503 }; return { ok: true, json: async () => [okEv] }; };
+  Date.now = () => now;
+  try {
+    P.resetPolyMemo();
+    let r = await call(); assert.equal(r.v.ok, false); assert.match(r.v.error, /HTTP 503/); assert.equal(n, 11, "未命中：11 個標籤各抓一次");
+    assert.equal(r.hd["Cache-Control"], "no-store", "全標籤失敗明確不讓 CDN 快取");
+    now += 29e3; r = await call(); assert.equal(r.v.ok, false); assert.equal(n, 11, "30 秒內失敗走快取，不重打"); assert.equal(r.hd["Cache-Control"], "no-store", "memo 命中失敗也明確 no-store");
+    now += 2e3; mode = "part"; r = await call(); assert.equal(n, 22, "過了 30 秒重抓");
+    assert.equal(r.v.ok, true, "部分標籤失敗仍回成功標籤的事件"); assert.deepEqual(r.v.events.map(e => e.id), ["1"]); assert.equal(r.hd["Cache-Control"], "s-maxage=300, stale-while-revalidate=900", "成功回應快取不變");
+    now += 100e3; mode = "fail"; r = await call(); assert.equal(r.v.ok, true); assert.equal(n, 22, "成功快取 120 秒"); assert.equal(r.hd["Cache-Control"], "s-maxage=300, stale-while-revalidate=900", "memo 命中成功快取不變");
+  } finally { globalThis.fetch = of; Date.now = on; P.resetPolyMemo(); }
+});
+test("Polymarket：交易量低標記（24 小時成交 < LOW_VOL24）", async () => {
+  const { LOW_VOL24, isLowVol, normEvent } = await import("../api/_lib/poly.js");
+  assert.equal(LOW_VOL24, 10000);
+  assert.equal(isLowVol({ vol24: 9999 }), true); assert.equal(isLowVol({ vol24: 10000 }), false); assert.equal(isLowVol({ vol24: 0 }), true); assert.equal(isLowVol({}), true, "沒有 24 小時成交視為低");
+  const mk = v24 => normEvent({ id: 1, title: "Fed?", volume: 1e6, volume24hr: v24, markets: [{ question: "?", outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.6\",\"0.4\"]" }] });
+  assert.equal(mk(9999.4).low, true); assert.equal(mk(10000).low, false); assert.equal(mk(undefined).low, true); assert.equal(mk("2e6").low, false);
+  // 邊界：用原始 volume24hr 判斷，不先四捨五入（9999.6 → vol24 顯示 10000，但仍是低成交量）
+  assert.equal(mk(9999.6).low, true); assert.equal(mk(9999.6).vol24, 10000, "顯示用 vol24 仍四捨五入"); assert.equal(mk(9999.5).low, true); assert.equal(mk(10000).low, false);
+});
+
 test("美股財報行事曆：Nasdaq 欄位解析（$、括號負數、N/A、市值門檻、驚喜% 只用 Nasdaq 的）", async () => {
   const { parseDay } = await import("../api/_lib/usearn.js");
   const R = parseDay("2026-10-20", [{ eps: "$1.66", surprise: "N/A", time: "time-pre-market", symbol: "GE", name: "GE Aerospace", marketCap: "$322,972,451,000", fiscalQuarterEnding: "Sep/2026", epsForecast: "$2.02" },
