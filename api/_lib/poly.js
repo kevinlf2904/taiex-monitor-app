@@ -1,5 +1,7 @@
 // 預測市場：Polymarket 公開 API（gamma-api，不需要金鑰）裡會影響股市的賭盤，給 learner/watch.html「大盤 → 預測市場」使用。
-// GET /api/poly → { ok, at, events: [{ id, title, url, cat, vol, vol24, end, markets: [{ q, label, yes, d1 }] }] }
+// GET /api/poly → { ok, at, events: [{ id, title, url, cat, by, tags, vol, vol24, end, markets: [{ q, label, yes, d1, vol }] }] }
+// by＝歸類依據 { src: "title"|"tag", kw: 命中的字, tag?: 命中的標籤 }（P1a：畫面顯示「為什麼歸到這一類」）
+// tags＝事件全部標籤的名稱（去重、最多 20 個）：給畫面搜尋用，不影響分類（分類只看 catBy）
 // 依標籤抓成交量最大的進行中事件，再用關鍵字分類（聯準會、經濟數據、關稅貿易、地緣政治、美股、加密貨幣…），快取 5 分鐘。
 import { errText } from "./_err.js";
 const GAMMA = "https://gamma-api.polymarket.com/events";
@@ -12,17 +14,27 @@ export const CATS = [
   ["台海與地緣政治", /taiwan|china|xi jinping|invade|invasion|blockade|ukraine|russia|israel|iran|\bwar\b|ceasefire|nato|north korea|strait/i],
   ["美股與企業", /s&p|nasdaq|dow jones|\bspx\b|stock|nvidia|nvda|tesla|apple|microsoft|tsmc|ipo\b|earnings|market cap|largest company|\bai\b/i],
   ["美國政治與財政", /shutdown|debt ceiling|budget|government|trump|election|congress|senate|president/i],
-  ["原物料與加密貨幣", /oil|crude|gold|bitcoin|\bbtc\b|ethereum|\beth\b|opec/i],
+  // oil、gold 要整個字：不然 "turmoil" 會算成油價、"Goldman Sachs" 會算成黃金
+  ["原物料與加密貨幣", /\boil\b|crude|\bgold\b|bitcoin|\bbtc\b|ethereum|\beth\b|opec/i],
 ];
 const J = s => { try { return Array.isArray(s) ? s : JSON.parse(s || "[]"); } catch { return []; } };
 export const catOf = t => CATS.find(([, re]) => re.test(t))?.[0] || null;
+// 分類＋依據：依分類順序，先看標題、再看各個標籤，第一個命中的就是依據
+export function catBy(title, tags = []) {
+  for (const [cat, re] of CATS) {
+    const m = String(title || "").match(re); if (m) return { cat, by: { src: "title", kw: m[0] } };
+    for (const t of tags) { const x = String(t?.label || "").match(re); if (x) return { cat, by: { src: "tag", kw: x[0], tag: String(t.label) } }; }
+  }
+  return null;
+}
 export function normEvent(e) {
-  const cat = catOf(`${e.title || ""} ${(e.tags || []).map(t => t.label).join(" ")}`); if (!cat) return null;
+  const c = catBy(e.title, e.tags || []); if (!c) return null; const { cat, by } = c;
   const markets = (e.markets || []).filter(m => !m.closed && m.active !== false).map(m => { const o = J(m.outcomes), p = J(m.outcomePrices).map(Number), iy = o.findIndex(x => /^yes$/i.test(x));
     const yes = p.length ? (iy >= 0 ? p[iy] : p[0]) : null; return { q: m.question || "", label: m.groupItemTitle || (o.length === 2 && iy >= 0 ? "" : o[0] || ""), yes: Number.isFinite(yes) ? +yes.toFixed(4) : null, d1: Number.isFinite(+m.oneDayPriceChange) ? +(+m.oneDayPriceChange).toFixed(4) : null, vol: +m.volumeNum || +m.volume || 0 }; })
     .filter(m => m.yes != null).sort((a, b) => b.yes - a.yes).slice(0, 8);
   if (!markets.length) return null;
-  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), end: String(e.endDate || "").slice(0, 10) || null, markets };
+  const tags = [...new Set((Array.isArray(e.tags) ? e.tags : []).map(t => String(t?.label || "").trim()).filter(Boolean))]; // 上游沒有保證標籤數的上限：全部保留，搜尋才不會漏
+  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), end: String(e.endDate || "").slice(0, 10) || null, markets };
 }
 
 let memo = null;
