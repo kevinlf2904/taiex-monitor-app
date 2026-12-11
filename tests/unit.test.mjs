@@ -314,6 +314,22 @@ test("Polymarket：歸類依據、oil／gold 不再誤判（turmoil、Goldman Sa
   const e = normEvent({ id: 9, title: "Gold price on Dec 31?", volume: 1e6, markets: [{ question: "Above 4000?", outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.6\",\"0.4\"]" }] });
   assert.deepEqual(e.by, { src: "title", kw: "Gold" }); assert.equal(e.id, "9");
 });
+test("Polymarket：完整標籤（tags）給搜尋用，不改分類", async () => {
+  const { catBy, normEvent } = await import("../api/_lib/poly.js");
+  const mk = (title, tags) => normEvent({ id: 1, title, tags, volume: 1e6, markets: [{ question: "?", outcomes: "[\"Yes\",\"No\"]", outcomePrices: "[\"0.6\",\"0.4\"]" }] });
+  // 標題命中分類：其他標籤仍完整保留（搜 Taiwan、Oil 找得到），分類與依據照舊看標題
+  const a = mk("Fed decision in December?", [{ label: "Taiwan" }, { label: "Oil" }, { label: "Politics" }]);
+  assert.equal(a.cat, "聯準會與利率"); assert.deepEqual(a.by, { src: "title", kw: "Fed" }); assert.deepEqual(a.tags, ["Taiwan", "Oil", "Politics"]);
+  // 標籤命中分類：命中的標籤與其他標籤都在
+  const b = mk("Who will win?", [{ label: "Sports" }, { label: "Tariffs" }]);
+  assert.deepEqual(b.by, { src: "tag", kw: "Tariff", tag: "Tariffs" }); assert.deepEqual(b.tags, ["Sports", "Tariffs"]);
+  // 無關標籤不影響分類：和沒有標籤時一樣
+  const c = mk("Nvidia largest company?", [{ label: "Sports" }, { label: "Pop Culture" }]), c0 = mk("Nvidia largest company?", []);
+  assert.equal(c.cat, c0.cat); assert.deepEqual(c.by, c0.by); assert.deepEqual(catBy("Nvidia largest company?", [{ label: "Sports" }]), catBy("Nvidia largest company?"));
+  // 去重、去空白、沒有 tags 或格式不對時是空陣列
+  assert.deepEqual(mk("Fed?", [{ label: " Fed " }, { label: "Fed" }, { label: "" }, null, {}]).tags, ["Fed"]);
+  assert.deepEqual(mk("Fed?").tags, []); assert.deepEqual(mk("Fed?", "x").tags, []);
+});
 
 test("美股財報行事曆：Nasdaq 欄位解析（$、括號負數、N/A、市值門檻、驚喜% 只用 Nasdaq 的）", async () => {
   const { parseDay } = await import("../api/_lib/usearn.js");

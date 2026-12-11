@@ -8,11 +8,12 @@ test.after(async () => { await B.close(); S.close(); });
 
 const CATS = [["聯準會與利率", "Fed"], ["台海與地緣政治", "Taiwan"], ["美股與企業", "Nvidia"], ["原物料與加密貨幣", "Gold"], ["關稅與貿易", "Tariff"]];
 // 50 件固定假資料：分類輪流、24 小時成交遞減、結算日不照順序；第 9 件用標籤命中、第 1 件是聯準會多選項
+// tags（完整標籤）：第 1 件標題命中分類、另有兩個無關標籤；第 9 件標籤命中、另有一個標籤；其他件沒有 tags（舊快取）；第 4 件選項名稱和題目一樣
 const ev = (i, rev = false) => { const [cat, kw] = i === 1 ? CATS[0] : CATS[i % CATS.length];
   return { id: "e" + i, title: i === 1 ? "Fed decision in January?" : `${kw} question number ${i}?`, url: `https://polymarket.com/event/q${i}`, cat,
-    by: i === 9 ? { src: "tag", kw: "Tariff", tag: "Tariffs" } : { src: "title", kw }, vol: 1e6 * ((i * 7) % 50 + 1), vol24: rev ? 1e6 + i * 1000 : 1e6 - i * 1000, end: `2027-0${(i % 9) + 1}-15`,
+    by: i === 9 ? { src: "tag", kw: "Tariff", tag: "Tariffs" } : { src: "title", kw }, ...(i === 1 ? { tags: ["Fed Rates", "Zebra Policy", "Quokka Watch"] } : i === 9 ? { tags: ["Tariffs", "Yak Trade"] } : {}), vol: 1e6 * ((i * 7) % 50 + 1), vol24: rev ? 1e6 + i * 1000 : 1e6 - i * 1000, end: `2027-0${(i % 9) + 1}-15`,
     markets: i === 1 ? [{ q: "Will the Fed decrease rates by 25 bps?", label: "25 bps decrease", yes: 0.6, d1: 0.05, vol: 2e6 }, { q: "Will the Fed not change rates?", label: "No change", yes: 0.38, d1: -0.04, vol: 1e6 }]
-      : [{ q: `${kw} question number ${i}?`, label: "", yes: i % 2 ? 0.5 : 0.95, d1: i === 3 ? 0.08 : 0, vol: 5e5 }] }; };
+      : [{ q: `${kw} question number ${i}?`, label: i === 4 ? `${kw} question number ${i}?` : "", yes: i % 2 ? 0.5 : 0.95, d1: i === 3 ? 0.08 : 0, vol: 5e5 }] }; };
 const data = (rev = false) => ({ ok: true, at: "2026-12-11T00:00:00Z", source: "Polymarket", events: Array.from({ length: 50 }, (_, i) => ev(i + 1, rev)) });
 
 for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
@@ -49,15 +50,27 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   // 分析（只在「全部」）裡的事件可點，原地展開；鍵盤 Enter 也可以，焦點留在原處
   const split = '#lx details[data-fold="mx-split"] li[data-pmk="a:split:e1"]';
   await p.evaluate(() => { const d = document.querySelector('#lx details[data-fold="mx-split"]'); d.open = true; });
-  await p.click(`${split} > span`); await p.waitForSelector(`${split} .pmdet`);
-  assert.equal(await p.getAttribute(split, "aria-expanded"), "true");
+  assert.equal(await p.$$eval("#lx [data-pmk][role=button], #lx .pmdet [role=button]", L => L.length), 0, "不讓整個 li 當按鈕（裡面有連結與收合鈕）");
+  await p.click(`${split} > p`); await p.waitForSelector(`${split} .pmdet`);
+  assert.equal(await p.getAttribute(`${split} [data-pmbtn]`, "aria-expanded"), "true");
   assert.equal(await p.$(`${card("e1")} .pmdet`), null, "分析與清單各自展開");
-  await p.focus(split); await p.keyboard.press("Enter"); await p.waitForFunction(s => !document.querySelector(s + " .pmdet"), split);
-  assert.equal(await p.evaluate(() => document.activeElement?.dataset.pmk), "a:split:e1");
+  await p.focus(`${split} [data-pmbtn]`); await p.keyboard.press("Enter"); await p.waitForFunction(s => !document.querySelector(s + " .pmdet"), split);
+  assert.equal(await p.evaluate(() => document.activeElement?.closest("[data-pmk]")?.dataset.pmk + "|" + ("pmbtn" in document.activeElement.dataset)), "a:split:e1|true");
+  await p.keyboard.press(" "); await p.waitForSelector(`${split} .pmdet`);
+  await p.click(`${split} [data-pmclose]`); await p.waitForFunction(s => !document.querySelector(s + " .pmdet"), split);
   const fed = '#lx li[data-pmk="a:fed:e1"]';
   await p.evaluate(() => { document.querySelector('#lx details[data-fold="mx-fed"]').open = true; });
   await p.click(fed); await p.waitForSelector(`${fed} .pmdet`);
   const mv = '#lx .pmli li[data-pmk="a:mv:e3"]'; await p.click(mv); await p.waitForSelector(`${mv} .pmdet`);
+  // 機率變化最大：詳情的左右欄同一列（外層清單的直排不能套到詳情裡）
+  const mvRow = await p.$eval(`${mv} .pmdrows li`, li => { const [a, b] = li.children, ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return { dir: getComputedStyle(li).flexDirection, h: li.getBoundingClientRect().height, same: Math.abs(ra.top - rb.top) < 2 }; });
+  assert.equal(mvRow.dir, "row"); assert.ok(mvRow.same, "左右欄同一列"); assert.ok(mvRow.h < 120, `沒有多餘空白 ${mvRow.h}`);
+  // 選項名稱和題目一樣時不重複顯示
+  await p.click(`${card("e4")} .pmtog`); await p.waitForSelector(`${card("e4")} .pmdet`);
+  assert.equal(await p.$$eval(`${card("e4")} .pmdrows li > span:first-child small.note`, L => L.length), 0);
+  await p.click(`${card("e4")} .pmtog`); await p.waitForFunction(() => !document.querySelector('#lx [data-pmk="c:e4"] .pmdet'));
+  // 分析的機率和詳情同一種寫法（小於 1% 留一位小數）
+  assert.match(await p.evaluate(() => mxPolyHtml({ events: [{ id: "x", title: "War X?", cat: "台海與地緣政治", vol: 1, vol24: 1, markets: [{ q: "x", label: "", yes: 0.004, d1: 0 }] }] })), /0\.4%/);
 
   // 搜尋：只重畫清單，輸入框不換掉；找不到時有說明；分類也能搜
   await p.fill("#pmQ", "number 4"); await p.waitForFunction(() => /符合「number 4」11 件/.test(document.querySelector("#lx .pmcount")?.textContent));
@@ -65,6 +78,16 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 11);
   await p.fill("#pmQ", "zzz"); await p.waitForFunction(() => /沒有符合的事件/.test($("#pmList").textContent));
   await p.fill("#pmQ", "台海"); await p.waitForFunction(() => /符合「台海」9 件/.test(document.querySelector("#lx .pmcount")?.textContent));
+  // 完整標籤也能搜：標題命中分類的事件，其他標籤（Zebra、Quokka）；標籤命中的事件，命中的與另一個標籤
+  for (const [q, id] of [["zebra", "e1"], ["Quokka watch", "e1"], ["tariffs", "e9"], ["yak", "e9"]]) {
+    await p.fill("#pmQ", q); await p.waitForFunction(q => new RegExp(`符合「${q}」1 件`).test(document.querySelector("#lx .pmcount")?.textContent), q);
+    assert.equal(await p.$eval("#lx .mk.pm", x => x.dataset.pmk), "c:" + id, q);
+  }
+  assert.equal(await p.evaluate(() => W.pm.events[0].cat), "聯準會與利率", "標籤不影響分類");
+  // 5 分鐘重抓完成整塊重畫時，正在打字的搜尋框保留焦點與游標
+  await p.fill("#pmQ", "number"); await p.evaluate(() => $("#pmQ").setSelectionRange(3, 3));
+  await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !W.pmLoading);
+  assert.deepEqual(await p.evaluate(() => [document.activeElement?.id, document.activeElement?.selectionStart, document.activeElement?.value]), ["pmQ", 3, "number"]);
   await p.fill("#pmQ", ""); await p.waitForFunction(() => /共 50 件/.test(document.querySelector("#lx .pmcount")?.textContent));
 
   // 排序：結算日近 → 1 月結算的在前；總成交；機率變化大
@@ -95,6 +118,11 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   assert.ok(await p.$(`${fed} .pmdet`), "分析裡展開的也保留");
   assert.equal(await p.$eval("#lx .mk.pm", x => x.dataset.pmk), "c:e50", "新資料已套用");
   const [t1] = await pos(); assert.ok(Math.abs(t1 - t0) <= 2, `重抓後事件停在原位 ${t0} → ${t1}`);
+
+  // 換分類後「再顯示」重置：回到全部時又是先列 40 件
+  await p.click('#lx [data-mk="pmCat"][data-v="關稅與貿易"]'); await p.waitForFunction(() => W.pmCat === "關稅與貿易");
+  await p.click('#lx [data-mk="pmCat"][data-v=""]'); await p.waitForFunction(() => W.pmCat === "");
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 40);
 
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);

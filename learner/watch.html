@@ -585,7 +585,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .mc-tone { margin: 8px 0 4px; font-size: 13.5px; line-height: 1.6; } .mc-tone span { color: var(--accent); font-weight: 500; margin-right: 6px; } .mc-tone b { margin-right: 4px; } .mc-tone b.warn { color: #e2b23a; }
 .mcrow > summary .glimp { grid-column: 1 / -1; text-align: left !important; } .mcrow > summary > span.note:nth-last-child(2) { text-align: right; font-size: 12px; } @media (max-width: 520px) { .mcrow > summary > span.note:nth-last-child(2) { grid-column: 1 / -1; text-align: left; } } .mcrow .glimp { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; margin: 2px 0 4px; } .pm-imp { margin: 6px 0 0 !important; font-size: 12.5px !important; }
 .mn-howimp { margin: 6px 0; } .mn-howimp > summary { font-size: 13px; color: var(--accent); cursor: pointer; }
-.mc-imp { list-style: none; margin: 0; padding: 0; } .mc-imp li { display: flex; flex-direction: column; gap: 2px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.55; } .mc-imp b { font-weight: 600; }
+.mc-imp { list-style: none; margin: 0; padding: 0; } .mc-imp > li { display: flex; flex-direction: column; gap: 2px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.55; } .mc-imp b { font-weight: 600; }
 .mc-ud { margin: 4px 0 0; font-size: 13px; line-height: 1.55; } .mc-ud span { font-weight: 600; margin-right: 6px; }
 .mn-days.mkseg { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 8px 12px 0; } .mn-days button { flex: none; }
 .mnews .mn-sum { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -603,7 +603,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .mk.pm { cursor: pointer; } .mk.pm.pmopen { cursor: auto; box-shadow: inset 3px 0 0 var(--accent); } .pmwhy1 { margin: 2px 0 0 !important; font-size: 12px !important; }
 .pmtog { margin: 4px 0 0; font-size: 12.5px; } .pmdet { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); cursor: auto; font-size: 13px; } .pmdet .d-kv { margin: 6px 0; }
 .pmwhy { margin: 0 0 6px; } .pmwhy > span, .pmdet .pm-imp > span { margin-right: 6px; color: var(--muted); } .pmdrows { list-style: none; margin: 6px 0; padding: 0; } .pmdrows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; padding: 5px 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .pmdet .pmdrows li > span { display: block; flex: 1 1 12em; min-width: 0; font-weight: 400; } .pmdet .pmdrows li > span:last-child { flex: 0 1 auto; margin-left: auto; text-align: right; font-family: var(--font-num); } .pmdet .pmdrows small { display: block; } .pmdet .d-kv span, .pmdet .d-kv b { white-space: normal; overflow-wrap: anywhere; } .pmdrows li.pmsel { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
-.pmdact { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0 0; } .pmli > li[data-pmk], .mx-kv > li[data-pmk] { cursor: pointer; } .pmli > li[data-pmk]:focus-visible, .mx-kv > li[data-pmk]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .pmli .pmdet, .mx-kv .pmdet { font-weight: 400; }
+.pmdact { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0 0; } .pmli > li[data-pmk], .mx-kv > li[data-pmk] { cursor: pointer; } .pmbtn { display: inline; padding: 0; margin: 0; font: inherit; font-weight: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; } .pmbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; } .pmli .pmdet, .mx-kv .pmdet { font-weight: 400; }
 .pmtools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px 4px; } .pmtools input { flex: 1 1 220px; min-width: 0; padding: 6px 10px; font: inherit; font-size: 16px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; } .pmsort { flex-wrap: wrap; }
 .mk.pm h3 { flex-wrap: wrap; } .mk.pm h3 a { color: var(--text); text-decoration: none; } .mk.pm h3 a:hover { text-decoration: underline; }
 .pmrows { list-style: none; margin: 4px 0; padding: 0; } .pmrows .pmopt { display: grid; grid-template-columns: minmax(0, 1fr) 90px 48px 44px; gap: 8px; align-items: center; width: 100%; padding: 4px 0; font: inherit; font-size: 13px; color: inherit; text-align: left; background: none; border: 0; border-radius: 4px; cursor: pointer; } .pmrows .pmopt:hover, .pmrows .pmopt[aria-pressed="true"] { background: var(--surface-2); }
@@ -5537,7 +5537,11 @@ function renderMnews(top) {
 async function loadPoly(force = false) {
   if (W.off || W.pmLoading || (!force && W.pm && Date.now() - W.pm.at < 300000)) return;
   W.pmLoading = true; try { const j = await getJ("/api/poly", true); W.pm = { ...j, ts: j.at, at: Date.now() }; } catch (e) { W.pm = { err: e.message, at: Date.now() }; } finally { W.pmLoading = false; }
-  if (W.lt === "mkt" && W.mkReg === "poly") renderList();
+  if (W.lt !== "mkt" || W.mkReg !== "poly") return;
+  // 5 分鐘重抓完成時整塊重畫：正在搜尋框打字就把焦點與游標放回去（文字本來就記在 W.pmQ）
+  const ae = document.activeElement, q = ae?.id === "pmQ" ? [ae.selectionStart, ae.selectionEnd, ae.selectionDirection] : null;
+  renderList();
+  const nq = q && $("#pmQ"); if (nq && document.activeElement !== nq) { nq.focus({ preventScroll: true }); try { nq.setSelectionRange(...q); } catch {} }
 }
 // 小折線圖：跨過 0 的數列畫出零軸（殖利率曲線、GDP、非農）
 function macroChart(data, unit) {
@@ -5582,17 +5586,19 @@ const pmPct = v => (v == null ? "—" : `${(v * 100).toFixed(v < 0.01 && v > 0 ?
 const pmMove = e => Math.max(0, ...e.markets.map(m => Math.abs(m.d1 || 0)));
 // 歸類依據：後端附的 by（標題或哪個標籤命中哪個字）；舊的快取沒有 by 時只說是關鍵字分類
 const pmWhy = e => (e.by?.kw ? `${e.by.src === "tag" ? `標籤「${esc(e.by.tag || "")}」` : "標題"}含「${esc(e.by.kw)}」` : "標題與標籤的關鍵字") + ` → 歸到「${esc(e.cat)}」`;
-const pmHit = (e, q) => !q || [e.title, e.cat, e.by?.tag, ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
+// 搜尋：標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項
+const pmHit = (e, q) => !q || [e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
 function pmSorted(L, k) { const A = L.slice(), by = { vol: (a, b) => b.vol - a.vol, end: (a, b) => (a.end || "9").localeCompare(b.end || "9"), move: (a, b) => pmMove(b) - pmMove(a) }[k] || ((a, b) => b.vol24 - a.vol24); return A.sort(by); }
-// 可以點的項目：屬性（給 <section>／<li>）與展開後的詳情
-const pmOpenAttr = (k, role) => `data-pmk="${esc(k)}"${role ? ` role="button" tabindex="0" aria-expanded="${W.pmOpen?.[k] !== undefined}"` : ""}`;
+// 可以點的項目：屬性（給 <section>／<li>）、清單項目裡的展開按鈕（滑鼠點整列都可以；鍵盤、螢幕閱讀器用這顆按鈕，不讓整個 li 當按鈕包住連結與收合鈕）與展開後的詳情
+const pmOpenAttr = k => `data-pmk="${esc(k)}"`;
+const pmBtn = (k, html) => `<button type="button" class="pmbtn" data-pmbtn aria-expanded="${W.pmOpen?.[k] !== undefined}" aria-controls="pmd-${esc(k.replace(/[^\w-]/g, "_"))}">${html}</button>`;
 function pmDetail(e, k) {
   const sel = W.pmOpen?.[k]; if (sel === undefined) return "";
   const row = (t, v) => `<div><span>${t}</span><b>${v}</b></div>`;
   return `<div class="pmdet" id="pmd-${esc(k.replace(/[^\w-]/g, "_"))}">
     <p class="pmwhy"><span>歸類依據</span>${pmWhy(e)}</p>
     <div class="d-kv">${row("結算日", e.end ? esc(e.end) : "—")}${row("24 小時成交", usd(e.vol24))}${row("總成交", usd(e.vol))}</div>
-    <ul class="pmdrows">${e.markets.map((m, i) => `<li class="${i === sel ? "pmsel" : ""}"><span><b>${esc(m.label || m.q)}</b>${m.label && m.q ? `<small class="note">${esc(m.q)}</small>` : ""}</span><span>是 <b>${pmPct(m.yes)}</b>・否 ${pmPct(m.yes == null ? null : 1 - m.yes)} ${pmD1(m.d1)}${m.vol ? `<small class="note">成交 ${usd(m.vol)}</small>` : ""}</span></li>`).join("")}</ul>
+    <ul class="pmdrows">${e.markets.map((m, i) => `<li class="${i === sel ? "pmsel" : ""}"><span><b>${esc(m.label || m.q)}</b>${m.label && m.q && m.q !== m.label ? `<small class="note">${esc(m.q)}</small>` : ""}</span><span>是 <b>${pmPct(m.yes)}</b>・否 ${pmPct(m.yes == null ? null : 1 - m.yes)} ${pmD1(m.d1)}${m.vol ? `<small class="note">成交 ${usd(m.vol)}</small>` : ""}</span></li>`).join("")}</ul>
     ${PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>對股市</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
     <p class="pmdact"><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">到 Polymarket 看原始頁面 ↗</a><button type="button" class="linkbtn" data-pmclose>收合</button></p></div>`;
 }
@@ -5623,7 +5629,7 @@ function renderPoly(top) {
   if (!cur && typeof mxPolyHtml === "function") h += mxPolyHtml(J); // 利率路徑、分歧度、資金注意力（macrox.js）
   // 24 小時機率變化最大的事件：市場預期正在改變，最可能影響股市
   const mv = L.map(e => ({ e, m: e.markets.slice().sort((a, b) => Math.abs(b.d1 || 0) - Math.abs(a.d1 || 0))[0] })).filter(x => Math.abs(x.m?.d1 || 0) >= 0.03).sort((a, b) => Math.abs(b.m.d1) - Math.abs(a.m.d1)).slice(0, 5);
-  if (mv.length) h += `<section class="mk"><h3>機率變化最大（24 小時）<span class="note">市場預期正在改變的事件・點一下看詳情</span></h3><ul class="mc-imp pmli">${mv.map(({ e, m }) => `<li ${pmOpenAttr("a:mv:" + e.id, true)}><b>${esc(e.title)}：${esc(m.label || m.q)} ${pmPct(m.yes)} ${pmD1(m.d1)}</b><span>${esc(PM_IMPACT[e.cat] || "")}</span>${pmDetail(e, "a:mv:" + e.id)}</li>`).join("")}</ul></section>`;
+  if (mv.length) h += `<section class="mk"><h3>機率變化最大（24 小時）<span class="note">市場預期正在改變的事件・點一下看詳情</span></h3><ul class="mc-imp pmli">${mv.map(({ e, m }) => `<li ${pmOpenAttr("a:mv:" + e.id)}><b>${pmBtn("a:mv:" + e.id, `${esc(e.title)}：${esc(m.label || m.q)} ${pmPct(m.yes)} ${pmD1(m.d1)}`)}</b><span>${esc(PM_IMPACT[e.cat] || "")}</span>${pmDetail(e, "a:mv:" + e.id)}</li>`).join("")}</ul></section>`;
   h += `<div class="pmtools"><input type="search" id="pmQ" placeholder="搜尋事件或選項（英文原文，也可打分類）" aria-label="搜尋預測市場事件" value="${esc(W.pmQ || "")}" autocomplete="off"><span class="mkseg pmsort" role="group" aria-label="排序">${PM_SORTS.map(([k, t]) => `<button type="button" data-mk="pmSort" data-v="${k}" aria-pressed="${(W.pmSort || "vol24") === k}">${t}</button>`).join("")}</span></div>
     <div id="pmList">${pmListHtml(L)}</div>`;
   // 重畫前後讓畫面上第一個看得到的事件留在同一個高度（資料更新後排序變了，也不會跳到別的事件）
@@ -5638,7 +5644,7 @@ function pmToggle(box, opt, kbd) {
   const k = box.dataset.pmk, i = opt ? +opt.dataset.pmopt : -1, cur = W.pmOpen[k];
   if (cur !== undefined && (i < 0 || cur === i)) delete W.pmOpen[k]; else W.pmOpen[k] = i;
   renderList();
-  if (kbd) { const nb = [...$("#lx").querySelectorAll("[data-pmk]")].find(x => x.dataset.pmk === k); (opt ? nb?.querySelector(`[data-pmopt="${i}"]`) : nb?.matches("[role=button]") ? nb : nb?.querySelector(".pmtog"))?.focus({ preventScroll: true }); }
+  if (kbd) { const nb = [...$("#lx").querySelectorAll("[data-pmk]")].find(x => x.dataset.pmk === k); (opt ? nb?.querySelector(`[data-pmopt="${i}"]`) : nb?.querySelector("[data-pmbtn]") || nb?.querySelector(".pmtog"))?.focus({ preventScroll: true }); }
 }
 $("#lx").addEventListener("click", e => {
   if (W.lt !== "mkt" || W.mkReg !== "poly" || !W.pm?.ok) return;
@@ -5650,7 +5656,6 @@ $("#lx").addEventListener("click", e => {
   if (window.getSelection?.()?.toString() && !t.closest("button")) return; // 正在選字
   pmToggle(box, t.closest("[data-pmopt]"), e.detail === 0);
 });
-$("#lx").addEventListener("keydown", e => { if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches?.("[data-pmk][role=button]")) return; e.preventDefault(); pmToggle(e.target, null, true); });
 $("#lx").addEventListener("input", e => { if (e.target.id !== "pmQ") return; W.pmQ = e.target.value; const box = $("#pmList"); if (box) box.innerHTML = pmListHtml(pmCurList()); });
 // 大盤頂端的指數、期貨卡片：每秒報價更新時只重畫這一塊（整個大盤頁每 5 秒才重畫一次）
 // 大盤卡片的走勢線：每分鐘收盤、時間軸固定（台股 09:00–13:30、期貨日盤 08:45–13:45、夜盤 15:00–05:00），昨收畫虛線；
@@ -5850,6 +5855,7 @@ $("#lx").addEventListener("click", e => { const b = e.target.closest("[data-mk]"
   if (k === "theme") { W.scrG = "theme"; W.scrOpen = v; store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", "theme"); setLt("screen"); return; }
   if (k === "calDay") { W.calDay = W.calDay === v ? null : v; renderList(); return; }
   if (k === "calWk") W.calDay = null;
+  if (k === "pmCat" && W.pmCat !== v) W.pmAll = false; // 換分類：回到先列 40 件
   W[k] = k === "calWk" ? +v : v; store.set("watch:" + k, W[k]);
   if (k === "mkHot" && v !== "surge") {
     const H = W.hot["rank:" + v];
