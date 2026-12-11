@@ -8,17 +8,18 @@ test.after(async () => { await B.close(); S.close(); });
 
 const CATS = [["聯準會與利率", "Fed"], ["台海與地緣政治", "Taiwan"], ["美股與企業", "Nvidia"], ["原物料與加密貨幣", "Gold"], ["關稅與貿易", "Tariff"]];
 // 50 件固定假資料：分類輪流、24 小時成交遞減、結算日不照順序；第 9 件用標籤命中、第 1 件是聯準會多選項
-// tags（完整標籤）：第 1 件標題命中分類、另有兩個無關標籤；第 9 件標籤命中、另有一個標籤；其他件沒有 tags（舊快取）；第 4 件選項名稱和題目一樣
+// tags（完整標籤）：第 1 件標題命中分類、另有兩個無關標籤；第 9 件標籤命中、另有一個無關標籤與一個別的分類（台海）的標籤；其他件沒有 tags（舊快取）
+// 第 4 件選項名稱和題目一樣、第 5 件只差大小寫與前後空白；drop：重抓後拿掉某個分類的全部事件
 const ev = (i, rev = false) => { const [cat, kw] = i === 1 ? CATS[0] : CATS[i % CATS.length];
   return { id: "e" + i, title: i === 1 ? "Fed decision in January?" : `${kw} question number ${i}?`, url: `https://polymarket.com/event/q${i}`, cat,
-    by: i === 9 ? { src: "tag", kw: "Tariff", tag: "Tariffs" } : { src: "title", kw }, ...(i === 1 ? { tags: ["Fed Rates", "Zebra Policy", "Quokka Watch"] } : i === 9 ? { tags: ["Tariffs", "Yak Trade"] } : {}), vol: 1e6 * ((i * 7) % 50 + 1), vol24: rev ? 1e6 + i * 1000 : 1e6 - i * 1000, end: `2027-0${(i % 9) + 1}-15`,
+    by: i === 9 ? { src: "tag", kw: "Tariff", tag: "Tariffs" } : { src: "title", kw }, ...(i === 1 ? { tags: ["Fed Rates", "Zebra Policy", "Quokka Watch"] } : i === 9 ? { tags: ["Tariffs", "Yak Trade", "Taiwan Watch"] } : {}), vol: 1e6 * ((i * 7) % 50 + 1), vol24: rev ? 1e6 + i * 1000 : 1e6 - i * 1000, end: `2027-0${(i % 9) + 1}-15`,
     markets: i === 1 ? [{ q: "Will the Fed decrease rates by 25 bps?", label: "25 bps decrease", yes: 0.6, d1: 0.05, vol: 2e6 }, { q: "Will the Fed not change rates?", label: "No change", yes: 0.38, d1: -0.04, vol: 1e6 }]
-      : [{ q: `${kw} question number ${i}?`, label: i === 4 ? `${kw} question number ${i}?` : "", yes: i % 2 ? 0.5 : 0.95, d1: i === 3 ? 0.08 : 0, vol: 5e5 }] }; };
-const data = (rev = false) => ({ ok: true, at: "2026-12-11T00:00:00Z", source: "Polymarket", events: Array.from({ length: 50 }, (_, i) => ev(i + 1, rev)) });
+      : [{ q: `${kw} question number ${i}?`, label: i === 4 ? `${kw} question number ${i}?` : i === 5 ? `  ${kw.toUpperCase()} QUESTION NUMBER ${i}?  ` : "", yes: i % 2 ? 0.5 : 0.95, d1: i === 3 ? 0.08 : 0, vol: 5e5 }] }; };
+const data = (rev = false, drop = "") => ({ ok: true, at: "2026-12-11T00:00:00Z", source: "Polymarket", events: Array.from({ length: 50 }, (_, i) => ev(i + 1, rev)).filter(e => e.cat !== drop) });
 
 for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
-  let rev = false; await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(data(rev)) }));
+  let rev = false, drop = ""; await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(data(rev, drop)) }));
   await p.evaluate(() => setLt("mkt")); await p.waitForTimeout(500);
   await p.click('#lx [data-mk="mkReg"][data-v="poly"]'); await p.waitForFunction(() => document.querySelector("#lx .pmrows"));
   await p.evaluate(() => document.addEventListener("click", e => { if (e.target.closest("a")) e.preventDefault(); })); // 外連只檢查不真的開
@@ -28,6 +29,9 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   assert.equal(why.length, await p.$$eval("#lx .mk.pm", L => L.length)); assert.equal(why.length, 40, "預設先列 40 件");
   assert.match(why.find(t => /Tariffs/.test(t)), /歸類依據：標籤「Tariffs」含「Tariff」 → 歸到「關稅與貿易」/);
   assert.match(why[0], /標題含「Fed」 → 歸到「聯準會與利率」/);
+  // aria-controls 一律指得到元素：收合時是空的 hidden 容器（不佔版面），展開後是詳情
+  const ctl = () => p.$$eval("#lx [aria-controls]", L => L.map(b => { const t = document.getElementById(b.getAttribute("aria-controls")); return [b.getAttribute("aria-controls"), !!t, b.getAttribute("aria-expanded"), t ? (t.hidden ? 0 : 1) + ":" + t.getBoundingClientRect().height : ""]; }));
+  { const C = await ctl(); assert.ok(C.length > 0); for (const [id, ok, ex, st] of C) { assert.ok(ok, `aria-controls ${id} 指到元素`); if (ex === "false") assert.equal(st, "0:0", `${id} 收合時隱藏且不佔版面`); } }
 
   // 整張卡可點：點卡片空白處（成交量那行）展開，標題連結保留外連且不會切換展開
   const card = k => `#lx .mk.pm[data-pmk="c:${k}"]`;
@@ -69,6 +73,12 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   await p.click(`${card("e4")} .pmtog`); await p.waitForSelector(`${card("e4")} .pmdet`);
   assert.equal(await p.$$eval(`${card("e4")} .pmdrows li > span:first-child small.note`, L => L.length), 0);
   await p.click(`${card("e4")} .pmtog`); await p.waitForFunction(() => !document.querySelector('#lx [data-pmk="c:e4"] .pmdet'));
+  // 只差大小寫、前後空白也算一樣
+  await p.click(`${card("e5")} .pmtog`); await p.waitForSelector(`${card("e5")} .pmdet`);
+  assert.equal(await p.$$eval(`${card("e5")} .pmdrows li > span:first-child small.note`, L => L.length), 0);
+  await p.click(`${card("e5")} .pmtog`); await p.waitForFunction(() => !document.querySelector('#lx [data-pmk="c:e5"] .pmdet'));
+  // 展開中的分析項目：aria-controls 指到的就是詳情
+  { const C = await ctl(); for (const [id, ok, ex, st] of C) { assert.ok(ok, id); if (ex === "true") assert.match(st, /^1:/, `${id} 展開時可見`); } assert.ok(C.some(c => c[2] === "true")); }
   // 分析的機率和詳情同一種寫法（小於 1% 留一位小數）
   assert.match(await p.evaluate(() => mxPolyHtml({ events: [{ id: "x", title: "War X?", cat: "台海與地緣政治", vol: 1, vol24: 1, markets: [{ q: "x", label: "", yes: 0.004, d1: 0 }] }] })), /0\.4%/);
 
@@ -84,6 +94,12 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
     assert.equal(await p.$eval("#lx .mk.pm", x => x.dataset.pmk), "c:" + id, q);
   }
   assert.equal(await p.evaluate(() => W.pm.events[0].cat), "聯準會與利率", "標籤不影響分類");
+  // 標籤命中的事件（e9）：另有「Taiwan Watch」標籤，卡上的分類與歸類依據仍是關稅（依標籤 Tariffs），不跑到台海
+  await p.fill("#pmQ", "taiwan watch"); await p.waitForFunction(() => /符合「taiwan watch」1 件/.test(document.querySelector("#lx .pmcount")?.textContent));
+  assert.match(await p.textContent(`${card("e9")} h3 .note`), /^關稅與貿易・/);
+  assert.match(await p.textContent(`${card("e9")} .pmwhy1`), /標籤「Tariffs」含「Tariff」 → 歸到「關稅與貿易」/);
+  // 搜尋不分大小寫，也不靠呼叫處先轉小寫
+  assert.deepEqual(await p.evaluate(() => [pmHit(W.pm.events[0], "ZEBRA"), pmHit(W.pm.events[0], "  Fed RATES "), pmHit(W.pm.events[0], "NOPE")]), [true, true, false]);
   // 5 分鐘重抓完成整塊重畫時，正在打字的搜尋框保留焦點與游標
   await p.fill("#pmQ", "number"); await p.evaluate(() => $("#pmQ").setSelectionRange(3, 3));
   await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !W.pmLoading);
@@ -121,7 +137,17 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
 
   // 換分類後「再顯示」重置：回到全部時又是先列 40 件
   await p.click('#lx [data-mk="pmCat"][data-v="關稅與貿易"]'); await p.waitForFunction(() => W.pmCat === "關稅與貿易");
+  assert.ok(await p.$(card("e9")), "標籤命中的事件在自己的分類裡");
+  await p.click('#lx [data-mk="pmCat"][data-v="台海與地緣政治"]'); await p.waitForFunction(() => W.pmCat === "台海與地緣政治");
+  assert.equal(await p.$(card("e9")), null, "其他分類的標籤不會讓它跑到台海");
   await p.click('#lx [data-mk="pmCat"][data-v=""]'); await p.waitForFunction(() => W.pmCat === "");
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 40);
+
+  // 重抓後原本選的分類不見了：清掉分類、「再顯示」重置，回到全部先列 40 件
+  await p.click('#lx [data-mk="pmCat"][data-v="美股與企業"]'); await p.waitForFunction(() => W.pmCat === "美股與企業");
+  await p.evaluate(() => { W.pmAll = true; }); drop = "美股與企業";
+  await p.evaluate(() => loadPoly(true)); await p.waitForFunction(() => !W.pmLoading); await p.waitForTimeout(200);
+  assert.deepEqual(await p.evaluate(() => [W.pmCat, W.pmAll]), ["", false]);
   assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 40);
 
   assert.ok(await noHOverflow(p));

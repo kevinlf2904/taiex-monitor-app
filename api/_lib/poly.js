@@ -33,7 +33,7 @@ export function normEvent(e) {
     const yes = p.length ? (iy >= 0 ? p[iy] : p[0]) : null; return { q: m.question || "", label: m.groupItemTitle || (o.length === 2 && iy >= 0 ? "" : o[0] || ""), yes: Number.isFinite(yes) ? +yes.toFixed(4) : null, d1: Number.isFinite(+m.oneDayPriceChange) ? +(+m.oneDayPriceChange).toFixed(4) : null, vol: +m.volumeNum || +m.volume || 0 }; })
     .filter(m => m.yes != null).sort((a, b) => b.yes - a.yes).slice(0, 8);
   if (!markets.length) return null;
-  const tags = [...new Set((Array.isArray(e.tags) ? e.tags : []).map(t => String(t?.label || "").trim()).filter(Boolean))].slice(0, 20);
+  const tags = [...new Set((Array.isArray(e.tags) ? e.tags : []).map(t => String(t?.label || "").trim()).filter(Boolean))]; // 上游沒有保證標籤數的上限：全部保留，搜尋才不會漏
   return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), end: String(e.endDate || "").slice(0, 10) || null, markets };
 }
 

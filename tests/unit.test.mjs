@@ -329,6 +329,9 @@ test("Polymarket：完整標籤（tags）給搜尋用，不改分類", async () 
   // 去重、去空白、沒有 tags 或格式不對時是空陣列
   assert.deepEqual(mk("Fed?", [{ label: " Fed " }, { label: "Fed" }, { label: "" }, null, {}]).tags, ["Fed"]);
   assert.deepEqual(mk("Fed?").tags, []); assert.deepEqual(mk("Fed?", "x").tags, []);
+  // 標籤超過 20 個也全部保留（上游沒有保證上限），第 21 個以後照樣搜得到
+  const many = Array.from({ length: 25 }, (_, i) => ({ label: `Tag ${i + 1}` })), d = mk("Fed?", many);
+  assert.equal(d.tags.length, 25); assert.equal(d.tags[20], "Tag 21"); assert.equal(d.tags[24], "Tag 25");
 });
 
 test("美股財報行事曆：Nasdaq 欄位解析（$、括號負數、N/A、市值門檻、驚喜% 只用 Nasdaq 的）", async () => {

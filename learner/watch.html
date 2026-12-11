@@ -5536,7 +5536,7 @@ function renderMnews(top) {
 }
 async function loadPoly(force = false) {
   if (W.off || W.pmLoading || (!force && W.pm && Date.now() - W.pm.at < 300000)) return;
-  W.pmLoading = true; try { const j = await getJ("/api/poly", true); W.pm = { ...j, ts: j.at, at: Date.now() }; } catch (e) { W.pm = { err: e.message, at: Date.now() }; } finally { W.pmLoading = false; }
+  W.pmLoading = true; try { const j = await getJ("/api/poly", true); W.pm = { ...j, ts: j.at, at: Date.now() }; pmCatCheck(); } catch (e) { W.pm = { err: e.message, at: Date.now() }; } finally { W.pmLoading = false; }
   if (W.lt !== "mkt" || W.mkReg !== "poly") return;
   // 5 分鐘重抓完成時整塊重畫：正在搜尋框打字就把焦點與游標放回去（文字本來就記在 W.pmQ）
   const ae = document.activeElement, q = ae?.id === "pmQ" ? [ae.selectionStart, ae.selectionEnd, ae.selectionDirection] : null;
@@ -5586,19 +5586,23 @@ const pmPct = v => (v == null ? "—" : `${(v * 100).toFixed(v < 0.01 && v > 0 ?
 const pmMove = e => Math.max(0, ...e.markets.map(m => Math.abs(m.d1 || 0)));
 // 歸類依據：後端附的 by（標題或哪個標籤命中哪個字）；舊的快取沒有 by 時只說是關鍵字分類
 const pmWhy = e => (e.by?.kw ? `${e.by.src === "tag" ? `標籤「${esc(e.by.tag || "")}」` : "標題"}含「${esc(e.by.kw)}」` : "標題與標籤的關鍵字") + ` → 歸到「${esc(e.cat)}」`;
-// 搜尋：標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項
-const pmHit = (e, q) => !q || [e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
+// 搜尋：標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項；不分大小寫（q 在這裡統一轉小寫，呼叫處不必先轉）
+const pmHit = (e, q) => !(q = String(q || "").trim().toLowerCase()) || [e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
 function pmSorted(L, k) { const A = L.slice(), by = { vol: (a, b) => b.vol - a.vol, end: (a, b) => (a.end || "9").localeCompare(b.end || "9"), move: (a, b) => pmMove(b) - pmMove(a) }[k] || ((a, b) => b.vol24 - a.vol24); return A.sort(by); }
 // 可以點的項目：屬性（給 <section>／<li>）、清單項目裡的展開按鈕（滑鼠點整列都可以；鍵盤、螢幕閱讀器用這顆按鈕，不讓整個 li 當按鈕包住連結與收合鈕）與展開後的詳情
 const pmOpenAttr = k => `data-pmk="${esc(k)}"`;
-const pmBtn = (k, html) => `<button type="button" class="pmbtn" data-pmbtn aria-expanded="${W.pmOpen?.[k] !== undefined}" aria-controls="pmd-${esc(k.replace(/[^\w-]/g, "_"))}">${html}</button>`;
+const pmDetId = k => "pmd-" + k.replace(/[^\w-]/g, "_");
+const pmBtn = (k, html) => `<button type="button" class="pmbtn" data-pmbtn aria-expanded="${W.pmOpen?.[k] !== undefined}" aria-controls="${esc(pmDetId(k))}">${html}</button>`;
+// 同一個選項的名稱和題目只差大小寫或前後空白時，不再重複列題目
+const pmSameTxt = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 function pmDetail(e, k) {
-  const sel = W.pmOpen?.[k]; if (sel === undefined) return "";
+  // 收合時留一個空的 hidden 容器，讓按鈕的 aria-controls 一直指得到元素（不佔版面、外觀不變）
+  const sel = W.pmOpen?.[k]; if (sel === undefined) return `<div id="${esc(pmDetId(k))}" hidden></div>`;
   const row = (t, v) => `<div><span>${t}</span><b>${v}</b></div>`;
-  return `<div class="pmdet" id="pmd-${esc(k.replace(/[^\w-]/g, "_"))}">
+  return `<div class="pmdet" id="${esc(pmDetId(k))}">
     <p class="pmwhy"><span>歸類依據</span>${pmWhy(e)}</p>
     <div class="d-kv">${row("結算日", e.end ? esc(e.end) : "—")}${row("24 小時成交", usd(e.vol24))}${row("總成交", usd(e.vol))}</div>
-    <ul class="pmdrows">${e.markets.map((m, i) => `<li class="${i === sel ? "pmsel" : ""}"><span><b>${esc(m.label || m.q)}</b>${m.label && m.q && m.q !== m.label ? `<small class="note">${esc(m.q)}</small>` : ""}</span><span>是 <b>${pmPct(m.yes)}</b>・否 ${pmPct(m.yes == null ? null : 1 - m.yes)} ${pmD1(m.d1)}${m.vol ? `<small class="note">成交 ${usd(m.vol)}</small>` : ""}</span></li>`).join("")}</ul>
+    <ul class="pmdrows">${e.markets.map((m, i) => `<li class="${i === sel ? "pmsel" : ""}"><span><b>${esc(m.label || m.q)}</b>${m.label && m.q && !pmSameTxt(m.q, m.label) ? `<small class="note">${esc(m.q)}</small>` : ""}</span><span>是 <b>${pmPct(m.yes)}</b>・否 ${pmPct(m.yes == null ? null : 1 - m.yes)} ${pmD1(m.d1)}${m.vol ? `<small class="note">成交 ${usd(m.vol)}</small>` : ""}</span></li>`).join("")}</ul>
     ${PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>對股市</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
     <p class="pmdact"><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">到 Polymarket 看原始頁面 ↗</a><button type="button" class="linkbtn" data-pmclose>收合</button></p></div>`;
 }
@@ -5612,11 +5616,13 @@ function pmCard(e) {
 }
 // 事件清單（搜尋只重畫這一塊，輸入框不會被換掉）
 function pmListHtml(L) {
-  const q = String(W.pmQ || "").trim().toLowerCase(), M = pmSorted(L.filter(e => pmHit(e, q)), W.pmSort), cap = q || W.pmAll ? M.length : 40;
+  const q = String(W.pmQ || "").trim(), M = pmSorted(L.filter(e => pmHit(e, q)), W.pmSort), cap = q || W.pmAll ? M.length : 40;
   return `<p class="note pmcount" style="padding:0 12px">${q ? `符合「${esc(W.pmQ.trim())}」${M.length} 件` : `共 ${M.length} 件`}・依${esc((PM_SORTS.find(x => x[0] === W.pmSort) || PM_SORTS[0])[1])}排序</p>`
     + (M.slice(0, cap).map(pmCard).join("") || `<p class="note" style="padding:12px">${q ? "沒有符合的事件，換個關鍵字試試（題目是英文原文）" : "這個分類目前沒有事件"}</p>`)
     + (M.length > cap ? `<p style="padding:0 12px"><button type="button" class="linkbtn" data-pmall>再顯示 ${M.length - cap} 件</button></p>` : "");
 }
+// 重抓後原本選的分類不見了：清掉分類並把「再顯示」重置，回到全部、先列 40 件（不寫 localStorage，下次載入仍照記住的分類試）
+function pmCatCheck() { const J = W.pm; if (!J?.ok || !Array.isArray(J.events) || !W.pmCat || J.events.some(e => e.cat === W.pmCat)) return; W.pmCat = ""; W.pmAll = false; }
 const pmCurList = () => { const J = W.pm, cats = [...new Set((J?.events || []).map(e => e.cat))], cur = cats.includes(W.pmCat) ? W.pmCat : ""; return (J?.events || []).filter(e => !cur || e.cat === cur); };
 function renderPoly(top) {
   const J = W.pm;
