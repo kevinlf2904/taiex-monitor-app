@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 預測市場：資料健康度（2026.12.12-311）
+- 失敗回應 30 秒快取、重抓失敗保留舊清單、新鮮度與低成交量標示
+
 ### watch.html＋預測市場區塊——P1a 事件可點展開、歸類依據、搜尋排序（2026.12.11-310）
 - 預測市場 P1a：完整事件標籤搜尋、分類與歸類依據、機率變化最大版面修正等
 
