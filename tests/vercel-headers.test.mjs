@@ -44,6 +44,13 @@ test("vercel.json：原本的設定不變", () => {
   assert.deepEqual(V.redirects.map(r => r.source), ["/", "/watch", "/pro"]);
 });
 
+// 只讓 main 觸發 Vercel 部署，其他分支（claude/…、dependabot/…、gemini/… 等）與 PR 都不建預覽，省部署額度。
+// Vercel 用 minimatch 比對分支名稱：「*」不跨「/」，對不到 claude/xxx 這類分支，所以要用「**」。
+// 同一分支對到多條規則時只要有一條是 true 就會部署（Vercel 文件），main 同時對到 main:true 與 **:false，照常部署。
+test("vercel.json：只有 main 觸發部署，其他分支一律不部署", () => {
+  assert.deepEqual(V.git?.deploymentEnabled, { main: true, "**": false });
+});
+
 // #393 SEC-02 第二步：站內 iframe 之間的 postMessage 只送同源、只收同源（外層與 iframe 都比對 e.origin）
 const SRC = ["learner/index.html", "learner/watch.html", "learner/savings.html", "learner/core.js"].map(f => [f, readFileSync(new URL("../" + f, import.meta.url), "utf8")]);
 test("postMessage：送出不用 \"*\"，一律指定同源", () => {
