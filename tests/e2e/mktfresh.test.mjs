@@ -83,3 +83,18 @@ test("大盤：新回應比畫面上的舊（前一天收盤、較早的快照�
   assert.equal((await load()).time, null, "當天收盤確認沒有來源時間，也要能更新");
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("#504：切到大盤、按重新整理（loadMkt）拿到前一天收盤，也不蓋掉畫面上今天的盤中資料 390", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
+  let body = MKT;
+  await ctx.route("**/api/market", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(body) }));
+  await p.clock.setFixedTime(new Date("2026-10-05T10:00:05+08:00")); await setHol(p);
+  const load = force => p.evaluate(async force => { clearTimeout(W.timer); W.session = "open"; W.mkReg = "tw"; await loadMkt(force); return { date: W.mkt.date, time: W.mkt.time, lastErr: W.mkt.lastErr || null }; }, force);
+  assert.deepEqual(await load(false), { date: "2026-10-05", time: "10:00:00", lastErr: null }, "第一次載入（畫面上沒有資料）照常收下");
+  body = { ...MKT, date: "2026-10-02", dataDate: "2026-10-02", live: false, time: null, sourceTime: null, dataStatus: "stale", isFallback: true, note: "今日即時暫未取得" };
+  const a = await load(true);
+  assert.equal(a.date, "2026-10-05", "前一天的收盤不蓋掉今天的盤中資料"); assert.match(a.lastErr, /比畫面上的舊/);
+  body = { ...MKT, time: "10:00:30", sourceTime: "10:00:30" };
+  assert.deepEqual(await load(true), { date: "2026-10-05", time: "10:00:30", lastErr: null }, "MIS 恢復後較新的照常更新、原因清掉");
+  await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
+});

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { withRetry, errKind, retryable, backoff, retryErr, singleFlight } from "../api/_lib/_retry.js";
 import { misFetch, misReset, MIS, parseMis } from "../api/_lib/quote.js";
-import { misAll, marketRows, KEEP_COMPLETE_MS } from "../api/_lib/_live.js";
+import { misAll, marketRows, KEEP_COMPLETE_MS, olderIntraday } from "../api/_lib/_live.js";
 import { aggregate } from "../api/_lib/intraday.js";
 import { usEasternParts } from "../api/_lib/_yahoo.js";
 
@@ -357,4 +357,30 @@ test("parseMis：z 有值照用；z 是 \"-\" 時用 pz（不算估價）；連 
   const mid = parseMis({ ...base, z: "-", pz: "-" }); assert.deepEqual([mid.price, mid.estimated], [2282.5, true], "沒有任何成交價：買賣中間價，標估價");
   const one = parseMis({ ...base, z: "-", a: "-", f: "-" }); assert.deepEqual([one.price, one.estimated], [2280, true], "只有買價");
   const none = parseMis({ ...base, z: "-", a: "-", f: "-", b: "-", g: "-" }); assert.deepEqual([none.price, none.estimated], [null, false], "什麼都沒有：沒有價格、也不是估價");
+});
+
+// ---------- #504：盤中退回前一天收盤時的 CDN 快取 ----------
+test("#504：盤中 MIS 失敗、這個執行個體沒有今天的最後有效資料 → 退回昨天收盤，CDN 只留 5 秒、不給 stale-while-revalidate", async () => {
+  const { marketCache } = await import("../api/_lib/market.js");
+  const r = await marketRows(opts({ now: at("09:37"), misFetcher: async () => { throw httpErr(503); }, store: {} })); // 新執行個體：store 是空的
+  assert.equal(r.date, YDAY); assert.equal(r.live, false); assert.equal(r.isFallback, true); assert.equal(r.dataStatus, "stale");
+  assert.equal(olderIntraday(r, at("09:37")), true);
+  assert.equal(marketCache(r, [], at("09:37")), "s-maxage=5");
+  assert.equal(marketCache(r, ["hilo"], at("09:37")), "s-maxage=5", "附帶資料暫缺也一樣，不改成 30 秒");
+  assert.doesNotMatch(marketCache(r, [], at("09:37")), /stale-while-revalidate/);
+});
+
+test("#504：今天的資料（即時、沿用最後有效資料）、開盤前與收盤後的前一天資料，快取照舊", async () => {
+  const { marketCache } = await import("../api/_lib/market.js");
+  const store = {};
+  const live = await marketRows(opts({ now: at("10:30"), misFetcher: fakeMis(), store }));
+  assert.equal(olderIntraday(live, at("10:30")), false); assert.equal(marketCache(live, [], at("10:30")), "s-maxage=10, stale-while-revalidate=10");
+  const kept = await marketRows(opts({ now: at("10:31"), misFetcher: async () => { throw httpErr(503); }, store }));
+  assert.equal(kept.isLastGood, true); assert.equal(olderIntraday(kept, at("10:31")), false);
+  assert.equal(marketCache(kept, [], at("10:31")), "s-maxage=10, stale-while-revalidate=10");
+  const yClose = { live: false, date: YDAY };
+  assert.equal(olderIntraday(yClose, at("08:45")), false, "開盤前（pre）本來就顯示前一天收盤");
+  assert.equal(olderIntraday(yClose, at("14:30")), false, "收盤後不算盤中");
+  assert.equal(marketCache(yClose, [], at("14:30")), "s-maxage=300, stale-while-revalidate=900");
+  assert.equal(olderIntraday({ live: false, date: YDAY }, new Date("2026-10-31T10:30:00+08:00")), false, "週六休市不算盤中");
 });

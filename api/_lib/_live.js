@@ -692,4 +692,8 @@ async function buildMarketRows(opts, isCustom, store) {
   throw new Error([...notes].filter(Boolean).join("；") || "沒有資料");
 }
 // swr：盤中 CDN 過期後還能先回舊資料多久（預設 open×2）；大盤、熱門排行傳 open，讓畫面上的資料最舊不超過約 open×2 秒
-export const liveCache = (live, open = 20, swr = open * 2) => (live || session() !== "closed" ? `s-maxage=${open}, stale-while-revalidate=${swr}` : "s-maxage=300, stale-while-revalidate=900");
+export const liveCache = (live, open = 20, swr = open * 2, now = new Date()) => (live || session(now) !== "closed" ? `s-maxage=${open}, stale-while-revalidate=${swr}` : "s-maxage=300, stale-while-revalidate=900");
+// 盤中卻只拿到比今天舊的全市場資料（#504）：MIS 暫時失敗、這個執行個體又沒有今天的最後有效資料（last-good 只存在執行個體記憶體），只好退回前一天收盤。
+// 這種回應 CDN 只留 5 秒、不給 stale-while-revalidate：下一次請求很快就重新問 MIS，CDN 也不會在過期後把前一天收盤當成 STALE 再給一次
+export const olderIntraday = (L, now = new Date()) => Boolean(L && !L.live && L.date && session(now) === "open" && L.date < todayTaipei(now));
+export const OLDER_INTRADAY_CACHE = "s-maxage=5";
