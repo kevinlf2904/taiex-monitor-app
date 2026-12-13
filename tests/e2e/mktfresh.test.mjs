@@ -98,3 +98,23 @@ test("#504：切到大盤、按重新整理（loadMkt）拿到前一天收盤，
   assert.deepEqual(await load(true), { date: "2026-10-05", time: "10:00:30", lastErr: null }, "MIS 恢復後較新的照常更新、原因清掉");
   await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
 });
+
+test("#504 審查 P2：按重新整理（loadMkt）失敗時保留畫面上今天的盤中資料，下一輪拿到前一天收盤也不蓋掉 390", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true });
+  let mode = "ok";
+  await ctx.route("**/api/market", r => mode === "fail" ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "伺服器暫時出錯" }) })
+    : r.fulfill({ contentType: "application/json", body: JSON.stringify(mode === "old" ? { ...MKT, date: "2026-10-02", dataDate: "2026-10-02", live: false, time: null, sourceTime: null, dataStatus: "stale", isFallback: true } : MKT) }));
+  await p.clock.setFixedTime(new Date("2026-10-05T10:00:05+08:00")); await setHol(p);
+  const state = () => p.evaluate(() => ({ date: W.mkt.date, time: W.mkt.time, err: W.mkt.err || null, lastErr: W.mkt.lastErr || null }));
+  await p.evaluate(async () => { clearTimeout(W.timer); W.session = "open"; W.mkReg = "tw"; await loadMkt(true); });
+  assert.deepEqual(await state(), { date: "2026-10-05", time: "10:00:00", err: null, lastErr: null });
+  mode = "fail"; await p.evaluate(async () => { W.session = "open"; await loadMkt(true); });
+  const a = await state();
+  assert.equal(a.date, "2026-10-05", "失敗時不把畫面洗成錯誤"); assert.equal(a.err, null); assert.ok(a.lastErr, "記下這次失敗的原因");
+  mode = "old"; await p.evaluate(async () => { W.session = "open"; await loadMktLive(); });
+  const b = await state();
+  assert.equal(b.date, "2026-10-05", "下一輪拿到前一天收盤也不蓋掉"); assert.match(b.lastErr, /2026-10-02 的資料，比畫面上的舊/, "沒有時間時不多一個空白");
+  mode = "fail"; await p.evaluate(async () => { W.mkt = null; W.session = "open"; await loadMkt(true); });
+  assert.ok((await state()).err, "畫面上沒有資料時照舊顯示錯誤");
+  await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
+});

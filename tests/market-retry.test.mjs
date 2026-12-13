@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { withRetry, errKind, retryable, backoff, retryErr, singleFlight } from "../api/_lib/_retry.js";
 import { misFetch, misReset, MIS, parseMis } from "../api/_lib/quote.js";
-import { misAll, marketRows, KEEP_COMPLETE_MS, olderIntraday } from "../api/_lib/_live.js";
+import { misAll, marketRows, KEEP_COMPLETE_MS, olderIntraday, memoTtl } from "../api/_lib/_live.js";
 import { aggregate } from "../api/_lib/intraday.js";
 import { usEasternParts } from "../api/_lib/_yahoo.js";
 
@@ -383,4 +383,28 @@ test("#504：今天的資料（即時、沿用最後有效資料）、開盤前�
   assert.equal(olderIntraday(yClose, at("14:30")), false, "收盤後不算盤中");
   assert.equal(marketCache(yClose, [], at("14:30")), "s-maxage=300, stale-while-revalidate=900");
   assert.equal(olderIntraday({ live: false, date: YDAY }, new Date("2026-10-31T10:30:00+08:00")), false, "週六休市不算盤中");
+});
+
+test("#504 審查 P1：盤中退回前一天收盤時，執行個體快取（memo）必須短於 CDN 的 5 秒；其他情況照舊", async () => {
+  const fb = await marketRows(opts({ now: at("09:37"), misFetcher: async () => { throw httpErr(503); }, store: {} }));
+  assert.equal(fb.date, YDAY); assert.equal(olderIntraday(fb, at("09:37")), true);
+  const ttl = memoTtl({ sess: "open", v: fb }, at("09:37"));
+  assert.ok(ttl < 5000, `memo ${ttl}ms 要短於 CDN s-maxage=5，CDN 過期後才會重問 MIS`); assert.equal(ttl, 3000);
+  const store = {};
+  const live = await marketRows(opts({ now: at("10:30"), misFetcher: fakeMis(), store }));
+  assert.equal(memoTtl({ sess: "open", v: live }, at("10:30")), 8000, "即時資料照舊 8 秒");
+  const kept = await marketRows(opts({ now: at("10:31"), misFetcher: async () => { throw httpErr(503); }, store }));
+  assert.equal(memoTtl({ sess: "open", v: kept }, at("10:31")), 8000, "沿用今天的最後有效資料不算退回昨收");
+  assert.equal(memoTtl({ sess: "closed", v: { live: false, date: YDAY } }, at("14:30")), 30000, "收盤後照舊 30 秒");
+  assert.equal(memoTtl({ sess: "pre", v: { live: false, date: YDAY } }, at("09:00")), 3000, "開盤前存的前一天收盤，到 09:00 開盤就改用 3 秒");
+  assert.equal(memoTtl(null, at("10:00")), 30000, "沒有快取不會出錯");
+});
+
+test("#504 審查 P3：olderIntraday 的開盤、收盤邊界（09:00、13:35 算盤中，08:59、13:36 不算）", () => {
+  const y = { live: false, date: YDAY };
+  assert.equal(olderIntraday(y, at("08:59")), false);
+  assert.equal(olderIntraday(y, at("09:00")), true);
+  assert.equal(olderIntraday(y, at("13:35")), true);
+  assert.equal(olderIntraday(y, at("13:36")), false);
+  assert.equal(olderIntraday({ live: false, date: null }, at("10:00")), false, "沒有日期不判定");
 });

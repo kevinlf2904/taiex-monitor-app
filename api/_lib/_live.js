@@ -296,7 +296,7 @@ const misMiss = st => [`少 ${st.missing} 檔`, st.failedBatches ? `${st.failedB
 // 狀態嚴重度（越前面越嚴重，和前端 DATA_STATES 同一個順序；degraded 對應 unverified）
 const SEVERITY = ["unavailable", "degraded", "stale", "partial", "delayed", "pending", "confirmed", "live"];
 const worse = (a, b) => (SEVERITY.indexOf(a) < SEVERITY.indexOf(b) ? a : b);
-let memo = null; // 函式執行個體快取：即時或盤中 8 秒、收盤後 30 秒（盤中拿到的是備援，也只留 8 秒，才會很快再問 MIS）
+let memo = null; // 函式執行個體快取：即時或盤中 8 秒、收盤後 30 秒（盤中拿到的是備援，也只留 8 秒，才會很快再問 MIS）；盤中退回前一天收盤只留 3 秒（memoTtl，#504）
 // 今天最後一筆有效的盤中全市場資料（MIS 或富果快照）：MIS 暫時失敗時先用它（標延遲或停滯），不直接退回昨天收盤
 const prodStore = { lastGood: null };
 export const KEEP_COMPLETE_MS = 120000; // 新拿到的只是部分資料時，2 分鐘內的完整資料優先（部分資料不覆蓋完整資料）
@@ -421,7 +421,7 @@ export async function marketRows(opts = {}) {
   // 自訂時鐘、自訂休市判定或自訂查詢器時，嚴格隔離快取，絕不污染正式環境快取
   const isCustom = Boolean(opts.fetcher || opts.fugleFetcher || opts.misFetcher || (opts.rwdFetcher && opts.rwdFetcher !== closeToday) || opts.isHoliday != null || opts.now != null || opts.today != null || opts.store);
   if (isCustom) return buildMarketRows(opts, true, opts.store || null);
-  if (memo && Date.now() - memo.at < (memo.v?.live || memo.sess === "open" ? 8000 : 30000)) return memo.v;
+  if (memo && Date.now() - memo.at < memoTtl(memo)) return memo.v;
   // 同一個執行個體同時進來的請求（大盤、熱門、選股）共用同一次查詢，不各自打一輪全市場 MIS
   return sharedBuild(opts);
 }
@@ -697,3 +697,6 @@ export const liveCache = (live, open = 20, swr = open * 2, now = new Date()) => 
 // 這種回應 CDN 只留 5 秒、不給 stale-while-revalidate：下一次請求很快就重新問 MIS，CDN 也不會在過期後把前一天收盤當成 STALE 再給一次
 export const olderIntraday = (L, now = new Date()) => Boolean(L && !L.live && L.date && session(now) === "open" && L.date < todayTaipei(now));
 export const OLDER_INTRADAY_CACHE = "s-maxage=5";
+// 執行個體快取（memo）要留多久：盤中退回前一天收盤時必須短於 CDN 的 5 秒，否則 CDN 過期後同一個執行個體會直接回快取裡的前一天收盤、
+// 不重問 MIS，CDN 又再留 5 秒（#504 審查 P1）；3 秒內同時進來的大盤、熱門、選股仍共用同一份，持續失敗時不會每個請求各打一輪 MIS
+export const memoTtl = (m, now = new Date()) => (olderIntraday(m?.v, now) ? 3000 : m?.v?.live || m?.sess === "open" ? 8000 : 30000);
