@@ -12,7 +12,7 @@
 //   world    國際指數，依地區分組（美國、日本、韓國、香港、中國、歐洲）
 
 import { errText } from "./_err.js";
-import { marketRows, liveCache } from "./_live.js";
+import { marketRows, liveCache, olderIntraday, OLDER_INTRADAY_CACHE } from "./_live.js";
 import { getJSON, num, rocDate, companies } from "./_tw.js";
 import { yahooBars, quoteFromMeta } from "./_yahoo.js";
 import { extractTwseRwdDate, isValidIsoDate } from "./daily.js";
@@ -313,6 +313,11 @@ async function hilo(host) {
   hiloMemo = { at: Date.now(), v }; return v;
 }
 
+// /api/market 的 CDN 快取：盤中退回比今天舊的資料最短（#504）；附帶資料暫缺 30 秒；其他照盤中／收盤後的一般規則
+export function marketCache(L, failed = [], now = new Date()) {
+  if (olderIntraday(L, now)) return OLDER_INTRADAY_CACHE;
+  return failed.length && !L?.live ? "s-maxage=30, stale-while-revalidate=60" : liveCache(L?.live, 10, 10, now);
+}
 export default async function handler(req, res, { marketFetcher = marketRows } = {}) {
   const fetchedAt = new Date().toISOString();
   const [a, b, info, inst, us, world] = await Promise.allSettled([
@@ -336,7 +341,7 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
   if (all.length && !newHL && !failed.includes("hilo")) failed.push("hilo");
   if (all.length && (!M?.length || M.missing?.length)) failed.push("indices");
   const taiexPrev = indexPrev(taiex, mktDate);
-  res.setHeader("Cache-Control", failed.length && !L?.live ? "s-maxage=30, stale-while-revalidate=60" : liveCache(L?.live, 10, 10));
+  res.setHeader("Cache-Control", marketCache(L, failed));
   return res.status(200).json({
     ok: true,
     failed,
