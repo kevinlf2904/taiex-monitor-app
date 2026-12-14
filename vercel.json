@@ -3,6 +3,12 @@
     "hnd1"
   ],
   "ignoreCommand": "node scripts/vercel-ignore.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "**": false
+    }
+  },
   "redirects": [
     {
       "source": "/",
