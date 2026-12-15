@@ -201,6 +201,45 @@ test("impactOf：無命中分類或空標題回 null", () => {
   assert.equal(impactOf("", "聯準會與利率"), null);
 });
 
+test("impactOf：對抗性案例（泛用字不誤判、否定語境、正負交叉）", () => {
+  // Fed 泛用字：cut/increase/hike 不在利率語境時不得判正面或負面
+  for (const title of [
+    "Will Fed cut government spending?",
+    "Will Fed increase its balance sheet?",
+    "Will Fed hike tariffs?",
+    "Will the Fed hike or cut rates in Q3?",
+  ]) {
+    const r = impactOf(title, "聯準會與利率");
+    assert.equal(r?.dir, "不明確", `Fed 泛用／交叉標題不應誤判方向: ${title}`);
+    assert.deepEqual(r?.sectors, []);
+    assert.deepEqual(r?.stocks, []);
+  }
+
+  // Fed 明確利率語境仍正常判斷
+  assert.equal(impactOf("Will the Fed lower interest rates in June?", "聯準會與利率").dir, "正面");
+  assert.equal(impactOf("Will the Fed raise interest rates in June?", "聯準會與利率").dir, "負面");
+
+  // 美股泛用字與否定語境：high/top/over、cut costs、avoid a ban、lift ban 不得誤判方向
+  for (const title of [
+    "Will Nvidia face high volatility?",
+    "Will TSMC cut operating costs?",
+    "Will Nvidia avoid a ban?",
+    "Will US lift export ban on Nvidia?",
+    "Will Nvidia stay top of mind over conference?",
+    "Will Nvidia beat earnings but face export ban?",
+  ]) {
+    const r = impactOf(title, "美股與企業");
+    assert.equal(r?.dir, "不明確", `美股泛用／否定／交叉標題不應誤判方向: ${title}`);
+    assert.deepEqual(r?.sectors, []);
+    assert.deepEqual(r?.stocks, []);
+  }
+
+  // 美股明確負面上下文仍正常判斷
+  assert.equal(impactOf("Will US impose an export ban on Nvidia?", "美股與企業").dir, "負面");
+  assert.equal(impactOf("Will TSMC cut guidance for Q3?", "美股與企業").dir, "負面");
+  assert.equal(impactOf("Will Nvidia delay Blackwell shipment?", "美股與企業").dir, "負面");
+});
+
 test("normEvent：附帶 impact 欄位且既有欄位不變", () => {
   const hit = normEvent({
     id: 101,
