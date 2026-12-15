@@ -210,6 +210,8 @@ test("impactOf：對抗性案例（泛用字不誤判、否定語境、正負交
     "Will the Fed hike or cut rates in Q3?",
     "Will the Fed not cut interest rates?",
     "Will the Fed won't raise interest rates?",
+    "Fed isn't cutting interest rates",
+    "Fed hasn't cut interest rates",
   ]) {
     const r = impactOf(title, "聯準會與利率");
     assert.equal(r?.dir, "不明確", `Fed 泛用／交叉標題不應誤判方向: ${title}`);
@@ -229,6 +231,8 @@ test("impactOf：對抗性案例（泛用字不誤判、否定語境、正負交
     "Will US lift export ban on Nvidia?",
     "Will Nvidia be exempt from an export ban?",
     "Will Nvidia not face an export ban?",
+    "Nvidia isn't facing an export ban",
+    "Nvidia hasn't been exempted from an export ban",
     "Will Nvidia stay top of mind over conference?",
     "Will Nvidia beat earnings but face export ban?",
   ]) {

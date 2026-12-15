@@ -52,7 +52,7 @@ const stocksFor = sectors => {
   for (const s of sectors || []) for (const st of SECTOR_STOCKS[s.name] || []) if (!seen.has(st.code)) { seen.add(st.code); out.push({ ...st }); }
   return out;
 };
-const NEG_CTX = /\b(?:not|won't|will\s+not|don't|doesn't|didn't|can't|cannot|never|no|without)\b/i;
+const NEG_CTX = /\b(?:not|will\s+not|cannot|never|no|without|(?:is|are|was|were|has|have|had|do|does|did|wo|ca|should|would|could|must|need|might|sha|ai)n't)\b/i;
 const FED_CUT = /\brate cuts?\b|\b(?:cut|lower|reduce|decrease)(?:s|d|ing)?(?:\s+or\s+(?:hike|raise|increase|hold))?\s+(?:the\s+)?(?:interest\s+|fed\s+|policy\s+|federal\s+funds?\s+)?rates?\b|\b(?:interest\s+|fed\s+)?rates?\s+(?:cut|cuts|decrease|reduction)\b|\b\d+\+?\s*bps?\s+(?:cut|decrease|lower)\b|\bdovish\b|\b(?:rate|monetary)\s+easing\b/i;
 const FED_HIKE = /\brate hikes?\b|\b(?:hike|raise|increase)(?:s|d|ing)?(?:\s+or\s+(?:cut|lower|decrease|hold))?\s+(?:the\s+)?(?:interest\s+|fed\s+|policy\s+|federal\s+funds?\s+)?rates?\b|\b(?:interest\s+|fed\s+)?rates?\s+(?:hike|hikes|increase)\b|\b\d+\+?\s*bps?\s+(?:hike|increase|raise)\b|\bhawkish\b|\b(?:rate|monetary)\s+tightening\b/i;
 const TW_GEO = /\btaiwan\b|strait|cross-strait/i;
