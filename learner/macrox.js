@@ -136,6 +136,15 @@ const mxPmBtn = (sec, e, html) => (typeof pmBtn === "function" ? pmBtn(`a:${sec}
 const mxPmLow = e => (typeof pmLow === "function" ? pmLow(e) : ""); // 交易量低標記：收合時就看得到
 const mxPmDet = (sec, e) => (typeof pmDetail === "function" ? pmDetail(e, `a:${sec}:${e.id}`) : "");
 const mxBps = s => { const t = String(s || ""); if (/no change|hold|unchanged|pause/i.test(t)) return 0; const m = t.match(/(\d+)\+?\s*(?:bps?|basis)/i); if (!m) return null; return /increase|hike|raise/i.test(t) ? +m[1] : /decrease|cut|lower/i.test(t) ? -m[1] : null; };
+// 預測市場 P1b：事件展開區的「台股關聯」段（後端 /api/poly 附的 impact；無命中為 null 不顯示）
+function mxPolyImpactHtml(e) {
+  const imp = e?.impact;
+  if (!imp || !imp.dir || !imp.channel) return "";
+  const dirCls = imp.dir === "正面" ? "pmi-pos" : imp.dir === "負面" ? "pmi-neg" : "pmi-neu";
+  const sectors = Array.isArray(imp.sectors) ? imp.sectors.filter(s => s?.name && s?.dir) : [];
+  const stocks = Array.isArray(imp.stocks) ? imp.stocks.filter(s => s?.code && s?.name) : [];
+  return `<div class="pmi"><div class="pmi-hd"><span class="pmi-lbl">事件關聯分析（台股）</span><span class="pmi-tag ${dirCls}">${esc(imp.dir)}</span>${imp.level ? `<span class="pmi-lv">關聯${esc(imp.level)}</span>` : ""}</div><p class="pmi-ch">${esc(imp.channel)}</p>${sectors.length ? `<div class="pmi-sec">${sectors.map(s => `<span class="pmi-s ${s.dir === "受惠" ? "pmi-pos" : "pmi-neg"}">${esc(s.name)} ${esc(s.dir)}</span>`).join("")}</div>` : ""}${stocks.length ? `<div class="pmi-stks"><span class="note">概念股</span>${stocks.map(st => `<button type="button" class="pmi-stk" data-sel="${esc(st.code)}">${esc(st.name)} <small>${esc(st.code)}</small></button>`).join("")}</div>` : ""}<p class="note pmi-disc">關聯分析為規則對照，非投資建議</p></div>`;
+}
 function mxPolyHtml(J) {
   const E = J?.events || []; if (!E.length) return "";
   // 機率：和詳情（watch.html 的 pmPct）同一種寫法，小於 1% 時留一位小數
@@ -176,4 +185,9 @@ function mxPolyHtml(J) {
 .mx-tone{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.mx-tone>div{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:6px}
 .mx-spark{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:4px}.mx-spark i{flex:1;background:var(--muted);border-radius:2px 2px 0 0;min-height:2px}.mx-spark i.up{background:var(--up)}.mx-spark i.down{background:var(--down)}
 .mx-words{display:flex;flex-wrap:wrap;gap:6px}.mx-words span{display:inline-flex;gap:4px;align-items:baseline;padding:3px 9px;border:1px solid var(--line);border-radius:12px;font-size:13px}.mx-words span.hot{border-color:var(--up)}.mx-words b{font-size:11px;color:var(--muted)}
-.mx-bars{list-style:none;margin:0;padding:0}.mx-bars li{display:grid;grid-template-columns:8.5em 1fr 3em;gap:8px;align-items:center;padding:4px 0;font-size:13px}.mx-bars i{height:8px;background:var(--accent);border-radius:4px;min-width:2px}.mx-bars b{text-align:right;font-weight:500}`; document.head.appendChild(css); }
+.mx-bars{list-style:none;margin:0;padding:0}.mx-bars li{display:grid;grid-template-columns:8.5em 1fr 3em;gap:8px;align-items:center;padding:4px 0;font-size:13px}.mx-bars i{height:8px;background:var(--accent);border-radius:4px;min-width:2px}.mx-bars b{text-align:right;font-weight:500}
+.pmi{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}.pmi-hd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}.pmi-lbl{font-weight:600;font-size:12.5px;color:var(--muted)}
+.pmi-tag,.pmi-lv,.pmi-s{display:inline-block;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:12px;line-height:1.4}.pmi-lv{color:var(--muted)}
+.pmi-pos{color:var(--up);border-color:color-mix(in srgb,var(--up) 45%,transparent);background:color-mix(in srgb,var(--up) 10%,transparent)}.pmi-neg{color:var(--down);border-color:color-mix(in srgb,var(--down) 45%,transparent);background:color-mix(in srgb,var(--down) 10%,transparent)}.pmi-neu{color:var(--muted)}
+.pmi-ch{margin:4px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}.pmi-sec,.pmi-stks{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:5px 0}
+.pmi-stk{display:inline-flex;align-items:baseline;gap:3px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:12.5px;line-height:1.3;cursor:pointer}.pmi-stk:hover{border-color:var(--accent);color:var(--accent)}.pmi-stk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.pmi-stk small{font-size:11px;color:var(--muted);font-family:var(--font-num)}.pmi-disc{margin:6px 0 0;font-size:11.5px}`; document.head.appendChild(css); }
