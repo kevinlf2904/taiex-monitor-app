@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 預測市場 P1b 台股關聯（2026.12.16-314）
+- 事件展開顯示方向、影響管道、關聯程度、產業與概念股
+
 ### 文字修正（2026.12.15-313）
 - 盤中監控與 ETF 更新頻率文字跟上 #508
 
