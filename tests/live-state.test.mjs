@@ -1292,7 +1292,9 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     // 測試不連外部網站：大盤用注入的假資料，其他對外請求一律失敗 → 法人、美股、世界指數、產業、新高新低都拿不到
     globalThis.fetch = async () => { throw new Error("測試不連外部網站"); };
     const marketMod = await import("../api/_lib/market.js"); marketMod.clearPartMemo();
-    const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: "2026-10-28" }], date: "2026-10-28", live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
+    // 假資料日期用台北今天，避免盤中觸發 #518 olderIntraday（s-maxage=5）而誤判缺附帶資料的 30 秒快取
+    const taipeiToday = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+    const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: taipeiToday }], date: taipeiToday, live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
     const m = mockRes(); await marketMod.default({ query: {}, headers: {} }, m, { marketFetcher: fake });
     assert.equal(m.body.ok, true);
     assert.deepEqual([...m.body.failed].sort(), ["hilo", "indices", "inst", "sectors", "us", "world"].sort(), "抓失敗的附帶資料都要列出來（類股指數也算，#393 FIN-05）");
