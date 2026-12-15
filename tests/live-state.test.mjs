@@ -1292,7 +1292,9 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     // 測試不連外部網站：大盤用注入的假資料，其他對外請求一律失敗 → 法人、美股、世界指數、產業、新高新低都拿不到
     globalThis.fetch = async () => { throw new Error("測試不連外部網站"); };
     const marketMod = await import("../api/_lib/market.js"); marketMod.clearPartMemo();
-    const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: "2026-10-28" }], date: "2026-10-28", live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
+    // 假資料日期用台北今天，避免盤中觸發 #518 olderIntraday（s-maxage=5）而誤判缺附帶資料的 30 秒快取
+    const taipeiToday = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+    const fake = async () => ({ rows: [{ code: "2330", name: "台積電", market: "上市", price: 1000, chg: 10, chgPct: 1, vol: 1000, value: 1e9, date: taipeiToday }], date: taipeiToday, live: false, source: "測試", dateVerified: true, dateConsistent: true, completeness: "complete", dataStatus: "confirmed", coverage: null });
     const m = mockRes(); await marketMod.default({ query: {}, headers: {} }, m, { marketFetcher: fake });
     assert.equal(m.body.ok, true);
     assert.deepEqual([...m.body.failed].sort(), ["hilo", "indices", "inst", "sectors", "us", "world"].sort(), "抓失敗的附帶資料都要列出來（類股指數也算，#393 FIN-05）");
@@ -1309,12 +1311,16 @@ test("部分成功（稽核 F-04／F-05）：/api/market 列出抓失敗的附�
     assert.equal(indexPrev({ date: "2026-10-29", close: 20000, chg: 100 }, "2026-10-28"), null, "指數比個股新不合算");
 
     // 類股指數齊全 → 不列 indices（日期比個股舊是正常的落後，不算暫缺）；缺重要指數 → 列 indices（#393 FIN-05）
+    const toRoc = iso => { const [y, m, d] = iso.split("-").map(Number); return `${y - 1911}${String(m).padStart(2, "0")}${String(d).padStart(2, "0")}`; };
+    const taipeiYesterday = new Date(new Date(`${taipeiToday}T00:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
+    const todayRoc = toRoc(taipeiToday), yesterdayRoc = toRoc(taipeiYesterday);
     const ALL = ["發行量加權股價指數", "電子工業類指數", "半導體類指數", "金融保險類指數", "航運類指數", "臺灣50指數"];
-    for (const [roc, IDX, want] of [["1151028", ALL, false], ["1151027", ALL, false], ["1151028", ALL.slice(0, 3), true]]) {
+    for (const [roc, IDX, want, wantVerified] of [[todayRoc, ALL, false, true], [yesterdayRoc, ALL, false, false], [todayRoc, ALL.slice(0, 3), true, true]]) {
       globalThis.fetch = async u => { if (String(u).includes("openapi.twse.com.tw/v1/exchangeReport/MI_INDEX")) return { ok: true, status: 200, json: async () => IDX.map(n => ({ 日期: roc, 指數: n, 收盤指數: "20000", 漲跌: "+", 漲跌點數: "100", 漲跌百分比: "0.5" })) }; throw new Error("測試不連外部網站"); };
       marketMod.clearPartMemo(); // 類股指數有記憶體快取（#491）：每組假資料重新抓
       const mi = mockRes(); await marketMod.default({ query: {}, headers: {} }, mi, { marketFetcher: fake });
       assert.equal(mi.body.failed.includes("indices"), want, `指數 ${roc}／${IDX.length} 個：${mi.body.failed}`);
+      assert.equal(mi.body.indicesVerified, wantVerified, `指數 ${roc}／${IDX.length} 個 indicesVerified 應為 ${wantVerified}`);
     }
     assert.match(m.headers["Cache-Control"], /s-maxage=30\b/, "缺資料時收盤後只快取 30 秒（原本 300 秒）");
 
