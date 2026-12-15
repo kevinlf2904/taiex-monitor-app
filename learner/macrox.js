@@ -137,7 +137,7 @@ const mxPmLow = e => (typeof pmLow === "function" ? pmLow(e) : ""); // 交易量
 const mxPmDet = (sec, e) => (typeof pmDetail === "function" ? pmDetail(e, `a:${sec}:${e.id}`) : "");
 const mxBps = s => { const t = String(s || ""); if (/no change|hold|unchanged|pause/i.test(t)) return 0; const m = t.match(/(\d+)\+?\s*(?:bps?|basis)/i); if (!m) return null; return /increase|hike|raise/i.test(t) ? +m[1] : /decrease|cut|lower/i.test(t) ? -m[1] : null; };
 // 預測市場小四項：台灣時間（Asia/Taipei, UTC+8）結算分組與機率白話說明
-const MX_POLY_GROUPS = [["today", "今天結算"], ["week", "本週結算"], ["month", "本月結算"], ["later", "更晚結算"]];
+const MX_POLY_GROUPS = [["today", "今天結算"], ["week", "本週結算"], ["month", "本月結算"], ["later", "更晚結算"], ["expired", "已過期（未關閉）"]];
 function mxPolyTwParts(ms) {
   const d = new Date(ms + 8 * 3600e3);
   return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay(), hh: d.getUTCHours(), mm: d.getUTCMinutes() };
@@ -157,7 +157,7 @@ function mxPolyEndTw(e) {
   if (check.getUTCFullYear() !== y || check.getUTCMonth() + 1 !== mo || check.getUTCDate() !== da) return null;
   return { y, m: mo, d: da, dow: check.getUTCDay(), hh: 0, mm: 0, hasTime: false };
 }
-// 依 Asia/Taipei 換算分組：today（今天）／week（本週，至週日止）／month（本月）／later（更晚；無結算日亦歸此組）
+// 依 Asia/Taipei 換算分組：today（今天）／week（本週，至週日止）／month（本月）／later（更晚；無結算日亦歸此組）／expired（早於今天）
 function mxPolyEndGroup(e, now = Date.now()) {
   const ev = mxPolyEndTw(e);
   if (!ev) return "later";
@@ -166,7 +166,8 @@ function mxPolyEndGroup(e, now = Date.now()) {
   const n = mxPolyTwParts(nowMs);
   const ymd = p => p.y * 10000 + p.m * 100 + p.d;
   const evYmd = ymd(ev), nowYmd = ymd(n);
-  if (evYmd <= nowYmd) return "today";
+  if (evYmd < nowYmd) return "expired";
+  if (evYmd === nowYmd) return "today";
   const daysToSun = (7 - n.dow) % 7; // 週一為首、週日為末（dow=0 表示今天就是週日，daysToSun=0）
   const sun = mxPolyTwParts(nowMs + daysToSun * 86400e3);
   if (evYmd <= ymd(sun)) return "week";

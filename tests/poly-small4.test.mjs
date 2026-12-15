@@ -58,15 +58,18 @@ test("normEvent：新增 endAt 完整 ISO 並保留既有 end 相容", () => {
   assert.equal(noEnd.endAt, null);
 });
 
-test("mxPolyEndGroup：台灣時間（Asia/Taipei）跨日邊界", () => {
+test("mxPolyEndGroup：台灣時間（Asia/Taipei）跨日邊界與過期事件", () => {
   // 基準：台北 2026-12-16 10:00（週三）
   const now = "2026-12-16T10:00:00+08:00";
   // UTC 2026-12-16 15:59:59 = 台北 2026-12-16 23:59:59 → 今天
   assert.equal(MX.mxPolyEndGroup({ endAt: "2026-12-16T15:59:59Z", end: "2026-12-16" }, now), "today");
+  // UTC 2026-12-15 16:00:00 = 台北 2026-12-16 00:00:00 → 今天
+  assert.equal(MX.mxPolyEndGroup({ endAt: "2026-12-15T16:00:00Z", end: "2026-12-15" }, now), "today");
   // UTC 2026-12-16 16:00:00 = 台北 2026-12-17 00:00:00 → 本週（雖 UTC 仍是 12/16）
   assert.equal(MX.mxPolyEndGroup({ endAt: "2026-12-16T16:00:00Z", end: "2026-12-16" }, now), "week");
-  // 已到期但尚未關閉的事件 → 今天
-  assert.equal(MX.mxPolyEndGroup({ endAt: "2026-12-15T12:00:00Z", end: "2026-12-15" }, now), "today");
+  // 早於今天（UTC 2026-12-15 15:59:59 = 台北 2026-12-15 23:59:59）→ expired，不得顯示今天結算
+  assert.equal(MX.mxPolyEndGroup({ endAt: "2026-12-15T15:59:59Z", end: "2026-12-15" }, now), "expired");
+  assert.equal(MX.mxPolyEndGroup({ end: "2026-12-14" }, now), "expired");
 });
 
 test("mxPolyEndGroup：台灣時間跨週邊界（週一至週日為一週）", () => {

@@ -5603,7 +5603,33 @@ const pmMove = e => Math.max(0, ...e.markets.map(m => Math.abs(m.d1 || 0)));
 const pmWhy = e => (e.by?.kw ? `${e.by.src === "tag" ? `標籤「${esc(e.by.tag || "")}」` : "標題"}含「${esc(e.by.kw)}」` : "標題與標籤的關鍵字") + ` → 歸到「${esc(e.cat)}」`;
 // 搜尋：標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項；不分大小寫（q 在這裡統一轉小寫，呼叫處不必先轉）
 const pmHit = (e, q) => !(q = String(q || "").trim().toLowerCase()) || [e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
-function pmSorted(L, k) { const A = L.slice(), by = { vol: (a, b) => b.vol - a.vol, end: (a, b) => (a.endAt || a.end || "9").localeCompare(b.endAt || b.end || "9") || b.vol24 - a.vol24, move: (a, b) => pmMove(b) - pmMove(a) }[k] || ((a, b) => b.vol24 - a.vol24); return A.sort(by); }
+function pmEndTs(e) {
+  const at = e?.endAt != null ? Date.parse(String(e.endAt).trim()) : NaN;
+  if (Number.isFinite(at)) return at;
+  const m = String(e?.end || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return Infinity;
+  const y = +m[1], mo = +m[2], da = +m[3];
+  const d = new Date(Date.UTC(y, mo - 1, da));
+  if (d.getUTCFullYear() !== y || d.getUTCMonth() + 1 !== mo || d.getUTCDate() !== da) return Infinity;
+  return Date.UTC(y, mo - 1, da, 15, 59, 59, 999);
+}
+function pmSorted(L, k, now = Date.now()) {
+  const A = L.slice();
+  const tie = (a, b) => (b.vol24 - a.vol24) || (b.vol - a.vol) || String(a.id || "").localeCompare(String(b.id || ""));
+  const isExp = e => typeof mxPolyEndGroup === "function" && mxPolyEndGroup(e, now) === "expired";
+  const by = {
+    vol: (a, b) => (b.vol - a.vol) || tie(a, b),
+    end: (a, b) => {
+      const ea = isExp(a), eb = isExp(b);
+      if (ea !== eb) return ea ? 1 : -1;
+      const ta = pmEndTs(a), tb = pmEndTs(b);
+      if (ta !== tb) return ea ? tb - ta : ta - tb;
+      return tie(a, b);
+    },
+    move: (a, b) => (pmMove(b) - pmMove(a)) || tie(a, b),
+  }[k] || tie;
+  return A.sort(by);
+}
 const pmBarPct = v => Math.max(0, Math.min(100, Math.round((Number(v) || 0) * 100)));
 const pmTopIdx = ms => { if (!Array.isArray(ms) || !ms.length) return -1; let bi = -1, bv = 0; ms.forEach((m, i) => { const y = Number(m?.yes); if (Number.isFinite(y) && y > bv) { bv = y; bi = i; } }); return bi; };
 // 可以點的項目：屬性（給 <section>／<li>）、清單項目裡的展開按鈕（滑鼠點整列都可以；鍵盤、螢幕閱讀器用這顆按鈕，不讓整個 li 當按鈕包住連結與收合鈕）與展開後的詳情
@@ -5612,15 +5638,16 @@ const pmDetId = k => "pmd-" + k.replace(/[^\w-]/g, "_");
 const pmBtn = (k, html) => `<button type="button" class="pmbtn" data-pmbtn aria-expanded="${W.pmOpen?.[k] !== undefined}" aria-controls="${esc(pmDetId(k))}">${html}</button>`;
 // 同一個選項的名稱和題目只差大小寫或前後空白時，不再重複列題目
 const pmSameTxt = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
-function pmDetail(e, k) {
+function pmDetail(e, k, now = Date.now()) {
   // 收合時留一個空的 hidden 容器，讓按鈕的 aria-controls 一直指得到元素（不佔版面、外觀不變）
   const sel = W.pmOpen?.[k]; if (sel === undefined) return `<div id="${esc(pmDetId(k))}" hidden></div>`;
   const row = (t, v) => `<div><span>${t}</span><b>${v}</b></div>`;
   const topI = pmTopIdx(e.markets);
+  const isExp = typeof mxPolyEndGroup === "function" && mxPolyEndGroup(e, now) === "expired";
   const endTxt = typeof mxPolyEndText === "function" ? esc(mxPolyEndText(e, false)) : (e.end ? esc(e.end) : "—");
   return `<div class="pmdet" id="${esc(pmDetId(k))}">
     <p class="pmwhy"><span>歸類依據</span>${pmWhy(e)}</p>
-    <div class="d-kv">${row("結算日", endTxt)}${row("24 小時成交", usd(e.vol24))}${row("總成交", usd(e.vol))}</div>
+    <div class="d-kv">${row("結算日", endTxt + (isExp ? "（已過期）" : ""))}${row("24 小時成交", usd(e.vol24))}${row("總成交", usd(e.vol))}</div>
     <ul class="pmdrows">${e.markets.map((m, i) => `<li class="${[i === sel ? "pmsel" : "", i === topI ? "pmd-top" : ""].filter(Boolean).join(" ")}"${i === topI ? ' data-top="1"' : ""}><span><b>${esc(m.label || m.q)}</b>${m.label && m.q && !pmSameTxt(m.q, m.label) ? `<small class="note">${esc(m.q)}</small>` : ""}</span><span>是 <b>${pmPct(m.yes)}</b>・否 ${pmPct(m.yes == null ? null : 1 - m.yes)} ${pmD1(m.d1)}${m.vol ? `<small class="note">成交 ${usd(m.vol)}</small>` : ""}</span><div class="pmbar pmdbar" aria-hidden="true"><i class="pmbar-fill" style="width:${pmBarPct(m.yes)}%"></i></div></li>`).join("")}</ul>
     ${typeof mxPolyProbExplainHtml === "function" ? mxPolyProbExplainHtml(e) : ""}
     ${typeof mxPolyImpactHtml === "function" ? mxPolyImpactHtml(e) : ""}
@@ -5630,36 +5657,38 @@ function pmDetail(e, k) {
 // 資料時間（伺服器 at）→ 台北 HH:MM；交易量低的事件（後端依 24 小時成交標的 low）加標記
 const pmHm = ts => { const t = Date.parse(ts); return Number.isFinite(t) ? new Date(t + 8 * 3600e3).toISOString().slice(11, 16) : "—"; };
 const pmLow = e => (e.low ? `<span class="dh-tag status-partial pmlow">交易量低，機率參考性有限</span>` : "");
-function pmCard(e) {
+const pmExpTag = (e, now = Date.now()) => (typeof mxPolyEndGroup === "function" && mxPolyEndGroup(e, now) === "expired" ? `<span class="dh-tag status-missing pmlow pmexp">已過期（未關閉）</span>` : "");
+function pmCard(e, now = Date.now()) {
   const k = "c:" + e.id, sel = W.pmOpen?.[k], open = sel !== undefined, topI = pmTopIdx(e.markets);
+  const isExp = typeof mxPolyEndGroup === "function" && mxPolyEndGroup(e, now) === "expired";
   const endShort = typeof mxPolyEndText === "function" ? mxPolyEndText(e, true) : (e.end ? e.end.slice(5).replace("-", "/") : "");
-  return `<section class="mk pm${open ? " pmopen" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.title)}</a><span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${endShort ? `・${esc(endShort)} 結算` : ""}</span>${pmLow(e)}</h3>
+  return `<section class="mk pm${open ? " pmopen" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.title)}</a><span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${endShort ? `・${esc(endShort)} ${isExp ? "已過期" : "結算"}` : ""}</span>${pmLow(e)}${pmExpTag(e, now)}</h3>
     <p class="note pmwhy1">歸類依據：${pmWhy(e)}</p>
     <ul class="pmrows">${e.markets.map((m, i) => `<li><button type="button" class="pmopt${i === topI ? " pmopt-top" : ""}" data-pmopt="${i}"${i === topI ? ' data-top="1"' : ""} aria-pressed="${open && sel === i}"><span>${esc(m.label || m.q)}</span><span class="pmbar" aria-hidden="true"><i class="pmbar-fill" style="width:${pmBarPct(m.yes)}%"></i></span><b>${pmPct(m.yes)}</b>${pmD1(m.d1)}</button></li>`).join("")}</ul>
     ${!open && PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>分類背景</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
-    <div class="pmact"><button type="button" class="linkbtn pmtog" aria-expanded="${open}">${open ? "收合詳情 ▴" : "看詳情 ▾"}</button><button type="button" class="linkbtn pmshare" data-pmshare="${esc(e.id)}" aria-label="複製事件分享連結">分享連結</button></div>${pmDetail(e, k)}</section>`;
+    <div class="pmact"><button type="button" class="linkbtn pmtog" aria-expanded="${open}">${open ? "收合詳情 ▴" : "看詳情 ▾"}</button><button type="button" class="linkbtn pmshare" data-pmshare="${esc(e.id)}" aria-label="複製事件分享連結">分享連結</button></div>${pmDetail(e, k, now)}</section>`;
 }
-// 事件清單（搜尋只重畫這一塊，輸入框不會被換掉）；預設 vol24 與 end 排序時依台灣時間結算分組（今天／本週／本月／更晚）
+// 事件清單（搜尋只重畫這一塊，輸入框不會被換掉）；預設 vol24 與 end 排序時先依全域排序選前 40 再依台灣時間結算分組
 function pmListHtml(L) {
   const q = String(W.pmQ || "").trim(), sortK = W.pmSort || "vol24", filtered = L.filter(e => pmHit(e, q));
   const useGrp = (sortK === "vol24" || sortK === "end") && typeof mxPolyEndGroup === "function" && typeof MX_POLY_GROUPS !== "undefined";
   const cap = q || W.pmAll ? filtered.length : 40;
+  const now = Date.now();
   let body = "";
   if (!filtered.length) {
     body = `<p class="note" style="padding:12px">${q ? "沒有符合的事件，換個關鍵字試試（題目是英文原文）" : "這個分類目前沒有事件"}</p>`;
-  } else if (useGrp) {
-    const now = Date.now(), buckets = Object.fromEntries(MX_POLY_GROUPS.map(([k]) => [k, []]));
-    for (const e of filtered) buckets[mxPolyEndGroup(e, now)].push(e);
-    let left = cap;
-    for (const [gk, gt] of MX_POLY_GROUPS) {
-      if (!buckets[gk].length || left <= 0) continue;
-      const sorted = pmSorted(buckets[gk], sortK), slice = sorted.slice(0, left);
-      left -= slice.length;
-      body += `<div class="pmgrp" data-pmgrp="${gk}"><h4 class="pmgrp-hd">${gt}<span>${buckets[gk].length} 件</span></h4>${slice.map(pmCard).join("")}</div>`;
-    }
   } else {
-    const M = pmSorted(filtered, sortK);
-    body = M.slice(0, cap).map(pmCard).join("");
+    const visible = pmSorted(filtered, sortK, now).slice(0, cap);
+    if (useGrp) {
+      const buckets = Object.fromEntries(MX_POLY_GROUPS.map(([k]) => [k, []]));
+      for (const e of visible) (buckets[mxPolyEndGroup(e, now)] || buckets.later).push(e);
+      for (const [gk, gt] of MX_POLY_GROUPS) {
+        if (!buckets[gk].length) continue;
+        body += `<div class="pmgrp" data-pmgrp="${gk}"><h4 class="pmgrp-hd">${gt}<span>${buckets[gk].length} 件</span></h4>${buckets[gk].map(e => pmCard(e, now)).join("")}</div>`;
+      }
+    } else {
+      body = visible.map(e => pmCard(e, now)).join("");
+    }
   }
   return `<p class="note pmcount" style="padding:0 12px">${q ? `符合「${esc(W.pmQ.trim())}」${filtered.length} 件` : `共 ${filtered.length} 件`}・依${esc((PM_SORTS.find(x => x[0] === sortK) || PM_SORTS[0])[1])}排序${useGrp ? "（台北時間結算分組）" : ""}</p>`
     + body
@@ -5708,8 +5737,31 @@ function pmToggle(box, opt, kbd) {
 }
 function pmCopyLink(id, btn) {
   const url = `${location.origin}${location.pathname}${location.search}#poly-${encodeURIComponent(id)}`;
-  const done = () => { if (!btn) return; btn.textContent = "已複製連結"; btn.classList.add("copied"); clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = "分享連結"; btn.classList.remove("copied"); }, 1800); };
-  const fallback = () => { try { const ta = document.createElement("textarea"); ta.value = url; ta.style.cssText = "position:fixed;opacity:0;pointer-events:none"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); } catch {} };
+  const flash = (txt, copied) => {
+    if (!btn) return;
+    btn.textContent = txt;
+    btn.classList.toggle("copied", !!copied);
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => { btn.textContent = "分享連結"; btn.classList.remove("copied"); }, 1800);
+  };
+  const done = () => flash("已複製連結", true);
+  const fail = () => flash("複製失敗，請手動複製網址", false);
+  const fallback = () => {
+    let ta;
+    try {
+      ta = document.createElement("textarea");
+      ta.value = url;
+      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      if (ok) done(); else fail();
+    } catch {
+      fail();
+    } finally {
+      ta?.remove();
+    }
+  };
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, fallback); else fallback();
 }
 $("#lx").addEventListener("click", e => {

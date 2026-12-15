@@ -14,6 +14,9 @@ function makeFixture() {
   const twIso = (yr, mo, da, hh = 12, mm = 0) => new Date(Date.UTC(yr, mo - 1, da, hh - 8, mm, 0)).toISOString();
   const ymdStr = (yr, mo, da) => `${yr}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}`;
 
+  // 昨天（台北昨天 18:00，已過期但尚未關閉）
+  const yest = new Date(Date.UTC(y, m - 1, d - 1));
+  const yestAt = twIso(yest.getUTCFullYear(), yest.getUTCMonth() + 1, yest.getUTCDate(), 18, 0);
   // 今天（台北今天 23:30）
   const todayAt = twIso(y, m, d, 23, 30);
   // 本週（若今天不是週日，取台北明天 00:30；若今天是週日就跳過本週檢驗）
@@ -29,6 +32,19 @@ function makeFixture() {
   const laterAt = twIso(y + 1, 6, 15, 20, 0);
 
   const events = [
+    {
+      id: "ev-expired",
+      title: "Fed minutes expired yesterday?",
+      url: "https://polymarket.com/event/expired",
+      cat: "聯準會與利率",
+      by: { src: "title", kw: "Fed" },
+      vol: 1.5e6,
+      vol24: 8e4,
+      low: false,
+      end: ymdStr(yest.getUTCFullYear(), yest.getUTCMonth() + 1, yest.getUTCDate()),
+      endAt: yestAt,
+      markets: [{ q: "Released?", label: "Yes", yes: 0.91, d1: 0, vol: 8e4 }],
+    },
     {
       id: "ev-today-lo",
       title: "Fed emergency statement today (lower vol24)?",
@@ -184,11 +200,16 @@ for (const width of [1280, 390]) test(`預測市場小四項 ${width}px`, async 
     title: g.querySelector(".pmgrp-hd")?.textContent,
     ids: [...g.querySelectorAll(".mk.pm")].map(c => c.dataset.pmk),
   })));
-  const expectedOrder = ["today", ...(hasWeek ? ["week"] : []), ...(hasMonth ? ["month"] : []), "later"];
-  assert.deepEqual(grps.map(g => g.key), expectedOrder, "分組依今天／本週／本月／更晚順序顯示");
+  const expectedOrder = ["today", ...(hasWeek ? ["week"] : []), ...(hasMonth ? ["month"] : []), "later", "expired"];
+  assert.deepEqual(grps.map(g => g.key), expectedOrder, "分組依今天／本週／本月／更晚／已過期順序顯示");
   const todayGrp = grps.find(g => g.key === "today");
   assert.match(todayGrp.title, /今天結算/);
-  assert.deepEqual(todayGrp.ids, ["c:ev-today-hi", "c:ev-today-lo"], "今天組內依 vol24 由大到小排序");
+  assert.deepEqual(todayGrp.ids, ["c:ev-today-hi", "c:ev-today-lo"], "今天組內依 vol24 由大到小排序，不得混入過期事件");
+  const expGrp = grps.find(g => g.key === "expired");
+  assert.ok(expGrp, "應有獨立已過期分組");
+  assert.match(expGrp.title, /已過期/);
+  assert.deepEqual(expGrp.ids, ["c:ev-expired"]);
+  assert.match(await p.textContent('#lx .mk.pm[data-pmk="c:ev-expired"] .pmexp'), /已過期/);
   const laterGrp = grps.find(g => g.key === "later");
   assert.match(laterGrp.title, /更晚結算/);
   assert.ok(laterGrp.ids.includes("c:ev-noend"), "無結算日事件歸入更晚結算組");
@@ -286,4 +307,131 @@ for (const width of [1280, 390]) test(`預測市場分享 #poly-<id> 直連定�
   await p.waitForSelector('#lx .mk.pm[data-pmk="c:ev-today-lo"] .pmdet', { timeout: 5000 });
   await ctx.close();
   assert.deepEqual(errs, []);
+});
+
+test("P2-01 全域前 40 分組、end 排序、搜尋與再顯示回歸", async () => {
+  const nowMs = Date.now();
+  const tw = new Date(nowMs + 8 * 3600e3);
+  const y = tw.getUTCFullYear(), m = tw.getUTCMonth() + 1, d = tw.getUTCDate();
+  const twIso = (yr, mo, da, hh = 12, mm = 0) => new Date(Date.UTC(yr, mo - 1, da, hh - 8, mm, 0)).toISOString();
+  const ymdStr = (yr, mo, da) => `${yr}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}`;
+  const todayAt = twIso(y, m, d, 23, 30);
+  const tmr = new Date(Date.UTC(y, m - 1, d + 1));
+  const yest = new Date(Date.UTC(y, m - 1, d - 1));
+  const laterAt = twIso(y + 1, 6, 15, 20, 0);
+
+  const events = [];
+  // 25 件今天 + 20 件明天（vol24 較低，1000..4500）
+  for (let i = 1; i <= 25; i++) {
+    events.push({
+      id: `today-${i}`, title: `Today low ${i}?`, url: `https://polymarket.com/event/t-${i}`,
+      cat: "聯準會與利率", by: { src: "title", kw: "Today" }, vol: 1e4, vol24: 4500 - i * 10, low: false,
+      end: ymdStr(y, m, d), endAt: todayAt,
+      markets: [{ q: `T${i}?`, label: "Yes", yes: 0.5, d1: 0, vol: 1e3 }],
+    });
+  }
+  for (let i = 1; i <= 20; i++) {
+    events.push({
+      id: `tmr-${i}`, title: `Tomorrow low ${i}?`, url: `https://polymarket.com/event/tmr-${i}`,
+      cat: "聯準會與利率", by: { src: "title", kw: "Tomorrow" }, vol: 1e4, vol24: 2000 - i * 10, low: false,
+      end: ymdStr(tmr.getUTCFullYear(), tmr.getUTCMonth() + 1, tmr.getUTCDate()),
+      endAt: twIso(tmr.getUTCFullYear(), tmr.getUTCMonth() + 1, tmr.getUTCDate(), 12, 0),
+      markets: [{ q: `M${i}?`, label: "Yes", yes: 0.5, d1: 0, vol: 1e3 }],
+    });
+  }
+  // 1 件更晚但超高 24h 成交量（vol24=9e6）＋ 1 件已過期高成交量（vol24=8e6）
+  events.push({
+    id: "later-whale", title: "Whale later event?", url: "https://polymarket.com/event/whale",
+    cat: "關稅與貿易", by: { src: "title", kw: "Whale" }, vol: 1e7, vol24: 9e6, low: false,
+    end: `${y + 1}-06-15`, endAt: laterAt,
+    markets: [{ q: "Whale?", label: "Yes", yes: 0.6, d1: 0.02, vol: 9e6 }],
+  });
+  events.push({
+    id: "exp-whale", title: "Expired high vol event?", url: "https://polymarket.com/event/exp-whale",
+    cat: "關稅與貿易", by: { src: "title", kw: "Expired" }, vol: 9e6, vol24: 8e6, low: false,
+    end: ymdStr(yest.getUTCFullYear(), yest.getUTCMonth() + 1, yest.getUTCDate()),
+    endAt: twIso(yest.getUTCFullYear(), yest.getUTCMonth() + 1, yest.getUTCDate(), 18, 0),
+    markets: [{ q: "Exp?", label: "Yes", yes: 0.9, d1: 0, vol: 8e6 }],
+  });
+
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
+  await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, at: new Date(nowMs).toISOString(), source: "Polymarket", events }) }));
+  await p.evaluate(() => setLt("mkt"));
+  await p.waitForTimeout(300);
+  await p.click('#lx [data-mk="mkReg"][data-v="poly"]');
+  await p.waitForSelector("#lx .pmgrp");
+
+  // 預設 vol24：先依全域前 40 再分組，高成交量更晚事件不能被前面分組擠掉
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 40, "預設最多顯示 40 件");
+  assert.ok(await p.$('#lx .pmgrp[data-pmgrp="later"] .mk.pm[data-pmk="c:later-whale"]'), "全域前 40 中的高成交量更晚事件必須保留並出現在更晚分組");
+  assert.ok(await p.$('#lx .pmgrp[data-pmgrp="expired"] .mk.pm[data-pmk="c:exp-whale"]'), "過期事件應獨立出現在已過期分組");
+  assert.ok(await p.$('#lx [data-pmall]'), "超過 40 件時顯示再顯示按鈕");
+
+  // 切到結算日近（end）排序：未過期結算日近的先入前 40，已過期不搶走未過期名額
+  await p.click('#lx [data-mk="pmSort"][data-v="end"]');
+  const firstCardId = await p.$eval("#lx .mk.pm", el => el.dataset.pmk);
+  assert.match(firstCardId, /^c:today-/, "end 排序最前面應為今天結算事件而非過期事件");
+
+  // 搜尋不受 40 件上限限制（可搜到排在後面的 tmr-20）
+  await p.fill("#pmQ", "Tomorrow low 20");
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 1);
+  assert.ok(await p.$('#lx .mk.pm[data-pmk="c:tmr-20"]'));
+
+  // 清空搜尋後按「再顯示」可展開全部 47 件
+  await p.fill("#pmQ", "");
+  await p.click("#lx [data-pmall]");
+  assert.equal(await p.$$eval("#lx .mk.pm", L => L.length), 47);
+
+  await ctx.close();
+  assert.deepEqual(errs, []);
+});
+
+test("P3-01 Clipboard fallback：execCommand false／例外不顯示已複製，true 才顯示", async () => {
+  const { data } = makeFixture();
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
+  await ctx.route("**/api/poly", r => r.fulfill({ contentType: "application/json", body: JSON.stringify(data) }));
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    document.execCommand = () => false;
+    setLt("mkt");
+  });
+  await p.waitForTimeout(300);
+  await p.click('#lx [data-mk="mkReg"][data-v="poly"]');
+  await p.waitForSelector('#lx .mk.pm[data-pmk="c:ev-today-hi"] .pmshare');
+
+  const btnSel = '#lx .mk.pm[data-pmk="c:ev-today-hi"] .pmshare';
+  await p.click(btnSel);
+  assert.equal(await p.textContent(btnSel), "複製失敗，請手動複製網址");
+  assert.equal(await p.$eval(btnSel, el => el.classList.contains("copied")), false);
+
+  // execCommand 拋錯同樣不顯示已複製
+  await p.evaluate(() => { document.execCommand = () => { throw new Error("blocked"); }; });
+  await p.click(btnSel);
+  assert.equal(await p.textContent(btnSel), "複製失敗，請手動複製網址");
+  assert.equal(await p.$eval(btnSel, el => el.classList.contains("copied")), false);
+
+  // execCommand 回傳 true 才顯示已複製
+  await p.evaluate(() => { document.execCommand = () => true; });
+  await p.click(btnSel);
+  assert.equal(await p.textContent(btnSel), "已複製連結");
+  assert.equal(await p.$eval(btnSel, el => el.classList.contains("copied")), true);
+
+  await ctx.close();
+  assert.deepEqual(errs, []);
+});
+
+test("既有 hash 路由回歸：#daily、#radar/matrix、#market/tw、#2330 不被 #poly- 攔截", async () => {
+  const cases = [
+    ["#daily", () => W.lt === "today"],
+    ["#radar/matrix", () => W.lt === "money"],
+    ["#market/tw", () => W.lt === "mkt" && W.mkReg === "tw"],
+    ["#2330", () => W.sel === "2330"],
+  ];
+  for (const [hash, check] of cases) {
+    const { ctx, p, errs } = await open(B, S.url, `watch.html${hash}`, { width: 1280 });
+    await p.waitForFunction(check, null, { timeout: 10000 });
+    assert.equal(await p.evaluate(() => W.mkReg === "poly"), false, `${hash} 不得誤進預測市場`);
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
 });
