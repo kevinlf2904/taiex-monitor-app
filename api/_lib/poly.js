@@ -52,6 +52,7 @@ const stocksFor = sectors => {
   for (const s of sectors || []) for (const st of SECTOR_STOCKS[s.name] || []) if (!seen.has(st.code)) { seen.add(st.code); out.push({ ...st }); }
   return out;
 };
+const NEG_CTX = /\b(?:not|won't|will\s+not|don't|doesn't|didn't|can't|cannot|never|no|without)\b/i;
 const FED_CUT = /\brate cuts?\b|\b(?:cut|lower|reduce|decrease)(?:s|d|ing)?(?:\s+or\s+(?:hike|raise|increase|hold))?\s+(?:the\s+)?(?:interest\s+|fed\s+|policy\s+|federal\s+funds?\s+)?rates?\b|\b(?:interest\s+|fed\s+)?rates?\s+(?:cut|cuts|decrease|reduction)\b|\b\d+\+?\s*bps?\s+(?:cut|decrease|lower)\b|\bdovish\b|\b(?:rate|monetary)\s+easing\b/i;
 const FED_HIKE = /\brate hikes?\b|\b(?:hike|raise|increase)(?:s|d|ing)?(?:\s+or\s+(?:cut|lower|decrease|hold))?\s+(?:the\s+)?(?:interest\s+|fed\s+|policy\s+|federal\s+funds?\s+)?rates?\b|\b(?:interest\s+|fed\s+)?rates?\s+(?:hike|hikes|increase)\b|\b\d+\+?\s*bps?\s+(?:hike|increase|raise)\b|\bhawkish\b|\b(?:rate|monetary)\s+tightening\b/i;
 const TW_GEO = /\btaiwan\b|strait|cross-strait/i;
@@ -59,12 +60,12 @@ const US_AI = /nvidia|\bnvda\b|\btsmc\b|\bai\b|semiconductor/i;
 const US_POS = /\bbeats?\b|\b(?:above|over|exceeds?|surpass(?:es)?)\s*\$\d|\b(?:surge|rally|rallies|soar|outperform)(?:s|d|ed|ing)?\b|\b(?:all-time|record|new)\s+high\b|\blargest\s+company\b|\b\$?\d+(?:\.\d+)?\s*trillion\b|\b(?:reach|hit)(?:es|s)?\s*\$\d|\b(?:revenue|earnings|profit|sales)\s+grow(?:th|s)?\b/i;
 const US_NEG_BASE = /\bmiss(?:es|ed)?\b|\b(?:below|under)\s*\$\d|\b(?:drop|fall|crash|plunge|slump|decline|tumble)(?:s|ped|ed|ing)?\b|\b(?:cut|slash)(?:s|ting)?\s+(?:guidance|forecast|outlook|orders?|production|revenue|dividend|target)\b|\b(?:delay|postpone)(?:s|ed|ing)?\s+(?:launch|release|shipment|production|delivery|chip|blackwell|rubin)\b/i;
 const US_BAN = /\b(?:impose|face|hit\s+with|new|export|chip|sales?|trade)\s+(?:a\s+|an\s+|the\s+)?ban\b|\bban\s+on\b|\bbanned\s+(?:from|in)\b/i;
-const US_BAN_AVOID = /\b(?:avoid|exempt|escape|lift|end|remove|overturn|prevent|block|without|no)(?:s|ed|ing)?\s+(?:a\s+|an\s+|the\s+)?(?:export\s+|chip\s+|sales?\s+|trade\s+|us\s+|china\s+)?ban\b/i;
-const isUsNeg = t => US_NEG_BASE.test(t) || (US_BAN.test(t) && !US_BAN_AVOID.test(t));
+const US_BAN_AVOID = /\b(?:avoid|exempt|escape|lift|end|remove|overturn|prevent|block|without|no)(?:s|ed|ing)?(?:\s+from)?\s+(?:a\s+|an\s+|the\s+)?(?:(?:export|chip|sales?|trade|us|china|new)\s+)*ban\b/i;
+const isUsNeg = t => !NEG_CTX.test(t) && (US_NEG_BASE.test(t) || (US_BAN.test(t) && !US_BAN_AVOID.test(t)));
 export const IMPACT = {
   聯準會與利率: [
-    { match: t => FED_CUT.test(t) && !FED_HIKE.test(t), dir: "正面", level: "高", channel: "降息預期使美元走弱、資金回流，電子股估值受惠，金融利差相對承壓", sectors: [{ name: "半導體", dir: "受惠" }, { name: "AI", dir: "受惠" }, { name: "金融", dir: "承壓" }] },
-    { match: t => FED_HIKE.test(t) && !FED_CUT.test(t), dir: "負面", level: "高", channel: "升息預期推升美元與美債殖利率，電子股估值承壓，金融利差相對受惠", sectors: [{ name: "半導體", dir: "承壓" }, { name: "AI", dir: "承壓" }, { name: "金融", dir: "受惠" }] },
+    { match: t => !NEG_CTX.test(t) && FED_CUT.test(t) && !FED_HIKE.test(t), dir: "正面", level: "高", channel: "降息預期使美元走弱、資金回流，電子股估值受惠，金融利差相對承壓", sectors: [{ name: "半導體", dir: "受惠" }, { name: "AI", dir: "受惠" }, { name: "金融", dir: "承壓" }] },
+    { match: t => !NEG_CTX.test(t) && FED_HIKE.test(t) && !FED_CUT.test(t), dir: "負面", level: "高", channel: "升息預期推升美元與美債殖利率，電子股估值承壓，金融利差相對受惠", sectors: [{ name: "半導體", dir: "承壓" }, { name: "AI", dir: "承壓" }, { name: "金融", dir: "受惠" }] },
     { match: /\bfed\b|fomc|interest rate|rate|powell|federal reserve|bps\b|treasury yield|10-year/i, dir: "不明確", level: "高", channel: "聯準會利率路徑牽動美元、美債殖利率與外資動向，方向視決議結果而定", sectors: [] },
   ],
   經濟數據與衰退: [
@@ -80,7 +81,7 @@ export const IMPACT = {
     { match: /invad|invasion|blockade|\bwar\b|conflict|strike|attack|military|escalat|clash|seize/i, dir: "負面", level: t => (TW_GEO.test(t) ? "高" : "中"), channel: t => (TW_GEO.test(t) ? "台海衝突或封鎖風險衝擊全市場與外資持股，軍工族群相對受惠" : "地緣衝突升溫壓抑市場風險偏好，軍工族群相對受惠"), sectors: [{ name: "全市場", dir: "承壓" }, { name: "軍工", dir: "受惠" }] },
   ],
   美股與企業: [
-    { match: t => US_AI.test(t) && US_POS.test(t) && !isUsNeg(t), dir: "正面", level: "中", channel: "美股 AI 與半導體龍頭表現強勁，帶動台股半導體與 AI 伺服器供應鏈", sectors: [{ name: "半導體", dir: "受惠" }, { name: "AI 伺服器", dir: "受惠" }] },
+    { match: t => !NEG_CTX.test(t) && US_AI.test(t) && US_POS.test(t) && !isUsNeg(t), dir: "正面", level: "中", channel: "美股 AI 與半導體龍頭表現強勁，帶動台股半導體與 AI 伺服器供應鏈", sectors: [{ name: "半導體", dir: "受惠" }, { name: "AI 伺服器", dir: "受惠" }] },
     { match: t => US_AI.test(t) && isUsNeg(t) && !US_POS.test(t), dir: "負面", level: "中", channel: "美股 AI 與半導體龍頭承壓，連帶影響台股半導體與 AI 伺服器供應鏈", sectors: [{ name: "半導體", dir: "承壓" }, { name: "AI 伺服器", dir: "承壓" }] },
     { match: /s&p|nasdaq|dow jones|\bspx\b|stock|nvidia|nvda|tesla|apple|microsoft|tsmc|ipo\b|earnings|market cap|largest company|\bai\b/i, dir: "不明確", level: "中", channel: "美股大盤與科技權值動向影響台股供應鏈與外資情緒，方向視結果而定", sectors: [] },
   ],
