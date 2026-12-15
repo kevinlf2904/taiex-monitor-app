@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 文字修正（2026.12.15-313）
+- 盤中監控與 ETF 更新頻率文字跟上 #508
+
 ### 大盤資料新鮮度（2026.12.15-312）
 - 盤中退回昨天收盤時縮短快取，切到大盤頁也不蓋掉今天盤中資料
 
