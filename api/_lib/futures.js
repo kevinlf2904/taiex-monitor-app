@@ -6,6 +6,7 @@
 // 有 FUGLE_API_KEY 時用富果期貨 API（含 1 分 K）；沒有或失敗時用期交所行情網站（只有報價）。
 import { errText } from "./_err.js";
 import { holState, holReady } from "./calendar.js";
+import { trimFuturesBar } from "./_trim.js";
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)", Accept: "application/json" };
 const num = v => { if (v == null || v === "" || v === "-") return null; const n = parseFloat(String(v).replace(/[,\s+]/g, "")); return Number.isFinite(n) ? n : null; };
@@ -193,8 +194,8 @@ export default async function handler(req, res) {
   if (!r || (withBars && !r.bars.length)) { try { const t = await fromTaifex(nm.code, cid, withBars); r = r ? { ...r, bars: t.bars.length ? t.bars : r.bars } : t; } catch (e) { errors.push(`期交所：${errText(e)}`); } }
   if (!r) return res.status(200).json({ ok: false, error: `拿不到${fname}報價（${errors.join("；")}）` });
   const cur = pickCurrent(r.day, r.night, sess);
-  res.setHeader("Cache-Control", `s-maxage=${sess === "closed" ? 60 : withBars ? 5 : 5}, stale-while-revalidate=${sess === "closed" ? 30 : 5}`);
+  res.setHeader("Cache-Control", `s-maxage=${sess === "closed" ? 60 : 5}, stale-while-revalidate=${sess === "closed" ? 180 : 15}`);
   return res.status(200).json({ ok: true, code: cid, name: `${fname} ${nm.month} 月`, symbol: nm.code, settle: nm.settle, session: sess, source: r.source,
     quote: cur ? { ...cur, code: cid, name: `${fname}近${cur.session === "night" ? "（夜盤）" : "（日盤）"}` } : null, day: r.day, night: r.night,
-    ...(sparkOnly ? { spark: r.bars.filter(b => !cur || b.s === cur.session).map(b => [b.t, b.c]) } : { bars: r.bars.map(({ at, ...b }) => b) }), note: r.bars.length ? null : key ? "富果與期交所都沒有提供這一盤的分 K，改用這個瀏覽器開著時記錄的報價畫分時" : "伺服器讀不到富果 API 金鑰（FUGLE_API_KEY），期交所也沒有提供分 K；改用這個瀏覽器開著時記錄的報價畫分時" });
+    ...(sparkOnly ? { spark: r.bars.filter(b => !cur || b.s === cur.session).map(b => [b.t, b.c]) } : { bars: r.bars.map(trimFuturesBar) }), note: r.bars.length ? null : key ? "富果與期交所都沒有提供這一盤的分 K，改用這個瀏覽器開著時記錄的報價畫分時" : "伺服器讀不到富果 API 金鑰（FUGLE_API_KEY），期交所也沒有提供分 K；改用這個瀏覽器開著時記錄的報價畫分時" });
 }

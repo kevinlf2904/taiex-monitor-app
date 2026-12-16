@@ -12,6 +12,7 @@ import { isUS, yahooQuote, getJSON as yGet, quoteFromMeta } from "./_yahoo.js";
 import { finnhubQuote } from "./_finnhub.js";
 import { holState, holReady } from "./calendar.js";
 import { withRetry, retryErr, errKind } from "./_retry.js";
+import { trimQuoteItem } from "./_trim.js";
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)", Accept: "application/json", "Accept-Language": "zh-TW" };
 const INDEX = { T00: { mis: "tse_t00.tw", fugle: "IX0001", name: "加權指數" }, O00: { mis: "otc_o00.tw", fugle: "IX0043", name: "櫃買指數" } };
 const ALIAS = { TAIEX: "T00", "加權": "T00", "加權指數": "T00", "大盤": "T00", TWII: "T00", "櫃買": "O00", "櫃買指數": "O00", TPEX: "O00" };
@@ -237,24 +238,24 @@ export default async function handler(req, res) {
   const usQuotes = () => Promise.allSettled(us.map(c => yahooQuote(c).catch(() => finnhubQuote(c)))).then(r => r.filter(x => x.status === "fulfilled").map(x => x.value));
   if (!codes.length) {
     const hitU = cache.get("us:" + us.join(","));
-    if (hitU && nowMs - hitU.at >= 0 && nowMs - hitU.at < 15000) return res.status(200).json(hitU.body);
+    if (hitU && nowMs - hitU.at >= 0 && nowMs - hitU.at < 15000) { res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60"); return res.status(200).json(hitU.body); }
     const quotes = await usQuotes();
     if (!quotes.length) return res.status(200).json({ ok: false, session: sess, error: "暫時拿不到美股報價（Yahoo Finance），稍後再試。" });
     const nowIso = now.toISOString();
     const srcName = quotes.some(q => q.src === "Finnhub") ? "Yahoo Finance（部分備援：Finnhub）" : "Yahoo Finance";
-    const enriched = quotes.map(q => ({ ...q, dataDate: q.dataDate || q.date || null, sourceTime: q.sourceTime || q.time || null, fetchedAt: nowIso, source: q.src || "Yahoo Finance", updateMode: q.updateMode || "scheduled" }));
+    const enriched = quotes.map(q => trimQuoteItem({ ...q, dataDate: q.dataDate || q.date || null, sourceTime: q.sourceTime || q.time || null, fetchedAt: nowIso, source: q.src || "Yahoo Finance", updateMode: q.updateMode || "scheduled" }));
     const body = { ok: true, source: srcName, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: "scheduled", quotes: enriched, missing: us.filter(c => !quotes.some(q => q.code === c)) };
     cache.set("us:" + us.join(","), { at: nowMs, body }); res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60");
     return res.status(200).json(body);
   }
   const usP = us.length ? usQuotes() : Promise.resolve([]);
   const key = (misOnly ? "mis:" : "") + all.join(","), hit = cache.get(key), cacheTtl = sess === "closed" ? 30000 : 5000;
-  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=30" : "s-maxage=5, stale-while-revalidate=5"); return res.status(200).json(hit.body); }
+  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=5, stale-while-revalidate=15"); return res.status(200).json(hit.body); }
   const fugleKey = (process.env.FUGLE_API_KEY || "").trim(), errors = [];
   const backupSrc = fugleKey ? "富果指數＋Yahoo（備援）" : "Yahoo Finance（備援，可能延遲）";
   const respond = async (source, quotes, isFallback) => {
     const uq = await usP, allQuotes = [...quotes, ...uq], nowIso = now.toISOString();
-    const enriched = allQuotes.map(({ _src, _fb, ...q }) => ({
+    const enriched = allQuotes.map(({ _src, _fb, ...q }) => trimQuoteItem({
       ...q,
       dataDate: q.dataDate || q.date || null,
       sourceTime: q.sourceTime ?? q.time ?? null,
@@ -266,7 +267,7 @@ export default async function handler(req, res) {
     const body = { ok: true, source, backup: isFallback ? errors.join("；") : undefined, isFallback, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: sess === "open" || sess === "pre" ? "live" : "after_close", quotes: enriched, missing: all.filter(c => !allQuotes.some(q => q.code === c)) };
     cache.set(key, { at: nowMs, body });
     // 盤中只快取幾秒；收盤後快取久一點
-    res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=5, stale-while-revalidate=5"); // 盤中：前端每 5 秒問一次（證交所快照約 5 秒一筆）；同一組代號 5 秒內由 CDN 回應，不叫醒函式（省 Vercel Active CPU）
+    res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=5, stale-while-revalidate=15"); // 盤中：前端每 5 秒問一次（證交所快照約 5 秒一筆）；同一組代號 5 秒內由 CDN 回應，並給 15 秒 SWR 避免同步等待函式（省 Vercel Active CPU）
     return res.status(200).json(body);
   };
   if (fugleKey && !misOnly) {

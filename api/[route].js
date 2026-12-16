@@ -2,6 +2,9 @@
 // Vercel 免費方案（Hobby）一次部署最多 12 個 serverless function，api/ 底下每個檔案各算一個；
 // 收成一個入口後網址不變，之後新增功能也不會超過上限。api/_lib/ 以底線開頭，不會被當成 function。
 
+import { singleFlightByKey } from "./_lib/_retry.js";
+import { normalizeCdnCacheHeader } from "./_lib/_cdn.js";
+
 const ROUTES = {
   allk: () => import("./_lib/allk.js"),
   annual: () => import("./_lib/annual.js"),
@@ -64,6 +67,62 @@ export function canonUrl(name, query) {
   const s = p.toString(); return `/api/${name}${s ? "?" + s : ""}`;
 }
 const AI_ROUTES = new Set(["chat", "chart-read", "import", "podcast", "confai"]);
+const NO_FLIGHT_ROUTES = new Set(["sync"]);
+
+// 產生 single-flight 用的標準化 key（依參數名稱排序，避免 ?a=1&b=2 與 ?b=2&a=1 分散命中）
+export function flightKey(name, query) {
+  const keys = Object.keys(query || {}).sort();
+  if (!keys.length) return name;
+  const p = new URLSearchParams();
+  for (const k of keys) for (const v of [].concat(query[k])) p.append(k, String(v));
+  return `${name}?${p.toString()}`;
+}
+
+export function canSingleFlight(name, req) {
+  if (req.method !== "GET") return false;
+  if (NO_FLIGHT_ROUTES.has(name)) return false;
+  if (name === "status" && req.query?.bench) return false;
+  if (name === "podcast" && (req.query?.tok || req.query?.act)) return false;
+  return true;
+}
+
+function createCaptureRes() {
+  let statusCode = 200, kind = "end", payload;
+  const headers = new Map();
+  const cap = {
+    setHeader(k, v) { headers.set(String(k).toLowerCase(), [String(k), v]); return cap; },
+    getHeader(k) { return headers.get(String(k).toLowerCase())?.[1]; },
+    removeHeader(k) { headers.delete(String(k).toLowerCase()); return cap; },
+    status(code) { statusCode = code; return cap; },
+    json(body) { kind = "json"; payload = body; return cap; },
+    send(body) { kind = "send"; payload = body; return cap; },
+    end(body) { kind = "end"; payload = body; return cap; },
+    snapshot() { return { statusCode, headers: [...headers.values()], kind, payload }; },
+  };
+  return cap;
+}
+
+function replayCaptured(res, snap) {
+  for (const [k, v] of snap.headers) {
+    const lk = k.toLowerCase();
+    if (lk === "cache-control" && snap.statusCode === 200) {
+      res.setHeader(k, normalizeCdnCacheHeader(v));
+    } else {
+      res.setHeader(k, v);
+    }
+  }
+  const r = res.status(snap.statusCode);
+  if (snap.kind === "json") return r.json(snap.payload);
+  if (snap.kind === "send") return r.send(snap.payload);
+  return snap.payload !== undefined ? r.end(snap.payload) : r.end();
+}
+
+const runInFlight = singleFlightByKey(async (_key, mod, req) => {
+  const cap = createCaptureRes();
+  await mod.default(req, cap);
+  return cap.snapshot();
+});
+
 // 問 AI（對話、讀圖）可能要幾十秒；其他服務幾秒內就回應。
 // 只有這個入口檔的 config 會生效（api/_lib/ 裡的檔案不是 function，寫 config 沒有作用）；請求內容的上限是平台的 4.5MB，各處理程式自己再檢查大小
 export const config = { maxDuration: 60 };
@@ -81,5 +140,9 @@ export default async function handler(req, res) {
   // 會花錢的 AI 服務（POST）先檢查次數上限
   if (req.method === "POST" && AI_ROUTES.has(name)) { const { aiLimit } = await import("./_lib/_limit.js"), why = await aiLimit(req, name); if (why) return res.status(429).json({ ok: false, error: why }); }
   const mod = await load();
+  if (canSingleFlight(name, req)) {
+    const snap = await runInFlight(flightKey(name, req.query), mod, req);
+    return replayCaptured(res, snap);
+  }
   return mod.default(req, res);
 }
