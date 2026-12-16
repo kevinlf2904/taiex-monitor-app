@@ -1355,7 +1355,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.16-315</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.16-316</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -5798,7 +5798,9 @@ function renderMnews(top) {
 }
 async function loadPoly(force = false) {
   if (W.off || W.pmLoading || (!force && W.pm && Date.now() - W.pm.at < 300000)) return;
-  W.pmLoading = true; try { const j = await getJ("/api/poly", true); W.pm = { ...j, ts: j.at, at: Date.now() }; pmCatCheck(); }
+  W.pmLoading = true;
+  const zhP = fetch("data/poly-zh.json", { cache: "no-cache", signal: tmo(10000) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  try { const [j, z] = await Promise.all([getJ("/api/poly", true), zhP]); W.pmZh = z?.items && typeof z.items === "object" ? z.items : (W.pmZh || {}); W.pm = { ...j, ts: j.at, at: Date.now() }; pmCatCheck(); }
   // 重抓失敗：已有舊清單就保留，只記下失敗（畫面上方提示「更新失敗，以下為 HH:MM 的資料」）；第一次就失敗才顯示錯誤。at 照樣更新，5 分鐘後再試
   catch (e) { W.pm = W.pm?.ok ? { ...W.pm, fail: { msg: e.message, at: Date.now() }, at: Date.now() } : { err: e.message, at: Date.now() }; } finally { W.pmLoading = false; }
   if (W.lt !== "mkt" || W.mkReg !== "poly") return;
@@ -5850,8 +5852,14 @@ const pmPct = v => (v == null ? "—" : `${(v * 100).toFixed(v < 0.01 && v > 0 ?
 const pmMove = e => Math.max(0, ...e.markets.map(m => Math.abs(m.d1 || 0)));
 // 歸類依據：後端附的 by（標題或哪個標籤命中哪個字）；舊的快取沒有 by 時只說是關鍵字分類
 const pmWhy = e => (e.by?.kw ? `${e.by.src === "tag" ? `標籤「${esc(e.by.tag || "")}」` : "標題"}含「${esc(e.by.kw)}」` : "標題與標籤的關鍵字") + ` → 歸到「${esc(e.cat)}」`;
-// 搜尋：標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項；不分大小寫（q 在這裡統一轉小寫，呼叫處不必先轉）
-const pmHit = (e, q) => !(q = String(q || "").trim().toLowerCase()) || [e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
+// 標題翻譯（data/poly-zh.json，無譯文回空字串並 fallback 英文）
+const pmZh = e => {
+  if (typeof mxPolyZh === "function") return mxPolyZh(e, W.pmZh);
+  const rec = e?.id != null ? W.pmZh?.[String(e.id)] : null;
+  return rec && typeof rec.zh === "string" && typeof rec.source_title === "string" && rec.source_title === e?.title ? rec.zh.trim() : "";
+};
+// 搜尋：中文譯文、英文標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項；不分大小寫（q 在這裡統一轉小寫，呼叫處不必先轉）
+const pmHit = (e, q) => !(q = String(q || "").trim().toLowerCase()) || [pmZh(e), e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
 function pmEndTs(e) {
   const at = e?.endAt != null ? Date.parse(String(e.endAt).trim()) : NaN;
   if (Number.isFinite(at)) return at;
@@ -5911,7 +5919,9 @@ function pmCard(e, now = Date.now()) {
   const k = "c:" + e.id, sel = W.pmOpen?.[k], open = sel !== undefined, topI = pmTopIdx(e.markets);
   const isExp = typeof mxPolyEndGroup === "function" && mxPolyEndGroup(e, now) === "expired";
   const endShort = typeof mxPolyEndText === "function" ? mxPolyEndText(e, true) : (e.end ? e.end.slice(5).replace("-", "/") : "");
-  return `<section class="mk pm${open ? " pmopen" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.title)}</a><span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${endShort ? `・${esc(endShort)} ${isExp ? "已過期" : "結算"}` : ""}</span>${pmLow(e)}${pmExpTag(e, now)}</h3>
+  const zh = pmZh(e);
+  return `<section class="mk pm${open ? " pmopen" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(zh || e.title)}</a>${zh ? `<span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span>` : ""}<span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${endShort ? `・${esc(endShort)} ${isExp ? "已過期" : "結算"}` : ""}</span>${pmLow(e)}${pmExpTag(e, now)}</h3>
+    ${zh ? `<p class="note pm-orig">原文：${esc(e.title)}</p>` : ""}
     <p class="note pmwhy1">歸類依據：${pmWhy(e)}</p>
     <ul class="pmrows">${e.markets.map((m, i) => `<li><button type="button" class="pmopt${i === topI ? " pmopt-top" : ""}" data-pmopt="${i}"${i === topI ? ' data-top="1"' : ""} aria-pressed="${open && sel === i}"><span>${esc(m.label || m.q)}</span><span class="pmbar" aria-hidden="true"><i class="pmbar-fill" style="width:${pmBarPct(m.yes)}%"></i></span><b>${pmPct(m.yes)}</b>${pmD1(m.d1)}</button></li>`).join("")}</ul>
     ${!open && PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>分類背景</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
@@ -5964,12 +5974,12 @@ function renderPoly(top) {
   if (!cur && typeof mxPolyHtml === "function") h += mxPolyHtml(J); // 利率路徑、分歧度、資金注意力（macrox.js）
   // 24 小時機率變化最大的事件：市場預期正在改變，最可能影響股市
   const mv = L.map(e => ({ e, m: e.markets.slice().sort((a, b) => Math.abs(b.d1 || 0) - Math.abs(a.d1 || 0))[0] })).filter(x => Math.abs(x.m?.d1 || 0) >= 0.03).sort((a, b) => Math.abs(b.m.d1) - Math.abs(a.m.d1)).slice(0, 5);
-  if (mv.length) h += `<section class="mk"><h3>機率變化最大（24 小時）<span class="note">市場預期正在改變的事件・點一下看詳情</span></h3><ul class="mc-imp pmli">${mv.map(({ e, m }) => `<li ${pmOpenAttr("a:mv:" + e.id)}><b>${pmBtn("a:mv:" + e.id, `${esc(e.title)}：${esc(m.label || m.q)} ${pmPct(m.yes)} ${pmD1(m.d1)}`)}</b>${pmLow(e)}<span>${esc(PM_IMPACT[e.cat] || "")}</span>${pmDetail(e, "a:mv:" + e.id)}</li>`).join("")}</ul></section>`;
-  h += `<div class="pmtools"><input type="search" id="pmQ" placeholder="搜尋事件或選項（英文原文，也可打分類）" aria-label="搜尋預測市場事件" value="${esc(W.pmQ || "")}" autocomplete="off"><span class="mkseg pmsort" role="group" aria-label="排序">${PM_SORTS.map(([k, t]) => `<button type="button" data-mk="pmSort" data-v="${k}" aria-pressed="${(W.pmSort || "vol24") === k}">${t}</button>`).join("")}</span></div>
+  if (mv.length) h += `<section class="mk"><h3>機率變化最大（24 小時）<span class="note">市場預期正在改變的事件・點一下看詳情</span></h3><ul class="mc-imp pmli">${mv.map(({ e, m }) => { const zh = pmZh(e); return `<li ${pmOpenAttr("a:mv:" + e.id)}><b>${pmBtn("a:mv:" + e.id, `${esc(zh || e.title)}${zh ? `<span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span>` : ""}：${esc(m.label || m.q)} ${pmPct(m.yes)} ${pmD1(m.d1)}${zh ? `<small class="note pm-orig-in">${esc(e.title)}</small>` : ""}`)}</b>${pmLow(e)}<span>${esc(PM_IMPACT[e.cat] || "")}</span>${pmDetail(e, "a:mv:" + e.id)}</li>`; }).join("")}</ul></section>`;
+  h += `<div class="pmtools"><input type="search" id="pmQ" placeholder="搜尋事件或選項（中英文皆可，也可打分類）" aria-label="搜尋預測市場事件" value="${esc(W.pmQ || "")}" autocomplete="off"><span class="mkseg pmsort" role="group" aria-label="排序">${PM_SORTS.map(([k, t]) => `<button type="button" data-mk="pmSort" data-v="${k}" aria-pressed="${(W.pmSort || "vol24") === k}">${t}</button>`).join("")}</span></div>
     <div id="pmList">${pmListHtml(L)}</div>`;
   // 重畫前後讓畫面上第一個看得到的事件留在同一個高度（資料更新後排序變了，也不會跳到別的事件）
   const anc = focusKey ? null : pmAnchor();
-  $("#lx").innerHTML = h + `<p class="note" style="padding:4px 12px 12px">Polymarket 是用加密貨幣下注的預測市場，題目與選項是英文原文；▲▼ 是 24 小時內機率的變化（百分點）。機率是市場共識，不是預測保證；台灣不能下注，這裡只當參考指標。</p>`;
+  $("#lx").innerHTML = h + `<p class="note" style="padding:4px 12px 12px">Polymarket 是用加密貨幣下注的預測市場，中文標題由排程機器翻譯供參考，內容以英文原文為準；▲▼ 是 24 小時內機率的變化（百分點）。機率是市場共識，不是預測保證；台灣不能下注，這裡只當參考指標。</p>`;
   if (focusKey) {
     const el = [...$("#lx").querySelectorAll("[data-pmk]")].find(x => x.dataset.pmk === focusKey);
     if (el) { el.scrollIntoView({ behavior: "auto", block: "center" }); el.classList.add("pm-flash"); setTimeout(() => el.classList.remove("pm-flash"), 1600); }

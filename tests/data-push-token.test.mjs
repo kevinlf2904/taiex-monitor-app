@@ -13,13 +13,14 @@ const root = new URL("../", import.meta.url);
 const wfDir = new URL(".github/workflows/", root);
 const APP_ACTION = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc";
 const dataWorkflows = () => readdirSync(wfDir).filter(f => f.endsWith(".yml"))
-  .map(f => [f, readFileSync(new URL(f, wfDir), "utf8")]).filter(([, t]) => t.includes("commit-data.sh"));
+  .map(f => [f, readFileSync(new URL(f, wfDir), "utf8")]).filter(([, t]) => t.includes("commit-data.sh") || t.includes("DATA_PUSH_TOKEN:"));
 const stepsOf = t => t.split(/\n(?=      - )/).slice(1);
 
-test("App token：寫回 main 的排程有 25 支（含 earn-hist 的 workflow_run）", () => {
+test("App token：寫回 main 的排程有 26 支（含 earn-hist 的 workflow_run 與 poly-translate）", () => {
   const w = dataWorkflows().map(([f]) => f);
-  assert.equal(w.length, 25, w.join("、"));
+  assert.equal(w.length, 26, w.join("、"));
   assert.ok(w.includes("earn-hist.yml"));
+  assert.ok(w.includes("poly-translate.yml"));
 });
 
 test("App token：每個 commit step 前一步都換 App token，並用 DATA_PUSH_TOKEN 傳給 commit-data.sh", () => {
@@ -27,7 +28,7 @@ test("App token：每個 commit step 前一步都換 App token，並用 DATA_PUS
   for (const [f, t] of dataWorkflows()) {
     const steps = stepsOf(t);
     steps.forEach((s, i) => {
-      if (!s.includes("commit-data.sh")) return;
+      if (!s.includes("commit-data.sh") && !s.includes("DATA_PUSH_TOKEN:")) return;
       n++;
       const prev = steps[i - 1];
       const id = prev.match(/\n {8}id: (\S+)/)?.[1];
@@ -45,7 +46,7 @@ test("App token：每個 commit step 前一步都換 App token，並用 DATA_PUS
     const ids = [...t.matchAll(/\n {8}id: (datatoken\d*)/g)].map(m => m[1]);
     assert.equal(new Set(ids).size, ids.length, `${f}：換 token 的 step id 重複`);
   }
-  assert.equal(n, 28, "commit step 數量變了，請確認新加的寫回也有換 token");
+  assert.equal(n, 29, "commit step 數量變了，請確認新加的寫回也有換 token");
 });
 
 test("App token：寫回 main 的排程，外部 action 都固定到完整 commit SHA（G4）", () => {

@@ -8,8 +8,8 @@
 // tags＝事件全部標籤的名稱（去重、全部保留）：給畫面搜尋用，不影響分類（分類只看 catBy）
 // 依標籤抓成交量最大的進行中事件，再用關鍵字分類（聯準會、經濟數據、關稅貿易、地緣政治、美股、加密貨幣…），快取 5 分鐘。
 import { errText } from "./_err.js";
-const GAMMA = "https://gamma-api.polymarket.com/events";
-const TAGS = ["fed-rates", "economy", "finance", "business", "tariffs", "geopolitics", "stocks", "crypto", "china", "taiwan", "politics"];
+export const GAMMA = "https://gamma-api.polymarket.com/events";
+export const TAGS = ["fed-rates", "economy", "finance", "business", "tariffs", "geopolitics", "stocks", "crypto", "china", "taiwan", "politics"];
 // [分類, 關鍵字]：第一個符合的分類；都不符合的事件不列（運動、娛樂…）
 export const CATS = [
   ["聯準會與利率", /\bfed\b|fomc|interest rate|rate (cut|hike)|powell|federal reserve|bps\b|treasury yield|10-year/i],
