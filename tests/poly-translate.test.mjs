@@ -152,6 +152,11 @@ test("checkNegation：won't / not / no 等否定詞作用範圍檢查（不可�
   assert.equal(checkNegation("Will Apple not foobar?", "蘋果不會怎樣？").ok, false);
   assert.equal(checkNegation("Bitcoin won't reach $150,000?", "比特幣不會達到 150,000 美元？").ok, true);
   assert.equal(checkNegation("Bitcoin won't reach $150,000?", "比特幣不會影響達到 150,000 美元？").ok, false);
+  // not cut vs not/no change：不得以「維持不變」繞過 not cut，僅 not/no change 語意才對應維持不變／按兵不動
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息，利率維持不變").ok, false);
+  assert.equal(checkNegation("Will Fed not change rates?", "聯準會利率維持不變").ok, true);
+  assert.equal(checkNegation("No rate change in October?", "10 月利率按兵不動？").ok, true);
+  assert.equal(checkNegation("Will Fed not change rates?", "聯準會會改變利率？").ok, false);
 });
 
 test("validateTranslation：擋下純英文、空字串、HTML 注入", () => {
@@ -290,6 +295,26 @@ test("mergeCacheData：合併遠端與本機紀錄，保留新增與較新譯文
   assert.equal(merged.items["l-only"].zh, "本機新增");
   assert.equal(merged.items["both"].zh, "遠端較新");
   assert.equal(merged.items["local-newer"].zh, "本機較新");
+
+  // 套用 30 天保留期與 MAX_ITEMS 修剪（避免只增不減）
+  const pruned = mergeCacheData(
+    {
+      updated: "2026-12-16T00:00:00Z",
+      items: {
+        "expired": { id: "expired", zh: "超過30天", translated_at: "2026-11-10T00:00:00Z" },
+        "keep-old": { id: "keep-old", zh: "30天內較舊", translated_at: "2026-12-01T00:00:00Z" },
+      },
+    },
+    {
+      updated: "2026-12-16T01:00:00Z",
+      items: {
+        "keep-mid": { id: "keep-mid", zh: "30天內居中", translated_at: "2026-12-10T00:00:00Z" },
+        "keep-new": { id: "keep-new", zh: "最新", translated_at: "2026-12-16T01:00:00Z" },
+      },
+    },
+    { now: "2026-12-16T01:00:00Z", keepDays: 30, maxItems: 2 }
+  );
+  assert.deepEqual(Object.keys(pruned.items), ["keep-new", "keep-mid"]);
 });
 
 test("pushMergedCache：雙排程交錯寫回整合測試（fetch→commit→遠端再更新→重試合併→push 保留雙方新增）", async () => {
@@ -366,6 +391,78 @@ test("pushMergedCache：雙排程交錯寫回整合測試（fetch→commit→遠
     assert.equal(finalRemote.items["a-new"].zh, "排程 A 新增？");
     assert.equal(finalRemote.items["b-new"].zh, "排程 B 新增？");
     assert.equal(finalRemote.items["shared"].zh, "B 較新");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pushMergedCache：readRemote fail-closed（區分遠端檔不存在 vs JSON 損壞／git 失敗）", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "poly-failclosed-"));
+  try {
+    const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const remote = join(dir, "remote.git");
+    const work = join(dir, "work");
+    git(dir, "init", "-q", "--bare", "-b", "main", remote);
+    git(dir, "clone", "-q", remote, work);
+    git(work, "config", "user.name", "t");
+    git(work, "config", "user.email", "t@example.com");
+    git(work, "checkout", "-q", "-b", "main");
+    writeFileSync(join(work, "README.md"), "init\n");
+    git(work, "add", "README.md");
+    git(work, "commit", "-qm", "init");
+    git(work, "push", "-q", "origin", "main");
+
+    const relPath = "learner/data/poly-zh.json";
+    mkdirSync(join(work, "learner/data"), { recursive: true });
+    const localData = {
+      updated: "2026-12-16T01:00:00Z",
+      items: { "a1": { id: "a1", source_title: "A1?", zh: "甲一？", translated_at: "2026-12-16T01:00:00Z" } },
+    };
+
+    // 1. 遠端檔不存在：可正常初始化並推送
+    writeFileSync(join(work, relPath), JSON.stringify(localData, null, 2) + "\n");
+    const initRes = await pushMergedCache({ cwd: work, branch: "main", relPath, sleepImpl: async () => {}, log: () => {} });
+    assert.equal(initRes.pushed, true);
+    assert.equal(JSON.parse(git(remote, "show", `main:${relPath}`)).items["a1"].zh, "甲一？");
+
+    // 2. 遠端 JSON 損壞：停止寫回不 push，遠端內容保持原樣
+    const workBad = join(dir, "workBad");
+    git(dir, "clone", "-q", remote, workBad);
+    git(workBad, "config", "user.name", "t");
+    git(workBad, "config", "user.email", "t@example.com");
+    writeFileSync(join(workBad, relPath), "{broken json");
+    git(workBad, "add", relPath);
+    git(workBad, "commit", "-qm", "corrupt remote");
+    git(workBad, "push", "-q", "origin", "main");
+    const headBeforeCorrupt = git(remote, "rev-parse", "main");
+
+    writeFileSync(join(work, relPath), JSON.stringify({
+      updated: "2026-12-16T02:00:00Z",
+      items: { "a2": { id: "a2", source_title: "A2?", zh: "甲二？", translated_at: "2026-12-16T02:00:00Z" } },
+    }, null, 2) + "\n");
+    await assert.rejects(
+      () => pushMergedCache({ cwd: work, branch: "main", relPath, sleepImpl: async () => {}, log: () => {} }),
+      /JSON 損壞/
+    );
+    assert.equal(git(remote, "rev-parse", "main"), headBeforeCorrupt);
+    assert.equal(git(remote, "show", `main:${relPath}`), "{broken json");
+
+    // 3. git 讀取遠端失敗：停止寫回不 push
+    await assert.rejects(
+      () => pushMergedCache({
+        cwd: work,
+        branch: "main",
+        relPath,
+        sleepImpl: async () => {},
+        log: () => {},
+        execFileSyncImpl: (cmd, args, opts) => {
+          if (args[0] === "ls-tree" || args[0] === "show") throw new Error("simulated git failure");
+          return execFileSync(cmd, args, opts);
+        },
+      }),
+      /simulated git failure/
+    );
+    assert.equal(git(remote, "rev-parse", "main"), headBeforeCorrupt);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

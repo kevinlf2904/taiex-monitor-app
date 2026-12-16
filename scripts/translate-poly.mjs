@@ -283,7 +283,7 @@ const ZH_NEG_NOISE = /不確定|不知道|不清楚|不一定|不論|不管|不�
 const EN_TO_ZH_NEG_ACTIONS = [
   [/\b(?:rate\s+cuts?|cuts?|cutting|lower(?:s|ed|ing)?)\b/i, /(?:降息|減息|調降|下調|降低|削減)/],
   [/\b(?:rate\s+hikes?|hikes?|hiking|raise[sd]?|raising)\b/i, /(?:升息|加息|調升|調高|提高)/],
-  [/\b(?:changes?|changing|changed)\b/i, /(?:變動|改變|調整|維持不變|按兵不動)/],
+  [/\b(?:changes?|changing|changed)\b/i, /(?:變動|改變|調整)/],
   [/\brecession\b/i, /(?:經濟衰退|衰退)/],
   [/\b(?:reach(?:es|ed|ing)?|hit(?:s|ting)?|exceed(?:s|ed|ing)?|surpass(?:es|ed|ing)?|break(?:s|ing)?|above|over)\b/i, /(?:達到|觸及|突破|超過|高於|攻上|站上|創(?:下)?新高)/],
   [/\b(?:below|under|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|los[et]|losing|declin(?:e|es|ed|ing)|plunge|crash)\b/i, /(?:低於|跌破|下跌|跌至|減少|流失|虧損|創(?:下)?新低)/],
@@ -316,9 +316,9 @@ export function checkNegation(en, zh) {
   }
   const cleaned = sZh.replace(ZH_NEG_NOISE, "");
   const clauses = cleaned.split(/[？?。！!；;，,\n]+/).map(c => c.trim()).filter(Boolean);
-  const allowHold = /\b(?:rate|cut|hike|change)\b/i.test(sEn);
+  const isNoChange = /\b(?:not|never|without|won't|will\s+not|doesn't|don't|didn't|isn't|aren't|wouldn't|shouldn't|couldn't|cannot|can't)\s+(?:[\w-]+\s+){0,2}chang(?:e|es|ed|ing)\b|\bno\s+(?:[\w-]+\s+){0,2}changes?\b/i.test(sEn);
   const hasScopedNeg = clauses.some(c => {
-    if (allowHold && /(?:維持不變|按兵不動)/.test(c)) return true;
+    if (isNoChange && /(?:維持不變|按兵不動)/.test(c)) return true;
     for (const m of c.matchAll(ZH_NEG_MARKERS)) {
       const after = c.slice(m.index + m[0].length);
       for (const actRe of targetActions) {
@@ -470,27 +470,43 @@ export async function translateEvents(
   };
 }
 
-// push 前合併遠端與本機 poly-zh.json：保留雙方新增與較新 translated_at 的紀錄，避免覆蓋寫回競態
-export function mergeCacheData(remoteData, localData) {
+// push 前合併遠端與本機 poly-zh.json：保留雙方新增與較新 translated_at 的紀錄，並套用保留期與上限修剪
+export function mergeCacheData(remoteData, localData, { now, keepDays = KEEP_DAYS, maxItems = MAX_ITEMS } = {}) {
   const rItems = remoteData?.items && typeof remoteData.items === "object" ? remoteData.items : {};
   const lItems = localData?.items && typeof localData.items === "object" ? localData.items : {};
-  const merged = { ...lItems };
-  for (const [id, rEntry] of Object.entries(rItems)) {
-    if (!rEntry || typeof rEntry !== "object") continue;
-    const lEntry = merged[id];
-    if (!lEntry) {
-      merged[id] = rEntry;
-      continue;
+  const merged = {};
+  const addEntry = (id, entry) => {
+    if (!entry || typeof entry !== "object") return;
+    const prev = merged[id];
+    if (!prev) {
+      merged[id] = entry;
+      return;
     }
-    const rMs = Date.parse(rEntry.translated_at || "") || 0;
-    const lMs = Date.parse(lEntry.translated_at || "") || 0;
-    if (rMs > lMs) merged[id] = rEntry;
-  }
+    const eMs = Date.parse(entry.translated_at || "") || 0;
+    const pMs = Date.parse(prev.translated_at || "") || 0;
+    if (eMs > pMs) merged[id] = entry;
+  };
+  for (const [id, lEntry] of Object.entries(lItems)) addEntry(id, lEntry);
+  for (const [id, rEntry] of Object.entries(rItems)) addEntry(id, rEntry);
+
   const rUp = Date.parse(remoteData?.updated || "") || 0;
   const lUp = Date.parse(localData?.updated || "") || 0;
+  const updated = rUp > lUp ? remoteData.updated : (localData?.updated ?? remoteData?.updated ?? null);
+  const refMs = (now != null ? Date.parse(now) : Date.parse(updated || "")) || Date.now();
+  const cutoff = refMs - keepDays * 86400e3;
+
+  const kept = Object.entries(merged)
+    .map(([id, entry]) => [id, entry, Date.parse(entry?.translated_at || "")])
+    .filter(([, entry, t]) => Number.isFinite(t) && t >= cutoff && typeof entry?.zh === "string" && entry.zh.trim())
+    .sort((a, b) => b[2] - a[2])
+    .slice(0, maxItems);
+
+  const items = {};
+  for (const [id, entry] of kept) items[id] = entry;
+
   return {
-    updated: rUp > lUp ? remoteData.updated : (localData?.updated ?? remoteData?.updated ?? null),
-    items: merged,
+    updated,
+    items,
   };
 }
 
@@ -504,6 +520,7 @@ export async function pushMergedCache({
   serverUrl = process.env.GITHUB_SERVER_URL || "https://github.com",
   maxRetries = 5,
   sleepImpl = ms => new Promise(r => setTimeout(r, ms)),
+  execFileSyncImpl = execFileSync,
   onBeforePush = null,
   log = console.log,
 } = {}) {
@@ -513,7 +530,7 @@ export async function pushMergedCache({
     return { pushed: false, reason: "no_file" };
   }
   const localData = JSON.parse(readFileSync(targetPath, "utf8"));
-  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...args) => execFileSyncImpl("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
   git("config", "user.name", commitName);
   git("config", "user.email", `${commitName}@users.noreply.github.com`);
@@ -529,11 +546,19 @@ export async function pushMergedCache({
   }
 
   const readRemote = () => {
+    const listed = git("ls-tree", "--name-only", `origin/${branch}`, "--", relPath).trim();
+    if (!listed) return null;
+    const raw = git("show", `origin/${branch}:${relPath}`);
+    let parsed;
     try {
-      return JSON.parse(git("show", `origin/${branch}:${relPath}`));
-    } catch {
-      return null;
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      throw new Error(`遠端 ${relPath} JSON 損壞，停止寫回：${err?.message || err}`);
     }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`遠端 ${relPath} 格式異常，停止寫回`);
+    }
+    return parsed;
   };
 
   for (let i = 1; i <= maxRetries; i++) {
