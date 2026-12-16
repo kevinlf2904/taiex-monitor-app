@@ -92,7 +92,7 @@ export default async function handler(req, res) {
   if (req.query?.hol) {
     const [year, month] = tpYm(), raw = await getJSON(HOL_URL, 12000).then(parseHoliday).catch(() => []), ok = holOk(raw, year, month), hol = holFill(raw);
     if (ok) holLoad(raw);
-    res.setHeader("Cache-Control", ok ? "s-maxage=43200, stale-while-revalidate=86400" : "s-maxage=300");
+    res.setHeader("Cache-Control", ok ? "s-maxage=43200, stale-while-revalidate=86400" : "s-maxage=300, stale-while-revalidate=600");
     return res.status(200).json({ ok: true, hol, holOk: ok, source: "證交所" });
   }
   const tries = [
@@ -105,7 +105,7 @@ export default async function handler(req, res) {
   const seen = new Set(), rows = [], errors = [];
   got.forEach((g, i) => { if (g.status !== "fulfilled") { errors.push(`${tries[i][0]}：${errText(g.reason)}`); return; }
     for (const r of g.value) { const k = r.date + r.code; if (!seen.has(k)) { seen.add(k); rows.push(r); } } });
-  if (!rows.length && !cf.length) return res.status(200).json({ ok: false, error: `拿不到除權息預告（${errors.join("；") || "沒有資料"}）` });
+  if (!rows.length && !cf.length) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到除權息預告（${errors.join("；") || "沒有資料"}）` }); }
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
   res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=21600");
   const [year, month] = tpYm(), hOk = holOk(hol, year, month); if (hOk) holLoad(hol);

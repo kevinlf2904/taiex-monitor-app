@@ -60,6 +60,13 @@ export function normalizeCdnCacheHeader(raw) {
   return info.hasPublic ? s : `public, ${s}`;
 }
 
+// 遇 CDN bypass 標頭（Set-Cookie / Vary:*）時移除 public 指令，避免誤標為可公開快取
+export function stripPublicCacheHeader(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return s;
+  return s.split(",").map(p => p.trim()).filter(p => p && p.toLowerCase() !== "public").join(", ");
+}
+
 // 驗證回應標頭是否含會導致 Vercel CDN 無法快取的項目（Set-Cookie、Vary: *）
 export function hasCdnBypassHeader(headers = {}) {
   const entries = headers instanceof Map ? [...headers.entries()]

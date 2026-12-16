@@ -3,7 +3,7 @@
 // 收成一個入口後網址不變，之後新增功能也不會超過上限。api/_lib/ 以底線開頭，不會被當成 function。
 
 import { singleFlightByKey } from "./_lib/_retry.js";
-import { normalizeCdnCacheHeader, hasCdnBypassHeader, CDN_NO_STORE } from "./_lib/_cdn.js";
+import { normalizeCdnCacheHeader, stripPublicCacheHeader, hasCdnBypassHeader, CDN_NO_STORE } from "./_lib/_cdn.js";
 
 const ROUTES = {
   allk: () => import("./_lib/allk.js"),
@@ -83,17 +83,22 @@ function headerVal(headers, key) {
   return "";
 }
 
-function normCodesParam(raw) {
+function normCodesParam(raw, upper = false) {
   const parts = [].concat(raw ?? []).flatMap(x => String(x ?? "").split(/[,\s]+/)).map(s => s.trim()).filter(Boolean);
-  return [...new Set(parts.map(s => s.toUpperCase()))].sort().join(",");
+  const out = [], seen = new Set();
+  for (const s of parts) {
+    const v = upper ? s.toUpperCase() : s;
+    if (!seen.has(v)) { seen.add(v); out.push(v); }
+  }
+  return out.join(",");
 }
 
-// 產生 single-flight 用的標準化 key：參數排序、codes 排序去重正規化，並納入請求來源隔離（Origin / Host）
+// 產生 single-flight 用的標準化 key：參數排序、codes 保留原始順序去重（僅 quote 轉大寫），並納入請求來源隔離（Origin / Host）
 export function flightKey(name, query, headers = {}) {
   const keys = Object.keys(query || {}).sort();
   const p = new URLSearchParams();
   for (const k of keys) {
-    if (k === "codes") p.append(k, normCodesParam(query[k]));
+    if (k === "codes") p.append(k, normCodesParam(query[k], name === "quote"));
     else for (const v of [].concat(query[k])) p.append(k, String(v));
   }
   const qs = p.toString();
@@ -143,8 +148,13 @@ function replayCaptured(res, snap) {
     const lk = k.toLowerCase();
     if (lk === "cache-control") {
       hasCacheControl = true;
-      if (!errResp && snap.statusCode === 200 && !bypass) {
+      if (errResp) {
+        res.setHeader(k, CDN_NO_STORE);
+      } else if (snap.statusCode === 200 && !bypass) {
         res.setHeader(k, normalizeCdnCacheHeader(v));
+      } else if (bypass) {
+        const stripped = stripPublicCacheHeader(v);
+        if (stripped) res.setHeader(k, stripped);
       } else {
         res.setHeader(k, v);
       }
@@ -190,11 +200,6 @@ export async function dispatch(req, res, { routes = ROUTES } = {}) {
   if (canSingleFlight(name, req)) {
     const snap = await runInFlight(flightKey(name, req.query, req.headers), mod, req);
     return replayCaptured(res, snap);
-  }
-  if (req.method === "GET") {
-    const cap = createCaptureRes();
-    await mod.default(req, cap);
-    return replayCaptured(res, cap.snapshot());
   }
   return mod.default(req, res);
 }

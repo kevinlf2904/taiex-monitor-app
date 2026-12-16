@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { validateCdnCacheHeader, normalizeCdnCacheHeader, hasCdnBypassHeader, cdnCacheHeader, CDN_NO_STORE } from "../api/_lib/_cdn.js";
+import { validateCdnCacheHeader, normalizeCdnCacheHeader, stripPublicCacheHeader, hasCdnBypassHeader, cdnCacheHeader, CDN_NO_STORE } from "../api/_lib/_cdn.js";
 import { singleFlightByKey } from "../api/_lib/_retry.js";
 import { trimQuoteItem, trimFuturesBar } from "../api/_lib/_trim.js";
 import handler, { dispatch, flightKey, canSingleFlight, SINGLE_FLIGHT_ROUTES } from "../api/[route].js";
@@ -65,6 +65,9 @@ test("CDN 快取標頭建構與正規化：統一 public + SWR，no-store / priv
   assert.equal(normalizeCdnCacheHeader("public, s-maxage=60, stale-while-revalidate=180"), "public, s-maxage=60, stale-while-revalidate=180");
   assert.equal(normalizeCdnCacheHeader("no-store"), "no-store");
   assert.equal(normalizeCdnCacheHeader("private, max-age=10"), "private, max-age=10");
+  assert.equal(stripPublicCacheHeader("public, s-maxage=30, stale-while-revalidate=60"), "s-maxage=30, stale-while-revalidate=60");
+  assert.equal(stripPublicCacheHeader("s-maxage=30, PUBLIC, stale-while-revalidate=60"), "s-maxage=30, stale-while-revalidate=60");
+  assert.equal(stripPublicCacheHeader("s-maxage=30, stale-while-revalidate=60"), "s-maxage=30, stale-while-revalidate=60");
 });
 
 test("CDN 繞過標頭偵測：Set-Cookie 與 Vary:*（含複合與陣列）會被標記", () => {
@@ -115,15 +118,23 @@ test("singleFlightByKey：同 key 併發只打一次上游，不同 key 並行�
   assert.deepEqual(await p4, { ok: true, recovered: true });
 });
 
-test("路由 single-flight：白名單、請求隔離與 flightKey codes/Origin 正規化", () => {
-  // 參數順序與 codes 排序去重大小寫正規化
+test("路由 single-flight：白名單、請求隔離與 flightKey codes 順序/大小寫/Origin 正規化", () => {
+  // 參數順序與同序 codes 空白／去重／大小寫正規化（僅 quote 轉大寫；反向順序不合併）
   assert.equal(
     flightKey("quote", { src: "mis", codes: "2330,2317" }),
-    flightKey("quote", { codes: "2317, 2330,2330", src: "mis" }),
+    flightKey("quote", { codes: "2330, 2317,2330", src: "mis" }),
+  );
+  assert.notEqual(
+    flightKey("quote", { src: "mis", codes: "2330,2317" }),
+    flightKey("quote", { src: "mis", codes: "2317,2330" }),
   );
   assert.equal(
     flightKey("quote", { codes: "t00,2330" }),
-    flightKey("quote", { codes: "2330,T00" }),
+    flightKey("quote", { codes: "T00,2330" }),
+  );
+  assert.notEqual(
+    flightKey("hot", { market: "tw", type: "rows", codes: "all" }),
+    flightKey("hot", { market: "tw", type: "rows", codes: "ALL" }),
   );
   assert.equal(flightKey("market", {}), "market");
 
@@ -199,6 +210,10 @@ test("dispatch 整合測試：併發合併、codes/Origin 隔離、CDN bypass �
         if (req.query.codes === "FAIL") {
           return res.status(200).json({ ok: false, error: "upstream fail" });
         }
+        if (req.query.codes === "FAIL_OVERRIDE") {
+          res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=180");
+          return res.status(200).json({ ok: false, error: "upstream fail after header" });
+        }
         if (req.query.codes === "BAD") {
           return res.status(400).json({ ok: false, error: "bad code" });
         }
@@ -207,9 +222,14 @@ test("dispatch 整合測試：併發合併、codes/Origin 隔離、CDN bypass �
           res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=60");
           return res.status(200).json({ ok: true, from: "cookie" });
         }
+        if (req.query.codes === "COOKIE_PUB") {
+          res.setHeader("Set-Cookie", "sid=secret; HttpOnly");
+          res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+          return res.status(200).json({ ok: true, from: "cookie-pub" });
+        }
         if (req.query.codes === "VARYSTAR") {
           res.setHeader("Vary", "*");
-          res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=60");
+          res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
           return res.status(200).json({ ok: true, from: "vary" });
         }
         await new Promise(r => { gateResolve = r; });
@@ -220,22 +240,44 @@ test("dispatch 整合測試：併發合併、codes/Origin 隔離、CDN bypass �
     sync: async () => ({
       default: async (_req, res) => {
         syncCalls++;
-        return res.status(200).json({ ok: true, n: syncCalls });
+        return res.status(200).json({ ok: true, n: syncCalls, rawRes: res });
       },
     }),
   };
 
-  // 1. 同一批 codes 不同排序併發 → 只呼叫一次上游，replay 自動補 public
+  // 1. 同序 codes（含空白／去重／大小寫）併發 → 只呼叫一次上游，replay 自動補 public
   const r1 = mockRes(), r2 = mockRes();
   const p1 = dispatch({ method: "GET", query: { route: "quote", codes: "2330,2317" }, headers: { origin: "https://a.example" } }, r1, { routes });
-  const p2 = dispatch({ method: "GET", query: { route: "quote", codes: "2317,2330" }, headers: { origin: "https://a.example" } }, r2, { routes });
+  const p2 = dispatch({ method: "GET", query: { route: "quote", codes: "2330, 2317,2330" }, headers: { origin: "https://a.example" } }, r2, { routes });
   await new Promise(r => setTimeout(r, 10));
-  assert.equal(quoteCalls, 1, "同 key（codes 排序正規化 + 同 Origin）併發只打一次");
+  assert.equal(quoteCalls, 1, "同 key（同序 codes 正規化 + 同 Origin）併發只打一次");
   gateResolve();
   await Promise.all([p1, p2]);
   assert.equal(r1.headers["Cache-Control"], "public, s-maxage=15, stale-while-revalidate=60");
   assert.equal(r2.headers["Cache-Control"], "public, s-maxage=15, stale-while-revalidate=60");
   assert.equal(r2.body.ok, true);
+
+  // 1b. 反向順序 codes 併發 → 不得合併，各自保留原始順序
+  let revResolves = [];
+  const routesRev = {
+    quote: async () => ({
+      default: async (req, res) => {
+        const order = String(req.query.codes || "").split(",");
+        await new Promise(r => revResolves.push(r));
+        res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60");
+        return res.status(200).json({ ok: true, quotes: order.map(code => ({ code })) });
+      },
+    }),
+  };
+  const rRev1 = mockRes(), rRev2 = mockRes();
+  const pRev1 = dispatch({ method: "GET", query: { route: "quote", codes: "2330,2317" }, headers: { origin: "https://a.example" } }, rRev1, { routes: routesRev });
+  const pRev2 = dispatch({ method: "GET", query: { route: "quote", codes: "2317,2330" }, headers: { origin: "https://a.example" } }, rRev2, { routes: routesRev });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(revResolves.length, 2, "反向順序 codes 併發不得共享 flight");
+  for (const fn of revResolves) fn();
+  await Promise.all([pRev1, pRev2]);
+  assert.deepEqual(rRev1.body.quotes.map(q => q.code), ["2330", "2317"]);
+  assert.deepEqual(rRev2.body.quotes.map(q => q.code), ["2317", "2330"]);
 
   // 2. 不同 Origin 隔離、帶 Cookie 不合併
   const rA = mockRes(), rB = mockRes(), rCk = mockRes();
@@ -259,31 +301,37 @@ test("dispatch 整合測試：併發合併、codes/Origin 隔離、CDN bypass �
   assert.equal(rA.body.origin, "https://a.example");
   assert.equal(rB.body.origin, "https://b.example");
 
-  // 3. Set-Cookie / Vary:* 存在時，replay 不補 public
-  const rSetCk = mockRes(), rVary = mockRes();
+  // 3. Set-Cookie / Vary:* 存在時，replay 不補 public 且若原有 public 則移除
+  const rSetCk = mockRes(), rSetCkPub = mockRes(), rVary = mockRes();
   await dispatch({ method: "GET", query: { route: "quote", codes: "COOKIE" } }, rSetCk, { routes });
+  await dispatch({ method: "GET", query: { route: "quote", codes: "COOKIE_PUB" } }, rSetCkPub, { routes });
   await dispatch({ method: "GET", query: { route: "quote", codes: "VARYSTAR" } }, rVary, { routes });
   assert.equal(rSetCk.headers["Cache-Control"], "s-maxage=30, stale-while-revalidate=60");
+  assert.equal(rSetCkPub.headers["Cache-Control"], "s-maxage=30, stale-while-revalidate=60");
   assert.equal(rVary.headers["Cache-Control"], "s-maxage=30, stale-while-revalidate=60");
 
-  // 4. 錯誤回應（200 ok:false、400、404）一律補 Cache-Control: no-store
-  const rFail = mockRes(), rBad = mockRes(), r404 = mockRes();
+  // 4. 錯誤回應（200 ok:false、已先設 Cache-Control 再失敗、400、404）一律覆寫為 Cache-Control: no-store
+  const rFail = mockRes(), rFailOv = mockRes(), rBad = mockRes(), r404 = mockRes();
   await dispatch({ method: "GET", query: { route: "quote", codes: "FAIL" } }, rFail, { routes });
+  await dispatch({ method: "GET", query: { route: "quote", codes: "FAIL_OVERRIDE" } }, rFailOv, { routes });
   await dispatch({ method: "GET", query: { route: "quote", codes: "BAD" } }, rBad, { routes });
   await dispatch({ method: "GET", query: { route: "nope" } }, r404, { routes });
   assert.equal(rFail.headers["Cache-Control"], "no-store");
+  assert.equal(rFailOv.headers["Cache-Control"], "no-store");
   assert.equal(rBad.statusCode, 400);
   assert.equal(rBad.headers["Cache-Control"], "no-store");
   assert.equal(r404.statusCode, 404);
   assert.equal(r404.headers["Cache-Control"], "no-store");
 
-  // 5. 非白名單路由（sync）不走 single-flight
+  // 5. 非白名單路由（sync）不走 single-flight 且維持原始 res（不經 capture res）
   const rs1 = mockRes(), rs2 = mockRes();
   await Promise.all([
     dispatch({ method: "GET", query: { route: "sync", op: "cfg" } }, rs1, { routes }),
     dispatch({ method: "GET", query: { route: "sync", op: "cfg" } }, rs2, { routes }),
   ]);
   assert.equal(syncCalls, 2);
+  assert.equal(rs1.body.rawRes, rs1);
+  assert.equal(rs2.body.rawRes, rs2);
 });
 
 test("真實 handler 整合測試：/api/quote 美股保留新鮮度欄位與 CDN SWR 標頭、錯誤回應 no-store", async () => {
@@ -426,4 +474,9 @@ test("Middleware 與高頻快取標頭檢查：無 Edge Middleware、quote 與 f
   const futuresSrc = readFileSync(new URL("../api/_lib/futures.js", import.meta.url), "utf8");
   assert.match(futuresSrc, /cdnCacheHeader\(60,\s*180\)/);
   assert.match(futuresSrc, /cdnCacheHeader\(5,\s*15\)/);
+
+  const calendarSrc = readFileSync(new URL("../api/_lib/calendar.js", import.meta.url), "utf8");
+  assert.match(calendarSrc, /s-maxage=300,\s*stale-while-revalidate=600/);
+  const podcastSrc = readFileSync(new URL("../api/_lib/podcast.js", import.meta.url), "utf8");
+  assert.match(podcastSrc, /res\.setHeader\("Cache-Control",\s*"s-maxage=86400,\s*stale-while-revalidate=604800"\);\s*return res\.status\(200\)\.json\(\{ ok: true, shows: \[ch\] \}\)/);
 });
