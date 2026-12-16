@@ -89,6 +89,9 @@ test("checkNumbersAndDates：年份、數值、大數換算與月份一致性檢
   assert.equal(checkNumbersAndDates("Bitcoin above $100k in 2026?", "比特幣 2026 年高於 10 萬美元？").ok, true);
   assert.equal(checkNumbersAndDates("Will CPI be below 2.5% in March?", "3 月 CPI 會低於 2.5% 嗎？").ok, true);
   assert.equal(checkNumbersAndDates("Nvidia market cap above $5T?", "輝達市值會超過 5 兆美元嗎？").ok, true);
+  assert.equal(checkNumbersAndDates("OpenAI raises $500M?", "OpenAI 募資 5 億美元？").ok, true);
+  assert.equal(checkNumbersAndDates("Deal worth $250M?", "交易金額達 2.5 億美元？").ok, true);
+  assert.equal(checkNumbersAndDates("Deal worth $500M?", "交易金額達 6 億美元？").ok, false);
 
   // 失敗案例：年份缺少或竄改
   assert.equal(checkNumbersAndDates("Fed Decision in October 2026?", "聯準會 10 月利率決議？").ok, false);
@@ -111,6 +114,11 @@ test("checkDirection：above/below、rise/fall、reach/hit/gain/lose/record high
   assert.equal(checkDirection("Will oil rise or fall in 2026?", "油價 2026 年會上漲還是下跌？").ok, true);
   assert.equal(checkDirection("Will GDP gain 3% in 2026?", "2026 年 GDP 會成長 3% 嗎？").ok, true);
   assert.equal(checkDirection("Will Nvidia lose market share?", "輝達會流失市占率嗎？").ok, true);
+  // P2-1：over/under 作介系詞（非後接數值/金額）不誤判方向
+  assert.equal(checkDirection("Will the Fed cut rates over next 3 months?", "聯準會未來 3 個月會降息嗎？").ok, true);
+  assert.equal(checkDirection("Will tech stocks rise under new CEO?", "新任執行長上任後科技股會上漲嗎？").ok, true);
+  assert.equal(checkDirection("Bitcoin over $100,000?", "比特幣低於 100,000 美元？").ok, false);
+  assert.equal(checkDirection("CPI under 2.5%?", "CPI 超過 2.5%？").ok, false);
 
   // 翻轉與對抗反例應擋下
   assert.equal(checkDirection("Bitcoin above $100,000?", "比特幣低於 100,000 美元？").ok, false);
@@ -157,6 +165,14 @@ test("checkNegation：won't / not / no 等否定詞作用範圍檢查（不可�
   assert.equal(checkNegation("Will Fed not change rates?", "聯準會利率維持不變").ok, true);
   assert.equal(checkNegation("No rate change in October?", "10 月利率按兵不動？").ok, true);
   assert.equal(checkNegation("Will Fed not change rates?", "聯準會會改變利率？").ok, false);
+  // P2-2：高頻動詞 IPO/be/remain/run 與放寬 between 上限（26 字元）
+  assert.equal(checkNegation("SpaceX won't IPO in 2026?", "SpaceX 2026 年不會上市？").ok, true);
+  assert.equal(checkNegation("SpaceX won't IPO in 2026?", "SpaceX 2026 年會上市？").ok, false);
+  assert.equal(checkNegation("Trump won't be nominee?", "川普不會成為提名人？").ok, true);
+  assert.equal(checkNegation("Powell will not remain Fed Chair?", "鮑爾不會留任聯準會主席？").ok, true);
+  assert.equal(checkNegation("Trump won't run in 2028?", "川普 2028 年不會參選？").ok, true);
+  assert.equal(checkNegation("Will Fed not cut rates in December 2026?", "聯準會不會在 2026 年 12 月 FOMC 會議上降息嗎？").ok, true);
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會不會在明年第一季或是第二季以及第三季與第四季的例行性利率決策會議上降息嗎？").ok, false);
 });
 
 test("validateTranslation：擋下純英文、空字串、HTML 注入", () => {
@@ -522,4 +538,30 @@ test("pushMergedCache：readRemote schema 驗證（items CORRUPTED／[]／缺 it
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("main：全批次翻譯失敗時拒絕寫入並拋錯以觸發非零結束碼", async () => {
+  let wrote = false;
+  await assert.rejects(
+    () => main({
+      env: { GEMINI_API_KEY: "fake-key" },
+      fetchEventsImpl: async () => ({
+        events: [{ id: "e1", title: "Fed cut rates in 2026?" }],
+        okCount: 11,
+        failCount: 0,
+        totalTags: 11,
+      }),
+      readFileImpl: async () => JSON.stringify({ updated: null, items: {} }),
+      writeFileImpl: async () => { wrote = true; },
+      translateBatchImpl: async () => { throw new Error("Gemini 503"); },
+      log: () => {},
+    }),
+    /所有翻譯批次皆失敗/
+  );
+  assert.equal(wrote, false);
+});
+
+test("poly-translate.yml：has_cache 依 git status --porcelain 判斷", () => {
+  const yml = readFileSync(new URL("../.github/workflows/poly-translate.yml", import.meta.url), "utf8");
+  assert.match(yml, /git status --porcelain -- learner\/data\/poly-zh\.json/);
 });

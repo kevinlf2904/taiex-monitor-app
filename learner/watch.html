@@ -5604,7 +5604,11 @@ const pmMove = e => Math.max(0, ...e.markets.map(m => Math.abs(m.d1 || 0)));
 // 歸類依據：後端附的 by（標題或哪個標籤命中哪個字）；舊的快取沒有 by 時只說是關鍵字分類
 const pmWhy = e => (e.by?.kw ? `${e.by.src === "tag" ? `標籤「${esc(e.by.tag || "")}」` : "標題"}含「${esc(e.by.kw)}」` : "標題與標籤的關鍵字") + ` → 歸到「${esc(e.cat)}」`;
 // 標題翻譯（data/poly-zh.json，無譯文回空字串並 fallback 英文）
-const pmZh = e => (typeof mxPolyZh === "function" ? mxPolyZh(e, W.pmZh) : (typeof W.pmZh?.[String(e?.id)]?.zh === "string" ? W.pmZh[String(e.id)].zh.trim() : ""));
+const pmZh = e => {
+  if (typeof mxPolyZh === "function") return mxPolyZh(e, W.pmZh);
+  const rec = e?.id != null ? W.pmZh?.[String(e.id)] : null;
+  return rec && typeof rec.zh === "string" && typeof rec.source_title === "string" && rec.source_title === e?.title ? rec.zh.trim() : "";
+};
 // 搜尋：中文譯文、英文標題、分類、全部標籤（tags；舊快取沒有時退回歸類依據的標籤）、選項；不分大小寫（q 在這裡統一轉小寫，呼叫處不必先轉）
 const pmHit = (e, q) => !(q = String(q || "").trim().toLowerCase()) || [pmZh(e), e.title, e.cat, e.by?.tag, ...(Array.isArray(e.tags) ? e.tags : []), ...e.markets.flatMap(m => [m.label, m.q])].some(t => String(t || "").toLowerCase().includes(q));
 function pmEndTs(e) {

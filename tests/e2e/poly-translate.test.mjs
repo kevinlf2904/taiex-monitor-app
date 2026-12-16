@@ -158,6 +158,22 @@ for (const width of [1280, 390]) test(`預測市場標題翻譯 ${width}px：中
   assert.equal(staleTitle, "Apple market cap above $4T in 2026?");
   assert.equal(await p.$('#lx .mk.pm[data-pmk="c:ev-stale"] .pm-mt'), null);
 
+  // watch.html fallback（無 mxPolyZh 時）同樣須比對 source_title
+  const fallbackCheck = await p.evaluate(() => {
+    const orig = window.mxPolyZh;
+    window.mxPolyZh = undefined;
+    try {
+      return {
+        matched: pmZh({ id: "ev-fed", title: "Fed Decision in October 2026?" }),
+        mismatched: pmZh({ id: "ev-stale", title: "Apple market cap above $4T in 2026?" }),
+      };
+    } finally {
+      window.mxPolyZh = orig;
+    }
+  });
+  assert.equal(fallbackCheck.matched, "聯準會 2026 年 10 月利率決議？");
+  assert.equal(fallbackCheck.mismatched, "");
+
   const emptyTitle = await p.textContent('#lx .mk.pm[data-pmk="c:ev-empty"] h3 a');
   assert.equal(emptyTitle, "Tesla deliveries above 2M in 2026?");
   assert.equal(await p.$('#lx .mk.pm[data-pmk="c:ev-empty"] .pm-mt'), null);

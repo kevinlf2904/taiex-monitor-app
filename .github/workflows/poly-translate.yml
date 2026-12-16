@@ -30,7 +30,7 @@ jobs:
       - id: check
         if: github.ref == 'refs/heads/main'
         run: |
-          if [ -f learner/data/poly-zh.json ]; then
+          if [ -n "$(git status --porcelain -- learner/data/poly-zh.json)" ]; then
             echo "has_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_cache=false" >> "$GITHUB_OUTPUT"

@@ -163,6 +163,7 @@ function numInZh(zhNoComma, rawVal, unit) {
     candidates.push(`${num}千`, `${num * 1000}`);
   } else if (u === "m") {
     candidates.push(`${num}百萬`, `${+(num * 100).toFixed(4)}萬`);
+    if (num >= 10) candidates.push(`${+(num / 100).toFixed(4)}億`);
   } else if (u === "b") {
     candidates.push(`${+(num * 10).toFixed(4)}億`, `${num}十億`);
   } else if (u === "t") {
@@ -208,12 +209,14 @@ export function checkNumbersAndDates(en, zh) {
   return { ok: true };
 }
 
+const OVER_NUM = String.raw`over(?=\s+(?:[$€£¥]\s*)?\d)`;
+const UNDER_NUM = String.raw`under(?=\s+(?:[$€£¥]\s*)?\d)`;
 const EN_HIKE = /\b(?:rate\s+hikes?|(?:hike|raise|increase)(?:s|d|ing)?\s+(?:the\s+)?(?:interest\s+|fed\s+)?rates?)\b/i;
 const EN_CUT = /\b(?:rate\s+cuts?|(?:cut|lower|decrease)(?:s|d|ing)?\s+(?:the\s+)?(?:interest\s+|fed\s+)?rates?)\b/i;
-const EN_UP = /\b(?:above|over|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least|rise|rises|rising|surge|soar|rally|gain(?:s|ed|ing)?|increas(?:e|es|ed|ing)|record\s+highs?|(?:reach|hit)(?:es|ed|ing)?(?!\s+(?:a\s+|an\s+|new\s+)?(?:record\s+)?lows?\b))\b/i;
-const EN_DOWN = /\b(?:below|under|less\s+than|lower\s+than|at\s+most|fall|falls|falling|drop|drops|decline|plunge|crash|los(?:e|es|ing)|lost|decreas(?:e|es|ed|ing)|record\s+lows?)\b/i;
-const EN_ABOVE = /\b(?:above|over|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least)\b/i;
-const EN_BELOW = /\b(?:below|under|less\s+than|lower\s+than|at\s+most)\b/i;
+const EN_UP = new RegExp(String.raw`\b(?:above|${OVER_NUM}|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least|rise|rises|rising|surge|soar|rally|gain(?:s|ed|ing)?|increas(?:e|es|ed|ing)|record\s+highs?|(?:reach|hit)(?:es|ed|ing)?(?!\s+(?:a\s+|an\s+|new\s+)?(?:record\s+)?lows?\b))\b`, "i");
+const EN_DOWN = new RegExp(String.raw`\b(?:below|${UNDER_NUM}|less\s+than|lower\s+than|at\s+most|fall|falls|falling|drop|drops|decline|plunge|crash|los(?:e|es|ing)|lost|decreas(?:e|es|ed|ing)|record\s+lows?)\b`, "i");
+const EN_ABOVE = new RegExp(String.raw`\b(?:above|${OVER_NUM}|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least)\b`, "i");
+const EN_BELOW = new RegExp(String.raw`\b(?:below|${UNDER_NUM}|less\s+than|lower\s+than|at\s+most)\b`, "i");
 
 const ZH_UP = /高於|超過|突破|以上|上漲|大漲|上升|攀升|飆升|升息|調升|加息|調高|達到|觸及|攻上|站上|創(?:下)?新高|新高|增加|成長|獲利|走高|上揚/;
 const ZH_DOWN = /低於|跌破|不到|以下|下跌|大跌|下降|下滑|暴跌|降息|調降|減息|調低|創(?:下)?新低|新低|減少|流失|虧損|跌至|走低|縮水/;
@@ -285,8 +288,8 @@ const EN_TO_ZH_NEG_ACTIONS = [
   [/\b(?:rate\s+hikes?|hikes?|hiking|raise[sd]?|raising)\b/i, /(?:升息|加息|調升|調高|提高)/],
   [/\b(?:changes?|changing|changed)\b/i, /(?:變動|改變|調整)/],
   [/\brecession\b/i, /(?:經濟衰退|衰退)/],
-  [/\b(?:reach(?:es|ed|ing)?|hit(?:s|ting)?|exceed(?:s|ed|ing)?|surpass(?:es|ed|ing)?|break(?:s|ing)?|above|over)\b/i, /(?:達到|觸及|突破|超過|高於|攻上|站上|創(?:下)?新高)/],
-  [/\b(?:below|under|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|los[et]|losing|declin(?:e|es|ed|ing)|plunge|crash)\b/i, /(?:低於|跌破|下跌|跌至|減少|流失|虧損|創(?:下)?新低)/],
+  [new RegExp(String.raw`\b(?:reach(?:es|ed|ing)?|hit(?:s|ting)?|exceed(?:s|ed|ing)?|surpass(?:es|ed|ing)?|break(?:s|ing)?|above|${OVER_NUM})\b`, "i"), /(?:達到|觸及|突破|超過|高於|攻上|站上|創(?:下)?新高)/],
+  [new RegExp(String.raw`\b(?:below|${UNDER_NUM}|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|los[et]|losing|declin(?:e|es|ed|ing)|plunge|crash)\b`, "i"), /(?:低於|跌破|下跌|跌至|減少|流失|虧損|創(?:下)?新低)/],
   [/\b(?:ris[en]|rising|rose|gain(?:s|ed|ing)?|increas(?:e|es|ed|ing)|surge|soar|rally)\b/i, /(?:上漲|上升|攀升|飆升|增加|成長|獲利|走高|上揚)/],
   [/\b(?:deal|agreement)\b/i, /(?:協議|共識|達成)/],
   [/\bceasefire\b/i, /停火/],
@@ -302,6 +305,14 @@ const EN_TO_ZH_NEG_ACTIONS = [
   [/\btariffs?\b/i, /(?:關稅|課徵|加徵|開徵)/],
   [/\benter(?:s|ed|ing)?\b/i, /(?:陷入|進入|加入)/],
   [/\b(?:pause|halt|suspend)\b/i, /(?:暫停|中止|停止)/],
+  [/\bIPOs?\b/i, /(?:IPO|上市|掛牌|公開發行|首次公開募股)/],
+  [/\b(?:be|become[sd]?|becoming)\b/i, /(?:是|為|成為|擔任|屬於|處於|位於|存在|有)/],
+  [/\bremain(?:s|ed|ing)?\b/i, /(?:維持|保持|留任|仍是|仍為|繼續|依然|停留)/],
+  [/\b(?:run|runs|running|ran)\b/i, /(?:參選|競選|角逐|連任|運作|執行|經營|運行)/],
+  [/\b(?:happen(?:s|ed|ing)?|occur(?:s|red|ring)?)\b/i, /(?:發生|出現|成真)/],
+  [/\b(?:buy|buys|buying|bought|acquir(?:e|es|ed|ing)|sell(?:s|ing)?|sold)\b/i, /(?:買入|買進|購買|收購|併購|賣出|出售|拋售)/],
+  [/\b(?:hold(?:s|ing)?|held|keep(?:s|ing)?|kept)\b/i, /(?:持有|維持|保持|保留|舉行|召開)/],
+  [/\b(?:meet(?:s|ing)?|met)\b/i, /(?:會面|見面|召開|舉行|達到|符合)/],
 ];
 const ZH_NEG_MARKERS = /(?:不會|不曾|不再|尚未|並未|沒有|沒|未|無|非|別|免|不(?![會曾再]))/g;
 // 否定詞與核心動作詞之間若夾著態度／影響動詞（例如「不會影響降息」「不看好降息」），不算否定該核心動作
@@ -325,7 +336,7 @@ export function checkNegation(en, zh) {
         const hit = after.match(actRe);
         if (!hit) continue;
         const between = after.slice(0, hit.index);
-        if (between.length <= 16 && !INTERVENING_NON_TARGET.test(between)) return true;
+        if (between.length <= 26 && !INTERVENING_NON_TARGET.test(between)) return true;
       }
     }
     return false;
@@ -625,6 +636,9 @@ export async function main({
     translateBatch: translateBatchImpl || (batch => callGeminiBatch(batch, key)),
     log,
   });
+  if (stats.batches > 0 && stats.batchErrors === stats.batches) {
+    throw new Error(`所有翻譯批次皆失敗（共 ${stats.batches} 批）`);
+  }
   if (stats.pending === 0 && cache?.items && Object.keys(cache.items).length === Object.keys(data.items).length) {
     log(`完成：共 ${stats.total} 件事件，全部命中快取（${stats.hit} 件），無需更新`);
     return { updated: false, reason: "cache_hit", stats };
