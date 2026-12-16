@@ -247,7 +247,7 @@ export default async function handler(req, res) {
     // 證交所明確說「沒有符合條件的資料」才是休市，可以快取 30 天；其他空回應（維護中、只回一半）只快取 10 分鐘
     // 任一邊回的是別天的資料就不算休市（ChatGPT 審查 #423 P1：日期不符不能快取 30 天）
     const holiday = qOk && iOk && /沒有符合條件/.test(String(q.value?.stat || "")) && /沒有符合條件/.test(String(i.value?.stat || ""));
-    res.setHeader("Cache-Control", past && holiday ? "s-maxage=2592000" : "s-maxage=600");
+    res.setHeader("Cache-Control", past && holiday ? "s-maxage=2592000, stale-while-revalidate=86400" : "s-maxage=600, stale-while-revalidate=1200");
     // 有行情、法人還沒公布（今天收盤後到下午公布前）：不是休市，標 pending，前端之後會再問
     return res.status(200).json({ ok: true, date: iso, empty: true, ...(quotes.size && !holiday ? { pending: "inst" } : {}) });
   }

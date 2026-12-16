@@ -3,13 +3,14 @@
 
 export const QUOTE_FIELDS = new Set([
   "code", "name", "market", "price", "prev", "open", "high", "low", "vol",
-  "chg", "chgPct", "time", "date", "dataDate", "sourceTime", "fetchedAt",
-  "source", "updateMode", "isFallback", "bids", "asks", "estimated",
-  "delayed", "us", "currency", "session", "ext", "extType", "extChg",
-  "extChgPct", "src", "limitUp", "limitDown", "halt",
+  "chg", "chgPct", "time", "date", "dataDate", "sourceTime", "sourceTimeTW",
+  "sourceDateTW", "epochMs", "tz", "fetchedAt", "source", "updateMode",
+  "dataStatus", "isStale", "expectedDate", "holiday", "isFallback", "bids",
+  "asks", "estimated", "delayed", "us", "currency", "session", "ext",
+  "extType", "extChg", "extChgPct", "src", "limitUp", "limitDown", "halt",
 ]);
 
-export const FUTURES_BAR_FIELDS = new Set(["t", "o", "h", "l", "c", "v", "s"]);
+export const FUTURES_BAR_FIELDS = new Set(["d", "t", "o", "h", "l", "c", "v", "vNa", "s"]);
 
 export function pickFields(obj, allowed) {
   if (!obj || typeof obj !== "object") return obj;

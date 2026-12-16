@@ -142,6 +142,6 @@ export default async function handler(req, res) {
   await holReady();
   const open = session() === "open";
   const out = await tpexStats({ open });
-  const c = cacheHeader(out, open); if (c) res.setHeader("Cache-Control", c);
+  const c = cacheHeader(out, open); res.setHeader("Cache-Control", c || "no-store");
   return res.status(200).json(out);
 }

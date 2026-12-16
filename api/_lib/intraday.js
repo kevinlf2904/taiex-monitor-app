@@ -225,7 +225,7 @@ async function usToday(code, tf) {
 // 單位：個股「張」、美股「千股」、指數（t00、o00）是成交金額「億元」（富果才有；Yahoo 沒有，v 是 null）
 export default async function handler(req, res, { fetchImpl = fetch, sleep, yahooBarsImpl = yahooBars } = {}) {
   const code = normCode(req.query?.code), tf = TFS.includes(+req.query?.tf) ? +req.query.tf : 1;
-  if (!code) return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?code=2330&tf=5（t00 是加權指數，美股用英文代號）。" });
+  if (!code) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?code=2330&tf=5（t00 是加權指數，美股用英文代號）。" }); }
   const before = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query?.before || "")) ? String(req.query.before) : null, us = isUS(code);
   if (before) {
     const h = await history(code, tf, before, { fetchImpl, sleep, yahooBarsImpl, src: req.query?.src === "fugle" ? "fugle" : null });
@@ -245,7 +245,8 @@ export default async function handler(req, res, { fetchImpl = fetch, sleep, yaho
     try {
       const p = await usToday(code, tf);
       if (p) { res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=120"); return res.status(200).json({ ok: true, code, tf, ...p }); }
-    } catch (e) { return res.status(200).json({ ok: false, error: `拿不到 ${code} 的分 K（${errText(e)}）` }); }
+    } catch (e) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到 ${code} 的分 K（${errText(e)}）` }); }
+    res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({ ok: false, error: `拿不到 ${code} 的分 K` });
   }
   const key = (process.env.FUGLE_API_KEY || "").trim(), errors = [];
@@ -263,5 +264,6 @@ export default async function handler(req, res, { fetchImpl = fetch, sleep, yaho
       errors.push(`${name}: 沒有資料`);
     } catch (e) { errors.push(`${name}: ${errText(e)}`); }
   }
+  res.setHeader("Cache-Control", "no-store");
   return res.status(200).json({ ok: false, error: `拿不到 ${code} 的盤中分 K（${errors.join("；")}）。${key ? "" : "設定富果 API 金鑰（FUGLE_API_KEY）會比較穩定。"}` });
 }

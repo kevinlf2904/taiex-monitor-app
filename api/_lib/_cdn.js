@@ -1,6 +1,15 @@
 // 共用：Vercel CDN 快取標頭驗證與補強（CPU 治理 B）
 // 1. 驗證 Cache-Control 是否能讓 Vercel CDN 真命中（s-maxage > 0、無 private/no-store/no-cache、無 Set-Cookie 與 Vary:*）
-// 2. 對可快取的 GET/HEAD 200 回應自動補上 public（若尚未指定）並清掉會讓 CDN 繞過的標頭
+// 2. 提供高頻路由統一的 public + s-maxage + stale-while-revalidate 標頭建構與正規化（遇 Set-Cookie / Vary:* 不補 public）
+
+export const CDN_NO_STORE = "no-store";
+
+export function cdnCacheHeader(sMaxAge, swr = sMaxAge * 2) {
+  const s = Math.max(0, Math.floor(Number(sMaxAge) || 0));
+  const w = Math.max(0, Math.floor(Number(swr) || 0));
+  if (s <= 0) return CDN_NO_STORE;
+  return w > 0 ? `public, s-maxage=${s}, stale-while-revalidate=${w}` : `public, s-maxage=${s}`;
+}
 
 export function parseCacheControl(raw) {
   const s = String(raw || "").trim();
@@ -53,10 +62,18 @@ export function normalizeCdnCacheHeader(raw) {
 
 // 驗證回應標頭是否含會導致 Vercel CDN 無法快取的項目（Set-Cookie、Vary: *）
 export function hasCdnBypassHeader(headers = {}) {
-  for (const [k, v] of Object.entries(headers)) {
-    const lk = k.toLowerCase();
-    if (lk === "set-cookie" && v) return true;
-    if (lk === "vary" && String(v || "").trim() === "*") return true;
+  const entries = headers instanceof Map ? [...headers.entries()]
+    : Array.isArray(headers) ? headers
+    : Object.entries(headers || {});
+  for (const [k, v] of entries) {
+    const lk = String(k || "").toLowerCase();
+    if (lk === "set-cookie") {
+      if (Array.isArray(v) ? v.some(x => String(x || "").trim()) : Boolean(String(v ?? "").trim())) return true;
+    }
+    if (lk === "vary") {
+      const vals = Array.isArray(v) ? v : [v];
+      if (vals.some(x => String(x || "").split(",").some(t => t.trim() === "*"))) return true;
+    }
   }
   return false;
 }

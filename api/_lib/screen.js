@@ -129,7 +129,7 @@ export async function valuation() {
 }
 
 export default async function handler(req, res, { marketFetcher = marketRows } = {}) {
-  if (req.query?.bw) { try { const j = await valuation(); res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=86400"); return res.status(200).json(j); } catch (e) { return res.status(200).json({ ok: false, error: userMsg(e, "估值資料暫時拿不到，請稍後再試", "screen") }); } }
+  if (req.query?.bw) { try { const j = await valuation(); res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=86400"); return res.status(200).json(j); } catch (e) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: userMsg(e, "估值資料暫時拿不到，請稍後再試", "screen") }); } }
   const both = async (l, o, parse) => { const r = await Promise.allSettled([getJSON(l, 15000), getJSON(o, 15000)]); return r.flatMap(x => (x.status === "fulfilled" ? parse(x.value) : [])); };
   const [a, b, t, avg, bw, rev, eps, mg] = await Promise.allSettled([
     marketFetcher(), null,
@@ -141,7 +141,7 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
     both("https://openapi.twse.com.tw/v1/opendata/t187ap17_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_187ap17_O" /* 櫃買的資料集名稱本來就少一個 t */, parseMargins),
   ]);
   const L = a.value, quotes = L?.rows || [];
-  if (!quotes.length) return res.status(200).json({ ok: false, error: `拿不到選股資料（${a.reason ? errText(a.reason) : "沒有資料"}）` });
+  if (!quotes.length) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到選股資料（${a.reason ? errText(a.reason) : "沒有資料"}）` }); }
   const st = quotes.filter(q => /^\d{4}$/.test(q.code));
   res.setHeader("Cache-Control", liveCache(L.live, 30));
   return res.status(200).json({ ok: true, date: L.date || quotes.find(q => q.date)?.date || null, live: L.live, time: L.time, source: L.live ? `${L.source}；法人、財報為最近公布` : "證交所、櫃買中心 OpenAPI", completeness: L?.completeness || null, dataStatus: L?.dataStatus || null, coverage: L?.coverage || null, dateVerified: L?.dateVerified ?? null, dateConsistent: L?.dateConsistent ?? null,

@@ -13,6 +13,9 @@ import { finnhubQuote } from "./_finnhub.js";
 import { holState, holReady } from "./calendar.js";
 import { withRetry, retryErr, errKind } from "./_retry.js";
 import { trimQuoteItem } from "./_trim.js";
+import { cdnCacheHeader, CDN_NO_STORE } from "./_cdn.js";
+const US_CACHE_HEADER = cdnCacheHeader(15, 60);
+const twCacheHeader = sess => (sess === "closed" ? cdnCacheHeader(120, 600) : cdnCacheHeader(5, 15));
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; kline-school-learner)", Accept: "application/json", "Accept-Language": "zh-TW" };
 const INDEX = { T00: { mis: "tse_t00.tw", fugle: "IX0001", name: "加權指數" }, O00: { mis: "otc_o00.tw", fugle: "IX0043", name: "櫃買指數" } };
 const ALIAS = { TAIEX: "T00", "加權": "T00", "加權指數": "T00", "大盤": "T00", TWII: "T00", "櫃買": "O00", "櫃買指數": "O00", TPEX: "O00" };
@@ -228,7 +231,7 @@ async function fromFugle(codes, key) {
 export default async function handler(req, res) {
   await holReady(); // 休市日表（12 小時更新一次；冷啟動最多等 1.5 秒，逾時照舊只看週末與時間，#405、#406）
   const misOnly = req.query?.src === "mis", all = normCodes(req.query?.codes ?? req.query?.code, misOnly ? 40 : 10);
-  if (!all.length) return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?codes=2330,t00（t00 是加權指數）。" });
+  if (!all.length) { res.setHeader("Cache-Control", CDN_NO_STORE); return res.status(400).json({ ok: false, error: "請給股票代號，例如 ?codes=2330,t00（t00 是加權指數）。" }); }
   const nowMs = Date.now(), now = new Date(nowMs), today = todayTaipei(now);
   let sess = session(now);
   if (sess !== "closed" && holState(today) === "unknown" && unknownDayHit(today, nowMs) === "closed") sess = "closed";
@@ -238,19 +241,19 @@ export default async function handler(req, res) {
   const usQuotes = () => Promise.allSettled(us.map(c => yahooQuote(c).catch(() => finnhubQuote(c)))).then(r => r.filter(x => x.status === "fulfilled").map(x => x.value));
   if (!codes.length) {
     const hitU = cache.get("us:" + us.join(","));
-    if (hitU && nowMs - hitU.at >= 0 && nowMs - hitU.at < 15000) { res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60"); return res.status(200).json(hitU.body); }
+    if (hitU && nowMs - hitU.at >= 0 && nowMs - hitU.at < 15000) { res.setHeader("Cache-Control", US_CACHE_HEADER); return res.status(200).json(hitU.body); }
     const quotes = await usQuotes();
-    if (!quotes.length) return res.status(200).json({ ok: false, session: sess, error: "暫時拿不到美股報價（Yahoo Finance），稍後再試。" });
+    if (!quotes.length) { res.setHeader("Cache-Control", CDN_NO_STORE); return res.status(200).json({ ok: false, session: sess, error: "暫時拿不到美股報價（Yahoo Finance），稍後再試。" }); }
     const nowIso = now.toISOString();
     const srcName = quotes.some(q => q.src === "Finnhub") ? "Yahoo Finance（部分備援：Finnhub）" : "Yahoo Finance";
     const enriched = quotes.map(q => trimQuoteItem({ ...q, dataDate: q.dataDate || q.date || null, sourceTime: q.sourceTime || q.time || null, fetchedAt: nowIso, source: q.src || "Yahoo Finance", updateMode: q.updateMode || "scheduled" }));
     const body = { ok: true, source: srcName, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: "scheduled", quotes: enriched, missing: us.filter(c => !quotes.some(q => q.code === c)) };
-    cache.set("us:" + us.join(","), { at: nowMs, body }); res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=60");
+    cache.set("us:" + us.join(","), { at: nowMs, body }); res.setHeader("Cache-Control", US_CACHE_HEADER);
     return res.status(200).json(body);
   }
   const usP = us.length ? usQuotes() : Promise.resolve([]);
   const key = (misOnly ? "mis:" : "") + all.join(","), hit = cache.get(key), cacheTtl = sess === "closed" ? 30000 : 5000;
-  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=5, stale-while-revalidate=15"); return res.status(200).json(hit.body); }
+  if (hit && nowMs - hit.at >= 0 && nowMs - hit.at < cacheTtl) { res.setHeader("Cache-Control", twCacheHeader(sess)); return res.status(200).json(hit.body); }
   const fugleKey = (process.env.FUGLE_API_KEY || "").trim(), errors = [];
   const backupSrc = fugleKey ? "富果指數＋Yahoo（備援）" : "Yahoo Finance（備援，可能延遲）";
   const respond = async (source, quotes, isFallback) => {
@@ -267,7 +270,7 @@ export default async function handler(req, res) {
     const body = { ok: true, source, backup: isFallback ? errors.join("；") : undefined, isFallback, session: sess, today, time: nowIso, fetchedAt: nowIso, updateMode: sess === "open" || sess === "pre" ? "live" : "after_close", quotes: enriched, missing: all.filter(c => !allQuotes.some(q => q.code === c)) };
     cache.set(key, { at: nowMs, body });
     // 盤中只快取幾秒；收盤後快取久一點
-    res.setHeader("Cache-Control", sess === "closed" ? "s-maxage=120, stale-while-revalidate=600" : "s-maxage=5, stale-while-revalidate=15"); // 盤中：前端每 5 秒問一次（證交所快照約 5 秒一筆）；同一組代號 5 秒內由 CDN 回應，並給 15 秒 SWR 避免同步等待函式（省 Vercel Active CPU）
+    res.setHeader("Cache-Control", twCacheHeader(sess)); // 盤中：前端每 5 秒問一次（證交所快照約 5 秒一筆）；同一組代號 5 秒內由 CDN 回應，並給 15 秒 SWR 避免同步等待函式（省 Vercel Active CPU）
     return res.status(200).json(body);
   };
   if (fugleKey && !misOnly) {
@@ -316,5 +319,6 @@ export default async function handler(req, res) {
     if (quotes.length) return await respond(backupSrc, quotes, true);
     errors.push(`${backupSrc}: 沒有資料`);
   } catch (e) { errors.push(`${backupSrc}: ${errText(e)}`); }
+  res.setHeader("Cache-Control", CDN_NO_STORE);
   return res.status(200).json({ ok: false, session: sess, error: `暫時拿不到即時報價（${errors.join("；")}）。證交所可能暫時擋住了太頻繁的查詢，稍等一下會自動恢復。` });
 }

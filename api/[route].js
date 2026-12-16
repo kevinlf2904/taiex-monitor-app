@@ -3,7 +3,7 @@
 // 收成一個入口後網址不變，之後新增功能也不會超過上限。api/_lib/ 以底線開頭，不會被當成 function。
 
 import { singleFlightByKey } from "./_lib/_retry.js";
-import { normalizeCdnCacheHeader } from "./_lib/_cdn.js";
+import { normalizeCdnCacheHeader, hasCdnBypassHeader, CDN_NO_STORE } from "./_lib/_cdn.js";
 
 const ROUTES = {
   allk: () => import("./_lib/allk.js"),
@@ -67,49 +67,93 @@ export function canonUrl(name, query) {
   const s = p.toString(); return `/api/${name}${s ? "?" + s : ""}`;
 }
 const AI_ROUTES = new Set(["chat", "chart-read", "import", "podcast", "confai"]);
-const NO_FLIGHT_ROUTES = new Set(["sync"]);
+// 只允許無狀態、高頻公開資料的 GET 路由進入 single-flight；個人化、認證或低頻路由一律排除
+export const SINGLE_FLIGHT_ROUTES = new Set([
+  "quote", "futures", "market", "hot",
+  "intraday", "mktstats", "usmarket", "global", "flow", "screen", "tpexinsti",
+]);
 
-// 產生 single-flight 用的標準化 key（依參數名稱排序，避免 ?a=1&b=2 與 ?b=2&a=1 分散命中）
-export function flightKey(name, query) {
+function headerVal(headers, key) {
+  if (!headers) return "";
+  if (typeof headers.get === "function") return String(headers.get(key) || "").trim();
+  const lk = key.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lk) return Array.isArray(v) ? String(v[0] || "").trim() : String(v ?? "").trim();
+  }
+  return "";
+}
+
+function normCodesParam(raw) {
+  const parts = [].concat(raw ?? []).flatMap(x => String(x ?? "").split(/[,\s]+/)).map(s => s.trim()).filter(Boolean);
+  return [...new Set(parts.map(s => s.toUpperCase()))].sort().join(",");
+}
+
+// 產生 single-flight 用的標準化 key：參數排序、codes 排序去重正規化，並納入請求來源隔離（Origin / Host）
+export function flightKey(name, query, headers = {}) {
   const keys = Object.keys(query || {}).sort();
-  if (!keys.length) return name;
   const p = new URLSearchParams();
-  for (const k of keys) for (const v of [].concat(query[k])) p.append(k, String(v));
-  return `${name}?${p.toString()}`;
+  for (const k of keys) {
+    if (k === "codes") p.append(k, normCodesParam(query[k]));
+    else for (const v of [].concat(query[k])) p.append(k, String(v));
+  }
+  const qs = p.toString();
+  const origin = headerVal(headers, "origin").toLowerCase();
+  const host = headerVal(headers, "host").toLowerCase();
+  const scope = [host && `host=${host}`, origin && `origin=${origin}`].filter(Boolean).join("&");
+  const base = `${name}${qs ? `?${qs}` : ""}`;
+  return scope ? `${base}#${scope}` : base;
 }
 
 export function canSingleFlight(name, req) {
-  if (req.method !== "GET") return false;
-  if (NO_FLIGHT_ROUTES.has(name)) return false;
-  if (name === "status" && req.query?.bench) return false;
-  if (name === "podcast" && (req.query?.tok || req.query?.act)) return false;
+  if (req?.method !== "GET") return false;
+  if (!SINGLE_FLIGHT_ROUTES.has(name)) return false;
+  const h = req?.headers;
+  if (headerVal(h, "authorization") || headerVal(h, "cookie") || headerVal(h, "x-api-key")) return false;
   return true;
 }
 
 function createCaptureRes() {
-  let statusCode = 200, kind = "end", payload;
+  let statusCode = 200, kind = "end", payload, ended = false;
   const headers = new Map();
   const cap = {
+    get statusCode() { return statusCode; },
+    set statusCode(code) { statusCode = code; },
+    get headersSent() { return ended; },
     setHeader(k, v) { headers.set(String(k).toLowerCase(), [String(k), v]); return cap; },
     getHeader(k) { return headers.get(String(k).toLowerCase())?.[1]; },
     removeHeader(k) { headers.delete(String(k).toLowerCase()); return cap; },
     status(code) { statusCode = code; return cap; },
-    json(body) { kind = "json"; payload = body; return cap; },
-    send(body) { kind = "send"; payload = body; return cap; },
-    end(body) { kind = "end"; payload = body; return cap; },
+    json(body) { kind = "json"; payload = body; ended = true; return cap; },
+    send(body) { kind = "send"; payload = body; ended = true; return cap; },
+    end(body) { kind = "end"; payload = body; ended = true; return cap; },
     snapshot() { return { statusCode, headers: [...headers.values()], kind, payload }; },
   };
   return cap;
 }
 
+function isErrorSnap(snap) {
+  return snap.statusCode >= 400 || (snap.kind === "json" && snap.payload && typeof snap.payload === "object" && snap.payload.ok === false);
+}
+
 function replayCaptured(res, snap) {
+  const bypass = hasCdnBypassHeader(snap.headers);
+  const errResp = isErrorSnap(snap);
+  let hasCacheControl = false;
   for (const [k, v] of snap.headers) {
     const lk = k.toLowerCase();
-    if (lk === "cache-control" && snap.statusCode === 200) {
-      res.setHeader(k, normalizeCdnCacheHeader(v));
+    if (lk === "cache-control") {
+      hasCacheControl = true;
+      if (!errResp && snap.statusCode === 200 && !bypass) {
+        res.setHeader(k, normalizeCdnCacheHeader(v));
+      } else {
+        res.setHeader(k, v);
+      }
     } else {
       res.setHeader(k, v);
     }
+  }
+  if (errResp && !hasCacheControl) {
+    res.setHeader("Cache-Control", CDN_NO_STORE);
   }
   const r = res.status(snap.statusCode);
   if (snap.kind === "json") return r.json(snap.payload);
@@ -130,19 +174,31 @@ export const config = { maxDuration: 60 };
 const emitWarning = process.emitWarning;
 process.emitWarning = function (w, ...a) { const code = typeof a[0] === "object" ? a[0]?.code : a[1]; if (code === "DEP0169") return; return emitWarning.call(this, w, ...a); };
 
-export default async function handler(req, res) {
+export async function dispatch(req, res, { routes = ROUTES } = {}) {
   const name = String(req.query?.route || "").toLowerCase();
-  const load = Object.hasOwn(ROUTES, name) ? ROUTES[name] : null;
-  if (!load) return res.status(404).json({ ok: false, error: `沒有 /api/${name} 這個服務` });
+  const load = Object.hasOwn(routes, name) ? routes[name] : null;
+  if (!load) {
+    res.setHeader("Cache-Control", CDN_NO_STORE);
+    return res.status(404).json({ ok: false, error: `沒有 /api/${name} 這個服務` });
+  }
   // 動態路由的參數（route）不要傳給各處理程式，避免和它們自己的查詢參數混在一起
   if (req.query) { const { route, ...rest } = req.query; req.query = rest; }
   if (req.method === "GET" || req.method === "HEAD") { const to = canonUrl(name, req.query); if (to) { res.setHeader("Location", to); return res.status(308).end(); } }
   // 會花錢的 AI 服務（POST）先檢查次數上限
-  if (req.method === "POST" && AI_ROUTES.has(name)) { const { aiLimit } = await import("./_lib/_limit.js"), why = await aiLimit(req, name); if (why) return res.status(429).json({ ok: false, error: why }); }
+  if (req.method === "POST" && AI_ROUTES.has(name)) { const { aiLimit } = await import("./_lib/_limit.js"), why = await aiLimit(req, name); if (why) { res.setHeader("Cache-Control", CDN_NO_STORE); return res.status(429).json({ ok: false, error: why }); } }
   const mod = await load();
   if (canSingleFlight(name, req)) {
-    const snap = await runInFlight(flightKey(name, req.query), mod, req);
+    const snap = await runInFlight(flightKey(name, req.query, req.headers), mod, req);
     return replayCaptured(res, snap);
   }
+  if (req.method === "GET") {
+    const cap = createCaptureRes();
+    await mod.default(req, cap);
+    return replayCaptured(res, cap.snapshot());
+  }
   return mod.default(req, res);
+}
+
+export default async function handler(req, res) {
+  return dispatch(req, res);
 }

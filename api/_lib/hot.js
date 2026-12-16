@@ -60,7 +60,7 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
       res.setHeader("Cache-Control", liveCache(L.live, 10, 10));
       return res.status(200).json({ ok: true, market, type, date: L.date, live: L.live, time: L.time, source: L.source, completeness: L.completeness || null, dataStatus: L.dataStatus || null, coverage: L.coverage || null, dateVerified: L.dateVerified ?? null, dateConsistent: L.dateConsistent ?? null, at: Date.now(), rows: L.rows.filter(r => (all ? /^\d{4}$/.test(r.code) : want.has(r.code))).map(r => [r.code, r.price, r.chgPct, r.value]) });
     }
-    if (!TW_TYPES[type]) return res.status(400).json({ ok: false, error: `type 要是 ${Object.keys(TW_TYPES).join("、")} 其中之一` });
+    if (!TW_TYPES[type]) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ ok: false, error: `type 要是 ${Object.keys(TW_TYPES).join("、")} 其中之一` }); }
     let rows, date, source, live = false, time = null, L = null;
     if (type === "foreign" || type === "trust") {
       const t = await t86Latest(); if (!t) throw new Error("證交所三大法人資料暫時拿不到");
@@ -76,5 +76,5 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
     }
     res.setHeader("Cache-Control", type === "foreign" || type === "trust" ? "s-maxage=600, stale-while-revalidate=1800" : liveCache(live, 20)); // 排行維持 20 秒：各排行各自一個 CDN key，縮短會增加跨執行個體的 MIS 全市場查詢（ChatGPT #490 P2）
     return res.status(200).json({ ok: true, market, type, label: TW_TYPES[type], date, live, time, source, completeness: L?.completeness || null, dataStatus: L?.dataStatus || null, coverage: L?.coverage || null, dateVerified: L?.dateVerified ?? null, dateConsistent: L?.dateConsistent ?? null, rows });
-  } catch (e) { return res.status(200).json({ ok: false, error: `拿不到${market === "us" ? "美股熱門" : TW_TYPES[type] || ""}資料（${errText(e)}）` }); }
+  } catch (e) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到${market === "us" ? "美股熱門" : TW_TYPES[type] || ""}資料（${errText(e)}）` }); }
 }
