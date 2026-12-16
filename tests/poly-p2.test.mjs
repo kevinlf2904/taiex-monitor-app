@@ -15,10 +15,12 @@ import {
   SCHEMA_VERSION,
   emptyHistory,
   evaluateResolved,
+  fetchClosedEvents,
   main as runHistoryMain,
   mergeHistoryData,
   normClosedEvent,
   pushMergedHistory,
+  resolveOptionId,
   sanitizePts,
   trimHistoryToSize,
   updateHistory,
@@ -625,4 +627,144 @@ test("poly-history.yml：頂層 contents: read、僅 main 寫回 job 取得 writ
 
   const sched = readFileSync(new URL("../.github/workflows/sched-alert.yml", import.meta.url), "utf8");
   assert.match(sched, /\bpoly-history\b/);
+});
+
+// ==================== 6. R2 審查修正：oneDayPriceChange 四情境、已結算完整度、P3 邊界 ====================
+test("oneDayPriceChange 四情境：null / undefined / 空字串不得轉 0 而走歷史 fallback，數值 0 不走 fallback", () => {
+  const mkRaw = val => ({
+    id: "ev-d1",
+    title: "Fed cut rates?",
+    slug: "fed-cut-rates",
+    volume: 100000,
+    volume24hr: 20000,
+    tags: [{ label: "Fed" }],
+    markets: [{
+      id: "m-d1",
+      question: "25 bps cut?",
+      groupItemTitle: "25 bps cut",
+      outcomes: '["Yes","No"]',
+      outcomePrices: '["0.62","0.38"]',
+      oneDayPriceChange: val,
+      volumeNum: 50000,
+    }],
+  });
+  const hist = {
+    version: 2,
+    events: {
+      "ev-d1": {
+        options: {
+          "m-d1": { opt: "25 bps cut", pts: [["2026-12-16", 0.5], ["2026-12-17", 0.62]] },
+        },
+      },
+    },
+  };
+
+  for (const [name, val] of [["null", null], ["undefined", undefined], ["空字串", ""], ["空白字串", "   "]]) {
+    const ev = normEvent(mkRaw(val));
+    assert.equal(ev.markets[0].d1, null, `${name} 的 d1 應為 null`);
+    const delta = MX.mxPolyEventDelta(ev, hist);
+    assert.ok(delta, `${name} 應走歷史 fallback`);
+    assert.equal(delta.src, "hist", `${name} 應標記來自歷史`);
+    assert.equal(delta.delta, 0.12);
+  }
+
+  // 直接傳入空字串給前端 mxPolyEventDelta 也不得轉 0
+  const directEmpty = MX.mxPolyEventDelta({ id: "ev-d1", markets: [{ id: "m-d1", label: "25 bps cut", yes: 0.62, d1: "" }] }, hist);
+  assert.equal(directEmpty.src, "hist");
+  assert.equal(directEmpty.delta, 0.12);
+
+  // 明確為 0 時保留 0，不走歷史 fallback
+  const evZero = normEvent(mkRaw(0));
+  assert.equal(evZero.markets[0].d1, 0);
+  const deltaZero = MX.mxPolyEventDelta(evZero, hist);
+  assert.equal(deltaZero.src, "d1");
+  assert.equal(deltaZero.delta, 0);
+});
+
+test("已結算抓取完整度：記錄成功/失敗分類數、全失敗告警 log 且不阻擋進行中快照", async () => {
+  let calls = 0;
+  const partial = await fetchClosedEvents({
+    fetchImpl: async () => {
+      const idx = ++calls;
+      if (idx % 3 === 0) throw new Error("network err");
+      return {
+        ok: true,
+        json: async () => idx === 1 ? [{
+          id: "c1",
+          title: "Will the Fed cut rates in December?",
+          slug: "fed-cut",
+          closed: true,
+          closedTime: "2026-12-16T20:00:00Z",
+          volume: 100000,
+          tags: [{ label: "Fed" }],
+          markets: [{ id: "mc1", question: "Yes?", outcomes: '["Yes","No"]', outcomePrices: '["1","0"]' }],
+        }] : [],
+      };
+    },
+  });
+  assert.ok(partial.totalTags > 0);
+  assert.ok(partial.okCount > 0 && partial.failCount > 0);
+  assert.equal(partial.okCount + partial.failCount, partial.totalTags);
+  assert.equal(partial.events.length, 1);
+
+  const logs = [];
+  let written = null;
+  const prevData = {
+    version: SCHEMA_VERSION,
+    updated: "2026-12-16T00:00:00.000Z",
+    keepDays: 180,
+    events: {},
+    resolved: [{ id: "keep-r1", title: "Old resolved", cat: "美股與企業", url: "https://polymarket.com/event/old", resolvedAt: "2026-12-15", outcome: "是", hit: true }],
+  };
+  const res = await runHistoryMain({
+    fetchActiveImpl: async () => ({
+      events: [{ id: "a1", title: "Fed cut?", cat: "聯準會與利率", url: "https://polymarket.com/event/f", markets: [{ id: "m1", label: "Yes", yes: 0.6 }] }],
+      okCount: 11, failCount: 0, totalTags: 11,
+    }),
+    fetchClosedImpl: async () => ({ events: [], okCount: 0, failCount: 11, totalTags: 11 }),
+    readFileImpl: async () => JSON.stringify(prevData),
+    writeFileImpl: async (_, content) => { written = JSON.parse(content); },
+    now: "2026-12-17T01:00:00.000Z",
+    log: msg => logs.push(msg),
+  });
+  assert.equal(res.updated, true, "已結算全失敗不應阻擋進行中快照");
+  assert.ok(written?.events?.a1, "進行中快照應寫入");
+  assert.equal(written?.resolved?.length, 1, "既有已結算回顧應保留");
+  assert.ok(logs.some(m => /::warning::已結算事件分類全失敗（0\/11 成功，11 失敗）/.test(m)), "應輸出全失敗告警 log");
+  assert.ok(logs.some(m => /已結算分類 0\/11 成功、11 失敗/.test(m)), "完成摘要應記錄成功/失敗分類數");
+});
+
+test("P3 修正：前端日期完整驗證、追蹤清單版本檢查降級、mxPolyOptId id 截斷 80 與後端一致", () => {
+  // 1. 前端日期完整驗證（拒絕 2026-02-30、2026-13-01、2025-02-29）
+  const pts = MX.mxPolyCleanPts([
+    ["2026-02-30", 0.4],
+    ["2026-13-01", 0.5],
+    ["2025-02-29", 0.6],
+    ["2026-12-16", 0.52],
+    ["2026-12-17", 0.63],
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(pts)), [["2026-12-16", 0.52], ["2026-12-17", 0.63]]);
+
+  // 2. 追蹤清單版本檢查降級（非 v: 1 一律降級回預設且不清除 localStorage）
+  for (const badVer of ['{"v":2,"ids":["ev-1"],"threshold":0.2}', '{"ids":["ev-1"]}', '[{"v":1}]']) {
+    const st = makeMemoryStorage({ "kline:polyWatch:v1": badVer, keepMe: "1" });
+    const loaded = MX.mxPolyWatchLoad(st);
+    assert.deepEqual(JSON.parse(JSON.stringify(loaded)), { v: 1, ids: [], threshold: 0.1 });
+    assert.equal(st.getItem("kline:polyWatch:v1"), badVer, "降級時不得清除或覆寫原儲存鍵");
+    assert.equal(st.getItem("keepMe"), "1");
+  }
+
+  // 3. mxPolyOptId id 截斷 80 與後端 resolveOptionId 一致
+  const longId = "0x" + "a".repeat(95);
+  const backId = resolveOptionId({ id: longId, label: "Yes" });
+  const frontId = MX.mxPolyOptId({ id: longId, label: "Yes" });
+  assert.equal(backId.length, 80);
+  assert.equal(frontId, backId);
+
+  const td = MX.mxPolyTrendData(
+    { id: "ev-long", markets: [{ id: longId, label: "Yes", yes: 0.7 }] },
+    { version: 2, events: { "ev-long": { options: { [backId]: { opt: "Yes", pts: [["2026-12-16", 0.5], ["2026-12-17", 0.7]] } } } } }
+  );
+  assert.equal(td.count, 2);
+  assert.equal(td.lastVal, 0.7);
 });

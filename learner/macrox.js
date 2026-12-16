@@ -237,11 +237,19 @@ function mxPolySafeUrl(u) {
 }
 
 function mxPolyOptId(m) {
-  const rawId = m?.id != null && String(m.id).trim() !== "" ? String(m.id).trim()
-    : (m?.conditionId != null && String(m.conditionId).trim() !== "" ? String(m.conditionId).trim() : "");
-  if (rawId) return rawId;
-  const lbl = String(m?.label || m?.opt || m?.q || "是").trim();
-  return `opt:${lbl.toLowerCase().slice(0, 116)}`;
+  const rawId = m?.id != null && String(m.id).trim() !== "" ? String(m.id).trim().slice(0, 80)
+    : (m?.conditionId != null && String(m.conditionId).trim() !== "" ? String(m.conditionId).trim().slice(0, 80) : "");
+  if (rawId && rawId !== "__proto__" && rawId !== "constructor" && rawId !== "prototype") return rawId;
+  const lbl = String(m?.label || m?.opt || m?.q || "是").trim().slice(0, 116) || "是";
+  const key = `opt:${lbl.toLowerCase()}`;
+  return key.length <= 80 && key !== "__proto__" && key !== "constructor" && key !== "prototype" ? key : "opt:default";
+}
+
+function mxPolyIsValidYmd(s) {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
 }
 
 function mxPolyCleanPts(rawPts) {
@@ -250,7 +258,7 @@ function mxPolyCleanPts(rawPts) {
     if (!Array.isArray(row) || row.length < 2) continue;
     const d = String(row[0] || "").trim();
     const p = Number(row[1]);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(p) || p < 0 || p > 1) continue;
+    if (!mxPolyIsValidYmd(d) || !Number.isFinite(p) || p < 0 || p > 1) continue;
     byDate.set(d, p);
   }
   return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -403,15 +411,17 @@ function mxPolyResolvedHtml(hist, zhMap, catFilter = "") {
     const outTxt = r.outcome != null && String(r.outcome).trim() ? esc(String(r.outcome).trim()) : "結果資料不足";
     const hasPre = r.preProb != null && Number.isFinite(Number(r.preProb));
     const isMulti = r.isSingleBinary === false || (r.isSingleBinary == null && r.preOpt && !/^(是|否|yes|no)$/i.test(String(r.preOpt).trim()));
+    const preDateStr = typeof r.preDate === "string" && mxPolyIsValidYmd(r.preDate.trim()) ? r.preDate.trim() : "";
     const preTxt = hasPre
-      ? `${esc(pct(Number(r.preProb)))}${r.preDate ? `（${esc(String(r.preDate).slice(5).replace("-", "/"))}）` : ""}${r.preOpt && isMulti ? `・領先「${esc(r.preOpt)}」` : ""}`
+      ? `${esc(pct(Number(r.preProb)))}${preDateStr ? `（${esc(preDateStr.slice(5).replace("-", "/"))}）` : ""}${r.preOpt && isMulti ? `・領先「${esc(r.preOpt)}」` : ""}`
       : "結算前機率資料不足";
     let tagHtml;
     if (r.hit === true) tagHtml = `<span class="pm-res-tag pm-res-hit">市場猜對</span>`;
     else if (r.hit === false) tagHtml = `<span class="pm-res-tag pm-res-miss">市場猜錯</span>`;
     else if (r.outcome != null && hasPre && Number(r.preProb) === 0.5) tagHtml = `<span class="pm-res-tag pm-res-na">五五波（50%）</span>`;
     else tagHtml = `<span class="pm-res-tag pm-res-na">資料不足</span>`;
-    const dStr = r.resolvedAt || r.end || "";
+    const rawDStr = String(r.resolvedAt || r.end || "").trim();
+    const dStr = mxPolyIsValidYmd(rawDStr) ? rawDStr : "";
     return `<li><div class="pm-res-top"><span class="pm-res-title">${titleHtml}</span>${tagHtml}</div>
       <p class="pm-res-meta"><span class="note">${esc(r.cat || "")}${dStr ? `・${esc(dStr)} 結算` : ""}</span></p>
       <p class="pm-res-kv"><span>結果：<b>${outTxt}</b></span><span>結算前機率：<b>${preTxt}</b></span></p></li>`;
@@ -430,7 +440,7 @@ function mxPolyWatchLoad(storage) {
     const raw = st.getItem(PM_WATCH_KEY);
     if (!raw) return def;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return def;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.v !== 1) return def;
     const ids = [...new Set((Array.isArray(parsed.ids) ? parsed.ids : []).map(x => String(x || "").trim()).filter(Boolean))].slice(0, PM_WATCH_MAX);
     const th = Number(parsed.threshold);
     const threshold = Number.isFinite(th) && th >= 0.01 && th <= 0.5 ? +th.toFixed(4) : PM_WATCH_DEFAULT_TH;
@@ -470,9 +480,9 @@ function mxPolyEventDelta(ev, hist) {
   const ms = Array.isArray(ev?.markets) ? ev.markets : [];
   let best = null;
   for (const m of ms) {
-    const d1 = m?.d1;
-    if (d1 == null || !Number.isFinite(Number(d1))) continue;
-    const v = Number(d1);
+    const d1Raw = m?.d1;
+    const v = typeof d1Raw === "number" ? d1Raw : (typeof d1Raw === "string" && d1Raw.trim() !== "" ? Number(d1Raw) : NaN);
+    if (!Number.isFinite(v)) continue;
     if (!best || Math.abs(v) > Math.abs(best.delta)) {
       const yes = m.yes != null && Number.isFinite(Number(m.yes)) ? Number(m.yes) : null;
       const prevYes = yes != null ? Math.max(0, Math.min(1, +(yes - v).toFixed(4))) : null;

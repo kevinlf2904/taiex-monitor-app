@@ -136,7 +136,9 @@ export function normEvent(e) {
     const yes = p.length ? (iy >= 0 ? p[iy] : p[0]) : null;
     const mid = m.id != null && String(m.id).trim() !== "" ? String(m.id).trim()
       : (m.conditionId != null && String(m.conditionId).trim() !== "" ? String(m.conditionId).trim() : null);
-    return { ...(mid ? { id: mid } : {}), q: m.question || "", label: m.groupItemTitle || (o.length === 2 && iy >= 0 ? "" : o[0] || ""), yes: Number.isFinite(yes) ? +yes.toFixed(4) : null, d1: Number.isFinite(+m.oneDayPriceChange) ? +(+m.oneDayPriceChange).toFixed(4) : null, vol: +m.volumeNum || +m.volume || 0 };
+    const d1Raw = m.oneDayPriceChange;
+    const d1Num = typeof d1Raw === "number" ? d1Raw : (typeof d1Raw === "string" && d1Raw.trim() !== "" ? Number(d1Raw) : NaN);
+    return { ...(mid ? { id: mid } : {}), q: m.question || "", label: m.groupItemTitle || (o.length === 2 && iy >= 0 ? "" : o[0] || ""), yes: Number.isFinite(yes) ? +yes.toFixed(4) : null, d1: Number.isFinite(d1Num) ? +d1Num.toFixed(4) : null, vol: +m.volumeNum || +m.volume || 0 };
   })
     .filter(m => m.yes != null).sort((a, b) => b.yes - a.yes).slice(0, 8);
   if (!markets.length) return null;

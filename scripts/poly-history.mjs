@@ -711,8 +711,13 @@ export async function fetchClosedEvents({ fetchImpl = fetch } = {}) {
     })
   );
   const seen = new Set(), closed = [];
+  let okCount = 0, failCount = 0;
   for (const g of got) {
-    if (g.status !== "fulfilled" || !Array.isArray(g.value)) continue;
+    if (g.status !== "fulfilled" || !Array.isArray(g.value)) {
+      failCount++;
+      continue;
+    }
+    okCount++;
     for (const e of g.value) {
       if (seen.has(String(e.id))) continue;
       seen.add(String(e.id));
@@ -720,7 +725,7 @@ export async function fetchClosedEvents({ fetchImpl = fetch } = {}) {
       if (x) closed.push(x);
     }
   }
-  return closed;
+  return { events: closed, okCount, failCount, totalTags: TAGS.length };
 }
 
 export function isFetchComplete({ okCount = 0, totalTags = 0 } = {}, minRatio = MIN_FETCH_COMPLETENESS) {
@@ -849,10 +854,28 @@ export async function main({
   }
 
   let closedEvents = [];
+  let closedStats = null;
   try {
-    closedEvents = await fetchClosedImpl();
+    const closedRes = await fetchClosedImpl();
+    if (Array.isArray(closedRes)) {
+      closedEvents = closedRes;
+    } else if (closedRes && typeof closedRes === "object") {
+      closedEvents = Array.isArray(closedRes.events) ? closedRes.events : [];
+      closedStats = {
+        okCount: Number(closedRes.okCount) || 0,
+        failCount: Number(closedRes.failCount) || 0,
+        totalTags: Number(closedRes.totalTags) || 0,
+      };
+    }
   } catch (err) {
     log(`::warning::抓取已結算事件失敗（不影響進行中快照）：${err?.message || err}`);
+  }
+  if (closedStats && closedStats.totalTags > 0) {
+    if (closedStats.okCount === 0) {
+      log(`::warning::已結算事件分類全失敗（0/${closedStats.totalTags} 成功，${closedStats.failCount} 失敗），保留既有已結算回顧，不阻擋進行中快照`);
+    } else if (closedStats.failCount > 0) {
+      log(`已結算事件分類抓取：${closedStats.okCount}/${closedStats.totalTags} 成功，${closedStats.failCount} 失敗（取得 ${closedEvents.length} 筆）`);
+    }
   }
 
   const next = updateHistory(prev, activeEvents, closedEvents, { now });
@@ -862,8 +885,11 @@ export async function main({
     throw new Error(`poly-history.json 超過 ${MAX_BYTES} bytes 硬上限（${bytes} bytes），中止輸出`);
   }
   await writeFileImpl(outPath, serialized, "utf8");
-  log(`完成：進行中 ${activeEvents.length} 件、歷史累計 ${Object.keys(next.events).length} 件、已結算回顧 ${next.resolved.length} 件（${(bytes / 1024).toFixed(1)} KB）`);
-  return { updated: true, data: next, bytes };
+  const closedSummary = closedStats && closedStats.totalTags > 0
+    ? `（已結算分類 ${closedStats.okCount}/${closedStats.totalTags} 成功、${closedStats.failCount} 失敗）`
+    : "";
+  log(`完成：進行中 ${activeEvents.length} 件、歷史累計 ${Object.keys(next.events).length} 件、已結算回顧 ${next.resolved.length} 件${closedSummary}（${(bytes / 1024).toFixed(1)} KB）`);
+  return { updated: true, data: next, bytes, closedStats };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
