@@ -4316,8 +4316,21 @@ $("#realCsv").addEventListener("change", async e => {
    頂部顯示加權指數；個股判讀載入真實個股時，用即時價格更新（或新增）今天這根 K 棒，指標與判讀跟著重算。 */
 const LIVE = { timer: null, wakeTimer: null, paused: !!store.get("livePaused", false), last: null, err: null, busy: false, fails: 0, initDone: false, mode: "init", off: !/^https?:$/.test(location.protocol) };
 const liveCode = () => { const R = REAL.cur; if (!R || shot.src !== "real" || !R.code) return null; return R.code === "TAIEX" ? "T00" : /^\d{4,6}[A-Z]?$/.test(R.code) ? R.code : null; };
+const liveWantedCodes = () => { const c = LIVE.paused ? null : liveCode(); return c && c !== "T00" ? ["T00", c] : ["T00"]; };
+const liveInTwWin = () => (typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : mktSession() !== "closed");
+const liveBackoffBase = n => (typeof KL_POLL !== "undefined" ? KL_POLL.backoffBase(n) : (n > 0 ? Math.min(40000, 5000 * (2 ** Math.max(0, Math.floor(n) - 1))) : 0));
+const liveBackoffDelay = n => (typeof KL_POLL !== "undefined" ? KL_POLL.backoffDelay(n) : liveBackoffBase(n));
+const liveApplyJitter = ms => (typeof KL_POLL !== "undefined" ? KL_POLL.applyJitter(ms) : ms);
+const liveNextTwOpen = () => (typeof KL_POLL !== "undefined" ? KL_POLL.msUntilNextTwOpen(Date.now(), twDayState) : 300000);
 function liveApplyPayload(j) {
-  if (!j || !Array.isArray(j.quotes)) return;
+  if (!j || typeof j !== "object") return;
+  if (j.ok === false) {
+    LIVE.err = j.err || "拿不到即時報價";
+    if (typeof j.fails === "number") LIVE.fails = j.fails;
+    renderLiveBar();
+    return;
+  }
+  if (!Array.isArray(j.quotes)) return;
   LIVE.last = j; LIVE.err = null; LIVE.fails = 0; LIVE.initDone = true;
   const ix = j.quotes.find(q => q.code === "T00"); if (ix) renderMktChip(ix, j);
   const code = LIVE.paused ? null : liveCode();
@@ -4327,19 +4340,27 @@ function liveApplyPayload(j) {
 }
 const liveElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector({
   channelName: "klinelab-index-poll-v1",
+  getCodes: liveWantedCodes,
+  isEligible: () => !LIVE.off && document.visibilityState !== "hidden",
   onRoleChange(role) {
     LIVE.role = role;
     if (role === "leader") {
-      if (!LIVE.off && document.visibilityState !== "hidden" && KL_POLL.isTwTradingWindow(Date.now(), twDayState)) {
+      if (!LIVE.off && document.visibilityState !== "hidden" && liveInTwWin()) {
         liveTick().then(liveSchedule);
       }
     } else if (role === "follower" || role === "idle") {
       clearTimeout(LIVE.timer); LIVE.timer = null;
-      if (role === "follower") LIVE.mode = "follower";
+      if (role === "follower") {
+        LIVE.mode = "follower";
+        liveElector.reportCodes(liveWantedCodes());
+      }
     }
   },
-  onData(j) { if (!LIVE.off && document.visibilityState !== "hidden") liveApplyPayload(j); },
-  getSnapshot() { return LIVE.last || null; },
+  onData(j) {
+    if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
+    liveApplyPayload(j);
+  },
+  getSnapshot() { return LIVE.err ? { ok: false, err: LIVE.err, fails: LIVE.fails } : (LIVE.last || null); },
 }) : null;
 function livePause(reason = "hidden") {
   clearTimeout(LIVE.timer); LIVE.timer = null;
@@ -4348,52 +4369,58 @@ function livePause(reason = "hidden") {
   if (liveElector) liveElector.pause(reason);
 }
 async function liveTick() {
-  if (LIVE.off || LIVE.busy || document.visibilityState === "hidden") return;
-  const code = LIVE.paused ? null : liveCode(), codes = ["T00", ...(code && code !== "T00" ? [code] : [])];
+  if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
+  if (LIVE.busy) return;
+  const peer = liveElector ? liveElector.getPeerCodes() : [];
+  const codes = [...new Set([...liveWantedCodes(), ...peer])].slice(0, 40);
   LIVE.busy = true;
   try {
     const r = await fetch(`/api/quote?codes=${codes.join(",")}`, { signal: tmo(10000) }), j = await r.json().catch(() => null);
-    if (!j) { if (r.status === 404) LIVE.off = true; throw new Error(r.status === 404 ? "這個環境沒有即時報價服務" : `即時報價服務回應 ${r.status}`); }
+    if (!j) { if (r.status === 404) { LIVE.off = true; livePause("off"); } throw new Error(r.status === 404 ? "這個環境沒有即時報價服務" : `即時報價服務回應 ${r.status}`); }
     if (!j.ok) throw new Error(j.error || "拿不到即時報價");
     liveApplyPayload(j);
     if (liveElector && liveElector.isLeader()) liveElector.broadcastData(j);
-  } catch (e) { LIVE.fails = (LIVE.fails || 0) + 1; LIVE.err = /Timeout|Abort/.test(e.name) ? "即時報價連線逾時，稍後自動再試" : e.message; }
+  } catch (e) {
+    LIVE.fails = (LIVE.fails || 0) + 1;
+    LIVE.err = /Timeout|Abort/.test(e.name) ? "即時報價連線逾時，稍後自動再試" : e.message;
+    if (liveElector && liveElector.isLeader()) liveElector.broadcastData({ ok: false, err: LIVE.err, fails: LIVE.fails });
+  }
   finally { LIVE.busy = false; renderLiveBar(); if (!LIVE.paused) intraLoad(); }
 }
 function liveSchedule() {
   clearTimeout(LIVE.timer); LIVE.timer = null;
   clearTimeout(LIVE.wakeTimer); LIVE.wakeTimer = null;
-  if (LIVE.off || document.visibilityState === "hidden") { LIVE.mode = LIVE.off ? "off" : "hidden"; return; }
+  if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
   if (!TWHOL.set || Date.now() - TWHOL.at > 12 * 3600e3) twHolEnsure().then(ok => { if (ok) liveSchedule(); }); // 休市日表（core.js）：平日的國定假日也當休市
-  const inTw = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : mktSession() !== "closed";
+  const inTw = liveInTwWin();
   if (!inTw) {
     if (liveElector && liveElector.isActive()) liveElector.pause("offhours");
     if (!LIVE.initDone && LIVE.fails > 0 && LIVE.fails <= 3) {
       LIVE.mode = "backoff";
-      LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, KL_POLL.backoffDelay(LIVE.fails));
+      LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, liveBackoffDelay(LIVE.fails));
       return;
     }
     LIVE.mode = "offhours";
-    const wakeMs = typeof KL_POLL !== "undefined" ? KL_POLL.msUntilNextTwOpen(Date.now(), twDayState) : 300000;
+    const wakeMs = liveNextTwOpen();
     LIVE.wakeTimer = setTimeout(() => { if (document.visibilityState === "visible" && !LIVE.off) liveKick(); }, wakeMs);
     return;
   }
   if (liveElector) {
-    if (!liveElector.isActive()) liveElector.start();
+    if (!liveElector.isActive()) liveElector.start(liveWantedCodes());
     if (!liveElector.isLeader()) { LIVE.mode = liveElector.getRole(); return; }
   }
-  const baseMs = LIVE.fails > 0 ? KL_POLL.backoffBase(LIVE.fails) : 10000;
+  const baseMs = LIVE.fails > 0 ? liveBackoffBase(LIVE.fails) : 10000;
   LIVE.mode = LIVE.fails > 0 ? "backoff" : "live";
-  const delay = typeof KL_POLL !== "undefined" ? KL_POLL.applyJitter(baseMs) : baseMs;
+  const delay = liveApplyJitter(baseMs);
   LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, delay);
 }
 function liveKick() {
   if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
-  const inTw = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : mktSession() !== "closed";
+  const inTw = liveInTwWin();
   if (!inTw) { liveTick().then(liveSchedule); return; }
   if (liveElector) {
-    if (!liveElector.isActive()) { liveElector.start(); return; }
-    if (!liveElector.isLeader()) return;
+    if (!liveElector.isActive()) { liveElector.start(liveWantedCodes()); return; }
+    if (!liveElector.isLeader()) { liveElector.reportCodes(liveWantedCodes()); return; }
   }
   liveTick().then(liveSchedule);
 }
@@ -4402,7 +4429,8 @@ document.addEventListener("visibilitychange", () => {
   else if (document.visibilityState === "visible") liveKick();
 });
 addEventListener("pagehide", () => livePause("pagehide"));
-addEventListener("beforeunload", () => { if (liveElector) liveElector.destroy(); });
+addEventListener("beforeunload", () => livePause("beforeunload"));
+addEventListener("pageshow", e => { if (e.persisted) liveKick(); });
 function renderMktChip(q, j) {
   const c = $("#mktChip"), cls = q.chg > 0 ? "up" : q.chg < 0 ? "down" : "", on = j.session !== "closed" && q.date === j.today;
   c.hidden = q.price == null;

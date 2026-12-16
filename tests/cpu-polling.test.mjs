@@ -233,3 +233,179 @@ test("無 BroadcastChannel 環境退化為單機模式（不拋錯、直接當 l
     globalThis.BroadcastChannel = orig;
   }
 });
+
+test("P1-2：destroy() 後呼叫 start() 可重建頻道並恢復選舉（bfcache 保護）", async () => {
+  const MockBC = createMockBus();
+  const A = KL_POLL.createLeaderElector({
+    channelName: "test-rebuild",
+    tabId: "tab-a",
+    BroadcastChannel: MockBC,
+    leaseMs: 400,
+    heartbeatMs: 120,
+    electionWaitMs: 30,
+    checkMs: 40,
+  });
+  try {
+    A.start(["2330"]);
+    await sleep(100);
+    assert.equal(A.isLeader(), true);
+    A.destroy();
+    assert.equal(A.getRole(), "idle");
+    assert.equal(A.isActive(), false);
+    // 重建後可再次成為 leader 並正常廣播
+    A.start(["2330"]);
+    await sleep(100);
+    assert.equal(A.isLeader(), true, "destroy 後 start() 應能重建並再次成為 leader");
+    assert.equal(A.broadcastData({ ok: true }), true, "重建後應可正常廣播");
+  } finally {
+    A.destroy();
+  }
+});
+
+test("P1-3：follower WANT_CODES 持續續約，跨越 2 分鐘後 leader 仍保留 follower 代號", async () => {
+  const MockBC = createMockBus();
+  let now = 100000;
+  let bCodes = ["2317", "2454"];
+  const A = KL_POLL.createLeaderElector({
+    channelName: "test-renew-2m",
+    tabId: "a",
+    BroadcastChannel: MockBC,
+    leaseMs: 8000,
+    heartbeatMs: 40,
+    electionWaitMs: 25,
+    checkMs: 40,
+    now: () => now,
+  });
+  const B = KL_POLL.createLeaderElector({
+    channelName: "test-renew-2m",
+    tabId: "b",
+    BroadcastChannel: MockBC,
+    leaseMs: 8000,
+    heartbeatMs: 40,
+    electionWaitMs: 25,
+    checkMs: 40,
+    codesRenewMs: 35,
+    getCodes: () => bCodes,
+    now: () => now,
+  });
+  try {
+    A.start(["2330"]);
+    await sleep(80);
+    assert.equal(A.isLeader(), true);
+    B.start(bCodes);
+    await sleep(50);
+    assert.equal(B.getRole(), "follower");
+    assert.deepEqual([...A.getPeerCodes()].sort(), ["2317", "2454"]);
+
+    // 模擬 2 分鐘（120 秒）：分 12 段各推進 10 秒，每段等待續約計時器觸發
+    for (let step = 0; step < 12; step++) {
+      now += 10000;
+      await sleep(50);
+    }
+    assert.deepEqual([...A.getPeerCodes()].sort(), ["2317", "2454"], "2 分鐘後 leader 仍應保有 follower 代號");
+    assert.equal(A.isLeader(), true, "leader 應維持穩定");
+    assert.equal(B.getRole(), "follower", "follower 應維持穩定");
+  } finally {
+    A.destroy(); B.destroy();
+  }
+});
+
+test("P1-4：isEligible 變 false 時，leader 於心跳檢查主動讓位給 follower", async () => {
+  const MockBC = createMockBus();
+  let aEligible = true;
+  const A = KL_POLL.createLeaderElector({
+    channelName: "test-elig",
+    tabId: "a",
+    BroadcastChannel: MockBC,
+    leaseMs: 400,
+    heartbeatMs: 40,
+    electionWaitMs: 25,
+    checkMs: 30,
+    isEligible: () => aEligible,
+    rand: () => 0.1,
+  });
+  const B = KL_POLL.createLeaderElector({
+    channelName: "test-elig",
+    tabId: "b",
+    BroadcastChannel: MockBC,
+    leaseMs: 400,
+    heartbeatMs: 40,
+    electionWaitMs: 25,
+    checkMs: 30,
+    rand: () => 0.1,
+  });
+  try {
+    A.start();
+    await sleep(80);
+    assert.equal(A.isLeader(), true);
+    B.start();
+    await sleep(50);
+    assert.equal(B.getRole(), "follower");
+
+    aEligible = false;
+    await sleep(200);
+    assert.equal(A.getRole(), "idle", "ineligible 的 leader 應讓位轉為 idle");
+    assert.equal(B.isLeader(), true, "follower 應自動接手成為新 leader");
+  } finally {
+    A.destroy(); B.destroy();
+  }
+});
+
+test("P2-1 / P2-2 / P2-3：HEARTBEAT 驗 epoch/tabId、RESIGN 只認目前 leader、CLAIM 不搶占健康 leader", async () => {
+  const MockBC = createMockBus();
+  let now = 50000;
+  const A = KL_POLL.createLeaderElector({
+    channelName: "test-p2",
+    tabId: "b-leader",
+    BroadcastChannel: MockBC,
+    leaseMs: 5000,
+    heartbeatMs: 200,
+    electionWaitMs: 30,
+    checkMs: 50,
+    now: () => now,
+  });
+  const F = KL_POLL.createLeaderElector({
+    channelName: "test-p2",
+    tabId: "c-follower",
+    BroadcastChannel: MockBC,
+    leaseMs: 5000,
+    heartbeatMs: 200,
+    electionWaitMs: 30,
+    checkMs: 50,
+    now: () => now,
+  });
+  const rogue = new MockBC("test-p2");
+  try {
+    A.start();
+    await sleep(90);
+    assert.equal(A.isLeader(), true);
+    F.start();
+    await sleep(50);
+    assert.equal(F.getRole(), "follower");
+    assert.equal(F.getState().leaderId, "b-leader");
+    const initEpoch = A.getState().epoch;
+
+    // P2-3：新分頁發較高 epoch 的 CLAIM，不應搶占心跳正常的 leader A，也不應讓 follower F 變心
+    rogue.postMessage({ type: "CLAIM", tabId: "a-intruder", epoch: initEpoch + 1, ts: now });
+    await sleep(40);
+    assert.equal(A.isLeader(), true, "健康 leader 不得被 CLAIM 搶占");
+    assert.ok(A.getState().epoch > initEpoch + 1, "健康 leader 應拉高 epoch 重申領導權");
+    assert.equal(F.getRole(), "follower");
+    assert.equal(F.getState().leaderId, "b-leader", "租約有效期間 follower 不應轉向 claimant");
+
+    // P2-1：過期 epoch 的 HEARTBEAT 不得劫持 follower F
+    rogue.postMessage({ type: "HEARTBEAT", tabId: "a-stale", epoch: 1, leaseMs: 5000, ts: now });
+    await sleep(30);
+    assert.equal(F.getState().leaderId, "b-leader", "過期 epoch 的 HEARTBEAT 不得劫持 follower");
+
+    // P2-2：非目前 leader 送出的 RESIGN 不得觸發 follower F 重新選舉
+    rogue.postMessage({ type: "RESIGN", tabId: "z-not-leader", epoch: A.getState().epoch + 5, ts: now });
+    await sleep(160);
+    assert.equal(F.getRole(), "follower", "非目前 leader 的 RESIGN 不得讓 follower 發起選舉");
+    assert.equal(F.getState().leaderId, "b-leader");
+    assert.equal(A.isLeader(), true);
+  } finally {
+    rogue.close();
+    A.destroy(); F.destroy();
+  }
+});

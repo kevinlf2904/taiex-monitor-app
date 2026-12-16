@@ -95,6 +95,7 @@
     const heartbeatMs = opts.heartbeatMs || 2500;
     const electionWaitMs = opts.electionWaitMs || 150;
     const checkMs = opts.checkMs || 1000;
+    const codesRenewMs = opts.codesRenewMs || 12000;
     const nowFn = opts.now || (() => Date.now());
     const randFn = opts.rand || Math.random;
     const ChannelCtor = opts.BroadcastChannel || (typeof BroadcastChannel === "function" ? BroadcastChannel : null);
@@ -102,6 +103,8 @@
     const onData = typeof opts.onData === "function" ? opts.onData : () => {};
     const onPeerCodes = typeof opts.onPeerCodes === "function" ? opts.onPeerCodes : null;
     const getSnapshot = typeof opts.getSnapshot === "function" ? opts.getSnapshot : null;
+    const getCodes = typeof opts.getCodes === "function" ? opts.getCodes : null;
+    const isEligible = typeof opts.isEligible === "function" ? opts.isEligible : null;
 
     let ch = null;
     let active = false;
@@ -113,6 +116,8 @@
     let electTimer = null;
     let checkTimer = null;
     let resignDelayTimer = null;
+    let codesTimer = null;
+    let lastCodes = null;
     let destroyed = false;
     const peerCodes = new Map(); // tabId -> { codes: string[], at: number }
 
@@ -121,6 +126,27 @@
       clearTimeout(electTimer); electTimer = null;
       clearInterval(checkTimer); checkTimer = null;
       clearTimeout(resignDelayTimer); resignDelayTimer = null;
+      clearInterval(codesTimer); codesTimer = null;
+    }
+
+    function resolveCodes() {
+      const c = getCodes ? getCodes() : lastCodes;
+      return Array.isArray(c) ? c : null;
+    }
+
+    function stopCodesRenew() {
+      clearInterval(codesTimer); codesTimer = null;
+    }
+
+    function startCodesRenew() {
+      stopCodesRenew();
+      if (!ch || !active || role !== "follower" || destroyed) return;
+      codesTimer = setInterval(() => {
+        if (!active || role !== "follower" || destroyed || !ch) { stopCodesRenew(); return; }
+        if (isEligible && !isEligible()) { pause("ineligible"); return; }
+        const c = resolveCodes();
+        if (c && c.length) post({ type: "WANT_CODES", codes: c });
+      }, codesRenewMs);
     }
 
     function post(msg) {
@@ -144,6 +170,7 @@
       post({ type: "HEARTBEAT", epoch, leaseMs });
       hbTimer = setInterval(() => {
         if (!active || role !== "leader" || destroyed) { stopHeartbeat(); return; }
+        if (isEligible && !isEligible()) { pause("ineligible"); return; }
         leaseUntil = nowFn() + leaseMs;
         post({ type: "HEARTBEAT", epoch, leaseMs });
       }, heartbeatMs);
@@ -157,6 +184,7 @@
       stopCheck();
       checkTimer = setInterval(() => {
         if (!active || destroyed) { stopCheck(); return; }
+        if (isEligible && !isEligible()) { pause("ineligible"); return; }
         if (role === "follower" && nowFn() > leaseUntil) {
           // 租約過期：leader 可能已當機或卡死，遞增 epoch 接手
           startElection("lease-expired");
@@ -169,6 +197,7 @@
       clearTimeout(electTimer); electTimer = null;
       clearTimeout(resignDelayTimer); resignDelayTimer = null;
       stopCheck();
+      stopCodesRenew();
       leaderId = tabId;
       leaseUntil = nowFn() + leaseMs;
       setRole("leader", reason);
@@ -184,7 +213,10 @@
       epoch = Math.max(epoch, Number(newEpoch) || 0);
       leaseUntil = nowFn() + (newLeaseMs || leaseMs);
       setRole("follower", reason);
-      if (active) startCheck();
+      if (active) {
+        startCheck();
+        startCodesRenew();
+      }
     }
 
     function startElection(reason) {
@@ -198,6 +230,7 @@
       clearTimeout(resignDelayTimer); resignDelayTimer = null;
       stopHeartbeat();
       stopCheck();
+      stopCodesRenew();
       epoch += 1;
       leaderId = null;
       setRole("candidate", reason);
@@ -250,7 +283,8 @@
       }
 
       if (m.type === "DATA") {
-        if (mEpoch >= epoch || !leaderId || leaderId === m.tabId) {
+        if (!m.tabId || typeof m.tabId !== "string") return;
+        if (mEpoch >= epoch && (!leaderId || leaderId === m.tabId || nowFn() > leaseUntil || winsElection(mEpoch, m.tabId, epoch, leaderId))) {
           if (active && role !== "leader") {
             leaderId = m.tabId;
             epoch = Math.max(epoch, mEpoch);
@@ -263,7 +297,7 @@
       }
 
       if (m.type === "HEARTBEAT") {
-        if (!active) return;
+        if (!active || !m.tabId || typeof m.tabId !== "string" || mEpoch <= 0) return;
         if (role === "leader") {
           if (winsElection(mEpoch, m.tabId, epoch, tabId)) {
             becomeFollower(m.tabId, mEpoch, m.leaseMs || leaseMs, "split-brain-yield");
@@ -271,36 +305,49 @@
             // 我方優先權較高，立即重申領導權讓對方退位
             post({ type: "HEARTBEAT", epoch, leaseMs });
           }
+        } else if (role === "follower") {
+          // 驗證 epoch 與 tabId：同 leader 不可倒退 epoch；不同 leader 僅在租約過期或優先權較高時切換
+          if (leaderId === m.tabId) {
+            if (mEpoch >= epoch) becomeFollower(m.tabId, mEpoch, m.leaseMs || leaseMs, "heartbeat");
+          } else if (!leaderId || nowFn() > leaseUntil || winsElection(mEpoch, m.tabId, epoch, leaderId)) {
+            becomeFollower(m.tabId, mEpoch, m.leaseMs || leaseMs, "heartbeat");
+          }
         } else {
-          becomeFollower(m.tabId, mEpoch, m.leaseMs || leaseMs, "heartbeat");
+          if (mEpoch > epoch || winsElection(mEpoch, m.tabId, epoch, tabId)) {
+            becomeFollower(m.tabId, mEpoch, m.leaseMs || leaseMs, "heartbeat");
+          }
         }
         return;
       }
 
       if (m.type === "CLAIM") {
-        if (!active) return;
+        if (!active || !m.tabId || typeof m.tabId !== "string" || mEpoch <= 0) return;
         if (role === "leader") {
-          if (winsElection(mEpoch, m.tabId, epoch, tabId)) {
-            becomeFollower(m.tabId, mEpoch, leaseMs, "claim-yield");
-          } else {
-            post({ type: "HEARTBEAT", epoch, leaseMs });
-          }
+          // 心跳正常的 leader 不被 candidate 的 CLAIM 搶占：拉高 epoch 並立即重申 HEARTBEAT
+          if (mEpoch >= epoch) epoch = mEpoch + 1;
+          leaseUntil = nowFn() + leaseMs;
+          post({ type: "HEARTBEAT", epoch, leaseMs });
         } else if (role === "candidate") {
           if (winsElection(mEpoch, m.tabId, epoch, tabId)) {
             becomeFollower(m.tabId, mEpoch, leaseMs, "election-lost");
           }
         } else if (role === "follower") {
-          if (!leaderId || winsElection(mEpoch, m.tabId, epoch, leaderId)) {
-            becomeFollower(m.tabId, mEpoch, leaseMs, "new-claim");
+          // 目前 leader 心跳正常（租約未過期）時不因 CLAIM 切換，避免新分頁搶占
+          if (!leaderId || nowFn() > leaseUntil) {
+            if (!leaderId || winsElection(mEpoch, m.tabId, epoch, leaderId)) {
+              becomeFollower(m.tabId, mEpoch, leaseMs, "new-claim");
+            }
           }
         }
         return;
       }
 
       if (m.type === "RESIGN") {
-        peerCodes.delete(m.tabId);
+        const hadPeer = peerCodes.delete(m.tabId);
+        if (hadPeer && onPeerCodes) onPeerCodes(getPeerCodes());
         if (!active) return;
-        if (leaderId === m.tabId || role === "follower") {
+        // 只認目前 leader 的讓位訊號，非目前 leader 或過期 epoch 的 RESIGN 一律忽略
+        if (role === "follower" && leaderId && m.tabId === leaderId && (!mEpoch || mEpoch >= epoch)) {
           leaderId = null;
           leaseUntil = 0;
           clearTimeout(resignDelayTimer);
@@ -326,7 +373,8 @@
     }
 
     function start(codes) {
-      if (destroyed) return;
+      if (destroyed) destroyed = false;
+      if (Array.isArray(codes)) lastCodes = codes.slice();
       ensureChannel();
       if (active && (role === "leader" || role === "follower" || role === "candidate")) return;
       active = true;
@@ -337,7 +385,8 @@
       }
       // 先切入 candidate 再廣播 HELLO，避免同步頻道回傳 HEARTBEAT 後被 setRole 蓋回 candidate
       setRole("candidate", "joining");
-      post({ type: "HELLO", codes: Array.isArray(codes) ? codes : undefined });
+      const initCodes = resolveCodes();
+      post({ type: "HELLO", codes: Array.isArray(initCodes) ? initCodes : undefined });
       if (role !== "candidate") return;
       clearTimeout(electTimer);
       electTimer = setTimeout(() => {
@@ -366,6 +415,7 @@
     }
 
     function reportCodes(codes) {
+      if (Array.isArray(codes)) lastCodes = codes.slice();
       if (destroyed || !ch || !Array.isArray(codes)) return;
       post({ type: "WANT_CODES", codes });
     }
