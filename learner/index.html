@@ -1108,6 +1108,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
 <script src="core.js"></script>
+<script src="poll.js"></script>
 <script src="foldx.js"></script>
 <script src="tschart.js"></script>
 <script src="sharecard.js"></script>
@@ -4311,10 +4312,41 @@ $("#realCsv").addEventListener("change", async e => {
   note.className = "note real-status ok"; note.textContent = `已匯入 ${realName(R)}：${R.data.length} 個交易日（${R.data[0].d} ～ ${R.data[R.data.length - 1].d}）。`;
 });
 /* ---------- 盤中即時報價（/api/quote：證交所 MIS，設定富果金鑰時改用富果） ----------
-   盤中（台北時間週一到週五 08:30–13:35）每 10 秒問一次；收盤後每 5 分鐘確認一次；頁面在背景時暫停。
+   盤中（台北時間週一到週五 08:30–13:35）由 leader 分頁每 10 秒±jitter 問一次並廣播；非盤中抓一次即停、開盤自動恢復；背景分頁真停計時器。
    頂部顯示加權指數；個股判讀載入真實個股時，用即時價格更新（或新增）今天這根 K 棒，指標與判讀跟著重算。 */
-const LIVE = { timer: null, paused: !!store.get("livePaused", false), last: null, err: null, busy: false, off: !/^https?:$/.test(location.protocol) };
+const LIVE = { timer: null, wakeTimer: null, paused: !!store.get("livePaused", false), last: null, err: null, busy: false, fails: 0, initDone: false, mode: "init", off: !/^https?:$/.test(location.protocol) };
 const liveCode = () => { const R = REAL.cur; if (!R || shot.src !== "real" || !R.code) return null; return R.code === "TAIEX" ? "T00" : /^\d{4,6}[A-Z]?$/.test(R.code) ? R.code : null; };
+function liveApplyPayload(j) {
+  if (!j || !Array.isArray(j.quotes)) return;
+  LIVE.last = j; LIVE.err = null; LIVE.fails = 0; LIVE.initDone = true;
+  const ix = j.quotes.find(q => q.code === "T00"); if (ix) renderMktChip(ix, j);
+  const code = LIVE.paused ? null : liveCode();
+  const q = code && j.quotes.find(x => x.code === code);
+  if (q) applyLive(q, j);
+  renderLiveBar();
+}
+const liveElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector({
+  channelName: "klinelab-index-poll-v1",
+  onRoleChange(role) {
+    LIVE.role = role;
+    if (role === "leader") {
+      if (!LIVE.off && document.visibilityState !== "hidden" && KL_POLL.isTwTradingWindow(Date.now(), twDayState)) {
+        liveTick().then(liveSchedule);
+      }
+    } else if (role === "follower" || role === "idle") {
+      clearTimeout(LIVE.timer); LIVE.timer = null;
+      if (role === "follower") LIVE.mode = "follower";
+    }
+  },
+  onData(j) { if (!LIVE.off && document.visibilityState !== "hidden") liveApplyPayload(j); },
+  getSnapshot() { return LIVE.last || null; },
+}) : null;
+function livePause(reason = "hidden") {
+  clearTimeout(LIVE.timer); LIVE.timer = null;
+  clearTimeout(LIVE.wakeTimer); LIVE.wakeTimer = null;
+  LIVE.mode = reason;
+  if (liveElector) liveElector.pause(reason);
+}
 async function liveTick() {
   if (LIVE.off || LIVE.busy || document.visibilityState === "hidden") return;
   const code = LIVE.paused ? null : liveCode(), codes = ["T00", ...(code && code !== "T00" ? [code] : [])];
@@ -4323,20 +4355,54 @@ async function liveTick() {
     const r = await fetch(`/api/quote?codes=${codes.join(",")}`, { signal: tmo(10000) }), j = await r.json().catch(() => null);
     if (!j) { if (r.status === 404) LIVE.off = true; throw new Error(r.status === 404 ? "這個環境沒有即時報價服務" : `即時報價服務回應 ${r.status}`); }
     if (!j.ok) throw new Error(j.error || "拿不到即時報價");
-    LIVE.last = j; LIVE.err = null;
-    const ix = j.quotes.find(q => q.code === "T00"); if (ix) renderMktChip(ix, j);
-    const q = code && j.quotes.find(x => x.code === code);
-    if (q) applyLive(q, j);
-  } catch (e) { LIVE.err = /Timeout|Abort/.test(e.name) ? "即時報價連線逾時，稍後自動再試" : e.message; }
+    liveApplyPayload(j);
+    if (liveElector && liveElector.isLeader()) liveElector.broadcastData(j);
+  } catch (e) { LIVE.fails = (LIVE.fails || 0) + 1; LIVE.err = /Timeout|Abort/.test(e.name) ? "即時報價連線逾時，稍後自動再試" : e.message; }
   finally { LIVE.busy = false; renderLiveBar(); if (!LIVE.paused) intraLoad(); }
 }
 function liveSchedule() {
-  clearTimeout(LIVE.timer); if (LIVE.off) return;
-  if (!TWHOL.set || Date.now() - TWHOL.at > 12 * 3600e3) twHolEnsure().then(ok => { if (ok) liveSchedule(); }); // 休市日表（core.js）：平日的國定假日也當休市，5 分鐘才看一次
-  const s = mktSession(); LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, s === "closed" ? 300000 : 10000);
+  clearTimeout(LIVE.timer); LIVE.timer = null;
+  clearTimeout(LIVE.wakeTimer); LIVE.wakeTimer = null;
+  if (LIVE.off || document.visibilityState === "hidden") { LIVE.mode = LIVE.off ? "off" : "hidden"; return; }
+  if (!TWHOL.set || Date.now() - TWHOL.at > 12 * 3600e3) twHolEnsure().then(ok => { if (ok) liveSchedule(); }); // 休市日表（core.js）：平日的國定假日也當休市
+  const inTw = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : mktSession() !== "closed";
+  if (!inTw) {
+    if (liveElector && liveElector.isActive()) liveElector.pause("offhours");
+    if (!LIVE.initDone && LIVE.fails > 0 && LIVE.fails <= 3) {
+      LIVE.mode = "backoff";
+      LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, KL_POLL.backoffDelay(LIVE.fails));
+      return;
+    }
+    LIVE.mode = "offhours";
+    const wakeMs = typeof KL_POLL !== "undefined" ? KL_POLL.msUntilNextTwOpen(Date.now(), twDayState) : 300000;
+    LIVE.wakeTimer = setTimeout(() => { if (document.visibilityState === "visible" && !LIVE.off) liveKick(); }, wakeMs);
+    return;
+  }
+  if (liveElector) {
+    if (!liveElector.isActive()) liveElector.start();
+    if (!liveElector.isLeader()) { LIVE.mode = liveElector.getRole(); return; }
+  }
+  const baseMs = LIVE.fails > 0 ? KL_POLL.backoffBase(LIVE.fails) : 10000;
+  LIVE.mode = LIVE.fails > 0 ? "backoff" : "live";
+  const delay = typeof KL_POLL !== "undefined" ? KL_POLL.applyJitter(baseMs) : baseMs;
+  LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, delay);
 }
-function liveKick() { if (LIVE.off) return; liveTick().then(liveSchedule); }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") liveKick(); });
+function liveKick() {
+  if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
+  const inTw = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : mktSession() !== "closed";
+  if (!inTw) { liveTick().then(liveSchedule); return; }
+  if (liveElector) {
+    if (!liveElector.isActive()) { liveElector.start(); return; }
+    if (!liveElector.isLeader()) return;
+  }
+  liveTick().then(liveSchedule);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") livePause("hidden");
+  else if (document.visibilityState === "visible") liveKick();
+});
+addEventListener("pagehide", () => livePause("pagehide"));
+addEventListener("beforeunload", () => { if (liveElector) liveElector.destroy(); });
 function renderMktChip(q, j) {
   const c = $("#mktChip"), cls = q.chg > 0 ? "up" : q.chg < 0 ? "down" : "", on = j.session !== "closed" && q.date === j.today;
   c.hidden = q.price == null;

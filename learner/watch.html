@@ -1397,6 +1397,7 @@ tr.on td { background: var(--surface-2); }
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
 <script src="core.js"></script>
+<script src="poll.js"></script>
 <script src="foldx.js"></script>
 <script src="sharecard.js"></script>
 <script src="analysis.js"></script>
@@ -1678,7 +1679,9 @@ async function pollFut(force = false) {
 }
 async function pollList() {
   pollFut().then(() => renderTop()).catch(() => {});
-  const j = await getJ(`/api/quote?codes=${visibleCodes().filter(c => !isFut(c)).map(encodeURIComponent).join(",")}&src=mis`);
+  const peer = typeof pollElector !== "undefined" && pollElector ? pollElector.getPeerCodes() : [];
+  const allCodes = [...new Set([...visibleCodes(), ...peer])].filter(c => !isFut(c)).slice(0, 40);
+  const j = await getJ(`/api/quote?codes=${allCodes.map(encodeURIComponent).join(",")}&src=mis`);
   W.session = j.session; if (j.today) W.today = j.today; W.qBackup = j.backup ? j.source : null; // 證交所連不上時改用備援來源（富果指數、Yahoo）
   // 有沒有開盤的報價佐證（休市日表抓不到時靠這個）：加權的日期是今天＝有開盤；09:10 以後還停在前一天＝今天沒開盤（颱風假這類臨時休市）。備援來源不算
   const t0 = j.quotes.find(q => q.code === "T00"), hm = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);
@@ -1715,7 +1718,9 @@ async function tick() {
   const jobs = [pollList(), pollDetail()];
   if (W.lt === "us" && (!W.hot["us:" + W.usType] || Date.now() - W.hot["us:" + W.usType].at > 30000)) jobs.push(loadHot("us"));
   const res = await Promise.allSettled(jobs), bad = res.find(r => r.status === "rejected");
-  W.err = bad ? bad.reason?.message || "更新失敗" : null; if (!bad) W.lastOk = Date.now();
+  W.err = bad ? bad.reason?.message || "更新失敗" : null;
+  if (!bad) { W.lastOk = Date.now(); W.pollFails = 0; W.pollInitDone = true; if (pollElector && pollElector.isLeader()) pollElector.broadcastData(pollSnapshot()); }
+  else { W.pollFails = (W.pollFails || 0) + 1; }
   W.busy = 0; checkAlerts(); W.ticking = true; try { if (!Chart.busy()) renderAll(); } catch (e) { console.error("tick", e); } finally { W.ticking = false; } loadIntra(); if (W.dtab === "trend") loadFlow(); liveRefresh();
 }
 // 即時更新：盤中依目前分頁自動重抓（大盤 10 秒、委買委賣、熱門股、排行 15 秒，選股 60 秒，產業報價 15 秒）；收盤後資金分頁每 10 分鐘看看今天的法人資料出來了沒
@@ -1861,9 +1866,96 @@ const liveTag = (J, closed) => {
 // 盤中每 LIVE_MS（5 秒）只更新報價（自選、庫存、熱門清單與個股頁），每 FULL_EVERY 次（10 秒）做一次完整更新（分時、逐筆、各分頁資料）
 // 原本每秒 3 支 API（報價清單、個股、期貨），每個開著的分頁每小時叫醒 Vercel 函式上萬次，Hobby 的 Active CPU 額度撐不住；報價來源本身也只有數秒一更
 const LIVE_MS = 5000, FULL_EVERY = 2; // 大盤即時、熱門股、排行改 30 秒重抓（見 bgRefresh 那段）
+function pollWantedCodes() {
+  return [...new Set([...visibleCodes(), ...(W.sel ? [W.sel] : [])])].filter(c => !isFut(c)).slice(0, 40);
+}
+function pollSnapshot() {
+  return {
+    ok: !W.err,
+    err: W.err || null,
+    session: W.session || null,
+    today: W.today || null,
+    qBackup: W.qBackup || null,
+    detailSrc: W.detailSrc || null,
+    lastOk: W.lastOk || Date.now(),
+    quotes: [...W.quotes.values()],
+  };
+}
+function applyPollBroadcast(snap) {
+  if (!snap || typeof snap !== "object") return;
+  if (snap.session) W.session = snap.session;
+  if (snap.today) W.today = snap.today;
+  W.qBackup = snap.qBackup || null;
+  if (snap.detailSrc) W.detailSrc = snap.detailSrc;
+  if (snap.ok) { W.lastOk = snap.lastOk || Date.now(); W.err = null; W.pollFails = 0; W.pollInitDone = true; }
+  else if (snap.err) { W.err = snap.err; }
+  let nm = false;
+  if (Array.isArray(snap.quotes)) {
+    snap.quotes.forEach(q => {
+      if (!q || !q.code) return;
+      const isValidPrice = typeof q.price === "number" && Number.isFinite(q.price) && q.price > 0;
+      if (!isValidPrice) return;
+      const old = W.quotes.get(q.code);
+      if (old && isQuoteStale(q, old)) return;
+      if (old && old.price != null && q.price != null && old.price !== q.price) W.prevPx.set(q.code, old.price);
+      W.quotes.set(q.code, q);
+      if (q.name && !isIdx(q.code) && W.names[q.code] !== q.name) { W.names[q.code] = q.name; nm = true; }
+      if (W.sel && q.code === W.sel) {
+        if (!W.detailQ || !isQuoteStale(q, W.detailQ)) { W.detailQ = q; if (!isFut(W.sel)) mergeDaily(q); }
+      }
+    });
+  }
+  if (nm) store.set("watch:names", W.names);
+  checkAlerts();
+  if (Chart.busy()) return;
+  W.ticking = true;
+  try {
+    renderTop();
+    if (["watch", "hold", "tw", "us", "rank", "etf"].includes(W.lt) && Date.now() - (W.lastPtr || 0) > 900 && !listHidden()) renderList();
+    else if (W.lt === "mkt" && $("#mkCards")) $("#mkCards").innerHTML = mktCards();
+    if (W.sel) { renderDetailHead(); if (W.ftab === "book") renderBook(); }
+  } catch (e) { console.error("applyPollBroadcast", e); } finally { W.ticking = false; }
+}
+const pollElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector({
+  channelName: "klinelab-watch-poll-v1",
+  onRoleChange(role) {
+    W.pollRole = role;
+    if (role === "leader") {
+      if (!W.off && document.visibilityState !== "hidden" && !frameOff() && KL_POLL.isTwTradingWindow(Date.now(), twDayState)) {
+        monLoop();
+        tick().then(schedule);
+      }
+    } else if (role === "follower") {
+      clearPollTimers();
+      clearTimeout(W.monTimer); W.monTimer = null;
+      W.pollMode = "follower";
+      pollElector.reportCodes(pollWantedCodes());
+      renderList();
+    } else if (role === "idle") {
+      clearPollTimers();
+      clearTimeout(W.monTimer); W.monTimer = null;
+    }
+  },
+  onData(snap) {
+    if (W.off || document.visibilityState === "hidden" || frameOff()) return;
+    applyPollBroadcast(snap);
+  },
+  getSnapshot() { return W.lastOk ? pollSnapshot() : null; },
+}) : null;
 async function fastTick() {
   if (W.off || (W.busy && Date.now() - W.busy < 30000) || (W.fbusy && Date.now() - W.fbusy < 30000) || document.visibilityState === "hidden" || frameOff()) return;
-  W.fbusy = Date.now(); try { const r = await Promise.allSettled([pollList(), pollDetail()]); if (!r.some(x => x.status === "rejected")) { W.lastOk = Date.now(); W.err = null; } } finally { W.fbusy = 0; }
+  W.fbusy = Date.now();
+  try {
+    const r = await Promise.allSettled([pollList(), pollDetail()]);
+    const bad = r.find(x => x.status === "rejected");
+    if (!bad) {
+      W.lastOk = Date.now(); W.err = null; W.pollFails = 0; W.pollInitDone = true;
+      if (pollElector && pollElector.isLeader()) pollElector.broadcastData(pollSnapshot());
+    } else {
+      W.err = bad.reason?.message || "更新失敗";
+      W.pollFails = (W.pollFails || 0) + 1;
+    }
+  } finally { W.fbusy = 0; }
   checkAlerts(); if (Chart.busy()) return; // 正在拖曳 K 線：這一秒先不重畫（資料已經更新，下一秒再畫），手勢不掉格
   W.ticking = true; // try／finally：重畫出錯也一定要把 ticking 關掉；剛按下去（900ms 內）先不重畫清單，避免點擊被吃掉
   try { renderTop(); if (["watch", "hold", "tw", "us", "rank", "etf"].includes(W.lt) && Date.now() - (W.lastPtr || 0) > 900 && !listHidden()) renderList(); else if (W.lt === "mkt" && $("#mkCards")) $("#mkCards").innerHTML = mktCards(); if (W.sel) { renderDetailHead(); if (W.ftab === "book") renderBook(); } }
@@ -1871,14 +1963,69 @@ async function fastTick() {
 }
 // 手機看個股時清單整個藏起來：每秒重畫看不到的清單只會拖慢 K 線（回到清單時 showList 會重畫）
 function listHidden() { return isMobile() && $("#main").classList.contains("show-detail"); }
-function schedule() { clearTimeout(W.timer); if (W.off) return; const open = anyOpen();
+function clearPollTimers() { clearTimeout(W.timer); W.timer = null; clearTimeout(W.wakeTimer); W.wakeTimer = null; }
+function pausePolling(reason = "hidden") {
+  clearPollTimers();
+  clearTimeout(W.monTimer); W.monTimer = null;
+  W.pollMode = reason;
+  if (pollElector) pollElector.pause(reason);
+}
+function schedule() {
+  clearPollTimers();
+  if (W.off || document.visibilityState === "hidden" || frameOff()) {
+    W.pollMode = W.off ? "off" : "hidden";
+    return;
+  }
   if (!TWHOL.set || Date.now() - TWHOL.at > 12 * 3600e3) twHolEnsure().then(ok => { if (ok) { renderTop(); schedule(); } }); // 休市日表到了就照新的判斷重排
-  W.timer = setTimeout(async () => { W.tn = (W.tn || 0) + 1; if (open && W.tn % FULL_EVERY) await fastTick(); else await tick(); schedule(); }, open ? LIVE_MS : twUnsure() ? 30000 : 300000); }
-const kick = () => { monLoop(); return tick().then(schedule); }; // 盤中監控（monitor.js）另外每 60 秒一次
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kick(); });
+  const inTw = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : anyOpen();
+  if (!inTw) {
+    if (pollElector && pollElector.isActive()) pollElector.pause("offhours");
+    clearTimeout(W.monTimer); W.monTimer = null;
+    if (!W.pollInitDone && W.pollFails > 0 && W.pollFails <= 3) {
+      W.pollMode = "backoff";
+      W.timer = setTimeout(async () => { await tick(); schedule(); }, KL_POLL.backoffDelay(W.pollFails));
+      return;
+    }
+    W.pollMode = "offhours";
+    const wakeMs = typeof KL_POLL !== "undefined" ? KL_POLL.msUntilNextTwOpen(Date.now(), twDayState) : 300000;
+    W.wakeTimer = setTimeout(() => { if (document.visibilityState === "visible" && !W.off && !frameOff()) kick(); }, wakeMs);
+    return;
+  }
+  if (pollElector) {
+    if (!pollElector.isActive()) pollElector.start(pollWantedCodes());
+    if (!pollElector.isLeader()) { W.pollMode = pollElector.getRole(); return; }
+  }
+  const open = anyOpen();
+  const baseMs = W.pollFails > 0 ? KL_POLL.backoffBase(W.pollFails) : open ? LIVE_MS : twUnsure() ? 30000 : LIVE_MS;
+  W.pollMode = W.pollFails > 0 ? "backoff" : open ? "live" : "unsure";
+  const delay = typeof KL_POLL !== "undefined" ? KL_POLL.applyJitter(baseMs) : baseMs;
+  W.timer = setTimeout(async () => {
+    W.tn = (W.tn || 0) + 1;
+    if (open && !(W.pollFails > 0) && W.tn % FULL_EVERY) await fastTick();
+    else await tick();
+    schedule();
+  }, delay);
+}
+const kick = (opts = {}) => {
+  if (W.off || document.visibilityState === "hidden" || frameOff()) { pausePolling(W.off ? "off" : "hidden"); return Promise.resolve(); }
+  const inTw = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : anyOpen();
+  if (!inTw) return tick().then(schedule); // 非盤中：抓一次即停（由 schedule 設開盤喚醒計時器）
+  if (pollElector && !opts.force) {
+    if (!pollElector.isActive()) { pollElector.start(pollWantedCodes()); return Promise.resolve(); }
+    if (!pollElector.isLeader()) { pollElector.reportCodes(pollWantedCodes()); return Promise.resolve(); }
+  }
+  monLoop();
+  return tick().then(schedule); // 盤中監控（monitor.js）另外每 60 秒一次
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") pausePolling("hidden");
+  else if (document.visibilityState === "visible") kick();
+});
+addEventListener("pagehide", () => pausePolling("pagehide"));
+addEventListener("beforeunload", () => { if (pollElector) pollElector.destroy(); });
 addEventListener("pageshow", e => { if (e.persisted) kick(); }); // iPad Safari 從上一頁快取回來時計時器可能停了，重新開始輪詢
 document.addEventListener("pointerdown", () => { W.lastPtr = Date.now(); }, true);
-addEventListener("online", kick);
+addEventListener("online", () => kick());
 async function loadHot(market, type) {
   const force = type === "force";
   const key = market === "us" ? "us:" + W.usType : market === "tw" ? "tw" : "rank:" + W.rankType;
@@ -2325,7 +2472,7 @@ function setLt(lt, keepY = false, save = true) {
   if (save && IA_B && lt === "mkt") { if (MK_TW_KEYS.includes(W.mkReg)) store.set("nav:v1:mktTw", W.mkReg); else if (isGlReg(W.mkReg)) store.set("nav:v1:mktGl", W.mkReg); }
   if (save && IA_B && (lt === "rank" || lt === "us")) store.set("nav:v2:mktRank", lt);
   if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") { if (IA_B && (W.mf.view === "inst" || W.mf.view === "afchips")) loadAfter(); else if (!IA_B || W.mf.view !== "chips") loadMoney(10); } if (lt === "screen") { loadScreen(); if (!W.hot.tw) { if (W.hot["rank:value"] && !W.hot["rank:value"].err) W.hot.tw = W.hot["rank:value"]; else loadHot("tw"); } } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
-  renderList(); if (lt !== "us") pollList().then(renderList).catch(() => {});
+  renderList(); if (lt !== "us" && NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); else pollList().then(renderList).catch(() => {}); }
   renderDJump(); ltabsUi(true); const y = keepY ? W.scrollMem[lt] || 0 : 0; if (NAV.ready) requestAnimationFrame(() => { if (!$("#main").classList.contains("show-detail") || wideMode()) goY(y); });
   navPush();
 }
@@ -2534,7 +2681,8 @@ function renderList0() {
       : IA_B
         ? `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「市場 › 市場排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-iago="market/rank" data-iaret="1">前往市場排行 ›</button> <button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`
         : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「熱門排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
-    note = `${curList().length} 檔・${anyOpen() ? "盤中每 5 秒自動更新" : "收盤後每 5 分鐘確認一次"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
+    const inTwWin = typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : anyOpen();
+    note = `${curList().length} 檔・${inTwWin ? (pollElector && pollElector.getRole() === "follower" ? "盤中同步主分頁報價" : "盤中每 5 秒自動更新") : "非盤中暫停自動輪詢"}${!W.editing && wcolNote() ? "・" + wcolNote() : ""}`;
   } else if (W.lt === "hold") {
     if ($("#main").classList.contains("wide") !== wideMode()) syncLayout(); // 庫存的分頁換到／離開交易紀錄：全寬與雙欄跟著切換
     holdSrcApply(); // 交易紀錄有改（新增交易、匯入備份）就換成新的持股
@@ -6179,7 +6327,7 @@ function select(code, how = "push") {
   $("#learnLink").hidden = isUS(code) || isFut(code);
   const fut = isFut(code); document.querySelectorAll('#kSeg [data-k="D"], #kSeg [data-k="W"], #kSeg [data-k="M"]').forEach(b => (b.hidden = false)); $("#cdpBtn").hidden = fut; tsSegFill(fut);
   renderList(); renderDetailHead(); renderFlow(); setDtab(W.dtab, false); drawTs();
-  if (changed) { loadDaily(); loadIntra(true); if (tw) loadInfo(); pollDetail().then(() => { renderDetailHead(); if (W.ftab === "book") renderBook(); }).catch(() => {}); }
+  if (changed) { loadDaily(); loadIntra(true); if (tw) loadInfo(); if (NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); else pollDetail().then(() => { renderDetailHead(); if (W.ftab === "book") renderBook(); }).catch(() => {}); } }
   if (isMobile() && how !== "none") { if (EMBED) post({ type: "watch-top", y: 0 }); else document.body.scrollIntoView({ block: "start" }); }
 }
 /* ---------- 上一頁：每個畫面都進瀏覽器的上一頁紀錄，返回時回到原本的畫面與捲動位置 ----------
@@ -7480,7 +7628,7 @@ $("#sheet").addEventListener("click", e => {
   const b = e.target.closest("[data-m]"); if (!b) { if (e.target.closest("a")) closeSheet(); return; }
   const m = b.dataset.m;
   if (m === "close") closeSheet();
-  else if (m === "refresh") { closeSheet(); W.intraAt = 0; W.hot = {}; if (W.lt !== "watch") loadHot(W.lt === "rank" ? "rank" : W.lt); kick(); loadIntra(true); toast("已更新", 1200); }
+  else if (m === "refresh") { closeSheet(); W.intraAt = 0; W.hot = {}; if (W.lt !== "watch") loadHot(W.lt === "rank" ? "rank" : W.lt); kick({ force: true }); loadIntra(true); toast("已更新", 1200); }
   else if (m === "style") { closeSheet(); openStylePicker(t => { applyTheme(t); store.set("theme", t); post({ type: "watch-theme", theme: t }); }); }
   else if (m === "font") { const f = document.documentElement.dataset.font === "song" ? "sans" : "song"; applyFont(f); store.set("font", f); toast(f === "song" ? "已改成宋體" : "已改成黑體", 1200); }
   else if (m === "theme") { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; applyTheme(t); store.set("theme", t); }
