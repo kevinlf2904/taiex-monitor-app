@@ -205,6 +205,17 @@ function mxPolyImpactHtml(e) {
   const stocks = Array.isArray(imp.stocks) ? imp.stocks.filter(s => s?.code && s?.name) : [];
   return `<div class="pmi"><div class="pmi-hd"><span class="pmi-lbl">事件關聯分析（台股）</span><span class="pmi-tag ${dirCls}">${esc(imp.dir)}</span>${imp.level ? `<span class="pmi-lv">關聯${esc(imp.level)}</span>` : ""}</div><p class="pmi-ch">${esc(imp.channel)}</p>${sectors.length ? `<div class="pmi-sec">${sectors.map(s => `<span class="pmi-s ${s.dir === "受惠" ? "pmi-pos" : "pmi-neg"}">${esc(s.name)} ${esc(s.dir)}</span>`).join("")}</div>` : ""}${stocks.length ? `<div class="pmi-stks"><span class="note">概念股</span>${stocks.map(st => `<button type="button" class="pmi-stk" data-sel="${esc(st.code)}">${esc(st.name)} <small>${esc(st.code)}</small></button>`).join("")}</div>` : ""}<p class="note pmi-disc">關聯分析為規則對照，非投資建議</p></div>`;
 }
+// 預測市場標題翻譯（D+A）：從 data/poly-zh.json 查中文譯文，無譯文回空字串（前端 fallback 英文）
+function mxPolyZh(e, zhMap) {
+  const map = zhMap && typeof zhMap === "object" ? zhMap : (typeof W !== "undefined" ? W.pmZh : null);
+  const rec = map && e?.id != null ? map[String(e.id)] : null;
+  return typeof rec?.zh === "string" ? rec.zh.trim() : "";
+}
+function mxPolyTitleInline(e, zhMap) {
+  const zh = mxPolyZh(e, zhMap);
+  if (!zh) return esc(e?.title || "");
+  return `${esc(zh)}<span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span><small class="note pm-orig-in">${esc(e?.title || "")}</small>`;
+}
 function mxPolyHtml(J) {
   const E = J?.events || []; if (!E.length) return "";
   // 機率：和詳情（watch.html 的 pmPct）同一種寫法，小於 1% 時留一位小數
@@ -212,19 +223,19 @@ function mxPolyHtml(J) {
   let h = "";
   // 1. 聯準會利率路徑：每場會議的選項換成基點，算機率加權的預期變動
   const F = E.filter(e => e.cat === "聯準會與利率").map(e => { const M = e.markets.map(m => ({ ...m, bp: mxBps(m.label || m.q) })).filter(m => m.bp != null); const s = M.reduce((a, m) => a + m.yes, 0); return M.length >= 2 && s > 0.5 ? { e, M, exp: M.reduce((a, m) => a + m.yes * m.bp, 0) / s, cut: M.filter(m => m.bp < 0).reduce((a, m) => a + m.yes, 0) / s } : null; }).filter(Boolean).sort((a, b) => (a.e.end || "9").localeCompare(b.e.end || "9"));
-  if (F.length) h += mxSec("fed", "聯準會利率路徑", "市場用真錢押的機率", `<ul class="mx-kv">${F.slice(0, 4).map(f => `<li${mxPmLi("fed", f.e)}><span>${mxPmBtn("fed", f.e, esc(f.e.title))}${f.e.end ? ` <small class="note">${f.e.end.slice(5).replace("-", "/")}</small>` : ""}${mxPmLow(f.e)}</span><p>降息機率 <b class="${f.cut > 0.5 ? "mx-fav" : ""}">${pct(f.cut)}</b>・預期變動 <b class="${-f.exp > 0 ? "mx-fav" : -f.exp < 0 ? "mx-adv" : ""}">${f.exp > 0 ? "+" : ""}${Math.round(f.exp)} 個基點</b>（${f.M.map(m => `${m.bp > 0 ? "+" : ""}${m.bp}bp ${pct(m.yes)}`).join("、")}）</p>${mxPmDet("fed", f.e)}</li>`).join("")}</ul>
+  if (F.length) h += mxSec("fed", "聯準會利率路徑", "市場用真錢押的機率", `<ul class="mx-kv">${F.slice(0, 4).map(f => `<li${mxPmLi("fed", f.e)}><span>${mxPmBtn("fed", f.e, mxPolyTitleInline(f.e))}${f.e.end ? ` <small class="note">${f.e.end.slice(5).replace("-", "/")}</small>` : ""}${mxPmLow(f.e)}</span><p>降息機率 <b class="${f.cut > 0.5 ? "mx-fav" : ""}">${pct(f.cut)}</b>・預期變動 <b class="${-f.exp > 0 ? "mx-fav" : -f.exp < 0 ? "mx-adv" : ""}">${f.exp > 0 ? "+" : ""}${Math.round(f.exp)} 個基點</b>（${f.M.map(m => `${m.bp > 0 ? "+" : ""}${m.bp}bp ${pct(m.yes)}`).join("、")}）</p>${mxPmDet("fed", f.e)}</li>`).join("")}</ul>
     <p class="note">預期變動＝各選項的利率變動 × 機率加總（各選項機率先換算成合計 100%；100 個基點＝1%，25 個基點＝一碼）。降息機率越高，對成長股、科技股越有利。</p>`);
   // 2. 市場最分歧（機率 35%～65%）與幾乎確定（≥ 90% 或 ≤ 10%）
   const top = e => e.markets[0], split = E.filter(e => { const y = top(e)?.yes; return y != null && y >= 0.35 && y <= 0.65; }).sort((a, b) => b.vol24 - a.vol24).slice(0, 6);
   const sure = E.filter(e => { const y = top(e)?.yes; return y != null && (y >= 0.9 || y <= 0.1); });
-  h += mxSec("split", "市場最分歧的事件", `${split.length} 件・另有 ${sure.length} 件幾乎確定`, split.length ? `<ul class="mx-kv">${split.map(e => `<li${mxPmLi("split", e)}><span>${mxPmBtn("split", e, esc(e.title))} <small class="note">${esc(e.cat)}</small>${mxPmLow(e)}</span><p>${esc(top(e).label || top(e).q)} <b>${pct(top(e).yes)}</b>・24 小時成交 ${usd(e.vol24)}</p>${mxPmDet("split", e)}</li>`).join("")}</ul>` : `<p class="note">目前成交量大的事件都有明顯共識。</p>`)
+  h += mxSec("split", "市場最分歧的事件", `${split.length} 件・另有 ${sure.length} 件幾乎確定`, split.length ? `<ul class="mx-kv">${split.map(e => `<li${mxPmLi("split", e)}><span>${mxPmBtn("split", e, mxPolyTitleInline(e))} <small class="note">${esc(e.cat)}</small>${mxPmLow(e)}</span><p>${esc(top(e).label || top(e).q)} <b>${pct(top(e).yes)}</b>・24 小時成交 ${usd(e.vol24)}</p>${mxPmDet("split", e)}</li>`).join("")}</ul>` : `<p class="note">目前成交量大的事件都有明顯共識。</p>`)
     .replace("</details>", `<p class="note">機率接近一半代表市場還沒有共識，結果揭曉時對股市的衝擊通常最大；幾乎確定的事件多半已經反映在價格裡。</p></details>`);
   // 3. 注意力分布：24 小時成交量依分類
   const C = [...E.reduce((m, e) => m.set(e.cat, (m.get(e.cat) || 0) + e.vol24), new Map())].sort((a, b) => b[1] - a[1]), tot = C.reduce((a, x) => a + x[1], 0) || 1;
   h += mxSec("attn", "資金注意力分布", "24 小時成交量占比", `<ul class="mx-bars">${C.map(([c, v]) => `<li><span>${esc(c)}</span><i style="width:${Math.round(v / tot * 100)}%"></i><b>${Math.round(v / tot * 100)}%</b></li>`).join("")}</ul><p class="note">大家把錢押在哪一類事件，代表市場現在最在意什麼。</p>`);
   // 4. 重大風險機率：衰退、台海與地緣政治
   const risk = E.filter(e => e.cat === "台海與地緣政治" || (e.cat === "經濟數據與衰退" && /recession/i.test(e.title))).sort((a, b) => b.vol - a.vol).slice(0, 6);
-  if (risk.length) h += mxSec("risk", "重大風險的機率", "", `<ul class="mx-kv">${risk.map(e => `<li${mxPmLi("risk", e)}><span>${mxPmBtn("risk", e, esc(e.title))}${mxPmLow(e)}</span><p>${esc(top(e).label || "是")} <b class="${top(e).yes >= 0.3 ? "mx-adv" : ""}">${pct(top(e).yes)}</b>${top(e).d1 ? `・24 小時 ${top(e).d1 > 0 ? "▲" : "▼"}${Math.abs(top(e).d1 * 100).toFixed(1)}` : ""}</p>${mxPmDet("risk", e)}</li>`).join("")}</ul><p class="note">這類事件機率突然升高時，台股（尤其外資持股多的權值股）容易出現避險賣壓。</p>`);
+  if (risk.length) h += mxSec("risk", "重大風險的機率", "", `<ul class="mx-kv">${risk.map(e => `<li${mxPmLi("risk", e)}><span>${mxPmBtn("risk", e, mxPolyTitleInline(e))}${mxPmLow(e)}</span><p>${esc(top(e).label || "是")} <b class="${top(e).yes >= 0.3 ? "mx-adv" : ""}">${pct(top(e).yes)}</b>${top(e).d1 ? `・24 小時 ${top(e).d1 > 0 ? "▲" : "▼"}${Math.abs(top(e).d1 * 100).toFixed(1)}` : ""}</p>${mxPmDet("risk", e)}</li>`).join("")}</ul><p class="note">這類事件機率突然升高時，台股（尤其外資持股多的權值股）容易出現避險賣壓。</p>`);
   return `<div class="mxbox">${h}</div>`;
 }
 { const css = document.createElement("style"); css.textContent = `.mxbox{padding:0 12px}.mx.mkfold{margin:8px 0}.mx-big{font-size:17px;margin:4px 0}.mx-big b{font-weight:600}
@@ -254,4 +265,7 @@ function mxPolyHtml(J) {
 .pm-explain{margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent);border-radius:0 6px 6px 0;background:color-mix(in srgb,var(--accent) 7%,var(--surface));font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}.pm-explain p{margin:0}.pm-explain-low{margin:4px 0 0!important;color:var(--warn,#a86f00);font-weight:500}
 .pmgrp{margin-top:6px}.pmgrp-hd{display:flex;align-items:baseline;gap:6px;margin:10px 12px 4px;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink)}.pmgrp-hd span{font-size:12px;font-weight:400;color:var(--muted)}
 .pmact{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:4px}.pmact .pmtog{margin-top:0}.pmshare{font-size:12.5px;color:var(--muted)}.pmshare:hover{color:var(--accent)}.pmshare.copied{color:var(--up)}
+.pm-mt{display:inline-block;margin-left:5px;padding:0 5px;border:1px solid var(--line);border-radius:8px;font-size:10.5px;font-weight:500;line-height:1.5;color:var(--muted);background:var(--surface-2);vertical-align:middle;white-space:nowrap}
+.pm-orig{margin:2px 0 4px;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.pm-orig-in{display:block;font-weight:400;font-size:11.5px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
 .mk.pm.pm-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .4s ease}`; document.head.appendChild(css); }

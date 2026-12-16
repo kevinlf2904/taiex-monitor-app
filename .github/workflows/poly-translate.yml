@@ -1,0 +1,42 @@
+# 預測市場標題翻譯（方案 D+A）：每日抓 Polymarket 股市相關事件，只翻譯新增或標題變更者，寫進 learner/data/poly-zh.json
+name: poly-translate
+on:
+  schedule:
+    - cron: "23 23 * * *"             # 台北每日 07:23（盤前更新，錯開整點與其他排程）
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: data-sync-poly-translate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          REF: ${{ github.ref_name }}
+        run: git pull -q origin "refs/heads/$REF"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: node scripts/translate-poly.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: data push token
+        id: datatoken
+        if: ${{ github.ref == 'refs/heads/main' && vars.DATA_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DATA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: commit
+        if: github.ref == 'refs/heads/main'   # 只有 main 會寫資料；分支上手動跑只看 log
+        env:
+          COMMIT_NAME: poly-translate
+          DATA_PUSH_TOKEN: ${{ steps.datatoken.outputs.token }}
+        run: |
+          bash scripts/commit-data.sh "預測市場標題翻譯：每日更新" learner/data/poly-zh.json
