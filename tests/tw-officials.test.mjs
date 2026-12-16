@@ -36,8 +36,11 @@ test("main() 列表 403：不提前拋錯，委派 run() 保留舊申報並更�
     await main({ dir, now: NOW });
     const out = await read(dir, "tw-officials.json"), docs = await read(dir, "tw-officials-docs.json");
     assert.deepEqual(out.decl, OLD.decl);
-    assert.ok(out.px["2330"] > 0);
+    assert.deepEqual(out.issues, OLD.issues);
+    assert.equal(out.px["2330"], 1100);
+    assert.equal(out.pxDate, "2026-12-09");
     assert.equal(docs.listFail, new Date(NOW).toISOString());
+    assert.deepEqual(docs.done, [321]);
   } finally { undo(); await rm(dir, { recursive: true }); }
 });
 
@@ -48,7 +51,8 @@ test("列表 403：保留舊申報、更新收盤價、記下失敗起始時間�
     const out = await read(dir, "tw-officials.json"), docs = await read(dir, "tw-officials-docs.json");
     assert.deepEqual(out.decl, OLD.decl);
     assert.deepEqual(out.issues, OLD.issues);
-    assert.ok(out.px["2330"] > 0);
+    assert.equal(out.px["2330"], 1100);
+    assert.equal(out.pxDate, "2026-12-09");
     assert.equal(docs.listFail, new Date(NOW).toISOString());
     assert.deepEqual(docs.done, [321]);
     assert.equal(docs._v, 2);
