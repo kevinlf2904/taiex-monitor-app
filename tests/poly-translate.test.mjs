@@ -467,3 +467,59 @@ test("pushMergedCache：readRemote fail-closed（區分遠端檔不存在 vs JSO
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("pushMergedCache：readRemote schema 驗證（items CORRUPTED／[]／缺 items 停止寫回且遠端 HEAD 不變）", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "poly-schema-"));
+  try {
+    const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const remote = join(dir, "remote.git");
+    const work = join(dir, "work");
+    const workBad = join(dir, "workBad");
+    git(dir, "init", "-q", "--bare", "-b", "main", remote);
+    git(dir, "clone", "-q", remote, work);
+    git(work, "config", "user.name", "t");
+    git(work, "config", "user.email", "t@example.com");
+    git(work, "checkout", "-q", "-b", "main");
+    writeFileSync(join(work, "README.md"), "init\n");
+    git(work, "add", "README.md");
+    git(work, "commit", "-qm", "init");
+    git(work, "push", "-q", "origin", "main");
+
+    git(dir, "clone", "-q", remote, workBad);
+    git(workBad, "config", "user.name", "t");
+    git(workBad, "config", "user.email", "t@example.com");
+
+    const relPath = "learner/data/poly-zh.json";
+    mkdirSync(join(work, "learner/data"), { recursive: true });
+    mkdirSync(join(workBad, "learner/data"), { recursive: true });
+
+    const cases = [
+      { name: "items CORRUPTED", payload: { updated: "2026-12-16T01:00:00Z", items: "CORRUPTED" } },
+      { name: "items []", payload: { updated: "2026-12-16T01:00:00Z", items: [] } },
+      { name: "缺 items", payload: { updated: "2026-12-16T01:00:00Z" } },
+    ];
+
+    for (const c of cases) {
+      git(workBad, "pull", "-q", "--ff-only", "origin", "main");
+      writeFileSync(join(workBad, relPath), JSON.stringify(c.payload, null, 2) + "\n");
+      git(workBad, "add", relPath);
+      git(workBad, "commit", "-qm", `bad schema: ${c.name}`);
+      git(workBad, "push", "-q", "origin", "main");
+      const headBefore = git(remote, "rev-parse", "main");
+
+      writeFileSync(join(work, relPath), JSON.stringify({
+        updated: "2026-12-16T02:00:00Z",
+        items: { "a2": { id: "a2", source_title: "A2?", zh: "甲二？", translated_at: "2026-12-16T02:00:00Z" } },
+      }, null, 2) + "\n");
+
+      await assert.rejects(
+        () => pushMergedCache({ cwd: work, branch: "main", relPath, sleepImpl: async () => {}, log: () => {} }),
+        /格式異常.*停止寫回/,
+        `${c.name} 應拒絕寫回`
+      );
+      assert.equal(git(remote, "rev-parse", "main"), headBefore, `${c.name} 遠端 HEAD 應保持不變`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

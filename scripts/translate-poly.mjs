@@ -558,6 +558,9 @@ export async function pushMergedCache({
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error(`遠端 ${relPath} 格式異常，停止寫回`);
     }
+    if (!parsed.items || typeof parsed.items !== "object" || Array.isArray(parsed.items)) {
+      throw new Error(`遠端 ${relPath} 格式異常（items 缺失或型別錯誤），停止寫回`);
+    }
     return parsed;
   };
 
