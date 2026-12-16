@@ -60,6 +60,17 @@
     return Math.min(MAX_TIMEOUT_MS, 24 * 3600e3);
   }
 
+  function isUsDstUtc(ms) {
+    const year = new Date(ms).getUTCFullYear();
+    const mar1Day = new Date(Date.UTC(year, 2, 1)).getUTCDay();
+    const marSun2 = 1 + ((7 - mar1Day) % 7) + 7;
+    const dstStart = Date.UTC(year, 2, marSun2, 7, 0, 0, 0);
+    const nov1Day = new Date(Date.UTC(year, 10, 1)).getUTCDay();
+    const novSun1 = 1 + ((7 - nov1Day) % 7);
+    const dstEnd = Date.UTC(year, 10, novSun1, 6, 0, 0, 0);
+    return ms >= dstStart && ms < dstEnd;
+  }
+
   function nyDateParts(ms) {
     if (typeof Intl === "object" && Intl && typeof Intl.DateTimeFormat === "function") {
       try {
@@ -78,7 +89,8 @@
         return { year: Number(m.year), month: Number(m.month), day: Number(m.day), hour: h, minute: Number(m.minute) };
       } catch {}
     }
-    const t = new Date(ms - 4 * 3600e3);
+    const offsetH = isUsDstUtc(ms) ? 4 : 5;
+    const t = new Date(ms - offsetH * 3600e3);
     return { year: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate(), hour: t.getUTCHours(), minute: t.getUTCMinutes() };
   }
 

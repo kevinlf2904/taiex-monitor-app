@@ -1514,7 +1514,7 @@ const isMobile = () => matchMedia("(max-width: 900px)").matches;
 const nameOf = c => (isIdx(c) ? { T00: "加權指數", O00: "櫃買指數", TXF: "台指期近月" }[c] : W.quotes.get(c)?.name || W.names[c] || c);
 // 台股：今天確定開盤（twDayState 是 trade）才算；還不知道有沒有開盤時不跑每秒的報價（schedule 改成 30 秒一次）
 const twLive = () => mktSession() !== "closed" && twDayState() === "trade", twUnsure = () => mktSession() !== "closed" && twDayState() === "unknown";
-const anyOpen = () => twLive() || [...W.quotes.values()].some(q => q.us && q.session?.state === "open") || (W.sel && isFut(W.sel) && W.quotes.get("TXF")?.fsession && W.quotes.get("TXF").fsession !== "closed");
+const anyOpen = () => twLive() || [...W.quotes.values()].some(q => q.us && q.session?.state === "open") || (W.lt === "mkt" && W.mkReg === "us" && W.usm?.session === "open") || (W.sel && isFut(W.sel) && W.quotes.get("TXF")?.fsession && W.quotes.get("TXF").fsession !== "closed");
 // 嵌在 K線學堂裡時，iframe 和整頁一樣高：position: fixed 會跑到很下面看不到，所以改放在使用者目前看得到的位置
 function viewBox() { try { const f = window.frameElement, r = f.getBoundingClientRect(), H = parent.innerHeight; return { top: Math.max(0, -r.top), h: Math.min(H, r.bottom) - Math.max(0, r.top) }; } catch { return { top: scrollY, h: innerHeight }; } }
 function place(el, where = "bottom") {
@@ -1946,12 +1946,12 @@ function pollUncoveredCodes() {
   if (!W.leaderPolledCodes) return [];
   return pollWantedCodes().filter(c => !W.leaderPolledCodes.has(c));
 }
-async function pollFollowerMissing() {
+async function pollFollowerMissing(force = false) {
   if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
   const missing = pollUncoveredCodes().filter(c => !isFut(c)).slice(0, 40);
-  if (!missing.length) return;
-  if (W.followMissingBusy && Date.now() - W.followMissingBusy < 15000) return;
-  W.followMissingBusy = Date.now();
+  if (!missing.length || W.followMissingBusy) return;
+  if (!force && W.followMissingAt && Date.now() - W.followMissingAt < LIVE_MS) return;
+  W.followMissingBusy = true;
   W.followMissingAt = Date.now();
   try {
     const j = await getJ(`/api/quote?codes=${missing.map(encodeURIComponent).join(",")}&src=mis`);
@@ -1960,7 +1960,7 @@ async function pollFollowerMissing() {
     if (nm) store.set("watch:names", W.names);
     checkAlerts();
     renderPollViews("pollFollowerMissing");
-  } catch {} finally { W.followMissingBusy = 0; }
+  } catch {} finally { W.followMissingBusy = false; }
 }
 function applyPollBroadcast(snap) {
   if (!snap || typeof snap !== "object") return;
@@ -2084,7 +2084,10 @@ function schedule() {
     const wakeMs = pollNextOpenMs() + 1000;
     W.wakeTimer = setTimeout(() => {
       W.wakeTimer = null;
-      if (document.visibilityState === "visible" && !W.off && !frameOff()) kick();
+      if (document.visibilityState === "visible" && !W.off && !frameOff()) {
+        if (W.lt === "mkt" && W.mkReg === "us") loadUsMkt(true);
+        kick();
+      }
     }, wakeMs);
     return;
   }
@@ -2570,6 +2573,7 @@ function setLt(lt, keepY = false, save = true) {
   if (save && IA_B && (lt === "rank" || lt === "us")) store.set("nav:v2:mktRank", lt);
   if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") { if (IA_B && (W.mf.view === "inst" || W.mf.view === "afchips")) loadAfter(); else if (!IA_B || W.mf.view !== "chips") loadMoney(10); } if (lt === "screen") { loadScreen(); if (!W.hot.tw) { if (W.hot["rank:value"] && !W.hot["rank:value"].err) W.hot.tw = W.hot["rank:value"]; else loadHot("tw"); } } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
   renderList(); if (lt !== "us" && NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); else pollList().then(renderList).catch(() => {}); }
+  if (NAV.ready && W.pollMode === "offhours" && (lt === "us" || (lt === "mkt" && W.mkReg === "us"))) kick();
   renderDJump(); ltabsUi(true); const y = keepY ? W.scrollMem[lt] || 0 : 0; if (NAV.ready) requestAnimationFrame(() => { if (!$("#main").classList.contains("show-detail") || wideMode()) goY(y); });
   navPush();
 }
@@ -5592,7 +5596,7 @@ async function loadUsMkt(force = false) {
   if (W.off || W.usmLoading || (!force && W.usm && Date.now() - W.usm.at < 30000)) return;
   W.usmLoading = true; try { const j = await getJ("/api/usmarket", true); W.usm = { ...j, at: gotAt(j) }; } catch (e) { W.usm = { err: e.message, at: Date.now() }; } finally { W.usmLoading = false; }
   if (!W.hot["us:" + (W.usHot || "active")]) { W.usType = W.usHot || "active"; loadHot("us"); }
-  if (W.lt === "mkt" && W.mkReg === "us") renderList();
+  if (W.lt === "mkt" && W.mkReg === "us") { renderList(); if (W.pollMode === "offhours" && W.usm?.session === "open") kick(); }
 }
 function renderUsMkt(top) {
   const J = W.usm, sec = (t, body, extra = "", seg = "") => `<section class="mk"><h3>${t}${extra ? `<span class="note">${extra}</span>` : ""}</h3>${seg ? `<div class="mksegrow">${seg}</div>` : ""}${body}</section>`;
@@ -6213,7 +6217,7 @@ $("#lx").addEventListener("click", e => { const b = e.target.closest("[data-mk]"
   if (k.startsWith("otc") && lazyOk("mkx") && otcMk(k, v)) return;
   if (k.startsWith("off") && lazyOk("mkx") && offMk(k, v)) return;
   if (k === "offMode") { W.offMode = v === "oapi" ? "oapi" : "ann"; store.set("nav:v1:offMode", W.offMode); renderList(); return; }
-  if (k === "mkReg") { if (!(IA_B ? MK_IA_KEYS : MK_SA_KEYS).includes(v)) return; W.mkReg = v; if (IA_B) { if (MK_TW_KEYS.includes(v)) store.set("nav:v1:mktTw", v); else if (isGlReg(v)) store.set("nav:v1:mktGl", v); } else store.set("watch:mkReg", v); if (v === "us") loadUsMkt(); if (v === "gl") loadGlobal(); renderList(); return; }
+  if (k === "mkReg") { if (!(IA_B ? MK_IA_KEYS : MK_SA_KEYS).includes(v)) return; W.mkReg = v; if (IA_B) { if (MK_TW_KEYS.includes(v)) store.set("nav:v1:mktTw", v); else if (isGlReg(v)) store.set("nav:v1:mktGl", v); } else store.set("watch:mkReg", v); if (v === "us") { loadUsMkt(); if (NAV.ready && W.pollMode === "offhours") kick(); } if (v === "gl") loadGlobal(); renderList(); return; }
   if (k === "usHot") { W.usHot = v; store.set("watch:usHot", v); W.usType = v; if (!W.hot["us:" + v]) loadHot("us"); renderList(); return; }
   if (k === "hotM") { const [pg, m] = v.split(":"); W.hotM = { ...(W.hotM || {}), [pg]: m }; renderList(); return; }
   if (k === "theme") { W.scrG = "theme"; W.scrOpen = v; store.set(IA_B ? "nav:v1:scrG" : "watch:scrg", "theme"); setLt("screen"); return; }
@@ -6424,7 +6428,7 @@ function select(code, how = "push") {
   $("#learnLink").hidden = isUS(code) || isFut(code);
   const fut = isFut(code); document.querySelectorAll('#kSeg [data-k="D"], #kSeg [data-k="W"], #kSeg [data-k="M"]').forEach(b => (b.hidden = false)); $("#cdpBtn").hidden = fut; tsSegFill(fut);
   renderList(); renderDetailHead(); renderFlow(); setDtab(W.dtab, false); drawTs();
-  if (changed) { loadDaily(); loadIntra(true); if (tw) loadInfo(); if (NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) { pollElector.reportCodes(pollWantedCodes()); if (pollUncoveredCodes().length > 0) pollFollowerMissing(); } else pollDetail().then(() => { renderDetailHead(); if (W.ftab === "book") renderBook(); if (W.pollMode === "offhours") { if (pollWindowOpen()) kick(); else schedule(); } }).catch(() => {}); } }
+  if (changed) { loadDaily(); loadIntra(true); if (tw) loadInfo(); if (NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) { pollElector.reportCodes(pollWantedCodes()); if (pollUncoveredCodes().length > 0) pollFollowerMissing(true); } else pollDetail().then(() => { renderDetailHead(); if (W.ftab === "book") renderBook(); if (W.pollMode === "offhours") { if (pollWindowOpen()) kick(); else schedule(); } }).catch(() => {}); } }
   if (isMobile() && how !== "none") { if (EMBED) post({ type: "watch-top", y: 0 }); else document.body.scrollIntoView({ block: "start" }); }
 }
 /* ---------- 上一頁：每個畫面都進瀏覽器的上一頁紀錄，返回時回到原本的畫面與捲動位置 ----------

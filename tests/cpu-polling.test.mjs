@@ -661,3 +661,30 @@ test("R2-P3：leader 收到低 epoch DATA 忽略，收到高 epoch DATA 退位�
     A.destroy();
   }
 });
+
+test("R3-P2：nyDateParts 在無 Intl 環境的 fallback 正確區分冬令 UTC-5 與夏令 UTC-4", () => {
+  const sb = {
+    console,
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Set,
+    Map,
+    Intl: undefined,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  };
+  sb.globalThis = sb;
+  vm.createContext(sb);
+  vm.runInContext(readFileSync(new URL("../learner/poll.js", import.meta.url), "utf8"), sb);
+  const P = sb.KL_POLL;
+  const noUsHol = () => null;
+  // 冬令 EST（UTC-5）：2026-12-16 美東 09:30 = 台北 22:30
+  assert.equal(P.msUntilNextUsOpen(at("2026-12-16", "22:20"), noUsHol), 10 * 60e3, "無 Intl 冬令 EST 應對準 UTC-5 (台北 22:30)");
+  // 夏令 EDT（UTC-4）：2026-10-27 美東 09:30 = 台北 21:30
+  assert.equal(P.msUntilNextUsOpen(at("2026-10-27", "21:20"), noUsHol), 10 * 60e3, "無 Intl 夏令 EDT 應對準 UTC-4 (台北 21:30)");
+});

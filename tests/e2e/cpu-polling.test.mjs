@@ -623,3 +623,202 @@ test("R2-P3：snapshot 只帶需求代號，且 peer codes 超過 40 檔時 foll
   await ctx.close();
   assert.deepEqual(errs, []);
 });
+
+test("R3-P2：watch.html offhours 切 us / mkt-us 時 kick 恢復輪詢與重排開盤喚醒 (390px)", async () => {
+  // 1. 美股盤中（2026-10-27 21:35 台北）：原本只有台股自選 → offhours；切到 mkt-us（session open）立即 kick 恢復 live
+  {
+    const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(() => {
+      try {
+        localStorage.setItem("kline:watch:onbOff", "true");
+        localStorage.setItem("kline:watch:groups", JSON.stringify([{ name: "台股", list: ["2330"] }]));
+      } catch {}
+    });
+    await mock(ctx);
+    await ctx.route("**/api/usmarket**", r => {
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, source: "t", session: "open", date: "2026-10-27", indices: [{ code: "^GSPC", name: "S&P 500", price: 5800, chg: 20, chgPct: 0.35 }], groups: [], futures: [] }),
+      });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(e.message));
+    await p.clock.install({ time: new Date("2026-10-27T21:35:00+08:00") });
+    await p.goto(`${S.url}/learner/watch.html`);
+    await p.waitForFunction(() => W.pollInitDone === true && W.pollMode === "offhours", null, { timeout: 10000 });
+
+    await p.evaluate(() => { W.mkReg = "us"; setLt("mkt"); });
+    await p.waitForFunction(() => W.usm?.session === "open" && W.pollMode === "live" && W.timer != null, null, { timeout: 5000 });
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+
+  // 2. 美股開盤前（2026-10-27 21:27 台北）：原本只有台股自選 → offhours 排台股開盤；切到 us 分頁觸發 kick 重排 wakeTimer 到 21:30 美股開盤並自動喚醒
+  {
+    const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(() => {
+      try {
+        localStorage.setItem("kline:watch:onbOff", "true");
+        localStorage.setItem("kline:watch:groups", JSON.stringify([{ name: "台股", list: ["2330"] }]));
+      } catch {}
+    });
+    await mock(ctx);
+    let usOpenNow = false;
+    await ctx.route("**/api/quote**", r => {
+      const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true, source: "t", session: "closed", today: "2026-10-27",
+          quotes: codes.map(c => ({ code: c, name: "股" + c, price: 200, prev: 200, chg: 0, chgPct: 0, date: "2026-10-27", time: "13:30:00", market: "上市", bids: [], asks: [] })),
+        }),
+      });
+    });
+    await ctx.route("**/api/usmarket**", r => {
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, source: "t", session: usOpenNow ? "open" : "pre", date: "2026-10-27", indices: [], groups: [], futures: [] }),
+      });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(e.message));
+    await p.clock.install({ time: new Date("2026-10-27T21:27:00+08:00") });
+    await p.goto(`${S.url}/learner/watch.html`);
+    await p.waitForFunction(() => W.pollInitDone === true && W.pollMode === "offhours", null, { timeout: 10000 });
+
+    const twOnlyWake = await p.evaluate(() => pollNextOpenMs());
+    assert.ok(twOnlyWake > 60 * 60e3, "未切到美股前應排到隔日台股開盤");
+
+    await p.evaluate(() => setLt("us"));
+    await p.waitForFunction(() => pollWatchingUs() === true && pollNextOpenMs() <= 5 * 60e3, null, { timeout: 5000 });
+    const usWake = await p.evaluate(() => pollNextOpenMs());
+    assert.ok(usWake <= 3 * 60e3 + 1000, "切到 us 分頁後 kick 應重排 wakeTimer 至 21:30 美股開盤");
+
+    // 再測試從 us 切到 mkt-us 並於開盤時喚醒
+    await p.evaluate(() => { W.mkReg = "us"; setLt("mkt"); });
+    await p.clock.runFor(175000); // 21:29:55
+    usOpenNow = true;
+    await p.clock.runFor(10000); // 21:30:05
+    await p.waitForFunction(() => W.pollMode === "live" && W.timer != null, null, { timeout: 5000 });
+
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+});
+
+test("R3-P1 / R3-P3：index.html 依監控標的決定 wake，且 pollFollowerMissing busy/節流不重疊發送 (1280px)", async () => {
+  // 1. index.html 依監控標的決定 wake（純台股 vs 載入美股/期貨）
+  {
+    const { ctx, p, errs } = await open(B, S.url, "index.html", {
+      width: 1280,
+      time: new Date("2026-10-27T21:20:00+08:00"), // 週二晚間美股 21:30 開盤前 10 分鐘
+      tick: true,
+    });
+    await p.waitForFunction(() => typeof liveNextOpenMs === "function", null, { timeout: 5000 });
+
+    const twWake = await p.evaluate(() => ({ us: liveWatchingUs(), fut: liveWatchingFut(), ms: liveNextOpenMs() }));
+    assert.equal(twWake.us, false);
+    assert.equal(twWake.fut, false);
+    assert.ok(twWake.ms > 10 * 3600e3, "純台股時應排到隔日 08:30 台股開盤");
+
+    const usWake = await p.evaluate(() => {
+      shot.src = "real";
+      REAL.cur = { code: "NVDA", name: "NVIDIA", data: [{ d: "2026-10-26", o: 140, h: 145, l: 139, c: 144, v: 1000 }] };
+      return { us: liveWatchingUs(), fut: liveWatchingFut(), ms: liveNextOpenMs() };
+    });
+    assert.equal(usWake.us, true);
+    assert.ok(usWake.ms > 580e3 && usWake.ms <= 600e3, "監控美股時應喚醒於 21:30（約 10 分鐘後）");
+
+    const futWake = await p.evaluate(() => {
+      REAL.cur = { code: "TXF", name: "台指期近月", data: [{ d: "2026-10-27", o: 23000, h: 23100, l: 22950, c: 23050, v: 1000 }] };
+      return { us: liveWatchingUs(), fut: liveWatchingFut(), ms: liveNextOpenMs() };
+    });
+    assert.equal(futWake.fut, true);
+    assert.ok(futWake.ms > 10 * 3600e3, "監控 TXF 於 21:20 已在夜盤/收盤後，應取隔日日盤 08:45");
+
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+
+  // 2. watch.html follower pollFollowerMissing busy 與節流不重疊發送
+  {
+    const leaderCodes = Array.from({ length: 38 }, (_, i) => String(2301 + i));
+    const ctx = await B.newContext({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(codes => {
+      try {
+        localStorage.setItem("kline:watch:onbOff", "true");
+        localStorage.setItem("kline:watch:groups", JSON.stringify([{ name: "L", list: codes }]));
+      } catch {}
+    }, leaderCodes);
+    await mock(ctx);
+
+    let holdFollower = false;
+    let releaseFollower = null;
+    let p2MissingHits = 0;
+    let p2Ref = null;
+    await ctx.route("**/api/quote**", async r => {
+      const page = r.request().frame()?.page();
+      const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+      if (page === p2Ref && codes.includes("2454")) {
+        p2MissingHits++;
+        if (holdFollower) await new Promise(res => { releaseFollower = res; });
+      }
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true, source: "t", session: "open", today: "2026-10-27",
+          quotes: codes.map(c => ({ code: c, name: "股" + c, price: 250, prev: 250, chg: 0, chgPct: 0, date: "2026-10-27", time: "10:20:00", market: "上市", bids: [], asks: [] })),
+        }),
+      });
+    });
+
+    const p1 = await ctx.newPage();
+    p1.on("pageerror", e => errs.push(`p1 ${e.message}`));
+    await p1.clock.install({ time: new Date("2026-10-27T10:00:00+08:00") });
+    await p1.goto(`${S.url}/learner/watch.html`);
+    await p1.waitForFunction(() => typeof pollElector !== "undefined" && pollElector.isLeader(), null, { timeout: 10000 });
+
+    const p2 = await ctx.newPage();
+    p2Ref = p2;
+    p2.on("pageerror", e => errs.push(`p2 ${e.message}`));
+    await p2.clock.install({ time: new Date("2026-10-27T10:00:00+08:00") });
+    await p2.goto(`${S.url}/learner/watch.html`);
+    await p2.waitForFunction(() => typeof pollElector !== "undefined" && pollElector.getRole() === "follower", null, { timeout: 5000 });
+
+    await p2.evaluate(() => {
+      W.groups = [{ name: "F", list: ["2454"] }];
+      W.gi = 0;
+      W.quotes.delete("2454");
+      W.leaderPolledCodes = new Set(["T00", "O00"]);
+      W.followMissingAt = 0;
+    });
+
+    holdFollower = true;
+    await p2.evaluate(() => {
+      pollFollowerMissing();
+      pollFollowerMissing();
+      pollFollowerMissing(true);
+    });
+    await p2.waitForFunction(() => W.followMissingBusy === true, null, { timeout: 5000 });
+    assert.equal(p2MissingHits, 1, "進行中（busy=true）時連叫不得並發第 2 次請求");
+
+    // 即使過了 16 秒仍在飛行中，也不得重疊發送
+    await p2.clock.runFor(16000);
+    await p2.evaluate(() => { pollFollowerMissing(); });
+    assert.equal(p2MissingHits, 1, "飛行超過 15 秒仍不得並發第 2 次請求");
+
+    holdFollower = false;
+    if (releaseFollower) releaseFollower();
+    await p2.waitForFunction(() => W.followMissingBusy === false, null, { timeout: 5000 });
+
+    // 完成後節流保護：立刻再叫（< LIVE_MS）不重複發送
+    await p2.evaluate(() => { pollFollowerMissing(); });
+    assert.equal(p2MissingHits, 1, "節流期間內不得重複發送");
+
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+});
