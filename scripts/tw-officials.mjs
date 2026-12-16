@@ -72,9 +72,9 @@ export function parseDecls(lines) {
   return out.filter(d => d.name);
 }
 
-export async function main() {
-  const list = parseList(await getText(LIST)); console.log("期別", list.slice(0, 20).map(x => `${x.no}(${x.date || "?"})`).join("、"));
+export async function main(opts) {
   if (DUMP) {
+    const list = parseList(await getText(LIST)); console.log("期別", list.slice(0, 20).map(x => `${x.no}(${x.date || "?"})`).join("、"));
     const x = list[0]; if (!x) { console.log((await getText(LIST)).slice(0, 2000)); return; }
     const pdf = { url: x.pdf }; console.log("第", x.no, "期", x.date, x.pdf);
     const buf = await getBuf(pdf.url); console.log("PDF 大小", buf.length);
@@ -88,7 +88,7 @@ export async function main() {
     let shown = 0; for (let k = 0; k < all.length && shown < 4; k++) if (/^1\.股票（總價額/.test(T(all[k])) && !/本欄空白/.test(T(all[k + 3] || "") + T(all[k + 4] || ""))) { console.log("--- 原始股票段 ---\n" + all.slice(k, k + 28).join("\n")); shown++; k += 20; }
     return;
   }
-  return run();
+  return run(opts);
 }
 // 正常模式：讀還沒讀過的每一期，整理成 learner/data/tw-officials.json；讀過的期別記在 tw-officials-docs.json
 // 列表頁讀不到（監察院網站常對 GitHub Actions 回 403、逾時）：保留既有申報、照樣更新收盤價，不讓排程失敗；
@@ -97,7 +97,7 @@ export const LIST_GRACE = 14 * 86400e3;
 export async function run({ dir = DATA, now = Date.now() } = {}) {
   const OUT = dir + "tw-officials.json", DOCS = dir + "tw-officials-docs.json";
   let old = { issues: [], decl: [] }, docs = { done: [] }; try { old = JSON.parse(await readFile(OUT, "utf8")); } catch {} try { docs = JSON.parse(await readFile(DOCS, "utf8")); } catch {}
-  let list = [], listErr = null; try { list = parseList(await getText(LIST)); if (!list.length) throw new Error("列表頁沒有期別（網站可能改版）"); } catch (e) { listErr = e; list = []; console.log(`::warning::廉政專刊列表讀取失敗，沿用上次的申報資料：${e.message}`); }
+  let list = [], listErr = null; try { list = parseList(await getText(LIST)); if (!list.length) throw new Error("列表頁沒有期別（網站可能改版）"); console.log("期別", list.slice(0, 20).map(x => `${x.no}(${x.date || "?"})`).join("、")); } catch (e) { listErr = e; list = []; console.log(`::warning::廉政專刊列表讀取失敗，沿用上次的申報資料：${e.message}`); }
   const onList = new Set(list.map(x => x.no)), listFail = listErr ? (Number.isFinite(Date.parse(docs.listFail)) ? docs.listFail : new Date(now).toISOString()) : undefined; // 舊值缺少或不是合法時間（手動編輯、損壞）就從這次重新起算，免得 14 天門檻永遠不成立
   // 解析方式改版：列表上的期別全部重讀；網站已下架（超過 6 個月）的舊期別無法重讀，保留原本的結果（列表讀不到時等下次再重讀）
   if (!listErr && docs._v !== VER) { console.log("解析版本更新，重讀列表上的期別"); old = { issues: (old.issues || []).filter(i => !onList.has(i.no)), decl: (old.decl || []).filter(d => !onList.has(d.issue)) }; docs = { done: (docs.done || []).filter(n => !onList.has(n)) }; }
