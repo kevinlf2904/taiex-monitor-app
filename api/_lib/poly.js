@@ -1,5 +1,6 @@
 // 預測市場：Polymarket 公開 API（gamma-api，不需要金鑰）裡會影響股市的賭盤，給 learner/watch.html「大盤 → 預測市場」使用。
-// GET /api/poly → { ok, at, events: [{ id, title, url, cat, by, tags, vol, vol24, low, end, markets: [{ q, label, yes, d1, vol }], impact }] }
+// GET /api/poly → { ok, at, events: [{ id, title, url, cat, by, tags, vol, vol24, low, end, endAt, markets: [{ q, label, yes, d1, vol }], impact }] }
+// end＝YYYY-MM-DD（既有日期欄位相容）；endAt＝完整 ISO-8601 UTC 時間（前端換算 Asia/Taipei 結算分組用），無效或缺少為 null
 // by＝歸類依據 { src: "title"|"tag", kw: 命中的字, tag?: 命中的標籤 }（P1a：畫面顯示「為什麼歸到這一類」）
 // impact＝台股關聯 { dir, channel, level, sectors, stocks } 或 null（P1b：靜態規則對照，無命中不猜）
 // low＝24 小時成交低於 LOW_VOL24（交易量低，機率參考性有限；畫面加標記）
@@ -114,6 +115,13 @@ export function impactOf(title, cat, tags = []) {
   }
   return null;
 }
+export function normEndAt(raw) {
+  if (raw == null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
 export function normEvent(e) {
   const c = catBy(e.title, e.tags || []); if (!c) return null; const { cat, by } = c;
   const markets = (e.markets || []).filter(m => !m.closed && m.active !== false).map(m => { const o = J(m.outcomes), p = J(m.outcomePrices).map(Number), iy = o.findIndex(x => /^yes$/i.test(x));
@@ -121,7 +129,7 @@ export function normEvent(e) {
     .filter(m => m.yes != null).sort((a, b) => b.yes - a.yes).slice(0, 8);
   if (!markets.length) return null;
   const tags = [...new Set((Array.isArray(e.tags) ? e.tags : []).map(t => String(t?.label || "").trim()).filter(Boolean))]; // 上游沒有保證標籤數的上限：全部保留，搜尋才不會漏
-  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), low: isLowVol({ vol24: +e.volume24hr || 0 }) /* 用原始值判斷：9999.6 四捨五入成 10000 會漏標 */, end: String(e.endDate || "").slice(0, 10) || null, markets, impact: impactOf(e.title, cat, tags) };
+  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), low: isLowVol({ vol24: +e.volume24hr || 0 }) /* 用原始值判斷：9999.6 四捨五入成 10000 會漏標 */, end: String(e.endDate || "").slice(0, 10) || null, endAt: normEndAt(e.endDate), markets, impact: impactOf(e.title, cat, tags) };
 }
 
 let memo = null;

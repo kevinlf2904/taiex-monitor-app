@@ -136,6 +136,66 @@ const mxPmBtn = (sec, e, html) => (typeof pmBtn === "function" ? pmBtn(`a:${sec}
 const mxPmLow = e => (typeof pmLow === "function" ? pmLow(e) : ""); // 交易量低標記：收合時就看得到
 const mxPmDet = (sec, e) => (typeof pmDetail === "function" ? pmDetail(e, `a:${sec}:${e.id}`) : "");
 const mxBps = s => { const t = String(s || ""); if (/no change|hold|unchanged|pause/i.test(t)) return 0; const m = t.match(/(\d+)\+?\s*(?:bps?|basis)/i); if (!m) return null; return /increase|hike|raise/i.test(t) ? +m[1] : /decrease|cut|lower/i.test(t) ? -m[1] : null; };
+// 預測市場小四項：台灣時間（Asia/Taipei, UTC+8）結算分組與機率白話說明
+const MX_POLY_GROUPS = [["today", "今天結算"], ["week", "本週結算"], ["month", "本月結算"], ["later", "更晚結算"], ["expired", "已過期（未關閉）"]];
+function mxPolyTwParts(ms) {
+  const d = new Date(ms + 8 * 3600e3);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay(), hh: d.getUTCHours(), mm: d.getUTCMinutes() };
+}
+// 取得事件的台北結算日期物件；優先解析完整 ISO 時間 endAt（UTC+8 換算），缺 endAt 時退回純日期 end（YYYY-MM-DD）；無日期或無效回 null
+function mxPolyEndTw(e) {
+  const rawAt = e?.endAt != null ? String(e.endAt).trim() : "";
+  if (rawAt) {
+    const ms = Date.parse(rawAt);
+    if (Number.isFinite(ms)) return { ...mxPolyTwParts(ms), hasTime: /T\d{2}:\d{2}/.test(rawAt) };
+  }
+  const rawEnd = e?.end != null ? String(e.end).trim() : "";
+  const m = rawEnd.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], da = +m[3];
+  const check = new Date(Date.UTC(y, mo - 1, da));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() + 1 !== mo || check.getUTCDate() !== da) return null;
+  return { y, m: mo, d: da, dow: check.getUTCDay(), hh: 0, mm: 0, hasTime: false };
+}
+// 依 Asia/Taipei 換算分組：today（今天）／week（本週，至週日止）／month（本月）／later（更晚；無結算日亦歸此組）／expired（早於今天）
+function mxPolyEndGroup(e, now = Date.now()) {
+  const ev = mxPolyEndTw(e);
+  if (!ev) return "later";
+  const nowMs = typeof now === "number" ? now : Date.parse(now);
+  if (!Number.isFinite(nowMs)) return "later";
+  const n = mxPolyTwParts(nowMs);
+  const ymd = p => p.y * 10000 + p.m * 100 + p.d;
+  const evYmd = ymd(ev), nowYmd = ymd(n);
+  if (evYmd < nowYmd) return "expired";
+  if (evYmd === nowYmd) return "today";
+  const daysToSun = (7 - n.dow) % 7; // 週一為首、週日為末（dow=0 表示今天就是週日，daysToSun=0）
+  const sun = mxPolyTwParts(nowMs + daysToSun * 86400e3);
+  if (evYmd <= ymd(sun)) return "week";
+  if (ev.y === n.y && ev.m === n.m) return "month";
+  return "later";
+}
+// 顯示用結算時間：有 endAt 時轉台北日期＋時分；僅有 end 時維持 YYYY-MM-DD（相容舊資料與測試）
+function mxPolyEndText(e, compact = false) {
+  const pad = v => String(v).padStart(2, "0");
+  const ev = mxPolyEndTw(e);
+  if (!ev) return compact ? "" : "—";
+  if (compact) return `${pad(ev.m)}/${pad(ev.d)}`;
+  const dStr = `${ev.y}-${pad(ev.m)}-${pad(ev.d)}`;
+  return ev.hasTime ? `${dStr} ${pad(ev.hh)}:${pad(ev.mm)}（台北）` : dStr;
+}
+// 事件展開區：白話機率說明（市場認為約 X 成機率發生、來自真錢交易價格、會變動、非保證；low 事件補成交量低提醒）
+function mxPolyProbExplainHtml(e) {
+  const ms = Array.isArray(e?.markets) ? e.markets.filter(m => Number.isFinite(m?.yes)) : [];
+  if (!ms.length) return "";
+  const top = ms.reduce((a, b) => (b.yes > a.yes ? b : a), ms[0]);
+  const pct = typeof pmPct === "function" ? pmPct(top.yes) : `${Math.round(top.yes * 100)}%`;
+  const y = top.yes;
+  const cheng = y >= 0.95 ? "超過 9 成" : y < 0.05 ? "不到 1 成" : `約 ${Math.round(y * 10)} 成`;
+  const lbl = String(top.label || top.q || "").trim();
+  const lead = lbl ? `目前最高選項「${esc(lbl)}」為 <b>${esc(pct)}</b>，代表市場認為<b>${cheng}</b>機率發生。` : `目前為 <b>${esc(pct)}</b>，代表市場認為<b>${cheng}</b>機率發生。`;
+  const lowNote = e?.low ? `<p class="pm-explain-low">此事件近 24 小時成交量低，少數資金就可能推動價格，機率參考性有限。</p>` : "";
+  return `<div class="pm-explain"><p><b>怎麼讀機率：</b>${lead}這個數字來自真錢交易價格，會隨最新消息與買賣持續變動，並非結果保證。</p>${lowNote}</div>`;
+}
 // 預測市場 P1b：事件展開區的「台股關聯」段（後端 /api/poly 附的 impact；無命中為 null 不顯示）
 function mxPolyImpactHtml(e) {
   const imp = e?.impact;
@@ -190,4 +250,8 @@ function mxPolyHtml(J) {
 .pmi-tag,.pmi-lv,.pmi-s{display:inline-block;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:12px;line-height:1.4}.pmi-lv{color:var(--muted)}
 .pmi-pos{color:var(--up);border-color:color-mix(in srgb,var(--up) 45%,transparent);background:color-mix(in srgb,var(--up) 10%,transparent)}.pmi-neg{color:var(--down);border-color:color-mix(in srgb,var(--down) 45%,transparent);background:color-mix(in srgb,var(--down) 10%,transparent)}.pmi-neu{color:var(--muted)}
 .pmi-ch{margin:4px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}.pmi-sec,.pmi-stks{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:5px 0}
-.pmi-stk{display:inline-flex;align-items:baseline;gap:3px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:12.5px;line-height:1.3;cursor:pointer}.pmi-stk:hover{border-color:var(--accent);color:var(--accent)}.pmi-stk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.pmi-stk small{font-size:11px;color:var(--muted);font-family:var(--font-num)}.pmi-disc{margin:6px 0 0;font-size:11.5px}`; document.head.appendChild(css); }
+.pmi-stk{display:inline-flex;align-items:baseline;gap:3px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:12.5px;line-height:1.3;cursor:pointer}.pmi-stk:hover{border-color:var(--accent);color:var(--accent)}.pmi-stk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.pmi-stk small{font-size:11px;color:var(--muted);font-family:var(--font-num)}.pmi-disc{margin:6px 0 0;font-size:11.5px}
+.pm-explain{margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent);border-radius:0 6px 6px 0;background:color-mix(in srgb,var(--accent) 7%,var(--surface));font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}.pm-explain p{margin:0}.pm-explain-low{margin:4px 0 0!important;color:var(--warn,#a86f00);font-weight:500}
+.pmgrp{margin-top:6px}.pmgrp-hd{display:flex;align-items:baseline;gap:6px;margin:10px 12px 4px;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink)}.pmgrp-hd span{font-size:12px;font-weight:400;color:var(--muted)}
+.pmact{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:4px}.pmact .pmtog{margin-top:0}.pmshare{font-size:12.5px;color:var(--muted)}.pmshare:hover{color:var(--accent)}.pmshare.copied{color:var(--up)}
+.mk.pm.pm-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .4s ease}`; document.head.appendChild(css); }
