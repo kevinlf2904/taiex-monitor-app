@@ -1,0 +1,627 @@
+"use strict";
+/* 瀏覽器輪詢治理（CPU 治理 A）：
+   1. 背景分頁（visibilitychange hidden）真停計時器與輪詢，visible 補抓一次並恢復。
+   2. 非盤中（台北時間週一～週五 08:30–13:35 外，含週末與休市日）抓一次即停，盤中自動恢復。
+   3. 多分頁 BroadcastChannel 選 leader 單一輪詢並廣播結果；leader 關閉／隱藏／租約過期自動接手，具選舉競爭裁決。
+   4. 輪詢間隔加入 ±0.5–1 秒 jitter，避免多分頁或裝置同時打伺服器。
+   5. 失敗採指數退避 5 / 10 / 20 / 40 秒，失敗期間保留舊資料顯示。
+   learner/watch.html、learner/index.html 共用；一般 <script> 載入，同時支援 Node 單元測試。 */
+(function (root) {
+  const BACKOFF_STEPS = [5000, 10000, 20000, 40000];
+  const JITTER_MIN_MS = 500;
+  const JITTER_MAX_MS = 1000;
+  const TW_OFFSET_MS = 8 * 3600e3;
+  const TW_OPEN_MIN = 8 * 60 + 30;  // 08:30 台北
+  const TW_CLOSE_MIN = 13 * 60 + 35; // 13:35 台北
+  const MAX_TIMEOUT_MS = 2147483647; // setTimeout 32-bit 上限（約 24.8 天）
+  const MAX_PEER_CODES = 40;
+  const MAX_PEERS = 50;
+  const MIN_LEASE_MS = 100;
+  const MAX_LEASE_MS = 60000;
+
+  function twParts(now = Date.now()) {
+    const ms = now instanceof Date ? now.getTime() : Number(now);
+    const t = new Date(ms + TW_OFFSET_MS);
+    return {
+      ms,
+      year: t.getUTCFullYear(),
+      month: t.getUTCMonth(),
+      date: t.getUTCDate(),
+      day: t.getUTCDay(), // 0=Sun..6=Sat
+      minutes: t.getUTCHours() * 60 + t.getUTCMinutes(),
+    };
+  }
+
+  // 台股輪詢時段：台北週一～週五 08:30–13:35（含試撮 08:30–09:00 與盤中 09:00–13:35），週末與已知休市日為 false
+  function isTwTradingWindow(now = Date.now(), dayStateFn) {
+    const p = twParts(now);
+    if (p.day === 0 || p.day === 6) return false;
+    const fn = typeof dayStateFn === "function" ? dayStateFn : (typeof root.twDayState === "function" ? root.twDayState : null);
+    if (fn && fn(new Date(p.ms)) === "closed") return false;
+    return p.minutes >= TW_OPEN_MIN && p.minutes <= TW_CLOSE_MIN;
+  }
+
+  // 距離下一次台股開盤輪詢視窗（週一～週五 08:30:00 台北，跳過週末與已知休市日）的毫秒數
+  function msUntilNextTwOpen(now = Date.now(), dayStateFn) {
+    const p = twParts(now);
+    const fn = typeof dayStateFn === "function" ? dayStateFn : (typeof root.twDayState === "function" ? root.twDayState : null);
+    // 台北 08:30:00 = UTC 00:30:00
+    let candUtc = Date.UTC(p.year, p.month, p.date, 0, 30, 0, 0);
+    for (let i = 0; i < 14; i++) {
+      const candDate = new Date(candUtc);
+      const cp = twParts(candUtc);
+      const isWeekend = cp.day === 0 || cp.day === 6;
+      const isClosedHol = fn ? fn(candDate) === "closed" : false;
+      if (candUtc > p.ms && !isWeekend && !isClosedHol) {
+        return Math.min(MAX_TIMEOUT_MS, Math.max(1000, candUtc - p.ms));
+      }
+      candUtc += 86400e3;
+    }
+    return Math.min(MAX_TIMEOUT_MS, 24 * 3600e3);
+  }
+
+  function isUsDstUtc(ms) {
+    const year = new Date(ms).getUTCFullYear();
+    const mar1Day = new Date(Date.UTC(year, 2, 1)).getUTCDay();
+    const marSun2 = 1 + ((7 - mar1Day) % 7) + 7;
+    const dstStart = Date.UTC(year, 2, marSun2, 7, 0, 0, 0);
+    const nov1Day = new Date(Date.UTC(year, 10, 1)).getUTCDay();
+    const novSun1 = 1 + ((7 - nov1Day) % 7);
+    const dstEnd = Date.UTC(year, 10, novSun1, 6, 0, 0, 0);
+    return ms >= dstStart && ms < dstEnd;
+  }
+
+  function nyDateParts(ms) {
+    if (typeof Intl === "object" && Intl && typeof Intl.DateTimeFormat === "function") {
+      try {
+        const parts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/New_York",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(new Date(ms));
+        const m = {};
+        for (const p of parts) m[p.type] = p.value;
+        const h = m.hour === "24" ? 0 : Number(m.hour);
+        return { year: Number(m.year), month: Number(m.month), day: Number(m.day), hour: h, minute: Number(m.minute) };
+      } catch {}
+    }
+    const offsetH = isUsDstUtc(ms) ? 4 : 5;
+    const t = new Date(ms - offsetH * 3600e3);
+    return { year: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate(), hour: t.getUTCHours(), minute: t.getUTCMinutes() };
+  }
+
+  // 計算美東該日 09:30:00 的 UTC 毫秒（自動處理夏令 EDT -4 / 冬令 EST -5）
+  function nyOpenUtc(year, month, day) {
+    const probeUtc = Date.UTC(year, month - 1, day, 14, 0, 0, 0);
+    const p = nyDateParts(probeUtc);
+    const nyLocalAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, 0, 0);
+    const offsetMs = nyLocalAsUtc - probeUtc;
+    return Date.UTC(year, month - 1, day, 9, 30, 0, 0) - offsetMs;
+  }
+
+  // 距離下一次美股常規盤開盤（美東週一～週五 09:30:00，跳過週末與美股休市日）的毫秒數
+  function msUntilNextUsOpen(now = Date.now(), usHolFn) {
+    const ms = now instanceof Date ? now.getTime() : Number(now);
+    const fn = typeof usHolFn === "function" ? usHolFn : (typeof root.usHolidayName === "function" ? root.usHolidayName : null);
+    const cur = nyDateParts(ms);
+    let candMidUtc = Date.UTC(cur.year, cur.month - 1, cur.day, 12, 0, 0, 0);
+    for (let i = 0; i < 14; i++) {
+      const dt = new Date(candMidUtc);
+      const wd = dt.getUTCDay();
+      const iso = dt.toISOString().slice(0, 10);
+      if (wd !== 0 && wd !== 6 && !(fn && fn(iso))) {
+        const openUtc = nyOpenUtc(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+        if (openUtc > ms) return Math.min(MAX_TIMEOUT_MS, Math.max(1000, openUtc - ms));
+      }
+      candMidUtc += 86400e3;
+    }
+    return Math.min(MAX_TIMEOUT_MS, 24 * 3600e3);
+  }
+
+  // 距離下一次台指期開盤（台北週一～週五 08:45:00 日盤或 15:00:00 夜盤，跳過週末與已知休市日）的毫秒數
+  function msUntilNextFutOpen(now = Date.now(), dayStateFn) {
+    const p = twParts(now);
+    const fn = typeof dayStateFn === "function" ? dayStateFn : (typeof root.twDayState === "function" ? root.twDayState : null);
+    const baseDayUtc = Date.UTC(p.year, p.month, p.date, 0, 45, 0, 0); // 台北 08:45 = UTC 00:45
+    for (let i = 0; i < 14; i++) {
+      const dayOpenUtc = baseDayUtc + i * 86400e3;
+      const nightOpenUtc = dayOpenUtc + (6 * 60 + 15) * 60e3; // 台北 15:00 = UTC 07:00
+      const cp = twParts(dayOpenUtc);
+      const isWeekend = cp.day === 0 || cp.day === 6;
+      const isClosedHol = fn ? fn(new Date(dayOpenUtc)) === "closed" : false;
+      if (!isWeekend && !isClosedHol) {
+        if (dayOpenUtc > p.ms) return Math.min(MAX_TIMEOUT_MS, Math.max(1000, dayOpenUtc - p.ms));
+        if (nightOpenUtc > p.ms) return Math.min(MAX_TIMEOUT_MS, Math.max(1000, nightOpenUtc - p.ms));
+      }
+    }
+    return Math.min(MAX_TIMEOUT_MS, 24 * 3600e3);
+  }
+
+  // 綜合下一次開盤喚醒毫秒數：取相關市場（台股、美股、台指期）最早開盤者
+  function msUntilNextMarketOpen(opts = {}) {
+    const now = opts.now ?? Date.now();
+    const watchTw = opts.watchTw !== false;
+    const watchUs = !!opts.watchUs;
+    const watchFut = !!opts.watchFut;
+    const cands = [];
+    if (watchTw) cands.push(msUntilNextTwOpen(now, opts.dayStateFn));
+    if (watchUs) cands.push(msUntilNextUsOpen(now, opts.usHolFn));
+    if (watchFut) cands.push(msUntilNextFutOpen(now, opts.dayStateFn));
+    return cands.length ? Math.min(...cands) : msUntilNextTwOpen(now, opts.dayStateFn);
+  }
+
+  function isValidEpoch(e) {
+    return typeof e === "number" && Number.isInteger(e) && e > 0;
+  }
+
+  function isValidCode(c) {
+    if (typeof c !== "string" || !c || c.length > 16) return false;
+    if (/^\d{4,6}[A-Z]?$/.test(c)) return true;
+    if (c === "T00" || c === "O00" || c === "TXF") return true;
+    if (/^(\d{4}[A-Z0-9]?\.T|\d{6}\.K[SQ])$/.test(c)) return true;
+    if (/^\^?[A-Z][A-Z0-9]{0,5}([.-][A-Z]{1,3}|=[FX])?$/.test(c) || c === "DX-Y.NYB") return true;
+    return false;
+  }
+
+  function sanitizeCodes(codes, maxCount = MAX_PEER_CODES) {
+    if (!Array.isArray(codes)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const raw of codes) {
+      if (typeof raw !== "string") continue;
+      const c = raw.trim().toUpperCase();
+      if (!isValidCode(c) || seen.has(c)) continue;
+      seen.add(c);
+      out.push(c);
+      if (out.length >= maxCount) break;
+    }
+    return out;
+  }
+
+  // 指數退避基準毫秒：1→5s, 2→10s, 3→20s, 4+→40s；0 回傳 0
+  function backoffBase(fails) {
+    const n = Math.floor(Number(fails) || 0);
+    if (n <= 0) return 0;
+    return BACKOFF_STEPS[Math.min(n - 1, BACKOFF_STEPS.length - 1)];
+  }
+
+  // ±0.5–1 秒隨機抖動（幅度落在 [minMs, maxMs]，隨機正負號）
+  function applyJitter(baseMs, rand = Math.random, minMs = JITTER_MIN_MS, maxMs = JITTER_MAX_MS) {
+    const b = Math.max(0, Number(baseMs) || 0);
+    const sign = rand() < 0.5 ? -1 : 1;
+    const mag = minMs + rand() * Math.max(0, maxMs - minMs);
+    return Math.max(1000, Math.round(b + sign * mag));
+  }
+
+  function backoffDelay(fails, rand = Math.random) {
+    const base = backoffBase(fails);
+    return base ? applyJitter(base, rand) : 0;
+  }
+
+  // 選舉優先權比較：epoch 高者勝；同 epoch 時 tabId 字典序小者勝（決定性破平手）
+  function winsElection(aEpoch, aId, bEpoch, bId) {
+    if (aEpoch !== bEpoch) return aEpoch > bEpoch;
+    return String(aId) < String(bId);
+  }
+
+  /* ---------- BroadcastChannel 多分頁 Leader 選舉與資料廣播 ----------
+     狀態機：idle（停用／隱藏／非盤中）↔ candidate（選舉中）→ leader / follower
+     - 正常切換：leader 關閉或隱藏時送 RESIGN，follower 收到後短暫隨機退讓立即接手
+     - 競爭裁決：同時 CLAIM 時以 (epoch, tabId) 決定性裁決，雙 leader 分裂時由 HEARTBEAT 自動退位
+     - 租約過期：leader 當機沒送 RESIGN 時，follower 在 leaseUntil 過期後遞增 epoch 發起新選舉
+     - 降級相容：環境無 BroadcastChannel 時退化為單機模式（active 時固定為 leader） */
+  function createLeaderElector(opts = {}) {
+    const channelName = opts.channelName || "klinelab-poll-v1";
+    const tabId = opts.tabId || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const leaseMs = (typeof opts.leaseMs === "number" && Number.isFinite(opts.leaseMs) && opts.leaseMs >= 50 && opts.leaseMs <= MAX_LEASE_MS) ? opts.leaseMs : 8000;
+    const minPeerLease = Math.min(MIN_LEASE_MS, leaseMs);
+    const maxPeerLease = Math.max(MAX_LEASE_MS, leaseMs);
+    const heartbeatMs = opts.heartbeatMs || 2500;
+    const electionWaitMs = opts.electionWaitMs || 150;
+    const checkMs = opts.checkMs || 1000;
+    const codesRenewMs = opts.codesRenewMs || 12000;
+    const nowFn = opts.now || (() => Date.now());
+    const randFn = opts.rand || Math.random;
+    const ChannelCtor = opts.BroadcastChannel || (typeof BroadcastChannel === "function" ? BroadcastChannel : null);
+    const onRoleChange = typeof opts.onRoleChange === "function" ? opts.onRoleChange : () => {};
+    const onData = typeof opts.onData === "function" ? opts.onData : () => {};
+    const onPeerCodes = typeof opts.onPeerCodes === "function" ? opts.onPeerCodes : null;
+    const getSnapshot = typeof opts.getSnapshot === "function" ? opts.getSnapshot : null;
+    const getCodes = typeof opts.getCodes === "function" ? opts.getCodes : null;
+    const isEligible = typeof opts.isEligible === "function" ? opts.isEligible : null;
+
+    let ch = null;
+    let active = false;
+    let role = "idle"; // "idle" | "candidate" | "leader" | "follower"
+    let epoch = 0;
+    let leaderId = null;
+    let leaseUntil = 0;
+    let hbTimer = null;
+    let electTimer = null;
+    let checkTimer = null;
+    let resignDelayTimer = null;
+    let codesTimer = null;
+    let lastCodes = null;
+    let destroyed = false;
+    const peerCodes = new Map(); // tabId -> { codes: string[], at: number }
+
+    function sanitizeLeaseMs(raw) {
+      if (typeof raw === "number" && Number.isFinite(raw) && raw >= minPeerLease && raw <= maxPeerLease) return raw;
+      return leaseMs;
+    }
+
+    function clearTimers() {
+      clearInterval(hbTimer); hbTimer = null;
+      clearTimeout(electTimer); electTimer = null;
+      clearInterval(checkTimer); checkTimer = null;
+      clearTimeout(resignDelayTimer); resignDelayTimer = null;
+      clearInterval(codesTimer); codesTimer = null;
+    }
+
+    function resolveCodes() {
+      const c = getCodes ? getCodes() : lastCodes;
+      return Array.isArray(c) ? sanitizeCodes(c, MAX_PEER_CODES) : null;
+    }
+
+    function stopCodesRenew() {
+      clearInterval(codesTimer); codesTimer = null;
+    }
+
+    function startCodesRenew() {
+      stopCodesRenew();
+      if (!ch || !active || role !== "follower" || destroyed) return;
+      codesTimer = setInterval(() => {
+        if (!active || role !== "follower" || destroyed || !ch) { stopCodesRenew(); return; }
+        if (isEligible && !isEligible()) { pause("ineligible"); return; }
+        const c = resolveCodes();
+        if (c && c.length) post({ type: "WANT_CODES", codes: c });
+      }, codesRenewMs);
+    }
+
+    function post(msg) {
+      if (!ch || destroyed) return;
+      try { ch.postMessage({ ...msg, tabId, ts: nowFn() }); } catch {}
+    }
+
+    function setRole(next, reason) {
+      if (role === next) return;
+      const prev = role;
+      role = next;
+      onRoleChange(next, prev, reason);
+    }
+
+    function stopHeartbeat() {
+      clearInterval(hbTimer); hbTimer = null;
+    }
+
+    function startHeartbeat() {
+      stopHeartbeat();
+      post({ type: "HEARTBEAT", epoch, leaseMs });
+      hbTimer = setInterval(() => {
+        if (!active || role !== "leader" || destroyed) { stopHeartbeat(); return; }
+        if (isEligible && !isEligible()) { pause("ineligible"); return; }
+        leaseUntil = nowFn() + leaseMs;
+        post({ type: "HEARTBEAT", epoch, leaseMs });
+      }, heartbeatMs);
+    }
+
+    function stopCheck() {
+      clearInterval(checkTimer); checkTimer = null;
+    }
+
+    function startCheck() {
+      stopCheck();
+      checkTimer = setInterval(() => {
+        if (!active || destroyed) { stopCheck(); return; }
+        if (isEligible && !isEligible()) { pause("ineligible"); return; }
+        if (role === "follower" && nowFn() > leaseUntil) {
+          // 租約過期：leader 可能已當機或卡死，遞增 epoch 接手
+          startElection("lease-expired");
+        }
+      }, checkMs);
+    }
+
+    function becomeLeader(reason) {
+      if (!active || destroyed) return;
+      clearTimeout(electTimer); electTimer = null;
+      clearTimeout(resignDelayTimer); resignDelayTimer = null;
+      stopCheck();
+      stopCodesRenew();
+      leaderId = tabId;
+      leaseUntil = nowFn() + leaseMs;
+      setRole("leader", reason);
+      startHeartbeat();
+    }
+
+    function becomeFollower(newLeaderId, newEpoch, newLeaseMs, reason) {
+      if (destroyed) return;
+      const sameLeaderFollower = role === "follower" && leaderId === newLeaderId;
+      clearTimeout(electTimer); electTimer = null;
+      clearTimeout(resignDelayTimer); resignDelayTimer = null;
+      stopHeartbeat();
+      leaderId = newLeaderId;
+      epoch = Math.max(epoch, Number(newEpoch) || 0);
+      leaseUntil = nowFn() + sanitizeLeaseMs(newLeaseMs);
+      setRole("follower", reason);
+      if (active) {
+        if (!sameLeaderFollower || !checkTimer) startCheck();
+        // 同 leader 的 HEARTBEAT 續租不可重設 codesTimer，否則 heartbeatMs < codesRenewMs 時永遠不會送出 WANT_CODES
+        if (!sameLeaderFollower || !codesTimer) startCodesRenew();
+      }
+    }
+
+    function startElection(reason) {
+      if (!active || destroyed) return;
+      if (!ch) {
+        epoch += 1;
+        becomeLeader("standalone");
+        return;
+      }
+      clearTimeout(electTimer); electTimer = null;
+      clearTimeout(resignDelayTimer); resignDelayTimer = null;
+      stopHeartbeat();
+      stopCheck();
+      stopCodesRenew();
+      epoch += 1;
+      leaderId = null;
+      setRole("candidate", reason);
+      const myEpoch = epoch;
+      post({ type: "CLAIM", epoch: myEpoch });
+      if (role !== "candidate" || epoch !== myEpoch) return;
+      electTimer = setTimeout(() => {
+        electTimer = null;
+        if (!active || destroyed || role !== "candidate" || epoch !== myEpoch) return;
+        becomeLeader(reason || "election-won");
+      }, electionWaitMs);
+    }
+
+    function recordPeerCodes(fromId, codes) {
+      if (!fromId || typeof fromId !== "string" || fromId.length > 64 || fromId === tabId || !Array.isArray(codes)) return;
+      const clean = sanitizeCodes(codes, MAX_PEER_CODES);
+      if (!clean.length) {
+        if (peerCodes.delete(fromId) && onPeerCodes) onPeerCodes(getPeerCodes());
+        return;
+      }
+      if (!peerCodes.has(fromId) && peerCodes.size >= MAX_PEERS) {
+        const cutoff = nowFn() - Math.max(leaseMs * 3, 30000);
+        for (const [id, entry] of peerCodes.entries()) {
+          if (entry.at < cutoff) peerCodes.delete(id);
+        }
+        if (peerCodes.size >= MAX_PEERS) return;
+      }
+      peerCodes.set(fromId, { codes: clean, at: nowFn() });
+      if (onPeerCodes) onPeerCodes(getPeerCodes());
+    }
+
+    function getPeerCodes() {
+      const cutoff = nowFn() - Math.max(leaseMs * 3, 30000);
+      const out = new Set();
+      for (const [id, entry] of peerCodes.entries()) {
+        if (entry.at < cutoff) { peerCodes.delete(id); continue; }
+        for (const c of entry.codes) out.add(c);
+      }
+      return [...out];
+    }
+
+    function handleMessage(ev) {
+      const m = ev && ev.data;
+      if (!m || typeof m !== "object" || !m.type || m.tabId === tabId || destroyed) return;
+      const mEpoch = isValidEpoch(m.epoch) ? m.epoch : 0;
+
+      if (m.type === "WANT_CODES") {
+        recordPeerCodes(m.tabId, m.codes);
+        return;
+      }
+
+      if (m.type === "HELLO") {
+        if (Array.isArray(m.codes)) recordPeerCodes(m.tabId, m.codes);
+        if (active && role === "leader") {
+          post({ type: "HEARTBEAT", epoch, leaseMs });
+          if (getSnapshot) {
+            const snap = getSnapshot();
+            if (snap) post({ type: "DATA", epoch, payload: snap });
+          }
+        }
+        return;
+      }
+
+      if (m.type === "DATA") {
+        if (!active || !m.tabId || typeof m.tabId !== "string" || !isValidEpoch(m.epoch)) return;
+        if (role === "leader") {
+          if (winsElection(mEpoch, m.tabId, epoch, tabId)) {
+            becomeFollower(m.tabId, mEpoch, leaseMs, "split-brain-data");
+            onData(m.payload, m);
+          }
+          return;
+        }
+        if (mEpoch >= epoch && (!leaderId || leaderId === m.tabId || nowFn() > leaseUntil || winsElection(mEpoch, m.tabId, epoch, leaderId))) {
+          if (role !== "follower" || leaderId !== m.tabId) {
+            becomeFollower(m.tabId, mEpoch, leaseMs, "data-received");
+          } else {
+            epoch = Math.max(epoch, mEpoch);
+            leaseUntil = nowFn() + leaseMs;
+          }
+          onData(m.payload, m);
+        }
+        return;
+      }
+
+      if (m.type === "HEARTBEAT") {
+        if (!active || !m.tabId || typeof m.tabId !== "string" || !isValidEpoch(m.epoch)) return;
+        const nextLease = sanitizeLeaseMs(m.leaseMs);
+        if (role === "leader") {
+          if (winsElection(mEpoch, m.tabId, epoch, tabId)) {
+            becomeFollower(m.tabId, mEpoch, nextLease, "split-brain-yield");
+          } else {
+            // 我方優先權較高，立即重申領導權讓對方退位
+            post({ type: "HEARTBEAT", epoch, leaseMs });
+          }
+        } else if (role === "follower") {
+          // 驗證 epoch 與 tabId：同 leader 不可倒退 epoch；不同 leader 僅在租約過期或優先權較高時切換
+          if (leaderId === m.tabId) {
+            if (mEpoch >= epoch) becomeFollower(m.tabId, mEpoch, nextLease, "heartbeat");
+          } else if (!leaderId || nowFn() > leaseUntil || winsElection(mEpoch, m.tabId, epoch, leaderId)) {
+            becomeFollower(m.tabId, mEpoch, nextLease, "heartbeat");
+          }
+        } else {
+          if (mEpoch > epoch || winsElection(mEpoch, m.tabId, epoch, tabId)) {
+            becomeFollower(m.tabId, mEpoch, nextLease, "heartbeat");
+          }
+        }
+        return;
+      }
+
+      if (m.type === "CLAIM") {
+        if (!active || !m.tabId || typeof m.tabId !== "string" || !isValidEpoch(m.epoch)) return;
+        if (role === "leader") {
+          // 心跳正常的 leader 不被 candidate 的 CLAIM 搶占：拉高 epoch 並立即重申 HEARTBEAT
+          if (mEpoch >= epoch) epoch = mEpoch + 1;
+          leaseUntil = nowFn() + leaseMs;
+          post({ type: "HEARTBEAT", epoch, leaseMs });
+        } else if (role === "candidate") {
+          if (winsElection(mEpoch, m.tabId, epoch, tabId)) {
+            becomeFollower(m.tabId, mEpoch, leaseMs, "election-lost");
+          }
+        } else if (role === "follower") {
+          // 目前 leader 心跳正常（租約未過期）時不因 CLAIM 切換，避免新分頁搶占
+          if (!leaderId || nowFn() > leaseUntil) {
+            if (!leaderId || winsElection(mEpoch, m.tabId, epoch, leaderId)) {
+              becomeFollower(m.tabId, mEpoch, leaseMs, "new-claim");
+            }
+          }
+        }
+        return;
+      }
+
+      if (m.type === "RESIGN") {
+        if (!m.tabId || typeof m.tabId !== "string") return;
+        const hadPeer = peerCodes.delete(m.tabId);
+        if (hadPeer && onPeerCodes) onPeerCodes(getPeerCodes());
+        if (!active) return;
+        // 只認目前 leader 且具嚴格正整數 epoch（不得小於目前 epoch）的讓位訊號
+        if (role === "follower" && leaderId && m.tabId === leaderId && isValidEpoch(m.epoch) && m.epoch >= epoch) {
+          leaderId = null;
+          leaseUntil = 0;
+          clearTimeout(resignDelayTimer);
+          const delay = Math.round(20 + randFn() * 80);
+          resignDelayTimer = setTimeout(() => {
+            resignDelayTimer = null;
+            if (active && !destroyed && role !== "leader" && !leaderId) {
+              startElection("leader-resigned");
+            }
+          }, delay);
+        }
+      }
+    }
+
+    function ensureChannel() {
+      if (ch || destroyed || !ChannelCtor) return;
+      try {
+        ch = new ChannelCtor(channelName);
+        ch.onmessage = handleMessage;
+      } catch {
+        ch = null;
+      }
+    }
+
+    function start(codes) {
+      if (destroyed) destroyed = false;
+      if (Array.isArray(codes)) lastCodes = sanitizeCodes(codes, MAX_PEER_CODES);
+      ensureChannel();
+      if (active && (role === "leader" || role === "follower" || role === "candidate")) return;
+      active = true;
+      if (!ch) {
+        epoch += 1;
+        becomeLeader("standalone");
+        return;
+      }
+      // 先切入 candidate 再廣播 HELLO，避免同步頻道回傳 HEARTBEAT 後被 setRole 蓋回 candidate
+      setRole("candidate", "joining");
+      const initCodes = resolveCodes();
+      post({ type: "HELLO", codes: Array.isArray(initCodes) ? initCodes : undefined });
+      if (role !== "candidate") return;
+      clearTimeout(electTimer);
+      electTimer = setTimeout(() => {
+        electTimer = null;
+        if (!active || destroyed || role !== "candidate") return;
+        startElection("no-leader");
+      }, electionWaitMs);
+    }
+
+    function pause(reason = "paused") {
+      if (!active && role === "idle") return;
+      const wasLeader = role === "leader";
+      active = false;
+      clearTimers();
+      if (wasLeader) post({ type: "RESIGN", epoch });
+      leaderId = null;
+      leaseUntil = 0;
+      setRole("idle", reason);
+    }
+
+    function broadcastData(payload) {
+      if (destroyed || !ch || role !== "leader") return false;
+      leaseUntil = nowFn() + leaseMs;
+      post({ type: "DATA", epoch, payload });
+      return true;
+    }
+
+    function reportCodes(codes) {
+      const clean = Array.isArray(codes) ? sanitizeCodes(codes, MAX_PEER_CODES) : null;
+      if (clean) lastCodes = clean;
+      if (destroyed || !ch || !clean) return;
+      post({ type: "WANT_CODES", codes: clean });
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      pause("destroy");
+      destroyed = true;
+      if (ch) {
+        try { ch.onmessage = null; ch.close(); } catch {}
+        ch = null;
+      }
+    }
+
+    return {
+      tabId,
+      start,
+      pause,
+      destroy,
+      broadcastData,
+      reportCodes,
+      getPeerCodes,
+      isLeader: () => role === "leader",
+      isActive: () => active,
+      getRole: () => role,
+      getState: () => ({ tabId, active, role, epoch, leaderId, leaseUntil }),
+    };
+  }
+
+  const KL_POLL = {
+    BACKOFF_STEPS,
+    JITTER_MIN_MS,
+    JITTER_MAX_MS,
+    MAX_PEER_CODES,
+    isTwTradingWindow,
+    msUntilNextTwOpen,
+    msUntilNextUsOpen,
+    msUntilNextFutOpen,
+    msUntilNextMarketOpen,
+    backoffBase,
+    applyJitter,
+    backoffDelay,
+    winsElection,
+    isValidEpoch,
+    isValidCode,
+    sanitizeCodes,
+    createLeaderElector,
+  };
+
+  root.KL_POLL = KL_POLL;
+  if (typeof module === "object" && module.exports) module.exports = KL_POLL;
+})(typeof globalThis !== "undefined" ? globalThis : window);
