@@ -226,8 +226,15 @@ const MON_SRV_EVERY = 120e3;
 async function monSrvPull(d, E) {
   try { const j = await getJ(`/api/sync?op=mon&date=${d}`); if (!j?.ok || !j.kv) return; W.mon.runs = j.runs || null; monSrvMerge(E, j.events); } catch {}
 }
-// 一打開清一次 20 天前的事件
-function monLoop() { clearTimeout(W.monTimer); if (!W.monGcAt) { W.monGcAt = Date.now(); monGc(); } if (W.off) return; W.monTimer = setTimeout(() => monTick().finally(monLoop), MON_EVERY); }
+// 一打開清一次 20 天前的事件；背景、非盤中或非 leader 分頁不排計時器
+function monLoop() {
+  clearTimeout(W.monTimer); W.monTimer = null;
+  if (!W.monGcAt) { W.monGcAt = Date.now(); monGc(); }
+  if (W.off || monHidden()) return;
+  if (typeof KL_POLL !== "undefined" && !KL_POLL.isTwTradingWindow(Date.now(), typeof twDayState === "function" ? twDayState : undefined)) return;
+  if (typeof pollElector !== "undefined" && pollElector && !pollElector.isLeader()) return;
+  W.monTimer = setTimeout(() => monTick().finally(monLoop), MON_EVERY);
+}
 // 到價提醒觸發時記一件（通知已經由 checkAlerts 送出）
 function monAlertHit(c, title, msg) { const d = W.today || twDay(); if (monRule(monE(d), d, c, title, msg)) monSave(d); }
 function monState() { const M = W.mon || {}; return monStatus({ day: twDayState(), sess: mktSession(), hidden: monHidden(), err: M.fails ? M.err : null, staleN: M.staleN, audit: M.err ? null : M.audit, lastOk: M.okAt }); }
