@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### CPU 治理 B（2026.12.16-319）
+- 伺服器快取與 single-flight
+
 ### tw-officials 403 降級（2026.12.16-318）
 - 保留舊申報更新收盤價
 
