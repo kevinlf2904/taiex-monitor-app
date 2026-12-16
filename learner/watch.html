@@ -5913,11 +5913,11 @@ function pmDetail(e, k, now = Date.now()) {
     <p class="pmwhy"><span>歸類依據</span>${pmWhy(e)}</p>
     <div class="d-kv">${row("結算日", endTxt + (isExp ? "（已過期）" : ""))}${row("24 小時成交", usd(e.vol24))}${row("總成交", usd(e.vol))}</div>
     <ul class="pmdrows">${e.markets.map((m, i) => `<li class="${[i === sel ? "pmsel" : "", i === topI ? "pmd-top" : ""].filter(Boolean).join(" ")}"${i === topI ? ' data-top="1"' : ""}><span><b>${esc(m.label || m.q)}</b>${m.label && m.q && !pmSameTxt(m.q, m.label) ? `<small class="note">${esc(m.q)}</small>` : ""}</span><span>是 <b>${pmPct(m.yes)}</b>・否 ${pmPct(m.yes == null ? null : 1 - m.yes)} ${pmD1(m.d1)}${m.vol ? `<small class="note">成交 ${usd(m.vol)}</small>` : ""}</span><div class="pmbar pmdbar" aria-hidden="true"><i class="pmbar-fill" style="width:${pmBarPct(m.yes)}%"></i></div></li>`).join("")}</ul>
-    ${typeof mxPolyTrendHtml === "function" ? mxPolyTrendHtml(e, W.pmHist) : ""}
+    ${typeof mxPolyTrendHtml === "function" ? mxPolyTrendHtml(e, W.pmHist, sel) : ""}
     ${typeof mxPolyProbExplainHtml === "function" ? mxPolyProbExplainHtml(e) : ""}
     ${typeof mxPolyImpactHtml === "function" ? mxPolyImpactHtml(e) : ""}
     ${PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>分類背景</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
-    <p class="pmdact"><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">到 Polymarket 看原始頁面 ↗</a><button type="button" class="linkbtn" data-pmclose>收合</button></p></div>`;
+    <p class="pmdact"><a href="${esc(typeof mxPolySafeUrl === "function" ? mxPolySafeUrl(e.url) : safeUrl(e.url))}" target="_blank" rel="noopener">到 Polymarket 看原始頁面 ↗</a><button type="button" class="linkbtn" data-pmclose>收合</button></p></div>`;
 }
 // 資料時間（伺服器 at）→ 台北 HH:MM；交易量低的事件（後端依 24 小時成交標的 low）加標記
 const pmHm = ts => { const t = Date.parse(ts); return Number.isFinite(t) ? new Date(t + 8 * 3600e3).toISOString().slice(11, 16) : "—"; };
@@ -5932,13 +5932,18 @@ function pmCard(e, now = Date.now()) {
   const ws = pmWatchState(), watched = ws.ids.includes(String(e.id));
   const wd = watched && typeof mxPolyEventDelta === "function" ? mxPolyEventDelta(e, W.pmHist) : null;
   const isAlert = !!(wd && Math.abs(wd.delta) + 1e-9 >= (ws.threshold ?? 0.1));
-  const alertTag = isAlert ? `<span class="pm-alert-chip" title="追蹤事件單日機率變化超過門檻">⚠ 異動 ${wd.delta > 0 ? "▲" : "▼"}${Math.abs(wd.delta * 100).toFixed(1)}pp</span>` : "";
-  return `<section class="mk pm${open ? " pmopen" : ""}${isAlert ? " pm-alert" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(zh || e.title)}</a>${zh ? `<span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span>` : ""}<span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${endShort ? `・${esc(endShort)} ${isExp ? "已過期" : "結算"}` : ""}</span>${pmLow(e)}${pmExpTag(e, now)}${alertTag}</h3>
+  const alertSpan = wd?.isSingleDay ? "24 小時" : (wd?.dayGap > 1 ? `近 ${wd.dayGap} 日` : "24 小時");
+  const alertOpt = wd?.opt ? `${wd.opt} ` : "";
+  const alertProb = wd?.prevYes != null && wd?.yes != null ? `（${pmPct(wd.prevYes)} → ${pmPct(wd.yes)}）` : "";
+  const alertTag = isAlert ? `<span class="pm-alert-chip" title="追蹤事件${esc(alertSpan)}機率變化超過門檻">⚠ ${esc(alertSpan)} ${esc(alertOpt)}${wd.delta > 0 ? "▲" : "▼"}${Math.abs(wd.delta * 100).toFixed(1)}pp${alertProb}</span>` : "";
+  const cardUrl = typeof mxPolySafeUrl === "function" ? mxPolySafeUrl(e.url) : safeUrl(e.url);
+  const atWatchCap = !watched && ws.ids.length >= 50;
+  return `<section class="mk pm${open ? " pmopen" : ""}${isAlert ? " pm-alert" : ""}" ${pmOpenAttr(k)}><h3><a href="${esc(cardUrl)}" target="_blank" rel="noopener">${esc(zh || e.title)}</a>${zh ? `<span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span>` : ""}<span class="note">${esc(e.cat)}・24 小時成交 ${usd(e.vol24)}・總成交 ${usd(e.vol)}${endShort ? `・${esc(endShort)} ${isExp ? "已過期" : "結算"}` : ""}</span>${pmLow(e)}${pmExpTag(e, now)}${alertTag}</h3>
     ${zh ? `<p class="note pm-orig">原文：${esc(e.title)}</p>` : ""}
     <p class="note pmwhy1">歸類依據：${pmWhy(e)}</p>
     <ul class="pmrows">${e.markets.map((m, i) => `<li><button type="button" class="pmopt${i === topI ? " pmopt-top" : ""}" data-pmopt="${i}"${i === topI ? ' data-top="1"' : ""} aria-pressed="${open && sel === i}"><span>${esc(m.label || m.q)}</span><span class="pmbar" aria-hidden="true"><i class="pmbar-fill" style="width:${pmBarPct(m.yes)}%"></i></span><b>${pmPct(m.yes)}</b>${pmD1(m.d1)}</button></li>`).join("")}</ul>
     ${!open && PM_IMPACT[e.cat] ? `<p class="mn-imp pm-imp"><span>分類背景</span>${esc(PM_IMPACT[e.cat])}</p>` : ""}
-    <div class="pmact"><button type="button" class="linkbtn pmtog" aria-expanded="${open}">${open ? "收合詳情 ▴" : "看詳情 ▾"}</button><button type="button" class="linkbtn pmwatch${watched ? " watched" : ""}" data-pmwatch="${esc(e.id)}" aria-pressed="${watched}">${watched ? "★ 已追蹤" : "☆ 追蹤"}</button><button type="button" class="linkbtn pmshare" data-pmshare="${esc(e.id)}" aria-label="複製事件分享連結">分享連結</button></div>${pmDetail(e, k, now)}</section>`;
+    <div class="pmact"><button type="button" class="linkbtn pmtog" aria-expanded="${open}">${open ? "收合詳情 ▴" : "看詳情 ▾"}</button><button type="button" class="linkbtn pmwatch${watched ? " watched" : ""}" data-pmwatch="${esc(e.id)}" aria-pressed="${watched}"${atWatchCap ? ' title="追蹤清單已達上限 50 件"' : ""}>${watched ? "★ 已追蹤" : "☆ 追蹤"}</button><button type="button" class="linkbtn pmshare" data-pmshare="${esc(e.id)}" aria-label="複製事件分享連結">分享連結</button></div>${pmDetail(e, k, now)}</section>`;
 }
 // 事件清單（搜尋只重畫這一塊，輸入框不會被換掉）；預設 vol24 與 end 排序時先依全域排序選前 40 再依台灣時間結算分組
 function pmListHtml(L) {
@@ -5987,7 +5992,7 @@ function renderPoly(top) {
   let h = top + `<p class="note gnote">${esc(J.source)}・機率＝目前「是」的成交價，代表市場用真錢押注的機率・更新於 ${pmHm(J.ts)}</p>
     ${J.fail ? `<p class="dh-stale pmstale" title="${esc(J.fail.msg || "")}">⚠︎ 更新失敗，以下為 ${pmHm(J.ts)} 的資料</p>` : ""}
     <div class="mksegrow" style="padding:0 12px">${mkSeg("pmCat", cur, [["", "全部"], ...cats.map(c => [c, c])])}</div>`;
-  if (typeof mxPolyWatchHtml === "function") h += mxPolyWatchHtml(J.events, ws, W.pmHist, W.pmZh, W.pmOnlyWatch);
+  if (typeof mxPolyWatchHtml === "function") h += mxPolyWatchHtml(J.events, ws, W.pmHist, W.pmZh, W.pmOnlyWatch, W.pmWatchMsg);
   if (!cur && typeof mxPolyHtml === "function") h += mxPolyHtml(J); // 利率路徑、分歧度、資金注意力（macrox.js）
   if (typeof mxPolyResolvedHtml === "function") h += mxPolyResolvedHtml(W.pmHist, W.pmZh, cur);
   // 24 小時機率變化最大的事件：市場預期正在改變，最可能影響股市
@@ -6048,9 +6053,11 @@ $("#lx").addEventListener("click", e => {
   const wt = t.closest("[data-pmwatch]");
   if (wt) {
     const next = typeof mxPolyWatchToggle === "function" ? mxPolyWatchToggle(pmWatchState(), wt.dataset.pmwatch) : pmWatchState();
-    W.pmWatch = next;
-    if (typeof mxPolyWatchSave === "function") mxPolyWatchSave(next);
-    if (!next.ids.length) W.pmOnlyWatch = false;
+    W.pmWatchMsg = next.limitHit ? "追蹤清單已達上限 50 件，請先移除部分事件再新增。" : "";
+    const clean = { v: next.v || 1, ids: next.ids || [], threshold: next.threshold ?? 0.1 };
+    W.pmWatch = clean;
+    if (typeof mxPolyWatchSave === "function") mxPolyWatchSave(clean);
+    if (!clean.ids.length) W.pmOnlyWatch = false;
     renderList();
     return;
   }

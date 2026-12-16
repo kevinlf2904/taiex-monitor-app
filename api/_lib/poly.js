@@ -115,6 +115,13 @@ export function impactOf(title, cat, tags = []) {
   }
   return null;
 }
+export function polyEventUrl(slug) {
+  const s = String(slug ?? "").trim();
+  if (!s || s === "." || s === ".." || s.includes("..") || !/^[a-zA-Z0-9._~-]+$/.test(s)) {
+    return "https://polymarket.com";
+  }
+  return `https://polymarket.com/event/${encodeURIComponent(s)}`;
+}
 export function normEndAt(raw) {
   if (raw == null) return null;
   const s = String(raw).trim();
@@ -124,12 +131,17 @@ export function normEndAt(raw) {
 }
 export function normEvent(e) {
   const c = catBy(e.title, e.tags || []); if (!c) return null; const { cat, by } = c;
-  const markets = (e.markets || []).filter(m => !m.closed && m.active !== false).map(m => { const o = J(m.outcomes), p = J(m.outcomePrices).map(Number), iy = o.findIndex(x => /^yes$/i.test(x));
-    const yes = p.length ? (iy >= 0 ? p[iy] : p[0]) : null; return { q: m.question || "", label: m.groupItemTitle || (o.length === 2 && iy >= 0 ? "" : o[0] || ""), yes: Number.isFinite(yes) ? +yes.toFixed(4) : null, d1: Number.isFinite(+m.oneDayPriceChange) ? +(+m.oneDayPriceChange).toFixed(4) : null, vol: +m.volumeNum || +m.volume || 0 }; })
+  const markets = (e.markets || []).filter(m => !m.closed && m.active !== false).map(m => {
+    const o = J(m.outcomes), p = J(m.outcomePrices).map(Number), iy = o.findIndex(x => /^yes$/i.test(x));
+    const yes = p.length ? (iy >= 0 ? p[iy] : p[0]) : null;
+    const mid = m.id != null && String(m.id).trim() !== "" ? String(m.id).trim()
+      : (m.conditionId != null && String(m.conditionId).trim() !== "" ? String(m.conditionId).trim() : null);
+    return { ...(mid ? { id: mid } : {}), q: m.question || "", label: m.groupItemTitle || (o.length === 2 && iy >= 0 ? "" : o[0] || ""), yes: Number.isFinite(yes) ? +yes.toFixed(4) : null, d1: Number.isFinite(+m.oneDayPriceChange) ? +(+m.oneDayPriceChange).toFixed(4) : null, vol: +m.volumeNum || +m.volume || 0 };
+  })
     .filter(m => m.yes != null).sort((a, b) => b.yes - a.yes).slice(0, 8);
   if (!markets.length) return null;
   const tags = [...new Set((Array.isArray(e.tags) ? e.tags : []).map(t => String(t?.label || "").trim()).filter(Boolean))]; // 上游沒有保證標籤數的上限：全部保留，搜尋才不會漏
-  return { id: String(e.id), title: e.title || "", url: e.slug ? `https://polymarket.com/event/${e.slug}` : "https://polymarket.com", cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), low: isLowVol({ vol24: +e.volume24hr || 0 }) /* 用原始值判斷：9999.6 四捨五入成 10000 會漏標 */, end: String(e.endDate || "").slice(0, 10) || null, endAt: normEndAt(e.endDate), markets, impact: impactOf(e.title, cat, tags) };
+  return { id: String(e.id), title: e.title || "", url: polyEventUrl(e.slug), cat, by, tags, vol: Math.round(+e.volume || 0), vol24: Math.round(+e.volume24hr || 0), low: isLowVol({ vol24: +e.volume24hr || 0 }) /* 用原始值判斷：9999.6 四捨五入成 10000 會漏標 */, end: String(e.endDate || "").slice(0, 10) || null, endAt: normEndAt(e.endDate), markets, impact: impactOf(e.title, cat, tags) };
 }
 
 let memo = null;
