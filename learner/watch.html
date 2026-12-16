@@ -1681,6 +1681,7 @@ async function pollList() {
   pollFut().then(() => renderTop()).catch(() => {});
   const peer = typeof pollElector !== "undefined" && pollElector ? pollElector.getPeerCodes() : [];
   const allCodes = [...new Set([...visibleCodes(), ...peer])].filter(c => !isFut(c)).slice(0, 40);
+  W.polledCodes = allCodes;
   const j = await getJ(`/api/quote?codes=${allCodes.map(encodeURIComponent).join(",")}&src=mis`);
   W.session = j.session; if (j.today) W.today = j.today; W.qBackup = j.backup ? j.source : null; // 證交所連不上時改用備援來源（富果指數、Yahoo）
   // 有沒有開盤的報價佐證（休市日表抓不到時靠這個）：加權的日期是今天＝有開盤；09:10 以後還停在前一天＝今天沒開盤（颱風假這類臨時休市）。備援來源不算
@@ -1873,11 +1874,61 @@ const pollWindowOpen = () => pollInTwWin() || anyOpen();
 const pollBackoffBase = n => (typeof KL_POLL !== "undefined" ? KL_POLL.backoffBase(n) : (n > 0 ? Math.min(40000, 5000 * (2 ** Math.max(0, Math.floor(n) - 1))) : 0));
 const pollBackoffDelay = n => (typeof KL_POLL !== "undefined" ? KL_POLL.backoffDelay(n) : pollBackoffBase(n));
 const pollApplyJitter = ms => (typeof KL_POLL !== "undefined" ? KL_POLL.applyJitter(ms) : ms);
+const pollWatchingUs = () => W.lt === "us" || (W.lt === "mkt" && W.mkReg === "us") || (!!W.sel && isUS(W.sel)) || visibleCodes().some(isUS) || [...W.quotes.values()].some(q => q.us);
+const pollWatchingFut = () => !!(W.sel && isFut(W.sel));
 const pollNextTwOpen = () => (typeof KL_POLL !== "undefined" ? KL_POLL.msUntilNextTwOpen(Date.now(), twDayState) : 300000);
+const pollNextOpenMs = () => (typeof KL_POLL !== "undefined"
+  ? KL_POLL.msUntilNextMarketOpen({
+      now: Date.now(),
+      dayStateFn: twDayState,
+      usHolFn: typeof usHolidayName === "function" ? usHolidayName : undefined,
+      watchTw: true,
+      watchUs: pollWatchingUs(),
+      watchFut: pollWatchingFut(),
+    })
+  : pollNextTwOpen());
 function pollWantedCodes() {
   return [...new Set([...visibleCodes(), ...(W.sel ? [W.sel] : [])])].filter(c => !isFut(c)).slice(0, 40);
 }
+function applyPollQuoteRow(q, syncDetail = false) {
+  if (!q || !q.code) return false;
+  const isValidPrice = typeof q.price === "number" && Number.isFinite(q.price) && q.price > 0;
+  if (!isValidPrice) return false;
+  const old = W.quotes.get(q.code);
+  if (old && isQuoteStale(q, old)) return false;
+  if (old && old.price != null && q.price != null && old.price !== q.price) W.prevPx.set(q.code, old.price);
+  W.quotes.set(q.code, q);
+  let nm = false;
+  if (q.name && !isIdx(q.code) && W.names[q.code] !== q.name) { W.names[q.code] = q.name; nm = true; }
+  if (syncDetail && W.sel && q.code === W.sel && (!W.detailQ || !isQuoteStale(q, W.detailQ))) {
+    W.detailQ = q;
+    if (!isFut(W.sel)) mergeDaily(q);
+  }
+  return nm;
+}
+function renderPollViews(tag = "poll") {
+  if (Chart.busy()) return;
+  W.ticking = true;
+  try {
+    renderTop();
+    if (["watch", "hold", "tw", "us", "rank", "etf"].includes(W.lt) && Date.now() - (W.lastPtr || 0) > 900 && !listHidden()) renderList();
+    else if (W.lt === "mkt" && $("#mkCards")) $("#mkCards").innerHTML = mktCards();
+    if (W.sel) { renderDetailHead(); if (W.ftab === "book") renderBook(); }
+  } catch (e) { console.error(tag, e); } finally { W.ticking = false; }
+}
+function pollDemandedCodes() {
+  const base = Array.isArray(W.polledCodes) ? W.polledCodes : visibleCodes();
+  const set = new Set([...base, ...(W.sel ? [W.sel] : [])]);
+  if (W.quotes.has("TXF")) set.add("TXF");
+  return [...set];
+}
 function pollSnapshot() {
+  const demand = pollDemandedCodes();
+  const quotes = [];
+  for (const c of demand) {
+    const q = W.quotes.get(c);
+    if (q) quotes.push(q);
+  }
   return {
     ok: !W.err,
     err: W.err || null,
@@ -1887,8 +1938,29 @@ function pollSnapshot() {
     qBackup: W.qBackup || null,
     detailSrc: W.detailSrc || null,
     lastOk: W.lastOk || 0,
-    quotes: [...W.quotes.values()],
+    polledCodes: demand,
+    quotes,
   };
+}
+function pollUncoveredCodes() {
+  if (!W.leaderPolledCodes) return [];
+  return pollWantedCodes().filter(c => !W.leaderPolledCodes.has(c));
+}
+async function pollFollowerMissing() {
+  if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
+  const missing = pollUncoveredCodes().filter(c => !isFut(c)).slice(0, 40);
+  if (!missing.length) return;
+  if (W.followMissingBusy && Date.now() - W.followMissingBusy < 15000) return;
+  W.followMissingBusy = Date.now();
+  W.followMissingAt = Date.now();
+  try {
+    const j = await getJ(`/api/quote?codes=${missing.map(encodeURIComponent).join(",")}&src=mis`);
+    let nm = false;
+    (j.quotes || []).forEach(q => { if (applyPollQuoteRow(q, true)) nm = true; });
+    if (nm) store.set("watch:names", W.names);
+    checkAlerts();
+    renderPollViews("pollFollowerMissing");
+  } catch {} finally { W.followMissingBusy = 0; }
 }
 function applyPollBroadcast(snap) {
   if (!snap || typeof snap !== "object") return;
@@ -1896,36 +1968,21 @@ function applyPollBroadcast(snap) {
   if (snap.today) W.today = snap.today;
   W.qBackup = snap.qBackup || null;
   if (snap.detailSrc) W.detailSrc = snap.detailSrc;
+  if (Array.isArray(snap.polledCodes)) W.leaderPolledCodes = new Set(snap.polledCodes);
   if (snap.ok) { W.lastOk = snap.lastOk || Date.now(); W.err = null; W.pollFails = 0; W.pollInitDone = true; }
   else { W.err = snap.err || "更新失敗"; if (typeof snap.pollFails === "number") W.pollFails = snap.pollFails; }
   let nm = false;
   if (Array.isArray(snap.quotes)) {
-    snap.quotes.forEach(q => {
-      if (!q || !q.code) return;
-      const isValidPrice = typeof q.price === "number" && Number.isFinite(q.price) && q.price > 0;
-      if (!isValidPrice) return;
-      const old = W.quotes.get(q.code);
-      if (old && isQuoteStale(q, old)) return;
-      if (old && old.price != null && q.price != null && old.price !== q.price) W.prevPx.set(q.code, old.price);
-      W.quotes.set(q.code, q);
-      if (q.name && !isIdx(q.code) && W.names[q.code] !== q.name) { W.names[q.code] = q.name; nm = true; }
-      if (W.sel && q.code === W.sel) {
-        if (!W.detailQ || !isQuoteStale(q, W.detailQ)) { W.detailQ = q; if (!isFut(W.sel)) mergeDaily(q); }
-      }
-    });
+    snap.quotes.forEach(q => { if (applyPollQuoteRow(q, true)) nm = true; });
   }
   if (nm) store.set("watch:names", W.names);
   checkAlerts();
-  if (Chart.busy()) return;
-  W.ticking = true;
-  try {
-    renderTop();
-    if (["watch", "hold", "tw", "us", "rank", "etf"].includes(W.lt) && Date.now() - (W.lastPtr || 0) > 900 && !listHidden()) renderList();
-    else if (W.lt === "mkt" && $("#mkCards")) $("#mkCards").innerHTML = mktCards();
-    if (W.sel) { renderDetailHead(); if (W.ftab === "book") renderBook(); }
-  } catch (e) { console.error("applyPollBroadcast", e); } finally { W.ticking = false; }
+  renderPollViews("applyPollBroadcast");
+  if (pollElector && pollElector.getRole() === "follower" && pollUncoveredCodes().length > 0 && Date.now() - (W.followMissingAt || 0) >= LIVE_MS) {
+    pollFollowerMissing();
+  }
 }
-// follower 低頻自抓目前分頁的 hot／分時／五檔（leader 廣播只含清單報價，不含各分頁專屬的 hot 或五檔）
+// follower 低頻自抓目前分頁的 hot／分時／五檔，以及超過 leader 40 檔上限的未覆蓋自選代號
 function scheduleFollowerRefresh() {
   clearTimeout(W.followTimer); W.followTimer = null;
   if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
@@ -1934,6 +1991,7 @@ function scheduleFollowerRefresh() {
     if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
     try {
       liveRefresh();
+      if (pollUncoveredCodes().length > 0) await pollFollowerMissing();
       if (W.lt === "us" && (!W.hot["us:" + W.usType] || Date.now() - W.hot["us:" + W.usType].at > 30000)) loadHot("us");
       if (W.sel) {
         loadIntra();
@@ -1954,8 +2012,10 @@ const pollElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
   onRoleChange(role) {
     W.pollRole = role;
     if (role === "leader") {
+      W.leaderPolledCodes = null;
       clearTimeout(W.followTimer); W.followTimer = null;
       if (!W.off && document.visibilityState !== "hidden" && !frameOff() && pollWindowOpen()) {
+        if (W.pollMode === "offhours") W.pollMode = "init";
         monLoop();
         tick().then(schedule);
       }
@@ -1967,6 +2027,7 @@ const pollElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
       scheduleFollowerRefresh();
       renderList();
     } else if (role === "idle") {
+      W.leaderPolledCodes = null;
       clearPollTimers();
       clearTimeout(W.monTimer); W.monTimer = null;
     }
@@ -1992,10 +2053,7 @@ async function fastTick() {
     }
     if (pollElector && pollElector.isLeader()) pollElector.broadcastData(pollSnapshot());
   } finally { W.fbusy = 0; }
-  checkAlerts(); if (Chart.busy()) return; // 正在拖曳 K 線：這一秒先不重畫（資料已經更新，下一秒再畫），手勢不掉格
-  W.ticking = true; // try／finally：重畫出錯也一定要把 ticking 關掉；剛按下去（900ms 內）先不重畫清單，避免點擊被吃掉
-  try { renderTop(); if (["watch", "hold", "tw", "us", "rank", "etf"].includes(W.lt) && Date.now() - (W.lastPtr || 0) > 900 && !listHidden()) renderList(); else if (W.lt === "mkt" && $("#mkCards")) $("#mkCards").innerHTML = mktCards(); if (W.sel) { renderDetailHead(); if (W.ftab === "book") renderBook(); } }
-  catch (e) { console.error("fastTick", e); } finally { W.ticking = false; }
+  checkAlerts(); renderPollViews("fastTick"); // 正在拖曳 K 線或點擊清單中由 renderPollViews 保護
 }
 // 手機看個股時清單整個藏起來：每秒重畫看不到的清單只會拖慢 K 線（回到清單時 showList 會重畫）
 function listHidden() { return isMobile() && $("#main").classList.contains("show-detail"); }
@@ -2023,8 +2081,11 @@ function schedule() {
       return;
     }
     W.pollMode = "offhours";
-    const wakeMs = pollNextTwOpen();
-    W.wakeTimer = setTimeout(() => { if (document.visibilityState === "visible" && !W.off && !frameOff()) kick(); }, wakeMs);
+    const wakeMs = pollNextOpenMs() + 1000;
+    W.wakeTimer = setTimeout(() => {
+      W.wakeTimer = null;
+      if (document.visibilityState === "visible" && !W.off && !frameOff()) kick();
+    }, wakeMs);
     return;
   }
   if (pollElector) {
@@ -6363,7 +6424,7 @@ function select(code, how = "push") {
   $("#learnLink").hidden = isUS(code) || isFut(code);
   const fut = isFut(code); document.querySelectorAll('#kSeg [data-k="D"], #kSeg [data-k="W"], #kSeg [data-k="M"]').forEach(b => (b.hidden = false)); $("#cdpBtn").hidden = fut; tsSegFill(fut);
   renderList(); renderDetailHead(); renderFlow(); setDtab(W.dtab, false); drawTs();
-  if (changed) { loadDaily(); loadIntra(true); if (tw) loadInfo(); if (NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); else pollDetail().then(() => { renderDetailHead(); if (W.ftab === "book") renderBook(); if (W.pollMode === "offhours" && pollWindowOpen()) kick(); }).catch(() => {}); } }
+  if (changed) { loadDaily(); loadIntra(true); if (tw) loadInfo(); if (NAV.ready) { if (pollElector && pollElector.isActive() && !pollElector.isLeader()) { pollElector.reportCodes(pollWantedCodes()); if (pollUncoveredCodes().length > 0) pollFollowerMissing(); } else pollDetail().then(() => { renderDetailHead(); if (W.ftab === "book") renderBook(); if (W.pollMode === "offhours") { if (pollWindowOpen()) kick(); else schedule(); } }).catch(() => {}); } }
   if (isMobile() && how !== "none") { if (EMBED) post({ type: "watch-top", y: 0 }); else document.body.scrollIntoView({ block: "start" }); }
 }
 /* ---------- 上一頁：每個畫面都進瀏覽器的上一頁紀錄，返回時回到原本的畫面與捲動位置 ----------

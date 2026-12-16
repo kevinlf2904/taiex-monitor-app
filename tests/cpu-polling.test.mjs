@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const sandbox = { setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Map, Set, Number, String, Array, Object, Error, structuredClone };
+const sandbox = { setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Map, Set, Number, String, Array, Object, Error, Intl, structuredClone };
 sandbox.globalThis = sandbox;
 vm.runInNewContext(readFileSync(new URL("../learner/poll.js", import.meta.url), "utf8"), sandbox, { filename: "learner/poll.js" });
 const KL_POLL = sandbox.KL_POLL;
@@ -45,6 +45,13 @@ function createMockBus() {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function waitUntil(fn, timeoutMs = 1500) {
+  const deadline = Date.now() + timeoutMs;
+  while (!fn()) {
+    if (Date.now() >= deadline) break;
+    await sleep(10);
+  }
+}
 
 test("台股輪詢視窗：週一～週五 08:30–13:35 台北為 true，其餘與週末、國定假日為 false", () => {
   const tradeDay = () => "trade";
@@ -247,14 +254,14 @@ test("P1-2：destroy() 後呼叫 start() 可重建頻道並恢復選舉（bfcach
   });
   try {
     A.start(["2330"]);
-    await sleep(100);
+    await waitUntil(() => A.isLeader());
     assert.equal(A.isLeader(), true);
     A.destroy();
     assert.equal(A.getRole(), "idle");
     assert.equal(A.isActive(), false);
     // 重建後可再次成為 leader 並正常廣播
     A.start(["2330"]);
-    await sleep(100);
+    await waitUntil(() => A.isLeader());
     assert.equal(A.isLeader(), true, "destroy 後 start() 應能重建並再次成為 leader");
     assert.equal(A.broadcastData({ ok: true }), true, "重建後應可正常廣播");
   } finally {
@@ -290,10 +297,10 @@ test("P1-3：follower WANT_CODES 持續續約，跨越 2 分鐘後 leader 仍保
   });
   try {
     A.start(["2330"]);
-    await sleep(80);
+    await waitUntil(() => A.isLeader());
     assert.equal(A.isLeader(), true);
     B.start(bCodes);
-    await sleep(50);
+    await waitUntil(() => B.getRole() === "follower");
     assert.equal(B.getRole(), "follower");
     assert.deepEqual([...A.getPeerCodes()].sort(), ["2317", "2454"]);
 
@@ -407,5 +414,250 @@ test("P2-1 / P2-2 / P2-3：HEARTBEAT 驗 epoch/tabId、RESIGN 只認目前 leade
   } finally {
     rogue.close();
     A.destroy(); F.destroy();
+  }
+});
+
+// 建立具備確定性 fake timer 的 poll.js 沙盒（不依賴真實牆上時間）
+function loadPollWithFakeTimers() {
+  let now = 1000000;
+  let nextId = 1;
+  const tasks = new Map();
+  function fakeSetTimeout(fn, delay = 0) {
+    const id = nextId++;
+    tasks.set(id, { id, fn, at: now + Math.max(0, Number(delay) || 0), interval: null });
+    return id;
+  }
+  function fakeClearTimeout(id) {
+    tasks.delete(id);
+  }
+  function fakeSetInterval(fn, delay = 0) {
+    const id = nextId++;
+    const ms = Math.max(1, Number(delay) || 0);
+    tasks.set(id, { id, fn, at: now + ms, interval: ms });
+    return id;
+  }
+  function fakeClearInterval(id) {
+    tasks.delete(id);
+  }
+  function advance(ms) {
+    const target = now + ms;
+    while (true) {
+      let earliest = null;
+      for (const t of tasks.values()) {
+        if (t.at <= target && (!earliest || t.at < earliest.at || (t.at === earliest.at && t.id < earliest.id))) {
+          earliest = t;
+        }
+      }
+      if (!earliest) break;
+      now = earliest.at;
+      if (earliest.interval != null) {
+        earliest.at = now + earliest.interval;
+      } else {
+        tasks.delete(earliest.id);
+      }
+      earliest.fn();
+    }
+    now = target;
+  }
+  const sb = {
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    setInterval: fakeSetInterval,
+    clearInterval: fakeClearInterval,
+    Date, Math, Map, Set, Number, String, Array, Object, Error, Intl, structuredClone,
+  };
+  sb.globalThis = sb;
+  vm.runInNewContext(readFileSync(new URL("../learner/poll.js", import.meta.url), "utf8"), sb, { filename: "learner/poll.js" });
+  return { KL_POLL: sb.KL_POLL, advance, getNow: () => now, timerCount: () => tasks.size };
+}
+
+test("R2-P1：同 leader HEARTBEAT（2.5s < 12s）不重設 codesTimer，fake timer 跨 45 秒仍持續續約", () => {
+  const { KL_POLL: P, advance, getNow } = loadPollWithFakeTimers();
+  const MockBC = createMockBus();
+  let wantCount = 0;
+  let hbCount = 0;
+  class SpyBC extends MockBC {
+    postMessage(data) {
+      if (data?.type === "WANT_CODES") wantCount++;
+      if (data?.type === "HEARTBEAT") hbCount++;
+      super.postMessage(data);
+    }
+  }
+  const A = P.createLeaderElector({
+    channelName: "fake-renew",
+    tabId: "a",
+    BroadcastChannel: SpyBC,
+    leaseMs: 8000,
+    heartbeatMs: 2500,
+    electionWaitMs: 150,
+    checkMs: 1000,
+    codesRenewMs: 12000,
+    now: getNow,
+  });
+  const B = P.createLeaderElector({
+    channelName: "fake-renew",
+    tabId: "b",
+    BroadcastChannel: SpyBC,
+    leaseMs: 8000,
+    heartbeatMs: 2500,
+    electionWaitMs: 150,
+    checkMs: 1000,
+    codesRenewMs: 12000,
+    getCodes: () => ["2317", "2454"],
+    now: getNow,
+  });
+  try {
+    A.start(["2330"]);
+    advance(400);
+    assert.equal(A.isLeader(), true);
+
+    B.start(["2317", "2454"]);
+    advance(50);
+    assert.equal(B.getRole(), "follower");
+    assert.deepEqual([...A.getPeerCodes()].sort(), ["2317", "2454"]);
+
+    // 推進 45 秒（超過 30 秒 peerCodes 過期線）：期間 HEARTBEAT 每 2.5s 送一次，codesRenewMs 為 12s
+    for (let i = 0; i < 90; i++) advance(500);
+    assert.ok(hbCount >= 18, `應收到 >=18 次 HEARTBEAT，實際 ${hbCount}`);
+    assert.ok(wantCount >= 3, `HEARTBEAT 不可重設 codesTimer，45 秒內應續約 >=3 次 WANT_CODES，實際 ${wantCount}`);
+    assert.deepEqual([...A.getPeerCodes()].sort(), ["2317", "2454"], "45 秒後 leader 仍應保有 follower 代號");
+  } finally {
+    A.destroy(); B.destroy();
+  }
+});
+
+test("R2-P2：msUntilNextUsOpen / msUntilNextFutOpen / msUntilNextMarketOpen 計算精確", () => {
+  const tradeDay = () => "trade";
+  const noUsHol = () => null;
+  // 夏令 EDT（2026-10-27 美東 09:30 = 台北 21:30）
+  assert.equal(KL_POLL.msUntilNextUsOpen(at("2026-10-27", "21:20"), noUsHol), 10 * 60e3, "EDT 開盤前 10 分鐘");
+  // 冬令 EST（2026-12-16 美東 09:30 = 台北 22:30）
+  assert.equal(KL_POLL.msUntilNextUsOpen(at("2026-12-16", "22:20"), noUsHol), 10 * 60e3, "EST 開盤前 10 分鐘");
+  // 美股假日跳過（2026-12-25 聖誕節休市 → 週一 2026-12-28）
+  const xmasHol = iso => (iso === "2026-12-25" ? "聖誕節" : null);
+  assert.equal(KL_POLL.msUntilNextUsOpen(at("2026-12-25", "10:00"), xmasHol), at("2026-12-28", "22:30") - at("2026-12-25", "10:00"));
+
+  // 台指期：08:45 日盤、15:00 夜盤
+  assert.equal(KL_POLL.msUntilNextFutOpen(at("2026-12-16", "08:40"), tradeDay), 5 * 60e3, "期貨日盤前 5 分鐘");
+  assert.equal(KL_POLL.msUntilNextFutOpen(at("2026-12-16", "14:50"), tradeDay), 10 * 60e3, "期貨夜盤前 10 分鐘");
+  assert.equal(KL_POLL.msUntilNextFutOpen(at("2026-12-18", "16:00"), tradeDay), at("2026-12-21", "08:45") - at("2026-12-18", "16:00"), "週五夜盤後到週一日盤");
+
+  // 綜合 min(台股, 美股, 期貨)
+  assert.equal(
+    KL_POLL.msUntilNextMarketOpen({ now: at("2026-12-16", "14:50"), dayStateFn: tradeDay, usHolFn: noUsHol, watchTw: true, watchUs: true, watchFut: true }),
+    10 * 60e3,
+    "14:50 看期貨時應取最近開盤 15:00（10 分鐘）"
+  );
+  assert.equal(
+    KL_POLL.msUntilNextMarketOpen({ now: at("2026-10-27", "21:20"), dayStateFn: tradeDay, usHolFn: noUsHol, watchTw: true, watchUs: true, watchFut: false }),
+    10 * 60e3,
+    "21:20 看美股時應取最近開盤 21:30（10 分鐘）"
+  );
+});
+
+test("R2-P2：RESIGN epoch 嚴格正整數、HEARTBEAT leaseMs 範圍驗證、WANT_CODES 格式數量去重驗證", async () => {
+  const MockBC = createMockBus();
+  let now = 200000;
+  const A = KL_POLL.createLeaderElector({
+    channelName: "test-r2-sec",
+    tabId: "a-leader",
+    BroadcastChannel: MockBC,
+    leaseMs: 5000,
+    heartbeatMs: 500,
+    electionWaitMs: 30,
+    checkMs: 50,
+    now: () => now,
+  });
+  const F = KL_POLL.createLeaderElector({
+    channelName: "test-r2-sec",
+    tabId: "b-follower",
+    BroadcastChannel: MockBC,
+    leaseMs: 5000,
+    heartbeatMs: 500,
+    electionWaitMs: 30,
+    checkMs: 50,
+    now: () => now,
+  });
+  const bus = new MockBC("test-r2-sec");
+  try {
+    A.start();
+    await sleep(80);
+    F.start();
+    await sleep(50);
+    assert.equal(A.isLeader(), true);
+    assert.equal(F.getRole(), "follower");
+    const leaderEpoch = A.getState().epoch;
+
+    // 1. RESIGN epoch 非嚴格正整數（0, -1, 1.5, NaN, "99", undefined）一律忽略
+    for (const badEpoch of [0, -1, 1.5, NaN, "99", undefined, null]) {
+      bus.postMessage({ type: "RESIGN", tabId: "a-leader", epoch: badEpoch, ts: now });
+      await sleep(120);
+      assert.equal(F.getRole(), "follower", `RESIGN epoch=${String(badEpoch)} 必須被忽略`);
+      assert.equal(F.getState().leaderId, "a-leader");
+    }
+
+    // 2. HEARTBEAT leaseMs 異常範圍（負數、過小、過大、NaN、字串）應退回預設 leaseMs（5000）
+    for (const badLease of [-500, 0, 10, 999999999, Infinity, NaN, "8000"]) {
+      bus.postMessage({ type: "HEARTBEAT", tabId: "a-leader", epoch: leaderEpoch, leaseMs: badLease, ts: now });
+      assert.equal(F.getState().leaseUntil, now + 5000, `異常 leaseMs=${String(badLease)} 應退回本地 5000ms`);
+    }
+    // 合法範圍內（例如 12000）可接受
+    bus.postMessage({ type: "HEARTBEAT", tabId: "a-leader", epoch: leaderEpoch, leaseMs: 12000, ts: now });
+    assert.equal(F.getState().leaseUntil, now + 12000);
+
+    // 3. WANT_CODES 格式、去重、數量上限（40）驗證
+    const fiftyCodes = Array.from({ length: 50 }, (_, i) => String(1100 + i));
+    bus.postMessage({
+      type: "WANT_CODES",
+      tabId: "evil-peer",
+      codes: ["2330", "2330", "nvda", "2330&evil=1", "../etc", "<script>", "BAD CODE", "", ...fiftyCodes],
+      ts: now,
+    });
+    const peers = A.getPeerCodes();
+    assert.equal(peers.length, 40, "單一 peer 最多 40 檔");
+    assert.ok(peers.includes("2330") && peers.includes("NVDA"));
+    assert.ok(!peers.some(c => c.includes("&") || c.includes("<") || c.includes("..")));
+  } finally {
+    bus.close();
+    A.destroy(); F.destroy();
+  }
+});
+
+test("R2-P3：leader 收到低 epoch DATA 忽略，收到高 epoch DATA 退位並套用資料", async () => {
+  const MockBC = createMockBus();
+  let now = 300000;
+  const got = [];
+  const A = KL_POLL.createLeaderElector({
+    channelName: "test-data-epoch",
+    tabId: "a-leader",
+    BroadcastChannel: MockBC,
+    leaseMs: 5000,
+    heartbeatMs: 500,
+    electionWaitMs: 30,
+    checkMs: 50,
+    now: () => now,
+    onData: payload => got.push(payload),
+  });
+  const bus = new MockBC("test-data-epoch");
+  try {
+    A.start();
+    await waitUntil(() => A.isLeader());
+    assert.equal(A.isLeader(), true);
+    const e = A.getState().epoch; // 1
+
+    // 收到同 epoch 但字典序較輸（z-loser > a-leader）的 DATA → 忽略
+    bus.postMessage({ type: "DATA", tabId: "z-loser", epoch: e, payload: { px: 111 }, ts: now });
+    assert.equal(A.isLeader(), true);
+    assert.equal(got.length, 0, "低優先權 DATA 應被忽略");
+
+    // 收到較高 epoch 的 DATA → leader 退位為 follower 並套用資料
+    bus.postMessage({ type: "DATA", tabId: "z-newer", epoch: e + 3, payload: { px: 999 }, ts: now });
+    assert.equal(A.getRole(), "follower", "收到高 epoch DATA 應退位成 follower");
+    assert.equal(A.getState().leaderId, "z-newer");
+    assert.equal(A.getState().epoch, e + 3);
+    assert.deepEqual(got, [{ px: 999 }]);
+  } finally {
+    bus.close();
+    A.destroy();
   }
 });

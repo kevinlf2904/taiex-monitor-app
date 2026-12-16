@@ -252,7 +252,7 @@ test("P1-1：美股盤中與台指期夜盤（非台股時段）維持輪詢不�
     W.quotes.set("NVDA", { code: "NVDA", name: "NVIDIA", us: true, price: 145, prev: 140, session: { state: "open" } });
     kick();
   });
-  await p.waitForFunction(() => typeof pollElector !== "undefined" && pollElector.isLeader(), null, { timeout: 5000 });
+  await p.waitForFunction(() => typeof pollElector !== "undefined" && pollElector.isLeader() && W.timer != null, null, { timeout: 5000 });
   const usState = await p.evaluate(() => ({ mode: W.pollMode, hasTimer: W.timer != null, inWin: pollWindowOpen() }));
   assert.equal(usState.inWin, true, "美股開盤時 pollWindowOpen 應為 true");
   assert.equal(usState.mode, "live", "美股開盤時不應進入 offhours");
@@ -417,6 +417,208 @@ test("P2-4 / P1-4：index.html 多分頁 peer codes 彙整與 LIVE.off 讓出 le
   await p1.evaluate(() => { LIVE.off = true; liveSchedule(); });
   assert.equal(await p1.evaluate(() => liveElector.getRole()), "idle", "LIVE.off 時應讓出 leader");
   await p2.waitForFunction(() => liveElector.isLeader(), null, { timeout: 5000 });
+
+  await ctx.close();
+  assert.deepEqual(errs, []);
+});
+
+test("R2-P2：offhours 週末靜止不重打 API，且台股開盤自動喚醒恢復輪詢 (390px)", async () => {
+  // 1. 週日遠離盤中：排下一次開盤喚醒，5 分鐘內不應重打 /api/quote
+  {
+    const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(() => { try { localStorage.setItem("kline:watch:onbOff", "true"); } catch {} });
+    await mock(ctx);
+    let quoteHits = 0;
+    await ctx.route("**/api/quote**", r => {
+      quoteHits++;
+      const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true, source: "t", session: "closed", today: "2026-10-25",
+          quotes: codes.map(c => ({ code: c, name: "股" + c, price: 300, prev: 300, chg: 0, chgPct: 0, date: "2026-10-23", time: "13:30:00", market: "上市", bids: [], asks: [] })),
+        }),
+      });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(e.message));
+    await p.clock.install({ time: new Date("2026-10-25T10:00:00+08:00") });
+    await p.goto(`${S.url}/learner/watch.html`);
+    await p.waitForFunction(() => W.pollInitDone === true && W.pollMode === "offhours", null, { timeout: 10000 });
+    const hitsInit = quoteHits;
+    await p.clock.runFor(305000); // 推進 5 分 05 秒
+    assert.equal(quoteHits, hitsInit, "週末非盤中推進 5 分鐘不應再打 /api/quote");
+    assert.equal(await p.evaluate(() => W.pollMode === "offhours" && W.wakeTimer != null), true);
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+
+  // 2. 週二 08:28 開盤前 2 分鐘進入 offhours，時間推進過 08:30 自動喚醒恢復輪詢
+  {
+    const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(() => { try { localStorage.setItem("kline:watch:onbOff", "true"); } catch {} });
+    await mock(ctx);
+    let twOpenNow = false;
+    let quoteHits = 0;
+    await ctx.route("**/api/quote**", r => {
+      quoteHits++;
+      const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true, source: "t", session: twOpenNow ? "pre" : "closed", today: "2026-10-27",
+          quotes: codes.map(c => ({ code: c, name: "股" + c, price: 320, prev: 320, chg: 0, chgPct: 0, date: twOpenNow ? "2026-10-27" : "2026-10-26", time: twOpenNow ? "08:30:05" : "13:30:00", market: "上市", bids: [], asks: [] })),
+        }),
+      });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(e.message));
+    await p.clock.install({ time: new Date("2026-10-27T08:28:00+08:00") });
+    await p.goto(`${S.url}/learner/watch.html`);
+    await p.waitForFunction(() => W.pollInitDone === true && W.pollMode === "offhours", null, { timeout: 10000 });
+    await p.clock.runFor(115000); // 08:29:55
+    twOpenNow = true;
+    const hitsBefore = quoteHits;
+    await p.clock.runFor(10000); // 08:30:05，wakeTimer 自動喚醒
+    await p.waitForFunction(() => pollElector.isLeader() && W.pollMode !== "offhours" && W.timer != null, null, { timeout: 5000 });
+    assert.ok(quoteHits > hitsBefore, "台股開盤轉場應自動喚醒並抓報價");
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+});
+
+test("R2-P2：offhours 自動喚醒美股開盤（21:30 EDT）與台指期夜盤（15:00）(390px)", async () => {
+  // 1. 美股開盤轉場：21:27 EDT 休市 → 21:30 EDT 自動喚醒進入 live
+  {
+    const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(() => {
+      try {
+        localStorage.setItem("kline:watch:onbOff", "true");
+        localStorage.setItem("kline:watch:groups", JSON.stringify([{ name: "美股", list: ["NVDA"] }]));
+      } catch {}
+    });
+    await mock(ctx);
+    let usOpenNow = false;
+    await ctx.route("**/api/quote**", r => {
+      const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true, source: "t", session: "closed", today: "2026-10-27",
+          quotes: codes.map(c => c === "NVDA"
+            ? { code: "NVDA", name: "NVIDIA", us: true, price: usOpenNow ? 148 : 145, prev: 145, chg: usOpenNow ? 3 : 0, chgPct: usOpenNow ? 2.07 : 0, date: "2026-10-27", time: usOpenNow ? "09:30:05" : "09:27:00", session: { state: usOpenNow ? "open" : "pre" }, market: "US", bids: [], asks: [] }
+            : { code: c, name: "股" + c, price: 200, prev: 200, chg: 0, chgPct: 0, date: "2026-10-27", time: "13:30:00", market: "上市", bids: [], asks: [] }),
+        }),
+      });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(e.message));
+    await p.clock.install({ time: new Date("2026-10-27T21:27:00+08:00") });
+    await p.goto(`${S.url}/learner/watch.html`);
+    await p.waitForFunction(() => W.pollInitDone === true && W.pollMode === "offhours", null, { timeout: 10000 });
+    await p.clock.runFor(175000); // 21:29:55
+    usOpenNow = true;
+    await p.clock.runFor(10000); // 21:30:05，wakeTimer 自動喚醒
+    await p.waitForFunction(() => pollElector.isLeader() && W.pollMode === "live" && W.timer != null, null, { timeout: 5000 });
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+
+  // 2. 台指期夜盤開盤轉場：14:57 closed → 15:00 自動喚醒進入 live
+  {
+    const ctx = await B.newContext({ viewport: { width: 390, height: 1000 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const errs = [];
+    await ctx.addInitScript(() => { try { localStorage.setItem("kline:watch:onbOff", "true"); } catch {} });
+    await mock(ctx);
+    let futSession = "closed";
+    await ctx.route("**/api/futures**", r => {
+      r.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true, symbol: "TXFL6", session: futSession, source: "t",
+          quote: { price: futSession === "night" ? 23100 : 23000, prev: 23000, chg: futSession === "night" ? 100 : 0, chgPct: 0.43, date: "2026-10-27", time: futSession === "night" ? "15:00:05" : "13:45:00", session: futSession },
+          bars: [],
+        }),
+      });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errs.push(e.message));
+    await p.clock.install({ time: new Date("2026-10-27T14:57:00+08:00") });
+    await p.goto(`${S.url}/learner/watch.html#TXF`);
+    await p.waitForFunction(() => W.pollInitDone === true && W.pollMode === "offhours", null, { timeout: 10000 });
+    await p.clock.runFor(175000); // 14:59:55
+    futSession = "night";
+    await p.clock.runFor(10000); // 15:00:05，wakeTimer 自動喚醒
+    await p.waitForFunction(() => pollElector.isLeader() && W.pollMode === "live" && W.timer != null, null, { timeout: 5000 });
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+});
+
+test("R2-P3：snapshot 只帶需求代號，且 peer codes 超過 40 檔時 follower 自抓未覆蓋代號 (1280px)", async () => {
+  const leaderCodes = Array.from({ length: 38 }, (_, i) => String(2301 + i)); // + T00, O00 = 40 檔
+
+  // p1（leader）擁有 40 檔自選；p2（follower）在獨立 storage context? 同 context 才能互通 BroadcastChannel，透過 W.groups 各自設定
+  const ctx = await B.newContext({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
+  const errs = [];
+  await ctx.addInitScript(codes => {
+    try {
+      localStorage.setItem("kline:watch:onbOff", "true");
+      localStorage.setItem("kline:watch:groups", JSON.stringify([{ name: "L", list: codes }]));
+    } catch {}
+  }, leaderCodes);
+  await mock(ctx);
+
+  const reqByPage = new Map();
+  await ctx.route("**/api/quote**", r => {
+    const page = r.request().frame()?.page();
+    reqByPage.set(page, (reqByPage.get(page) || 0) + 1);
+    const codes = (new URL(r.request().url()).searchParams.get("codes") || "").split(",").filter(Boolean);
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true, source: "t", session: "open", today: "2026-10-27",
+        quotes: codes.map(c => ({ code: c, name: "股" + c, price: c === "2454" ? 1350 : 250, prev: 250, chg: 0, chgPct: 0, date: "2026-10-27", time: "10:20:00", market: "上市", bids: [], asks: [] })),
+      }),
+    });
+  });
+
+  const p1 = await ctx.newPage();
+  p1.on("pageerror", e => errs.push(`p1 ${e.message}`));
+  await p1.clock.install({ time: new Date("2026-10-27T10:00:00+08:00") });
+  await p1.goto(`${S.url}/learner/watch.html`);
+  await p1.waitForFunction(() => typeof pollElector !== "undefined" && pollElector.isLeader() && W.quotes.has("2301"), null, { timeout: 10000 });
+
+  // 在 p1 注入一筆非需求代號 9999，驗證 pollSnapshot().quotes 只帶需求代號
+  const snapHasExtra = await p1.evaluate(() => {
+    W.quotes.set("9999", { code: "9999", name: "非需求", price: 99, date: "2026-10-27", time: "10:00:00" });
+    return pollSnapshot().quotes.some(q => q.code === "9999");
+  });
+  assert.equal(snapHasExtra, false, "pollSnapshot() 不得夾帶非需求代號 9999");
+
+  // p2 加入成為 follower，改寫記憶體清單為 2454（leader 已滿 40 檔無法納入 2454）
+  const p2 = await ctx.newPage();
+  p2.on("pageerror", e => errs.push(`p2 ${e.message}`));
+  await p2.clock.install({ time: new Date("2026-10-27T10:00:00+08:00") });
+  await p2.goto(`${S.url}/learner/watch.html`);
+  await p2.waitForFunction(() => typeof pollElector !== "undefined" && pollElector.getRole() === "follower", null, { timeout: 5000 });
+
+  await p2.evaluate(() => {
+    W.groups = [{ name: "F", list: ["2454"] }];
+    W.gi = 0;
+    W.quotes.delete("2454");
+    pollElector.reportCodes(pollWantedCodes());
+  });
+  reqByPage.set(p2, 0);
+
+  // p1 廣播一次（polledCodes 僅 40 檔，不含 2454）→ p2 偵測 2454 未被覆蓋並自抓
+  await p1.evaluate(() => { W.busy = 0; W.fbusy = 0; return fastTick(); });
+  await p2.waitForFunction(() => W.quotes.get("2454")?.price === 1350, null, { timeout: 5000 });
+  assert.equal(await p2.evaluate(() => pollElector.getRole()), "follower", "自抓未覆蓋代號後 p2 仍保持 follower");
+  assert.ok((reqByPage.get(p2) || 0) >= 1, "peer codes 超 40 時 follower 應自抓未覆蓋的 2454");
 
   await ctx.close();
   assert.deepEqual(errs, []);

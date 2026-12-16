@@ -4314,7 +4314,7 @@ $("#realCsv").addEventListener("change", async e => {
 /* ---------- 盤中即時報價（/api/quote：證交所 MIS，設定富果金鑰時改用富果） ----------
    盤中（台北時間週一到週五 08:30–13:35）由 leader 分頁每 10 秒±jitter 問一次並廣播；非盤中抓一次即停、開盤自動恢復；背景分頁真停計時器。
    頂部顯示加權指數；個股判讀載入真實個股時，用即時價格更新（或新增）今天這根 K 棒，指標與判讀跟著重算。 */
-const LIVE = { timer: null, wakeTimer: null, paused: !!store.get("livePaused", false), last: null, err: null, busy: false, fails: 0, initDone: false, mode: "init", off: !/^https?:$/.test(location.protocol) };
+const LIVE = { timer: null, wakeTimer: null, followTimer: null, paused: !!store.get("livePaused", false), last: null, err: null, busy: false, fails: 0, initDone: false, mode: "init", off: !/^https?:$/.test(location.protocol) };
 const liveCode = () => { const R = REAL.cur; if (!R || shot.src !== "real" || !R.code) return null; return R.code === "TAIEX" ? "T00" : /^\d{4,6}[A-Z]?$/.test(R.code) ? R.code : null; };
 const liveWantedCodes = () => { const c = LIVE.paused ? null : liveCode(); return c && c !== "T00" ? ["T00", c] : ["T00"]; };
 const liveInTwWin = () => (typeof KL_POLL !== "undefined" ? KL_POLL.isTwTradingWindow(Date.now(), twDayState) : mktSession() !== "closed");
@@ -4322,7 +4322,39 @@ const liveBackoffBase = n => (typeof KL_POLL !== "undefined" ? KL_POLL.backoffBa
 const liveBackoffDelay = n => (typeof KL_POLL !== "undefined" ? KL_POLL.backoffDelay(n) : liveBackoffBase(n));
 const liveApplyJitter = ms => (typeof KL_POLL !== "undefined" ? KL_POLL.applyJitter(ms) : ms);
 const liveNextTwOpen = () => (typeof KL_POLL !== "undefined" ? KL_POLL.msUntilNextTwOpen(Date.now(), twDayState) : 300000);
-function liveApplyPayload(j) {
+function liveSnapshot(j = LIVE.last) {
+  if (LIVE.err) return { ok: false, err: LIVE.err, fails: LIVE.fails };
+  if (!j || !Array.isArray(j.quotes)) return null;
+  const polled = Array.isArray(LIVE.polledCodes) ? LIVE.polledCodes : liveWantedCodes();
+  const demand = new Set(polled);
+  return { ...j, polledCodes: [...demand], quotes: j.quotes.filter(q => q && demand.has(q.code)) };
+}
+const liveUncoveredCodes = () => (LIVE.leaderPolledCodes ? liveWantedCodes().filter(c => !LIVE.leaderPolledCodes.has(c)) : []);
+async function liveFollowerMissing() {
+  if (!liveElector || liveElector.getRole() !== "follower" || LIVE.off || document.visibilityState === "hidden" || !liveInTwWin()) return;
+  const missing = liveUncoveredCodes().slice(0, 40);
+  if (!missing.length || LIVE.followMissingBusy) return;
+  LIVE.followMissingBusy = true;
+  LIVE.followMissingAt = Date.now();
+  try {
+    const r = await fetch(`/api/quote?codes=${missing.map(encodeURIComponent).join(",")}`, { signal: tmo(10000) }), j = await r.json().catch(() => null);
+    if (j?.ok && Array.isArray(j.quotes)) {
+      const merged = new Map((LIVE.last?.quotes || []).map(q => [q.code, q]));
+      for (const q of j.quotes) if (q?.code) merged.set(q.code, q);
+      liveApplyPayload({ ...j, quotes: [...merged.values()] }, { selfFetch: true });
+    }
+  } catch {} finally { LIVE.followMissingBusy = false; }
+}
+function scheduleLiveFollowerMissing() {
+  clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
+  if (!liveElector || liveElector.getRole() !== "follower" || LIVE.off || document.visibilityState === "hidden" || !liveInTwWin() || !liveUncoveredCodes().length) return;
+  LIVE.followTimer = setTimeout(async () => {
+    LIVE.followTimer = null;
+    await liveFollowerMissing();
+    scheduleLiveFollowerMissing();
+  }, liveApplyJitter(10000));
+}
+function liveApplyPayload(j, opts = {}) {
   if (!j || typeof j !== "object") return;
   if (j.ok === false) {
     LIVE.err = j.err || "拿不到即時報價";
@@ -4331,12 +4363,21 @@ function liveApplyPayload(j) {
     return;
   }
   if (!Array.isArray(j.quotes)) return;
+  if (!opts.selfFetch && Array.isArray(j.polledCodes)) LIVE.leaderPolledCodes = new Set(j.polledCodes);
   LIVE.last = j; LIVE.err = null; LIVE.fails = 0; LIVE.initDone = true;
   const ix = j.quotes.find(q => q.code === "T00"); if (ix) renderMktChip(ix, j);
   const code = LIVE.paused ? null : liveCode();
   const q = code && j.quotes.find(x => x.code === code);
   if (q) applyLive(q, j);
   renderLiveBar();
+  if (!opts.selfFetch && liveElector && liveElector.getRole() === "follower") {
+    if (liveUncoveredCodes().length > 0) {
+      if (Date.now() - (LIVE.followMissingAt || 0) >= 10000) liveFollowerMissing();
+      if (!LIVE.followTimer) scheduleLiveFollowerMissing();
+    } else {
+      clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
+    }
+  }
 }
 const liveElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector({
   channelName: "klinelab-index-poll-v1",
@@ -4345,12 +4386,17 @@ const liveElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
   onRoleChange(role) {
     LIVE.role = role;
     if (role === "leader") {
+      LIVE.leaderPolledCodes = null;
+      clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
       if (!LIVE.off && document.visibilityState !== "hidden" && liveInTwWin()) {
         liveTick().then(liveSchedule);
       }
     } else if (role === "follower" || role === "idle") {
       clearTimeout(LIVE.timer); LIVE.timer = null;
-      if (role === "follower") {
+      if (role === "idle") {
+        LIVE.leaderPolledCodes = null;
+        clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
+      } else {
         LIVE.mode = "follower";
         liveElector.reportCodes(liveWantedCodes());
       }
@@ -4360,11 +4406,13 @@ const liveElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
     if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
     liveApplyPayload(j);
   },
-  getSnapshot() { return LIVE.err ? { ok: false, err: LIVE.err, fails: LIVE.fails } : (LIVE.last || null); },
+  getSnapshot() { return liveSnapshot(); },
 }) : null;
 function livePause(reason = "hidden") {
   clearTimeout(LIVE.timer); LIVE.timer = null;
   clearTimeout(LIVE.wakeTimer); LIVE.wakeTimer = null;
+  clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
+  LIVE.leaderPolledCodes = null;
   LIVE.mode = reason;
   if (liveElector) liveElector.pause(reason);
 }
@@ -4373,13 +4421,14 @@ async function liveTick() {
   if (LIVE.busy) return;
   const peer = liveElector ? liveElector.getPeerCodes() : [];
   const codes = [...new Set([...liveWantedCodes(), ...peer])].slice(0, 40);
+  LIVE.polledCodes = codes;
   LIVE.busy = true;
   try {
-    const r = await fetch(`/api/quote?codes=${codes.join(",")}`, { signal: tmo(10000) }), j = await r.json().catch(() => null);
+    const r = await fetch(`/api/quote?codes=${codes.map(encodeURIComponent).join(",")}`, { signal: tmo(10000) }), j = await r.json().catch(() => null);
     if (!j) { if (r.status === 404) { LIVE.off = true; livePause("off"); } throw new Error(r.status === 404 ? "這個環境沒有即時報價服務" : `即時報價服務回應 ${r.status}`); }
     if (!j.ok) throw new Error(j.error || "拿不到即時報價");
     liveApplyPayload(j);
-    if (liveElector && liveElector.isLeader()) liveElector.broadcastData(j);
+    if (liveElector && liveElector.isLeader()) liveElector.broadcastData(liveSnapshot(j));
   } catch (e) {
     LIVE.fails = (LIVE.fails || 0) + 1;
     LIVE.err = /Timeout|Abort/.test(e.name) ? "即時報價連線逾時，稍後自動再試" : e.message;
@@ -4401,8 +4450,11 @@ function liveSchedule() {
       return;
     }
     LIVE.mode = "offhours";
-    const wakeMs = liveNextTwOpen();
-    LIVE.wakeTimer = setTimeout(() => { if (document.visibilityState === "visible" && !LIVE.off) liveKick(); }, wakeMs);
+    const wakeMs = liveNextTwOpen() + 1000;
+    LIVE.wakeTimer = setTimeout(() => {
+      LIVE.wakeTimer = null;
+      if (document.visibilityState === "visible" && !LIVE.off) liveKick();
+    }, wakeMs);
     return;
   }
   if (liveElector) {
