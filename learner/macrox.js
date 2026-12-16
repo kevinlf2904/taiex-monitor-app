@@ -218,6 +218,234 @@ function mxPolyTitleInline(e, zhMap) {
   if (!zh) return esc(e?.title || "");
   return `${esc(zh)}<span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span><small class="note pm-orig-in">${esc(e?.title || "")}</small>`;
 }
+// ---------- 預測市場 P2：機率歷史走勢圖（原生 SVG）、已結算回顧、追蹤清單提醒 ----------
+const PM_WATCH_KEY = "kline:polyWatch:v1";
+const PM_WATCH_DEFAULT_TH = 0.1;
+const PM_WATCH_TH_OPTS = [0.05, 0.1, 0.15, 0.2];
+const PM_WATCH_MAX = 50;
+
+function mxPolyTrendData(ev, hist) {
+  const id = ev?.id != null ? String(ev.id) : "";
+  const rec = id && hist?.events && typeof hist.events === "object" ? hist.events[id] : null;
+  const byDate = new Map();
+  for (const row of Array.isArray(rec?.pts) ? rec.pts : []) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    const d = String(row[0] || "").trim();
+    const p = Number(row[1]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(p) || p < 0 || p > 1) continue;
+    byDate.set(d, p);
+  }
+  const pts = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const opt = String(rec?.opt || ev?.markets?.[0]?.label || ev?.markets?.[0]?.q || "").trim();
+  if (pts.length < 2) return { opt, pts, count: pts.length, min: null, max: null, delta: null };
+  const vals = pts.map(x => x[1]);
+  return {
+    opt,
+    pts,
+    count: pts.length,
+    min: Math.min(...vals),
+    max: Math.max(...vals),
+    firstDate: pts[0][0],
+    lastDate: pts[pts.length - 1][0],
+    lastVal: pts[pts.length - 1][1],
+    delta: pts[pts.length - 1][1] - pts[0][1],
+  };
+}
+
+function mxPolyTrendHtml(ev, hist) {
+  const td = mxPolyTrendData(ev, hist);
+  if (td.pts.length < 2) {
+    const msg = td.pts.length === 1
+      ? "機率走勢累積中（目前已有 1 天快照，累積至少 2 天後顯示走勢圖）"
+      : "機率走勢累積中（尚無歷史快照，每日排程記錄後顯示）";
+    return `<div class="pm-trend pm-trend-empty"><span class="pm-trend-lbl">機率走勢</span><p class="note">${msg}</p></div>`;
+  }
+  const w = 280, h = 72, padX = 6, padY = 8, iw = w - padX * 2, ih = h - padY * 2;
+  const X = i => padX + (i / (td.pts.length - 1)) * iw;
+  const Y = p => padY + (1 - Math.max(0, Math.min(1, p))) * ih;
+  const coords = td.pts.map(([, p], i) => `${X(i).toFixed(1)},${Y(p).toFixed(1)}`).join(" ");
+  const lastX = X(td.pts.length - 1).toFixed(1);
+  const lastY = Y(td.lastVal).toFixed(1);
+  const y50 = Y(0.5).toFixed(1);
+  const pct = v => (typeof pmPct === "function" ? pmPct(v) : `${Math.round(v * 100)}%`);
+  const dPp = td.delta * 100;
+  const dTxt = Math.abs(dPp) >= 0.05
+    ? `<span class="${dPp > 0 ? "up" : "down"}">${dPp > 0 ? "▲" : "▼"}${Math.abs(dPp).toFixed(1)} 個百分點</span>`
+    : `<span class="note">持平</span>`;
+  const fmtD = d => d.slice(5).replace("-", "/");
+  return `<div class="pm-trend">
+    <div class="pm-trend-hd"><span class="pm-trend-lbl">機率走勢（${td.count} 天）${td.opt ? `・${esc(td.opt)}` : ""}</span><span>${dTxt}</span></div>
+    <svg class="pm-trend-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="機率歷史走勢圖：${esc(td.firstDate)} 至 ${esc(td.lastDate)}，最新 ${esc(pct(td.lastVal))}">
+      <line x1="${padX}" x2="${w - padX}" y1="${padY}" y2="${padY}" stroke="var(--line)" stroke-width="0.7"/>
+      <line x1="${padX}" x2="${w - padX}" y1="${y50}" y2="${y50}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.7" opacity="0.55"/>
+      <line x1="${padX}" x2="${w - padX}" y1="${h - padY}" y2="${h - padY}" stroke="var(--line)" stroke-width="0.7"/>
+      <polyline fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" points="${coords}"/>
+      <circle cx="${lastX}" cy="${lastY}" r="2.8" fill="var(--accent)"/>
+    </svg>
+    <div class="pm-trend-ax"><span>${esc(fmtD(td.firstDate))}</span><span>低 ${esc(pct(td.min))}・高 ${esc(pct(td.max))}</span><span>${esc(fmtD(td.lastDate))}（${esc(pct(td.lastVal))}）</span></div>
+  </div>`;
+}
+
+function mxPolyResolvedHtml(hist, zhMap, catFilter = "") {
+  const raw = Array.isArray(hist?.resolved) ? hist.resolved : [];
+  const list = catFilter ? raw.filter(r => r && r.cat === catFilter) : raw.filter(Boolean);
+  const pct = v => (typeof pmPct === "function" ? pmPct(v) : `${Math.round(v * 100)}%`);
+  const safe = u => (typeof safeUrl === "function" ? safeUrl(u) : ( /^https?:\/\//i.test(String(u || "")) ? String(u) : "https://polymarket.com" ));
+  if (!list.length) {
+    const emptyMsg = catFilter ? "這個分類目前尚無已結算事件回顧資料。" : "尚無已結算事件回顧資料（每日排程累積中）。";
+    return `<div class="mxbox">${mxSec("pm-resolved", "已結算回顧", "累積中", `<p class="note">${emptyMsg}</p>`)}</div>`;
+  }
+  const rows = list.slice(0, 20).map(r => {
+    const zh = mxPolyZh(r, zhMap);
+    const titleHtml = zh
+      ? `<a href="${esc(safe(r.url))}" target="_blank" rel="noopener">${esc(zh)}</a><span class="pm-mt" title="由 AI 排程預先翻譯，以英文原文為準">機器翻譯</span><small class="note pm-orig-in">${esc(r.title || "")}</small>`
+      : `<a href="${esc(safe(r.url))}" target="_blank" rel="noopener">${esc(r.title || "未命名事件")}</a>`;
+    const outTxt = r.outcome != null && String(r.outcome).trim() ? esc(String(r.outcome).trim()) : "結果資料不足";
+    const hasPre = r.preProb != null && Number.isFinite(Number(r.preProb));
+    const preTxt = hasPre
+      ? `${esc(pct(Number(r.preProb)))}${r.preDate ? `（${esc(String(r.preDate).slice(5).replace("-", "/"))}）` : ""}${r.preOpt && r.outcomeYes == null ? `・領先「${esc(r.preOpt)}」` : ""}`
+      : "結算前機率資料不足";
+    let tagHtml;
+    if (r.hit === true) tagHtml = `<span class="pm-res-tag pm-res-hit">市場猜對</span>`;
+    else if (r.hit === false) tagHtml = `<span class="pm-res-tag pm-res-miss">市場猜錯</span>`;
+    else if (r.outcome != null && hasPre && Number(r.preProb) === 0.5) tagHtml = `<span class="pm-res-tag pm-res-na">五五波（50%）</span>`;
+    else tagHtml = `<span class="pm-res-tag pm-res-na">資料不足</span>`;
+    const dStr = r.resolvedAt || r.end || "";
+    return `<li><div class="pm-res-top"><span class="pm-res-title">${titleHtml}</span>${tagHtml}</div>
+      <p class="pm-res-meta"><span class="note">${esc(r.cat || "")}${dStr ? `・${esc(dStr)} 結算` : ""}</span></p>
+      <p class="pm-res-kv"><span>結果：<b>${outTxt}</b></span><span>結算前機率：<b>${preTxt}</b></span></p></li>`;
+  }).join("");
+  const known = list.filter(r => r.hit === true || r.hit === false);
+  const hits = known.filter(r => r.hit === true).length;
+  const sub = known.length ? `${list.length} 件・可判定 ${known.length} 件中猜對 ${hits} 件` : `${list.length} 件（結算前快照累積中）`;
+  return `<div class="mxbox">${mxSec("pm-resolved", "已結算回顧", sub, `<ul class="pm-res-list">${rows}</ul><p class="note">結算前機率取結算日前最後一筆每日快照；無結算前快照或結果未明時誠實標示資料不足。</p>`)}</div>`;
+}
+
+function mxPolyWatchLoad(storage) {
+  const st = storage !== undefined ? storage : (typeof localStorage !== "undefined" ? localStorage : null);
+  const def = { v: 1, ids: [], threshold: PM_WATCH_DEFAULT_TH };
+  if (!st || typeof st.getItem !== "function") return def;
+  try {
+    const raw = st.getItem(PM_WATCH_KEY);
+    if (!raw) return def;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return def;
+    const ids = [...new Set((Array.isArray(parsed.ids) ? parsed.ids : []).map(x => String(x || "").trim()).filter(Boolean))].slice(0, PM_WATCH_MAX);
+    const th = Number(parsed.threshold);
+    const threshold = Number.isFinite(th) && th >= 0.01 && th <= 0.5 ? +th.toFixed(4) : PM_WATCH_DEFAULT_TH;
+    return { v: 1, ids, threshold };
+  } catch {
+    return def;
+  }
+}
+
+function mxPolyWatchSave(state, storage) {
+  const st = storage !== undefined ? storage : (typeof localStorage !== "undefined" ? localStorage : null);
+  if (!st || typeof st.setItem !== "function") return false;
+  const ids = [...new Set((Array.isArray(state?.ids) ? state.ids : []).map(x => String(x || "").trim()).filter(Boolean))].slice(0, PM_WATCH_MAX);
+  const th = Number(state?.threshold);
+  const threshold = Number.isFinite(th) && th >= 0.01 && th <= 0.5 ? +th.toFixed(4) : PM_WATCH_DEFAULT_TH;
+  try {
+    st.setItem(PM_WATCH_KEY, JSON.stringify({ v: 1, ids, threshold }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function mxPolyWatchToggle(state, id) {
+  const sid = String(id || "").trim();
+  const base = state && typeof state === "object" ? state : { v: 1, ids: [], threshold: PM_WATCH_DEFAULT_TH };
+  if (!sid) return base;
+  const cur = Array.isArray(base.ids) ? base.ids.map(String) : [];
+  const nextIds = cur.includes(sid) ? cur.filter(x => x !== sid) : [...cur, sid].slice(0, PM_WATCH_MAX);
+  return { v: 1, ids: nextIds, threshold: base.threshold ?? PM_WATCH_DEFAULT_TH };
+}
+
+function mxPolyEventDelta(ev, hist) {
+  const ms = Array.isArray(ev?.markets) ? ev.markets : [];
+  let best = null;
+  for (const m of ms) {
+    const d1 = m?.d1;
+    if (d1 == null || !Number.isFinite(Number(d1))) continue;
+    const v = Number(d1);
+    if (!best || Math.abs(v) > Math.abs(best.delta)) {
+      best = { delta: v, opt: String(m.label || m.q || "").trim(), yes: m.yes != null && Number.isFinite(Number(m.yes)) ? Number(m.yes) : null, src: "d1" };
+    }
+  }
+  if (best) return best;
+  const td = mxPolyTrendData(ev, hist);
+  if (td.pts.length >= 2) {
+    const prev = td.pts[td.pts.length - 2][1];
+    const last = td.pts[td.pts.length - 1][1];
+    return { delta: +(last - prev).toFixed(4), opt: td.opt, yes: last, src: "hist" };
+  }
+  return null;
+}
+
+function mxPolyWatchAlerts(events, watchState, hist) {
+  const ids = new Set((watchState?.ids || []).map(String));
+  if (!ids.size) return [];
+  const th = Number.isFinite(Number(watchState?.threshold)) ? Number(watchState.threshold) : PM_WATCH_DEFAULT_TH;
+  const out = [];
+  for (const ev of Array.isArray(events) ? events : []) {
+    if (!ev || !ids.has(String(ev.id))) continue;
+    const d = mxPolyEventDelta(ev, hist);
+    if (!d) continue;
+    if (Math.abs(d.delta) + 1e-9 >= th) {
+      out.push({ ev, ...d, pp: +(Math.abs(d.delta) * 100).toFixed(1) });
+    }
+  }
+  return out.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+}
+
+function mxPolyWatchHtml(events, watchState, hist, zhMap, onlyWatched = false) {
+  const st = watchState || { v: 1, ids: [], threshold: PM_WATCH_DEFAULT_TH };
+  const ids = Array.isArray(st.ids) ? st.ids : [];
+  const th = Number.isFinite(Number(st.threshold)) ? Number(st.threshold) : PM_WATCH_DEFAULT_TH;
+  const thPct = Math.round(th * 100);
+  const byId = new Map((Array.isArray(events) ? events : []).map(e => [String(e.id), e]));
+  const resById = new Map((Array.isArray(hist?.resolved) ? hist.resolved : []).map(r => [String(r.id), r]));
+  const alerts = mxPolyWatchAlerts(events, st, hist);
+  const pct = v => (typeof pmPct === "function" ? pmPct(v) : `${Math.round((v || 0) * 100)}%`);
+
+  let h = "";
+  if (alerts.length) {
+    h += `<section class="mk pm-alert-banner" role="status" aria-live="polite"><h3>⚠ 追蹤事件單日異動提醒<span class="note">單日機率變化 ≥ ${thPct} 個百分點（${alerts.length} 件）</span></h3>
+      <ul class="pm-alert-list">${alerts.map(a => {
+        const zh = mxPolyZh(a.ev, zhMap);
+        const dir = a.delta > 0 ? "▲" : "▼";
+        const c = a.delta > 0 ? "up" : "down";
+        return `<li><button type="button" class="linkbtn pm-alert-jump" data-pmjump="${esc(a.ev.id)}">${esc(zh || a.ev.title)}</button><span class="pm-alert-val"><b class="${c}">${dir}${a.pp.toFixed(1)} 個百分點</b>${a.yes != null ? `（目前 ${esc(pct(a.yes))}）` : ""}</span></li>`;
+      }).join("")}</ul></section>`;
+  }
+
+  const thBtns = PM_WATCH_TH_OPTS.map(v => {
+    const p = Math.round(v * 100);
+    return `<button type="button" data-pmth="${v}" aria-pressed="${Math.abs(th - v) < 1e-6}">${p}%</button>`;
+  }).join("");
+
+  const listHtml = !ids.length
+    ? `<p class="note">尚未追蹤事件。點下方事件卡片的「☆ 追蹤」即可加入；單日機率變化超過 ${thPct} 個百分點時會在頁面內提醒（僅存於本機瀏覽器，不推播、不連線錢包）。</p>`
+    : `<ul class="pm-watch-list">${ids.map(id => {
+      const ev = byId.get(id);
+      if (ev) {
+        const zh = mxPolyZh(ev, zhMap);
+        const d = mxPolyEventDelta(ev, hist);
+        const isAlert = d && Math.abs(d.delta) + 1e-9 >= th;
+        const dHtml = d ? `<span class="${d.delta > 0 ? "up" : d.delta < 0 ? "down" : "note"}">${d.delta > 0 ? "▲" : d.delta < 0 ? "▼" : "—"}${Math.abs(d.delta * 100).toFixed(1)}pp</span>` : `<span class="note">—</span>`;
+        return `<li${isAlert ? ' class="pm-watch-hot"' : ""}><button type="button" class="linkbtn pm-watch-jump" data-pmjump="${esc(id)}">${esc(zh || ev.title)}</button><span class="pm-watch-stat">${d?.yes != null ? `<b>${esc(pct(d.yes))}</b> ` : ""}${dHtml}${isAlert ? `<span class="pm-alert-chip">異動</span>` : ""}</span><button type="button" class="linkbtn pm-watch-rm" data-pmwatch="${esc(id)}" aria-label="取消追蹤 ${esc(zh || ev.title)}">移除</button></li>`;
+      }
+      const res = resById.get(id);
+      const label = res ? (mxPolyZh(res, zhMap) || res.title) : (hist?.events?.[id]?.title || `事件 #${id}`);
+      const statusTxt = res ? "已結算" : "目前不在即時清單";
+      return `<li><span class="pm-watch-off">${esc(label)} <small class="note">（${statusTxt}）</small></span><button type="button" class="linkbtn pm-watch-rm" data-pmwatch="${esc(id)}" aria-label="取消追蹤 ${esc(label)}">移除</button></li>`;
+    }).join("")}</ul>`;
+
+  h += `<section class="mk pm-watch-box"><div class="pm-watch-hd"><h3>我的追蹤清單<span class="note">${ids.length} 件・異動門檻 ≥ ${thPct} 個百分點</span></h3>
+    <div class="pm-watch-ctrl"><span class="mkseg pm-th-seg" role="group" aria-label="單日異動提醒門檻">${thBtns}</span>${ids.length ? `<button type="button" class="linkbtn pm-only-btn" data-pmonly aria-pressed="${!!onlyWatched}">${onlyWatched ? "顯示全部事件" : "僅看追蹤"}</button>` : ""}</div></div>${listHtml}</section>`;
+  return h;
+}
 function mxPolyHtml(J) {
   const E = J?.events || []; if (!E.length) return "";
   // 機率：和詳情（watch.html 的 pmPct）同一種寫法，小於 1% 時留一位小數
@@ -270,4 +498,13 @@ function mxPolyHtml(J) {
 .pm-mt{display:inline-block;margin-left:5px;padding:0 5px;border:1px solid var(--line);border-radius:8px;font-size:10.5px;font-weight:500;line-height:1.5;color:var(--muted);background:var(--surface-2);vertical-align:middle;white-space:nowrap}
 .pm-orig{margin:2px 0 4px;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .pm-orig-in{display:block;font-weight:400;font-size:11.5px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
-.mk.pm.pm-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .4s ease}`; document.head.appendChild(css); }
+.mk.pm.pm-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .4s ease}
+.pm-trend{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}.pm-trend-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;margin-bottom:4px;font-size:12.5px}.pm-trend-lbl{font-weight:600;color:var(--muted)}.pm-trend-svg{display:block;width:100%;height:72px}.pm-trend-ax{display:flex;justify-content:space-between;gap:6px;margin-top:3px;font-size:11.5px;color:var(--muted);font-family:var(--font-num)}.pm-trend-empty p{margin:4px 0 0}
+.pm-res-list{list-style:none;margin:0;padding:0}.pm-res-list li{padding:8px 0;border-bottom:1px solid var(--line)}.pm-res-list li:last-child{border-bottom:0}.pm-res-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px 8px}.pm-res-title{flex:1 1 14em;min-width:0;font-weight:500;overflow-wrap:anywhere}.pm-res-title a{color:var(--text);text-decoration:none}.pm-res-title a:hover{text-decoration:underline}.pm-res-meta{margin:2px 0 0;font-size:12px}.pm-res-kv{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 0;font-size:12.5px}
+.pm-res-tag{display:inline-block;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:11.5px;font-weight:500;white-space:nowrap}.pm-res-hit{color:var(--up);border-color:color-mix(in srgb,var(--up) 45%,transparent);background:color-mix(in srgb,var(--up) 10%,transparent)}.pm-res-miss{color:var(--down);border-color:color-mix(in srgb,var(--down) 45%,transparent);background:color-mix(in srgb,var(--down) 10%,transparent)}.pm-res-na{color:var(--muted);background:var(--surface-2)}
+.pm-alert-banner{border-left:3px solid var(--warn,#c77c00)!important;background:color-mix(in srgb,var(--warn,#c77c00) 8%,var(--surface))!important}.pm-alert-list{list-style:none;margin:6px 0 0;padding:0}.pm-alert-list li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;padding:4px 0;border-top:1px solid var(--line)}.pm-alert-list li:first-child{border-top:0}.pm-alert-jump{text-align:left;font-weight:500;overflow-wrap:anywhere}.pm-alert-val{font-size:12.5px;font-family:var(--font-num);white-space:nowrap}
+.pm-watch-box{margin-top:6px}.pm-watch-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px}.pm-watch-hd h3{margin:0}.pm-watch-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pm-th-seg{flex-wrap:wrap}.pm-only-btn{font-size:12.5px}.pm-only-btn[aria-pressed="true"]{color:var(--accent);font-weight:600}
+.pm-watch-list{list-style:none;margin:6px 0 0;padding:0}.pm-watch-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}.pm-watch-list li:last-child{border-bottom:0}.pm-watch-jump,.pm-watch-off{flex:1 1 12em;min-width:0;text-align:left;overflow-wrap:anywhere}.pm-watch-stat{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-num);font-size:12.5px;white-space:nowrap}.pm-watch-rm{font-size:12px;color:var(--muted)}.pm-watch-rm:hover{color:var(--down)}
+.pm-alert-chip{display:inline-block;padding:0 6px;border-radius:8px;font-size:11px;font-weight:600;color:var(--warn,#a86f00);border:1px solid color-mix(in srgb,var(--warn,#c77c00) 50%,transparent);background:color-mix(in srgb,var(--warn,#c77c00) 14%,transparent);white-space:nowrap}
+.pmwatch{font-size:12.5px;color:var(--muted)}.pmwatch:hover,.pmwatch.watched{color:var(--accent)}.pmwatch.watched{font-weight:600}
+.mk.pm.pm-alert{border-color:color-mix(in srgb,var(--warn,#c77c00) 60%,var(--line));box-shadow:inset 3px 0 0 var(--warn,#c77c00)}`; document.head.appendChild(css); }

@@ -1,0 +1,75 @@
+# 預測市場機率歷史快照＋已結算回顧：每日抓 Polymarket 事件機率與近期已結算結果，寫進 learner/data/poly-history.json
+name: poly-history
+on:
+  schedule:
+    - cron: "37 23 * * *"             # 台北每日 07:37（盤前更新，錯開整點與 poly-translate）
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: data-sync-poly-history-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_data: ${{ steps.check.outputs.has_data }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          REF: ${{ github.ref_name }}
+        run: git pull -q origin "refs/heads/$REF"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: node scripts/poly-history.mjs
+      - id: check
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if [ -n "$(git status --porcelain -- learner/data/poly-history.json)" ]; then
+            echo "has_data=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_data=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: github.ref == 'refs/heads/main' && steps.check.outputs.has_data == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: poly-history-data
+          path: learner/data/poly-history.json
+          retention-days: 1
+
+  commit:
+    needs: snapshot
+    if: github.ref == 'refs/heads/main' && needs.snapshot.outputs.has_data == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # 僅 main 寫回 job 取得 write（未設定 DATA_APP_CLIENT_ID 時作 fallback）
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          REF: ${{ github.ref_name }}
+        run: git pull -q origin "refs/heads/$REF"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: poly-history-data
+          path: learner/data
+      - name: data push token
+        id: datatoken
+        if: ${{ github.ref == 'refs/heads/main' && vars.DATA_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DATA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: commit
+        if: github.ref == 'refs/heads/main'   # 只有 main 會寫資料；重試時重新 fetch 並以 mergeHistoryData 合併，不使用 -X theirs
+        env:
+          COMMIT_NAME: poly-history
+          DATA_PUSH_TOKEN: ${{ steps.datatoken.outputs.token }}
+        run: node scripts/poly-history.mjs --push
