@@ -1,6 +1,10 @@
 // 預測市場標題翻譯（D+A）單元測試：hash 快取命中／變更、數字日期檢查、方向與否定詞檢查、分批組裝、檢查不過不寫入（全 mock，不連外、不呼叫付費 API）
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   BATCH_MIN,
   BATCH_MAX,
@@ -20,6 +24,7 @@ import {
   fetchEvents,
   isFetchComplete,
   mergeCacheData,
+  pushMergedCache,
   translateEvents,
   callGeminiBatch,
   main,
@@ -140,6 +145,13 @@ test("checkNegation：won't / not / no 等否定詞作用範圍檢查（不可�
   assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息，不確定是否影響市場？").ok, false);
   assert.equal(checkNegation("Will Fed not cut rates?", "聯準會不得不降息嗎？").ok, false);
   assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息嗎？不會。").ok, false);
+  // 對抗案例：否定詞後須出現對應核心動作詞（不會影響降息、市場不看好不算；作用範圍不明拒絕寫入）
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會不會影響降息嗎？").ok, false);
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息，市場不看好").ok, false);
+  assert.equal(checkNegation("Will Fed not cut rates?", "市場不看好聯準會降息").ok, false);
+  assert.equal(checkNegation("Will Apple not foobar?", "蘋果不會怎樣？").ok, false);
+  assert.equal(checkNegation("Bitcoin won't reach $150,000?", "比特幣不會達到 150,000 美元？").ok, true);
+  assert.equal(checkNegation("Bitcoin won't reach $150,000?", "比特幣不會影響達到 150,000 美元？").ok, false);
 });
 
 test("validateTranslation：擋下純英文、空字串、HTML 注入", () => {
@@ -278,4 +290,83 @@ test("mergeCacheData：合併遠端與本機紀錄，保留新增與較新譯文
   assert.equal(merged.items["l-only"].zh, "本機新增");
   assert.equal(merged.items["both"].zh, "遠端較新");
   assert.equal(merged.items["local-newer"].zh, "本機較新");
+});
+
+test("pushMergedCache：雙排程交錯寫回整合測試（fetch→commit→遠端再更新→重試合併→push 保留雙方新增）", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "poly-race-"));
+  try {
+    const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const remote = join(dir, "remote.git");
+    const workA = join(dir, "workA");
+    const workB = join(dir, "workB");
+    git(dir, "init", "-q", "--bare", "-b", "main", remote);
+    git(dir, "clone", "-q", remote, workA);
+    git(dir, "clone", "-q", remote, workB);
+    for (const w of [workA, workB]) {
+      git(w, "config", "user.name", "t");
+      git(w, "config", "user.email", "t@example.com");
+      git(w, "checkout", "-q", "-b", "main");
+    }
+
+    const relPath = "learner/data/poly-zh.json";
+    mkdirSync(join(workA, "learner/data"), { recursive: true });
+    const baseData = {
+      updated: "2026-12-16T00:00:00Z",
+      items: {
+        "base": { id: "base", source_title: "Base?", zh: "基礎？", translated_at: "2026-12-16T00:00:00Z" },
+      },
+    };
+    writeFileSync(join(workA, relPath), JSON.stringify(baseData, null, 2) + "\n");
+    git(workA, "add", relPath);
+    git(workA, "commit", "-qm", "init");
+    git(workA, "push", "-q", "origin", "main");
+    git(workB, "pull", "-q", "origin", "main");
+
+    // 排程 A 產出本機新增 a-new（以及較舊時間的 shared）
+    const localA = {
+      updated: "2026-12-16T01:00:00Z",
+      items: {
+        ...baseData.items,
+        "a-new": { id: "a-new", source_title: "A new?", zh: "排程 A 新增？", translated_at: "2026-12-16T01:00:00Z" },
+        "shared": { id: "shared", source_title: "Shared?", zh: "A 舊版", translated_at: "2026-12-16T01:00:00Z" },
+      },
+    };
+    writeFileSync(join(workA, relPath), JSON.stringify(localA, null, 2) + "\n");
+
+    let remoteUpdated = false;
+    const res = await pushMergedCache({
+      cwd: workA,
+      branch: "main",
+      relPath,
+      sleepImpl: async () => {},
+      log: () => {},
+      onBeforePush: async ({ attempt }) => {
+        if (attempt !== 1 || remoteUpdated) return;
+        remoteUpdated = true;
+        // 模擬排程 A 已 fetch→commit 後，排程 B 搶先寫回遠端 main（新增 b-new 與較新的 shared）
+        const bData = {
+          updated: "2026-12-16T02:00:00Z",
+          items: {
+            ...baseData.items,
+            "b-new": { id: "b-new", source_title: "B new?", zh: "排程 B 新增？", translated_at: "2026-12-16T02:00:00Z" },
+            "shared": { id: "shared", source_title: "Shared?", zh: "B 較新", translated_at: "2026-12-16T02:00:00Z" },
+          },
+        };
+        writeFileSync(join(workB, relPath), JSON.stringify(bData, null, 2) + "\n");
+        git(workB, "add", relPath);
+        git(workB, "commit", "-qm", "B update [skip ci]");
+        git(workB, "push", "-q", "origin", "main");
+      },
+    });
+
+    assert.equal(res.pushed, true);
+    assert.equal(res.attempts, 2);
+    const finalRemote = JSON.parse(git(remote, "show", `main:${relPath}`));
+    assert.equal(finalRemote.items["base"].zh, "基礎？");
+    assert.equal(finalRemote.items["a-new"].zh, "排程 A 新增？");
+    assert.equal(finalRemote.items["b-new"].zh, "排程 B 新增？");
+    assert.equal(finalRemote.items["shared"].zh, "B 較新");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

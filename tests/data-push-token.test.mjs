@@ -13,7 +13,7 @@ const root = new URL("../", import.meta.url);
 const wfDir = new URL(".github/workflows/", root);
 const APP_ACTION = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc";
 const dataWorkflows = () => readdirSync(wfDir).filter(f => f.endsWith(".yml"))
-  .map(f => [f, readFileSync(new URL(f, wfDir), "utf8")]).filter(([, t]) => t.includes("commit-data.sh"));
+  .map(f => [f, readFileSync(new URL(f, wfDir), "utf8")]).filter(([, t]) => t.includes("commit-data.sh") || t.includes("DATA_PUSH_TOKEN:"));
 const stepsOf = t => t.split(/\n(?=      - )/).slice(1);
 
 test("App token：寫回 main 的排程有 26 支（含 earn-hist 的 workflow_run 與 poly-translate）", () => {
@@ -28,7 +28,7 @@ test("App token：每個 commit step 前一步都換 App token，並用 DATA_PUS
   for (const [f, t] of dataWorkflows()) {
     const steps = stepsOf(t);
     steps.forEach((s, i) => {
-      if (!s.includes("commit-data.sh")) return;
+      if (!s.includes("commit-data.sh") && !s.includes("DATA_PUSH_TOKEN:")) return;
       n++;
       const prev = steps[i - 1];
       const id = prev.match(/\n {8}id: (\S+)/)?.[1];

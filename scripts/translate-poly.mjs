@@ -3,8 +3,11 @@
 // 只翻譯「新增」或「標題 hash 變更」的事件（每批 20–40 則，詞彙表進 prompt、嚴格 JSON schema {id, zh}），
 // 經數字／日期、方向詞、否定詞自動檢查通過才寫入；檢查不過該筆略過（前端 fallback 英文），不擋整批。
 // 排程見 .github/workflows/poly-translate.yml。
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GAMMA, TAGS, normEvent } from "../api/_lib/poly.js";
 import { geminiJSON } from "../api/_lib/podcast.js";
@@ -276,17 +279,59 @@ export function checkDirection(en, zh) {
 const EN_NEG = /\b(?:not|won't|will\s+not|cannot|can't|never|without|fail\s+to|fails\s+to|doesn't|don't|didn't|isn't|aren't|wouldn't|shouldn't|couldn't|no\s+(?:rate|cut|hike|deal|recession|change|agreement|ceasefire|invasion|shutdown|longer|new|more))\b/i;
 // 排除語氣詞／雙重否定／不表示否定動作的常見片語（如「不確定」「不一定」「不得不」）
 const ZH_NEG_NOISE = /不確定|不知道|不清楚|不一定|不論|不管|不僅|不只|不但|不幸|不妨|不時|不斷|不無|不可避免|不得不|無庸置疑|毫無疑問|無疑/g;
-// 否定詞必須在同一個子句內緊鄰或鄰近被否定的動作（後面須有中文動作詞），或為「維持不變／暫停」
-const ZH_SCOPED_NEG = /(?:(?:不會|不曾|不再|尚未|並未|沒有|沒|未|無|非|別|免|不(?![會曾再]))[\s\u4e00-\u9fff0-9A-Za-z%$]{0,12}[\u4e00-\u9fff]|維持不變|暫停)/;
+// 英文否定對象與對應中文核心動作詞（未對應到核心動作詞視為作用範圍不明，拒絕寫入）
+const EN_TO_ZH_NEG_ACTIONS = [
+  [/\b(?:rate\s+cuts?|cuts?|cutting|lower(?:s|ed|ing)?)\b/i, /(?:降息|減息|調降|下調|降低|削減)/],
+  [/\b(?:rate\s+hikes?|hikes?|hiking|raise[sd]?|raising)\b/i, /(?:升息|加息|調升|調高|提高)/],
+  [/\b(?:changes?|changing|changed)\b/i, /(?:變動|改變|調整|維持不變|按兵不動)/],
+  [/\brecession\b/i, /(?:經濟衰退|衰退)/],
+  [/\b(?:reach(?:es|ed|ing)?|hit(?:s|ting)?|exceed(?:s|ed|ing)?|surpass(?:es|ed|ing)?|break(?:s|ing)?|above|over)\b/i, /(?:達到|觸及|突破|超過|高於|攻上|站上|創(?:下)?新高)/],
+  [/\b(?:below|under|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|los[et]|losing|declin(?:e|es|ed|ing)|plunge|crash)\b/i, /(?:低於|跌破|下跌|跌至|減少|流失|虧損|創(?:下)?新低)/],
+  [/\b(?:ris[en]|rising|rose|gain(?:s|ed|ing)?|increas(?:e|es|ed|ing)|surge|soar|rally)\b/i, /(?:上漲|上升|攀升|飆升|增加|成長|獲利|走高|上揚)/],
+  [/\b(?:deal|agreement)\b/i, /(?:協議|共識|達成)/],
+  [/\bceasefire\b/i, /停火/],
+  [/\b(?:invasion|invade[sd]?)\b/i, /(?:入侵|侵略|出兵)/],
+  [/\bshutdown\b/i, /(?:關門|停擺)/],
+  [/\bdefault(?:s|ed|ing)?\b/i, /違約/],
+  [/\b(?:bankrupt(?:cy)?)\b/i, /破產/],
+  [/\b(?:ban(?:s|ned|ning)?)\b/i, /(?:禁止|封殺|禁令)/],
+  [/\b(?:approv(?:e|es|ed|ing)|pass(?:es|ed|ing)?|sign(?:s|ed|ing)?)\b/i, /(?:批准|通過|簽署|核准)/],
+  [/\b(?:launch(?:es|ed|ing)?|releas(?:e|es|ed|ing)|announc(?:e|es|ed|ing))\b/i, /(?:推出|發布|發表|宣布|公布)/],
+  [/\bresign(?:s|ed|ing)?\b/i, /(?:辭職|下台)/],
+  [/\b(?:win(?:s|ning)?|won)\b/i, /(?:勝選|當選|贏得|獲勝)/],
+  [/\btariffs?\b/i, /(?:關稅|課徵|加徵|開徵)/],
+  [/\benter(?:s|ed|ing)?\b/i, /(?:陷入|進入|加入)/],
+  [/\b(?:pause|halt|suspend)\b/i, /(?:暫停|中止|停止)/],
+];
+const ZH_NEG_MARKERS = /(?:不會|不曾|不再|尚未|並未|沒有|沒|未|無|非|別|免|不(?![會曾再]))/g;
+// 否定詞與核心動作詞之間若夾著態度／影響動詞（例如「不會影響降息」「不看好降息」），不算否定該核心動作
+const INTERVENING_NON_TARGET = /影響|干預|妨礙|阻礙|看好|看壞|認為|覺得|預期|保證|擔心|懷疑|確定|清楚|知道|表示|代表|意味|等於|否認|反對|排除/;
 
 export function checkNegation(en, zh) {
   const sEn = String(en || ""), sZh = String(zh || "");
   if (!EN_NEG.test(sEn)) return { ok: true };
+  const targetActions = EN_TO_ZH_NEG_ACTIONS.filter(([re]) => re.test(sEn)).map(([, zhRe]) => zhRe);
+  if (!targetActions.length) {
+    return { ok: false, reason: "否定作用範圍不明：無法對應原文核心動作詞" };
+  }
   const cleaned = sZh.replace(ZH_NEG_NOISE, "");
-  const clauses = cleaned.split(/[？?。！!；;\n]+/).map(c => c.trim()).filter(Boolean);
-  const hasScopedNeg = clauses.some(c => ZH_SCOPED_NEG.test(c));
+  const clauses = cleaned.split(/[？?。！!；;，,\n]+/).map(c => c.trim()).filter(Boolean);
+  const allowHold = /\b(?:rate|cut|hike|change)\b/i.test(sEn);
+  const hasScopedNeg = clauses.some(c => {
+    if (allowHold && /(?:維持不變|按兵不動)/.test(c)) return true;
+    for (const m of c.matchAll(ZH_NEG_MARKERS)) {
+      const after = c.slice(m.index + m[0].length);
+      for (const actRe of targetActions) {
+        const hit = after.match(actRe);
+        if (!hit) continue;
+        const between = after.slice(0, hit.index);
+        if (between.length <= 16 && !INTERVENING_NON_TARGET.test(between)) return true;
+      }
+    }
+    return false;
+  });
   if (!hasScopedNeg) {
-    return { ok: false, reason: "否定詞遺失或作用範圍不明：無法確認否定被動作" };
+    return { ok: false, reason: "否定詞遺失或作用範圍不明：否定詞後未出現對應核心動作詞" };
   }
   return { ok: true };
 }
@@ -449,6 +494,80 @@ export function mergeCacheData(remoteData, localData) {
   };
 }
 
+export async function pushMergedCache({
+  cwd = process.cwd(),
+  branch = process.env.GITHUB_REF_NAME || "main",
+  msg = "預測市場標題翻譯：每日更新",
+  relPath = "learner/data/poly-zh.json",
+  commitName = process.env.COMMIT_NAME || "poly-translate",
+  dataPushToken = process.env.DATA_PUSH_TOKEN || "",
+  serverUrl = process.env.GITHUB_SERVER_URL || "https://github.com",
+  maxRetries = 5,
+  sleepImpl = ms => new Promise(r => setTimeout(r, ms)),
+  onBeforePush = null,
+  log = console.log,
+} = {}) {
+  const targetPath = join(cwd, relPath);
+  if (!existsSync(targetPath)) {
+    log("找不到快取檔，略過寫回");
+    return { pushed: false, reason: "no_file" };
+  }
+  const localData = JSON.parse(readFileSync(targetPath, "utf8"));
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+  git("config", "user.name", commitName);
+  git("config", "user.email", `${commitName}@users.noreply.github.com`);
+  if (dataPushToken) {
+    const key = `http.${serverUrl}/.extraheader`;
+    const auth = Buffer.from(`x-access-token:${dataPushToken}`).toString("base64");
+    log(`::add-mask::${auth}`);
+    try { git("config", "--local", "--unset-all", key); } catch {}
+    git("config", "--local", key, `AUTHORIZATION: basic ${auth}`);
+    log("用排程專用 GitHub App 的 token 推送");
+  } else {
+    log("::notice::沒有 DATA_PUSH_TOKEN（未設定排程專用 GitHub App），用預設 GITHUB_TOKEN 推送");
+  }
+
+  const readRemote = () => {
+    try {
+      return JSON.parse(git("show", `origin/${branch}:${relPath}`));
+    } catch {
+      return null;
+    }
+  };
+
+  for (let i = 1; i <= maxRetries; i++) {
+    git("fetch", "-q", "origin", branch);
+    const remoteData = readRemote();
+    const merged = mergeCacheData(remoteData, localData);
+    // 回到最新遠端基底並重新寫入語意合併結果，避免 git pull --rebase -X theirs 覆蓋遠端新增
+    git("reset", "--hard", "-q", `origin/${branch}`);
+    writeFileSync(targetPath, JSON.stringify(merged, null, 2) + "\n", "utf8");
+    git("add", "-A", "--", relPath);
+    let hasChanges = true;
+    try {
+      git("diff", "--cached", "--quiet");
+      hasChanges = false;
+    } catch {}
+    if (!hasChanges) {
+      log("沒有新資料");
+      return { pushed: false, reason: "no_changes" };
+    }
+    git("commit", "-q", "-m", `${msg} [skip ci]`);
+    if (onBeforePush) await onBeforePush({ attempt: i, cwd });
+    try {
+      git("push", "-q", "origin", `HEAD:${branch}`);
+      log(`已寫回 ${branch}`);
+      return { pushed: true, attempts: i, data: merged };
+    } catch {
+      const waitSec = i * 5 + Math.floor(Math.random() * 7);
+      log(`::warning::第 ${i} 次寫回失敗，${waitSec} 秒後重新 fetch 並合併重試`);
+      if (i < maxRetries) await sleepImpl(waitSec * 1000);
+    }
+  }
+  throw new Error(`寫回 ${branch} 失敗（重試 ${maxRetries} 次）`);
+}
+
 export async function main({
   env = process.env,
   fetchEventsImpl = fetchEvents,
@@ -488,7 +607,8 @@ export async function main({
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main().catch(e => {
+  const entry = process.argv.includes("--push") ? pushMergedCache : main;
+  entry().catch(e => {
     console.error("::error::預測市場標題翻譯失敗：" + (e?.stack || e?.message || e));
     process.exitCode = 1;
   });
