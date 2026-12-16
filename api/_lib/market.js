@@ -326,7 +326,7 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
   ]);
   const L = a.value, all = L?.rows || [], twse = all.filter(r => r.market === "上市"), tpex = all.filter(r => r.market === "上櫃"), I = info.value || new Map();
   const M = await memoPart(`idx:${L?.date || ""}`, () => fetchMiIndex(L?.date), { ...PART_TTL.day, bad: v => !v?.length || v.missing?.length });
-  if (!all.length && !(us.value || []).length) return res.status(200).json({ ok: false, error: `拿不到大盤資料（${a.reason ? errText(a.reason) : "沒有資料"}）` });
+  if (!all.length && !(us.value || []).length) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到大盤資料（${a.reason ? errText(a.reason) : "沒有資料"}）` }); }
   const taiex = M.find(x => /^發行量加權股價指數$/.test(x.name));
   const pickIdx = ["電子類指數", "半導體類指數", "金融保險類指數", "航運類指數", "臺灣50指數", "櫃買指數"].map(n => M.find(x => x.name === n || (n === "電子類指數" && x.name === "電子工業類指數"))).filter(Boolean);
   const stocks = all.filter(r => /^\d{4}$/.test(r.code));

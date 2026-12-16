@@ -357,7 +357,7 @@ export default async function handler(req, res) {
     }
     if (q.yt) {
       const ch = await ytChannel(String(q.yt).slice(0, 200)); if (!ch) return res.status(200).json({ ok: false, error: "看不懂這個 YouTube 頻道網址，請貼頻道首頁網址或 @帳號" });
-      res.setHeader("Cache-Control", "s-maxage=86400");
+      res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
       return res.status(200).json({ ok: true, shows: [ch] });
     }
     if (q.feed) {

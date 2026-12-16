@@ -54,7 +54,7 @@ export default async function handler(req, res) {
   const fetchedAt = new Date().toISOString();
   const cal = lastUsTradingDate(Date.now());
   const [indices, macro, sectors, megas] = await Promise.all([settle(US_IDX, true), settle(US_MACRO, true), settle(US_SECTORS, false), settle(US_MEGAS, false)]);
-  if (!indices.length && !sectors.length) return res.status(200).json({ ok: false, error: "暫時拿不到美股資料（Yahoo Finance），稍後再試。" });
+  if (!indices.length && !sectors.length) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: "暫時拿不到美股資料（Yahoo Finance），稍後再試。" }); }
   const coreIdx = indices.filter(x => x.code !== "^VIX" && !x.isStale && x.date);
   const ref = coreIdx.find(x => x.code === "^GSPC") || coreIdx[0] || indices.find(x => x.code === "^GSPC") || indices[0] || sectors[0] || {};
   const session = ref.session || "closed";

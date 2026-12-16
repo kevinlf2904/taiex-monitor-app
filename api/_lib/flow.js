@@ -95,9 +95,9 @@ export async function fetchTrades(code, key, getFn = getJSON) {
 
 export default async function handler(req, res) {
   const code = String(req.query?.code || "").trim().toUpperCase();
-  if (!/^\d{4,6}[A-Z]?$/.test(code)) return res.status(400).json({ ok: false, error: "請給台股代號，例如 ?code=2330" });
+  if (!/^\d{4,6}[A-Z]?$/.test(code)) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ ok: false, error: "請給台股代號，例如 ?code=2330" }); }
   const key = (process.env.FUGLE_API_KEY || "").trim();
-  if (!key) return res.status(200).json({ ok: false, needKey: true, error: "伺服器讀不到富果 API 金鑰（FUGLE_API_KEY），所以沒有大戶散戶與逐筆明細。如果已經在 Vercel 設定，請確認有勾選 Production，並重新部署一次；可以在「更多 → 資料來源狀態」檢查。" });
+  if (!key) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, needKey: true, error: "伺服器讀不到富果 API 金鑰（FUGLE_API_KEY），所以沒有大戶散戶與逐筆明細。如果已經在 Vercel 設定，請確認有勾選 Production，並重新部署一次；可以在「更多 → 資料來源狀態」檢查。" }); }
   try {
     const [tr, vo] = await Promise.allSettled([fetchTrades(code, key), getJSON(`https://api.fugle.tw/marketdata/v1.0/stock/intraday/volumes/${encodeURIComponent(code)}`, key)]);
     if (tr.status !== "fulfilled") throw tr.reason;
@@ -107,5 +107,5 @@ export default async function handler(req, res) {
       complete: tr.value.complete, from: T[0]?.t || null, count: T.length,
       trades: T.slice(-80).reverse().map(({ t, price, size, side }) => ({ t, p: price, v: size, s: side })),
       minutes: summarize(T), money: moneyByBucket(T), vbp: vo.status === "fulfilled" ? parseVolumes(vo.value) : null });
-  } catch (e) { return res.status(200).json({ ok: false, error: `拿不到 ${code} 的逐筆成交（${errText(e)}）` }); }
+  } catch (e) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到 ${code} 的逐筆成交（${errText(e)}）` }); }
 }

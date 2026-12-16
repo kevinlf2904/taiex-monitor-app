@@ -58,3 +58,15 @@ export function singleFlight(fn) {
   let p = null;
   return (...a) => p || (p = Promise.resolve().then(() => fn(...a)).finally(() => { p = null; }));
 }
+
+// 依 key 合併同時間的併發呼叫：相同 key 尚未結束前只執行一次 fn，共用同一個 Promise（CPU 治理 B）
+export function singleFlightByKey(fn) {
+  const inflight = new Map();
+  return (key, ...a) => {
+    const k = String(key);
+    if (inflight.has(k)) return inflight.get(k);
+    const p = Promise.resolve().then(() => fn(k, ...a)).finally(() => { inflight.delete(k); });
+    inflight.set(k, p);
+    return p;
+  };
+}

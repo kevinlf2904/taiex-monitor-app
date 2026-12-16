@@ -179,7 +179,7 @@ export default async function handler(req, res) {
   const tag = (v, isOrd = false) => (v ? { ...v, fetchedAt, dataStatus: mktDataStatus(v.date, { today, open, isOrd }) } : null);
   const fut = f.value?.error ? null : f.value;
   const out = { ok: true, fetchedAt, orders: tag(o.value, true), margin: tag(m.value, false), futures: tag(fut, false), ...(f.value?.error ? { futuresError: f.value.error } : {}) };
-  if (!out.orders && !out.margin && !out.futures) return res.status(200).json({ ok: false, error: "暫時拿不到證交所、期交所的統計資料" });
+  if (!out.orders && !out.margin && !out.futures) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: "暫時拿不到證交所、期交所的統計資料" }); }
   res.setHeader("Cache-Control", open ? "s-maxage=15, stale-while-revalidate=15" : "s-maxage=600, stale-while-revalidate=1800");
   return res.status(200).json(out);
 }
