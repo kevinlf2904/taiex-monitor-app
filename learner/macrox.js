@@ -205,11 +205,13 @@ function mxPolyImpactHtml(e) {
   const stocks = Array.isArray(imp.stocks) ? imp.stocks.filter(s => s?.code && s?.name) : [];
   return `<div class="pmi"><div class="pmi-hd"><span class="pmi-lbl">事件關聯分析（台股）</span><span class="pmi-tag ${dirCls}">${esc(imp.dir)}</span>${imp.level ? `<span class="pmi-lv">關聯${esc(imp.level)}</span>` : ""}</div><p class="pmi-ch">${esc(imp.channel)}</p>${sectors.length ? `<div class="pmi-sec">${sectors.map(s => `<span class="pmi-s ${s.dir === "受惠" ? "pmi-pos" : "pmi-neg"}">${esc(s.name)} ${esc(s.dir)}</span>`).join("")}</div>` : ""}${stocks.length ? `<div class="pmi-stks"><span class="note">概念股</span>${stocks.map(st => `<button type="button" class="pmi-stk" data-sel="${esc(st.code)}">${esc(st.name)} <small>${esc(st.code)}</small></button>`).join("")}</div>` : ""}<p class="note pmi-disc">關聯分析為規則對照，非投資建議</p></div>`;
 }
-// 預測市場標題翻譯（D+A）：從 data/poly-zh.json 查中文譯文，無譯文回空字串（前端 fallback 英文）
+// 預測市場標題翻譯（D+A）：從 data/poly-zh.json 查中文譯文，比對 source_title 一致才採用，無譯文或標題不符回空字串（前端 fallback 英文）
 function mxPolyZh(e, zhMap) {
   const map = zhMap && typeof zhMap === "object" ? zhMap : (typeof W !== "undefined" ? W.pmZh : null);
   const rec = map && e?.id != null ? map[String(e.id)] : null;
-  return typeof rec?.zh === "string" ? rec.zh.trim() : "";
+  if (!rec || typeof rec.zh !== "string") return "";
+  if (typeof rec.source_title !== "string" || rec.source_title !== e?.title) return "";
+  return rec.zh.trim();
 }
 function mxPolyTitleInline(e, zhMap) {
   const zh = mxPolyZh(e, zhMap);

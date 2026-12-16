@@ -13,6 +13,7 @@ const OUT = fileURLToPath(new URL("../learner/data/poly-zh.json", import.meta.ur
 export const BATCH_MIN = 20;
 export const BATCH_MAX = 40;
 export const DEFAULT_BATCH_SIZE = 30;
+export const MIN_FETCH_COMPLETENESS = 0.7;
 const KEEP_DAYS = 30;
 const MAX_ITEMS = 500;
 
@@ -80,7 +81,7 @@ export function selectPending(events, cache) {
     if (!id || !title) continue;
     const hash = titleHash(title);
     const prev = items[id];
-    if (prev && prev.hash === hash && typeof prev.zh === "string" && prev.zh.trim()) {
+    if (prev && prev.hash === hash && (!prev.source_title || prev.source_title === title) && typeof prev.zh === "string" && prev.zh.trim()) {
       hit.push({ id, title, hash, entry: prev });
     } else {
       pending.push({ id, title, hash });
@@ -204,40 +205,68 @@ export function checkNumbersAndDates(en, zh) {
   return { ok: true };
 }
 
-const EN_HIKE = /\b(?:rate\s+hikes?|(?:hike|raise|increase)(?:s|d|ing)?(?:\s+or\s+(?:cut|lower|decrease|hold))?\s+(?:the\s+)?(?:interest\s+|fed\s+)?rates?)\b/i;
-const EN_CUT = /\b(?:rate\s+cuts?|(?:cut|lower|decrease)(?:s|d|ing)?(?:\s+or\s+(?:hike|raise|increase|hold))?\s+(?:the\s+)?(?:interest\s+|fed\s+)?rates?)\b/i;
-const EN_UP = /\b(?:above|over|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least|rise|rises|rising|surge|soar|rally)\b/i;
-const EN_DOWN = /\b(?:below|under|less\s+than|lower\s+than|at\s+most|fall|falls|falling|drop|drops|decline|plunge|crash)\b/i;
+const EN_HIKE = /\b(?:rate\s+hikes?|(?:hike|raise|increase)(?:s|d|ing)?\s+(?:the\s+)?(?:interest\s+|fed\s+)?rates?)\b/i;
+const EN_CUT = /\b(?:rate\s+cuts?|(?:cut|lower|decrease)(?:s|d|ing)?\s+(?:the\s+)?(?:interest\s+|fed\s+)?rates?)\b/i;
+const EN_UP = /\b(?:above|over|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least|rise|rises|rising|surge|soar|rally|gain(?:s|ed|ing)?|increas(?:e|es|ed|ing)|record\s+highs?|(?:reach|hit)(?:es|ed|ing)?(?!\s+(?:a\s+|an\s+|new\s+)?(?:record\s+)?lows?\b))\b/i;
+const EN_DOWN = /\b(?:below|under|less\s+than|lower\s+than|at\s+most|fall|falls|falling|drop|drops|decline|plunge|crash|los(?:e|es|ing)|lost|decreas(?:e|es|ed|ing)|record\s+lows?)\b/i;
 const EN_ABOVE = /\b(?:above|over|exceeds?|surpass(?:es)?|higher\s+than|more\s+than|at\s+least)\b/i;
 const EN_BELOW = /\b(?:below|under|less\s+than|lower\s+than|at\s+most)\b/i;
 
-const ZH_UP = /高於|超過|突破|以上|上漲|大漲|上升|攀升|飆升|升息|調升|加息|調高/;
-const ZH_DOWN = /低於|跌破|不到|以下|下跌|大跌|下降|下滑|暴跌|降息|調降|減息|調低/;
+const ZH_UP = /高於|超過|突破|以上|上漲|大漲|上升|攀升|飆升|升息|調升|加息|調高|達到|觸及|攻上|站上|創(?:下)?新高|新高|增加|成長|獲利|走高|上揚/;
+const ZH_DOWN = /低於|跌破|不到|以下|下跌|大跌|下降|下滑|暴跌|降息|調降|減息|調低|創(?:下)?新低|新低|減少|流失|虧損|跌至|走低|縮水/;
 const ZH_ABOVE = /高於|超過|以上|突破/;
 const ZH_BELOW = /低於|跌破|以下|不到/;
 
+const BI_PAIRS = [
+  [/\b(?:rise|rises|rising|up|higher|above|over|hike|hikes|raise|raises|increase|increases|gain|gains)\s+(?:or|\/)\s+(?:fall|falls|falling|down|lower|below|under|cut|cuts|decrease|decreases|lose|loses)\b/i, "up-first"],
+  [/\b(?:fall|falls|falling|down|lower|below|under|cut|cuts|decrease|decreases|lose|loses)\s+(?:or|\/)\s+(?:rise|rises|rising|up|higher|above|over|hike|hikes|raise|raises|increase|increases|gain|gains)\b/i, "down-first"],
+];
+
 export function checkDirection(en, zh) {
   const sEn = String(en || ""), sZh = String(zh || "");
-  // 單向「升息 vs 降息」不可顛倒
-  const enHike = EN_HIKE.test(sEn), enCut = EN_CUT.test(sEn);
-  if (enHike && !enCut && /降息|減息/.test(sZh)) return { ok: false, reason: "方向翻轉：原文升息卻譯為降息" };
-  if (enCut && !enHike && /升息|加息/.test(sZh)) return { ok: false, reason: "方向翻轉：原文降息卻譯為升息" };
 
-  // 單向「above/over vs below/under」不可顛倒
+  // 1. 雙向句檢查（例如 rise or fall、cut or hike）：必須同時保留兩個方向且順序不可對調
+  let biOrder = null;
+  for (const [re, order] of BI_PAIRS) {
+    if (re.test(sEn)) { biOrder = order; break; }
+  }
+  const enHike = EN_HIKE.test(sEn), enCut = EN_CUT.test(sEn);
   const enAbove = EN_ABOVE.test(sEn), enBelow = EN_BELOW.test(sEn);
-  if (enAbove && !enBelow && ZH_BELOW.test(sZh) && !ZH_ABOVE.test(sZh)) {
+  const enUp = EN_UP.test(sEn), enDown = EN_DOWN.test(sEn);
+  const isBidir = Boolean(biOrder) || (enHike && enCut) || (enAbove && enBelow) || (enUp && enDown);
+
+  if (isBidir) {
+    const upIdx = sZh.search(ZH_UP);
+    const downIdx = sZh.search(ZH_DOWN);
+    if (upIdx < 0 || downIdx < 0) {
+      return { ok: false, reason: "雙向句遺失其中一個方向" };
+    }
+    if (biOrder === "up-first" && downIdx < upIdx) {
+      return { ok: false, reason: "雙向方向順序對調（應先正向後負向）" };
+    }
+    if (biOrder === "down-first" && upIdx < downIdx) {
+      return { ok: false, reason: "雙向方向順序對調（應先負向後正向）" };
+    }
+    return { ok: true };
+  }
+
+  // 2. 單向「升息 vs 降息」不可顛倒
+  if (enHike && /降息|減息/.test(sZh)) return { ok: false, reason: "方向翻轉：原文升息卻譯為降息" };
+  if (enCut && /升息|加息/.test(sZh)) return { ok: false, reason: "方向翻轉：原文降息卻譯為升息" };
+
+  // 3. 單向「above/over vs below/under」不可顛倒
+  if (enAbove && ZH_BELOW.test(sZh) && !ZH_ABOVE.test(sZh)) {
     return { ok: false, reason: "方向翻轉：原文高於／以上卻譯為低於／以下" };
   }
-  if (enBelow && !enAbove && ZH_ABOVE.test(sZh) && !ZH_BELOW.test(sZh)) {
+  if (enBelow && ZH_ABOVE.test(sZh) && !ZH_BELOW.test(sZh)) {
     return { ok: false, reason: "方向翻轉：原文低於／以下卻譯為高於／以上" };
   }
 
-  // 一般單向漲跌不可顛倒
-  const enUp = EN_UP.test(sEn), enDown = EN_DOWN.test(sEn);
-  if (enUp && !enDown && ZH_DOWN.test(sZh) && !ZH_UP.test(sZh)) {
+  // 4. 一般單向漲跌不可顛倒
+  if (enUp && ZH_DOWN.test(sZh) && !ZH_UP.test(sZh)) {
     return { ok: false, reason: "方向翻轉：原文正向／上升卻譯為下降" };
   }
-  if (enDown && !enUp && ZH_UP.test(sZh) && !ZH_DOWN.test(sZh)) {
+  if (enDown && ZH_UP.test(sZh) && !ZH_DOWN.test(sZh)) {
     return { ok: false, reason: "方向翻轉：原文負向／下降卻譯為上升" };
   }
 
@@ -245,12 +274,19 @@ export function checkDirection(en, zh) {
 }
 
 const EN_NEG = /\b(?:not|won't|will\s+not|cannot|can't|never|without|fail\s+to|fails\s+to|doesn't|don't|didn't|isn't|aren't|wouldn't|shouldn't|couldn't|no\s+(?:rate|cut|hike|deal|recession|change|agreement|ceasefire|invasion|shutdown|longer|new|more))\b/i;
-const ZH_NEG = /不|沒|無|未|非|否|別|免|暫停|維持不變/;
+// 排除語氣詞／雙重否定／不表示否定動作的常見片語（如「不確定」「不一定」「不得不」）
+const ZH_NEG_NOISE = /不確定|不知道|不清楚|不一定|不論|不管|不僅|不只|不但|不幸|不妨|不時|不斷|不無|不可避免|不得不|無庸置疑|毫無疑問|無疑/g;
+// 否定詞必須在同一個子句內緊鄰或鄰近被否定的動作（後面須有中文動作詞），或為「維持不變／暫停」
+const ZH_SCOPED_NEG = /(?:(?:不會|不曾|不再|尚未|並未|沒有|沒|未|無|非|別|免|不(?![會曾再]))[\s\u4e00-\u9fff0-9A-Za-z%$]{0,12}[\u4e00-\u9fff]|維持不變|暫停)/;
 
 export function checkNegation(en, zh) {
   const sEn = String(en || ""), sZh = String(zh || "");
-  if (EN_NEG.test(sEn) && !ZH_NEG.test(sZh)) {
-    return { ok: false, reason: "否定詞遺失：原文含否定詞但譯文為肯定" };
+  if (!EN_NEG.test(sEn)) return { ok: true };
+  const cleaned = sZh.replace(ZH_NEG_NOISE, "");
+  const clauses = cleaned.split(/[？?。！!；;\n]+/).map(c => c.trim()).filter(Boolean);
+  const hasScopedNeg = clauses.some(c => ZH_SCOPED_NEG.test(c));
+  if (!hasScopedNeg) {
+    return { ok: false, reason: "否定詞遺失或作用範圍不明：無法確認否定被動作" };
   }
   return { ok: true };
 }
@@ -279,8 +315,13 @@ export async function fetchEvents({ fetchImpl = fetch } = {}) {
     })
   );
   const seen = new Set(), events = [];
+  let okCount = 0, failCount = 0;
   for (const g of got) {
-    if (g.status !== "fulfilled" || !Array.isArray(g.value)) continue;
+    if (g.status !== "fulfilled" || !Array.isArray(g.value)) {
+      failCount++;
+      continue;
+    }
+    okCount++;
     for (const e of g.value) {
       if (seen.has(String(e.id))) continue;
       seen.add(String(e.id));
@@ -289,7 +330,11 @@ export async function fetchEvents({ fetchImpl = fetch } = {}) {
     }
   }
   events.sort((a, b) => b.vol24 - a.vol24);
-  return events.slice(0, 80);
+  return { events: events.slice(0, 80), okCount, failCount, totalTags: TAGS.length };
+}
+
+export function isFetchComplete({ okCount = 0, totalTags = 0 } = {}, minRatio = MIN_FETCH_COMPLETENESS) {
+  return totalTags > 0 && okCount / totalTags >= minRatio;
 }
 
 export async function callGeminiBatch(batch, key, { deadline = Date.now() + 90000, geminiJSONImpl = geminiJSON } = {}) {
@@ -313,8 +358,10 @@ export async function translateEvents(
   const { hit, pending } = selectPending(events, cache);
   const nextItems = {};
 
-  // 先保留目前事件的快取命中項
-  for (const h of hit) nextItems[h.id] = h.entry;
+  // 先保留目前事件的快取命中項（補齊 source_title 供前端比對）
+  for (const h of hit) {
+    nextItems[h.id] = h.entry.source_title === h.title ? h.entry : { ...h.entry, source_title: h.title };
+  }
 
   // 逐批翻譯新增或 hash 變更的事件
   const batches = chunkItems(pending, batchSize);
@@ -343,6 +390,7 @@ export async function translateEvents(
       nextItems[target.id] = {
         id: target.id,
         hash: target.hash,
+        source_title: target.title,
         zh: String(row.zh).trim(),
         translated_at: now,
         model,
@@ -377,31 +425,71 @@ export async function translateEvents(
   };
 }
 
-export async function main() {
-  const key = (process.env.GEMINI_API_KEY || "").trim();
+// push 前合併遠端與本機 poly-zh.json：保留雙方新增與較新 translated_at 的紀錄，避免覆蓋寫回競態
+export function mergeCacheData(remoteData, localData) {
+  const rItems = remoteData?.items && typeof remoteData.items === "object" ? remoteData.items : {};
+  const lItems = localData?.items && typeof localData.items === "object" ? localData.items : {};
+  const merged = { ...lItems };
+  for (const [id, rEntry] of Object.entries(rItems)) {
+    if (!rEntry || typeof rEntry !== "object") continue;
+    const lEntry = merged[id];
+    if (!lEntry) {
+      merged[id] = rEntry;
+      continue;
+    }
+    const rMs = Date.parse(rEntry.translated_at || "") || 0;
+    const lMs = Date.parse(lEntry.translated_at || "") || 0;
+    if (rMs > lMs) merged[id] = rEntry;
+  }
+  const rUp = Date.parse(remoteData?.updated || "") || 0;
+  const lUp = Date.parse(localData?.updated || "") || 0;
+  return {
+    updated: rUp > lUp ? remoteData.updated : (localData?.updated ?? remoteData?.updated ?? null),
+    items: merged,
+  };
+}
+
+export async function main({
+  env = process.env,
+  fetchEventsImpl = fetchEvents,
+  readFileImpl = readFile,
+  writeFileImpl = writeFile,
+  translateBatchImpl,
+  log = console.log,
+} = {}) {
+  const key = (env.GEMINI_API_KEY || "").trim();
   if (!key) {
-    console.log("::warning::缺少 GEMINI_API_KEY，略過預測市場標題翻譯");
-    return;
+    log("::warning::缺少 GEMINI_API_KEY，略過預測市場標題翻譯");
+    return { updated: false, reason: "missing_key" };
   }
-  const events = await fetchEvents();
+  const fetched = await fetchEventsImpl();
+  if (!isFetchComplete(fetched)) {
+    log(`::warning::Polymarket 資料完整度不足（${fetched.okCount}/${fetched.totalTags} 成功，${fetched.failCount} 失敗），保留原本快取不寫入`);
+    return { updated: false, reason: "incomplete_fetch", fetched };
+  }
+  const events = fetched.events || [];
   if (!events.length) {
-    console.log("::warning::沒有抓到任何 Polymarket 事件，保留原本快取");
-    return;
+    log("::warning::沒有抓到任何 Polymarket 事件，保留原本快取");
+    return { updated: false, reason: "empty_events" };
   }
-  const cache = await readFile(OUT, "utf8").then(JSON.parse).catch(() => ({ updated: null, items: {} }));
+  const cache = await readFileImpl(OUT, "utf8").then(JSON.parse).catch(() => ({ updated: null, items: {} }));
   const { data, stats } = await translateEvents(events, cache, {
     batchSize: DEFAULT_BATCH_SIZE,
-    translateBatch: batch => callGeminiBatch(batch, key),
-    log: msg => console.log(msg),
+    translateBatch: translateBatchImpl || (batch => callGeminiBatch(batch, key)),
+    log,
   });
   if (stats.pending === 0 && cache?.items && Object.keys(cache.items).length === Object.keys(data.items).length) {
-    console.log(`完成：共 ${stats.total} 件事件，全部命中快取（${stats.hit} 件），無需更新`);
-    return;
+    log(`完成：共 ${stats.total} 件事件，全部命中快取（${stats.hit} 件），無需更新`);
+    return { updated: false, reason: "cache_hit", stats };
   }
-  await writeFile(OUT, JSON.stringify(data, null, 2) + "\n", "utf8");
-  console.log(`完成：共 ${stats.total} 件（快取命中 ${stats.hit}、待翻 ${stats.pending}、成功 ${stats.translated}、檢查未過 ${stats.rejected}、批次失敗 ${stats.batchErrors}）`);
+  await writeFileImpl(OUT, JSON.stringify(data, null, 2) + "\n", "utf8");
+  log(`完成：共 ${stats.total} 件（快取命中 ${stats.hit}、待翻 ${stats.pending}、成功 ${stats.translated}、檢查未過 ${stats.rejected}、批次失敗 ${stats.batchErrors}）`);
+  return { updated: true, stats, data };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main().catch(e => { console.log("::warning::預測市場標題翻譯未更新：" + e.message); });
+  main().catch(e => {
+    console.error("::error::預測市場標題翻譯失敗：" + (e?.stack || e?.message || e));
+    process.exitCode = 1;
+  });
 }

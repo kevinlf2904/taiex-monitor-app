@@ -5,7 +5,7 @@ on:
     - cron: "23 23 * * *"             # 台北每日 07:23（盤前更新，錯開整點與其他排程）
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: write # 保留作為未設定 DATA_APP_CLIENT_ID 時 commit-data.sh 的 fallback 權限
 concurrency:
   group: data-sync-poly-translate-${{ github.ref }}
   cancel-in-progress: false
@@ -25,6 +25,20 @@ jobs:
       - run: node scripts/translate-poly.mjs
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: merge remote cache
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git fetch -q origin main
+          if git cat-file -e origin/main:learner/data/poly-zh.json 2>/dev/null && [ -f learner/data/poly-zh.json ]; then
+            node --input-type=module -e '
+              import { readFileSync, writeFileSync } from "node:fs";
+              import { execFileSync } from "node:child_process";
+              import { mergeCacheData } from "./scripts/translate-poly.mjs";
+              const remote = JSON.parse(execFileSync("git", ["show", "origin/main:learner/data/poly-zh.json"], { encoding: "utf8" }));
+              const local = JSON.parse(readFileSync("learner/data/poly-zh.json", "utf8"));
+              writeFileSync("learner/data/poly-zh.json", JSON.stringify(mergeCacheData(remote, local), null, 2) + "\n", "utf8");
+            '
+          fi
       - name: data push token
         id: datatoken
         if: ${{ github.ref == 'refs/heads/main' && vars.DATA_APP_CLIENT_ID != '' }}

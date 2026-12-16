@@ -5,6 +5,7 @@ import {
   BATCH_MIN,
   BATCH_MAX,
   DEFAULT_BATCH_SIZE,
+  MIN_FETCH_COMPLETENESS,
   GLOSSARY,
   RESPONSE_SCHEMA,
   titleHash,
@@ -16,8 +17,12 @@ import {
   checkDirection,
   checkNegation,
   validateTranslation,
+  fetchEvents,
+  isFetchComplete,
+  mergeCacheData,
   translateEvents,
   callGeminiBatch,
+  main,
 } from "../scripts/translate-poly.mjs";
 
 test("titleHash：正規化空白且標題變更時 hash 改變", () => {
@@ -91,21 +96,37 @@ test("checkNumbersAndDates：年份、數值、大數換算與月份一致性檢
   assert.equal(checkNumbersAndDates("Fed Decision in October 2026?", "聯準會 2026 年 11 月利率決議？").ok, false);
 });
 
-test("checkDirection：above/below、rise/fall、rate cut/hike 方向翻轉檢查", () => {
+test("checkDirection：above/below、rise/fall、reach/hit/gain/lose/record high/low 與雙向句檢查", () => {
   assert.equal(checkDirection("Bitcoin above $100,000?", "比特幣高於 100,000 美元？").ok, true);
   assert.equal(checkDirection("CPI below 2.5%?", "CPI 低於 2.5%？").ok, true);
   assert.equal(checkDirection("Will Fed cut rates?", "聯準會會降息嗎？").ok, true);
   assert.equal(checkDirection("Will Fed cut or hike rates?", "聯準會會降息還是升息？").ok, true);
+  assert.equal(checkDirection("Will Bitcoin reach $150,000 in 2026?", "比特幣 2026 年會達到 150,000 美元嗎？").ok, true);
+  assert.equal(checkDirection("Will S&P 500 hit a record high in 2026?", "標普 500 2026 年會創下新高嗎？").ok, true);
+  assert.equal(checkDirection("Will oil rise or fall in 2026?", "油價 2026 年會上漲還是下跌？").ok, true);
+  assert.equal(checkDirection("Will GDP gain 3% in 2026?", "2026 年 GDP 會成長 3% 嗎？").ok, true);
+  assert.equal(checkDirection("Will Nvidia lose market share?", "輝達會流失市占率嗎？").ok, true);
 
-  // 翻轉應擋下
+  // 翻轉與對抗反例應擋下
   assert.equal(checkDirection("Bitcoin above $100,000?", "比特幣低於 100,000 美元？").ok, false);
   assert.equal(checkDirection("CPI below 2.5%?", "CPI 超過 2.5%？").ok, false);
   assert.equal(checkDirection("Will Fed cut rates?", "聯準會會升息嗎？").ok, false);
   assert.equal(checkDirection("Will Fed hike rates?", "聯準會會降息嗎？").ok, false);
   assert.equal(checkDirection("Will oil prices rise?", "油價會下跌嗎？").ok, false);
+  // 反例：reach 誤譯低於
+  assert.equal(checkDirection("Will Bitcoin reach $150,000?", "比特幣會低於 150,000 美元嗎？").ok, false);
+  assert.equal(checkDirection("Will Apple hit $250?", "蘋果會跌破 250 美元嗎？").ok, false);
+  assert.equal(checkDirection("Will S&P 500 hit a record high?", "標普 500 會創下新低嗎？").ok, false);
+  assert.equal(checkDirection("Will oil hit a record low?", "油價會創下新高嗎？").ok, false);
+  assert.equal(checkDirection("Will GDP increase 3%?", "GDP 會減少 3% 嗎？").ok, false);
+  assert.equal(checkDirection("Will unemployment decrease?", "失業率會增加嗎？").ok, false);
+  // 反例：rise or fall 遺失方向或順序對調
+  assert.equal(checkDirection("Will oil rise or fall?", "油價會下跌嗎？").ok, false);
+  assert.equal(checkDirection("Will oil rise or fall?", "油價會下跌還是上漲？").ok, false);
+  assert.equal(checkDirection("Will Fed cut or hike rates?", "聯準會會升息還是降息？").ok, false);
 });
 
-test("checkNegation：won't / not / no 等否定詞不得譯成肯定", () => {
+test("checkNegation：won't / not / no 等否定詞作用範圍檢查（不可含糊或遺失）", () => {
   assert.equal(checkNegation("Fed won't cut rates in 2026?", "聯準會 2026 年不會降息？").ok, true);
   assert.equal(checkNegation("Will US not enter recession in 2026?", "美國 2026 年未陷入經濟衰退？").ok, true);
   assert.equal(checkNegation("No rate cut in October?", "10 月沒有降息？").ok, true);
@@ -114,6 +135,11 @@ test("checkNegation：won't / not / no 等否定詞不得譯成肯定", () => {
   assert.equal(checkNegation("Fed won't cut rates in 2026?", "聯準會 2026 年會降息？").ok, false);
   assert.equal(checkNegation("Will US not enter recession in 2026?", "美國 2026 年會陷入經濟衰退？").ok, false);
   assert.equal(checkNegation("No rate cut in October?", "10 月會降息？").ok, false);
+  // 反例：not cut 誤譯含「不確定」「不得不」或跨句尾「？不會。」
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息嗎？不確定。").ok, false);
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息，不確定是否影響市場？").ok, false);
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會不得不降息嗎？").ok, false);
+  assert.equal(checkNegation("Will Fed not cut rates?", "聯準會會降息嗎？不會。").ok, false);
 });
 
 test("validateTranslation：擋下純英文、空字串、HTML 注入", () => {
@@ -166,16 +192,18 @@ test("translateEvents：完整管線 mock（快取命中不重翻、分批、檢
   assert.equal(stats.translated, 1);
   assert.equal(stats.rejected, 3);
 
-  // 通過檢查的寫入完整欄位
+  // 通過檢查的寫入完整欄位（含 source_title）
   assert.deepEqual(data.items["ok-1"], {
     id: "ok-1",
     hash: titleHash("Bitcoin above $100,000 in 2026?"),
+    source_title: "Bitcoin above $100,000 in 2026?",
     zh: "比特幣 2026 年高於 100,000 美元？",
     translated_at: fixedNow,
     model: "gemini-3.5-flash-lite",
   });
-  // 快取命中保留
+  // 快取命中保留並補齊 source_title
   assert.equal(data.items["cached-1"].zh, "快取聯準會 2026 年事件？");
+  assert.equal(data.items["cached-1"].source_title, "Cached Fed event 2026?");
   // 檢查不過的皆不寫入（含 hash 變更後翻譯失敗者，不得沿用舊譯文）
   assert.equal(data.items["bad-dir"], undefined);
   assert.equal(data.items["bad-neg"], undefined);
@@ -195,4 +223,59 @@ test("callGeminiBatch 與 parseResponse：使用 mock geminiJSON 傳入 response
   assert.equal(res.model, "gemini-mock");
   assert.deepEqual(res.rows, [{ id: "a1", zh: "聯準會降息？" }]);
   assert.deepEqual(parseResponse("invalid json"), []);
+});
+
+test("fetchEvents 與完整性門檻：回傳成功／失敗數，低於門檻不寫入保留舊資料", async () => {
+  let calls = 0;
+  const res = await fetchEvents({
+    fetchImpl: async () => {
+      calls++;
+      if (calls <= 4) return { ok: false, status: 503 };
+      return { ok: true, json: async () => [] };
+    },
+  });
+  assert.equal(res.failCount, 4);
+  assert.equal(res.okCount, res.totalTags - 4);
+  assert.equal(isFetchComplete(res, MIN_FETCH_COMPLETENESS), false);
+
+  let wrote = false;
+  const mainRes = await main({
+    env: { GEMINI_API_KEY: "fake-key" },
+    fetchEventsImpl: async () => ({
+      events: [{ id: "e1", title: "Fed cut?" }],
+      okCount: 5,
+      failCount: 6,
+      totalTags: 11,
+    }),
+    readFileImpl: async () => JSON.stringify({ updated: "2026-12-15T00:00:00Z", items: {} }),
+    writeFileImpl: async () => { wrote = true; },
+    log: () => {},
+  });
+  assert.equal(mainRes.updated, false);
+  assert.equal(mainRes.reason, "incomplete_fetch");
+  assert.equal(wrote, false);
+});
+
+test("mergeCacheData：合併遠端與本機紀錄，保留新增與較新譯文", () => {
+  const remote = {
+    updated: "2026-12-16T01:00:00Z",
+    items: {
+      "r-only": { id: "r-only", source_title: "Remote only", zh: "遠端新增", translated_at: "2026-12-16T01:00:00Z" },
+      "both": { id: "both", source_title: "Both", zh: "遠端較新", translated_at: "2026-12-16T02:00:00Z" },
+      "local-newer": { id: "local-newer", source_title: "LN", zh: "舊版", translated_at: "2026-12-15T00:00:00Z" },
+    },
+  };
+  const local = {
+    updated: "2026-12-16T00:30:00Z",
+    items: {
+      "l-only": { id: "l-only", source_title: "Local only", zh: "本機新增", translated_at: "2026-12-16T00:30:00Z" },
+      "both": { id: "both", source_title: "Both", zh: "本機較舊", translated_at: "2026-12-16T00:30:00Z" },
+      "local-newer": { id: "local-newer", source_title: "LN", zh: "本機較新", translated_at: "2026-12-16T00:30:00Z" },
+    },
+  };
+  const merged = mergeCacheData(remote, local);
+  assert.equal(merged.items["r-only"].zh, "遠端新增");
+  assert.equal(merged.items["l-only"].zh, "本機新增");
+  assert.equal(merged.items["both"].zh, "遠端較新");
+  assert.equal(merged.items["local-newer"].zh, "本機較新");
 });

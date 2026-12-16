@@ -53,6 +53,32 @@ const POLY_DATA = {
       endAt: "2026-12-31T16:00:00.000Z",
       markets: [{ q: "Yes?", label: "Yes", yes: 0.12, d1: 0, vol: 5e5 }],
     },
+    {
+      id: "ev-stale",
+      title: "Apple market cap above $4T in 2026?",
+      url: "https://polymarket.com/event/aapl-4t",
+      cat: "美股與企業",
+      by: { src: "title", kw: "Apple" },
+      vol: 4e6,
+      vol24: 4e5,
+      low: false,
+      end: "2026-12-31",
+      endAt: "2026-12-31T16:00:00.000Z",
+      markets: [{ q: "Yes?", label: "Yes", yes: 0.55, d1: 0.02, vol: 4e5 }],
+    },
+    {
+      id: "ev-empty",
+      title: "Tesla deliveries above 2M in 2026?",
+      url: "https://polymarket.com/event/tsla-2m",
+      cat: "美股與企業",
+      by: { src: "title", kw: "Tesla" },
+      vol: 3e6,
+      vol24: 3e5,
+      low: false,
+      end: "2026-12-31",
+      endAt: "2026-12-31T16:00:00.000Z",
+      markets: [{ q: "Yes?", label: "Yes", yes: 0.30, d1: -0.01, vol: 3e5 }],
+    },
   ],
 };
 
@@ -62,6 +88,7 @@ const ZH_DATA = {
     "ev-fed": {
       id: "ev-fed",
       hash: "0123456789abcdef",
+      source_title: "Fed Decision in October 2026?",
       zh: "聯準會 2026 年 10 月利率決議？",
       translated_at: "2026-12-16T00:00:00.000Z",
       model: "gemini-3.5-flash-lite",
@@ -69,7 +96,24 @@ const ZH_DATA = {
     "ev-xss": {
       id: "ev-xss",
       hash: "fedcba9876543210",
+      source_title: 'Taiwan <img src=x onerror="window.__xss=1"> Strait 2026?',
       zh: '<img src=x onerror="window.__xss=2"><script>window.__xss=3</script>台海 2026 年局勢？',
+      translated_at: "2026-12-16T00:00:00.000Z",
+      model: "gemini-3.5-flash-lite",
+    },
+    "ev-stale": {
+      id: "ev-stale",
+      hash: "1111222233334444",
+      source_title: "Apple market cap above $3T in 2025?",
+      zh: "蘋果 2025 年市值高於 3 兆美元？",
+      translated_at: "2026-12-15T00:00:00.000Z",
+      model: "gemini-3.5-flash-lite",
+    },
+    "ev-empty": {
+      id: "ev-empty",
+      hash: "5555666677778888",
+      source_title: "Tesla deliveries above 2M in 2026?",
+      zh: "   ",
       translated_at: "2026-12-16T00:00:00.000Z",
       model: "gemini-3.5-flash-lite",
     },
@@ -104,11 +148,19 @@ for (const width of [1280, 390]) test(`預測市場標題翻譯 ${width}px：中
   assert.match(mvFedTxt, /機器翻譯/);
   assert.match(mvFedTxt, /Fed Decision in October 2026\?/);
 
-  // 2. 無譯文：fallback 顯示英文原文，無機器翻譯標示與重複原文列
+  // 2. 無譯文／source_title 不符／空譯文：fallback 顯示英文原文，無機器翻譯標示與重複原文列
   const fbTitle = await p.textContent('#lx .mk.pm[data-pmk="c:ev-fallback"] h3 a');
   assert.equal(fbTitle, "Nvidia market cap above $5T in 2026?");
   assert.equal(await p.$('#lx .mk.pm[data-pmk="c:ev-fallback"] .pm-mt'), null);
   assert.equal(await p.$('#lx .mk.pm[data-pmk="c:ev-fallback"] .pm-orig'), null);
+
+  const staleTitle = await p.textContent('#lx .mk.pm[data-pmk="c:ev-stale"] h3 a');
+  assert.equal(staleTitle, "Apple market cap above $4T in 2026?");
+  assert.equal(await p.$('#lx .mk.pm[data-pmk="c:ev-stale"] .pm-mt'), null);
+
+  const emptyTitle = await p.textContent('#lx .mk.pm[data-pmk="c:ev-empty"] h3 a');
+  assert.equal(emptyTitle, "Tesla deliveries above 2M in 2026?");
+  assert.equal(await p.$('#lx .mk.pm[data-pmk="c:ev-empty"] .pm-mt'), null);
 
   // 3. 惡意字串不注入（poly-zh.json 的 zh 與 api/poly 的 title 皆以純文字轉義）
   assert.equal(await p.evaluate(() => window.__xss), undefined, "惡意字串不得觸發 XSS");
