@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run, LIST_GRACE } from "../scripts/tw-officials.mjs";
+import { main, run, LIST_GRACE } from "../scripts/tw-officials.mjs";
 
 const DAY = 86400e3, NOW = Date.parse("2026-12-09T08:45:00Z");
 const OLD = { updated: "2026-12-01T00:00:00Z", pxDate: "2026-12-01", px: { "2330": 1000 }, issues: [{ no: 321, date: "2026-11-24", pdf: "https://example.invalid/a.pdf" }],
@@ -29,6 +29,17 @@ async function setup(docs) {
   return dir;
 }
 const read = async (dir, f) => JSON.parse(await readFile(dir + f, "utf8"));
+
+test("main() 列表 403：不提前拋錯，委派 run() 保留舊申報並更新收盤價", async () => {
+  const dir = await setup({ _v: 2, done: [321] }), undo = stub();
+  try {
+    await main({ dir, now: NOW });
+    const out = await read(dir, "tw-officials.json"), docs = await read(dir, "tw-officials-docs.json");
+    assert.deepEqual(out.decl, OLD.decl);
+    assert.ok(out.px["2330"] > 0);
+    assert.equal(docs.listFail, new Date(NOW).toISOString());
+  } finally { undo(); await rm(dir, { recursive: true }); }
+});
 
 test("列表 403：保留舊申報、更新收盤價、記下失敗起始時間，不丟錯", async () => {
   const dir = await setup({ _v: 2, done: [321] }), undo = stub();
