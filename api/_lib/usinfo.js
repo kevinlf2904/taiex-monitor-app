@@ -59,10 +59,27 @@ async function secFin(sym) {
   const cik = await cikOf(sym); if (!cik) throw new Error("SEC 找不到這個代號（可能是外國公司，申報 20-F）");
   const concept = async tag => parseConcept(await sec(`https://data.sec.gov/api/xbrl/companyconcept/CIK${cik}/us-gaap/${tag}.json`));
   let rev = null; for (const t of REV) { try { const r = await concept(t); if (r.q.length || r.y.length) { if (!rev || (r.q.at(-1)?.p || "") > (rev.q.at(-1)?.p || "")) rev = r; } } catch {} } // 公司換過科目名稱時取最新的那個
-  const [ni, gp, op] = await Promise.all(["NetIncomeLoss", "GrossProfit", "OperatingIncomeLoss"].map(t => concept(t).catch(() => null)));
+  const [ni, gp, op, sbc, ocf, capex, buyback, divPaid] = await Promise.all([
+    "NetIncomeLoss", "GrossProfit", "OperatingIncomeLoss",
+    "AllocatedShareBasedCompensationExpense", "NetCashProvidedByUsedInOperatingActivities",
+    "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsForRepurchaseOfCommonStock",
+    "PaymentsOfDividendsCommonStock",
+  ].map(t => concept(t).catch(() => null)));
+  const sbc2 = sbc?.q?.length || sbc?.y?.length ? sbc : await concept("ShareBasedCompensation").catch(() => null);
+  const div2 = divPaid?.q?.length || divPaid?.y?.length ? divPaid : await concept("PaymentsOfDividends").catch(() => null);
   const pick = (r, k) => Object.fromEntries((r?.[k] || []).map(x => [x.p, x.v]));
   const derivedSet = new Set((rev?.q || []).concat(ni?.q || []).filter(x => x.derived).map(x => x.p));
-  const rows = k => { const R = pick(rev, k), N = pick(ni, k), G = pick(gp, k), O = pick(op, k); return [...new Set([...Object.keys(R), ...Object.keys(N)])].sort().map(p => ({ p, rev: R[p] ?? null, ni: N[p] ?? null, gp: G[p] ?? null, op: O[p] ?? null, ...(k === "q" && derivedSet.has(p) ? { derived: true } : {}) })).slice(k === "q" ? -8 : -5); };
+  const rows = k => {
+    const R = pick(rev, k), N = pick(ni, k), G = pick(gp, k), O = pick(op, k);
+    const S = pick(sbc2, k), C = pick(ocf, k), X = pick(capex, k), B = pick(buyback, k), D = pick(div2, k);
+    return [...new Set([...Object.keys(R), ...Object.keys(N)])].sort().map(p => ({
+      p, rev: R[p] ?? null, ni: N[p] ?? null, gp: G[p] ?? null, op: O[p] ?? null,
+      ...(S[p] != null ? { sbc: S[p] } : {}), ...(C[p] != null ? { ocf: C[p] } : {}),
+      ...(X[p] != null ? { capex: X[p] } : {}), ...(B[p] != null ? { buyback: B[p] } : {}),
+      ...(D[p] != null ? { divPaid: D[p] } : {}),
+      ...(k === "q" && derivedSet.has(p) ? { derived: true } : {}),
+    })).slice(k === "q" ? -8 : -5);
+  };
   return { cik, q: rows("q"), y: rows("y") };
 }
 

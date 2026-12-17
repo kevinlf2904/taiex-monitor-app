@@ -2816,3 +2816,109 @@ test("財報分析第一梯隊：CCC、本業純度、9項檢核、異常偵測�
   assert.match(htmlUS, /年報（10-K）扣除前三季推算之單季化計算值/, "美股應標示 Q4 單季化計算值");
   assert.match(htmlUS, /SEC EDGAR 原始申報/, "美股應連回 SEC EDGAR");
 });
+
+test("財報分析第二梯隊：股利歷史與FCF覆蓋、股本稀釋/SBC、估值河流圖、白話摘要、金融股隱藏", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseProfile } = await import("../api/_lib/company.js");
+  const src = readFileSync(new URL("../learner/finrep.js", import.meta.url), "utf8");
+  const env = {
+    SX: {}, W: {}, esc: s => String(s ?? ""), barLineSvg: items => `<svg class="blsvg" data-n="${items.length}"></svg>`,
+    document: { addEventListener() {}, createElement: () => ({ textContent: "" }), head: { appendChild() {} } },
+  };
+  const api = new Function("SX", "W", "esc", "barLineSvg", "document",
+    src + "\nreturn { frTW, frUS, frView, frIsFinancial, frDividendTW, frDilutionTW, frSbcUS, frValuationRiver, frPlainSummary };"
+  )(env.SX, env.W, env.esc, env.barLineSvg, env.document);
+
+  // parseProfile 應解析產業別
+  const prof = parseProfile({ "公司名稱": "富邦金融控股股份有限公司", "公司簡稱": "富邦金", "產業別": "金融保險業" });
+  assert.equal(prof.industry, "金融保險業", "parseProfile 應解析產業別");
+
+  // 1. 台股一般股：股利歷史與 FCF 覆蓋、股本稀釋、PE 估值河流圖、白話摘要
+  const qs = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1", "2025Q2", "2025Q3", "2025Q4"];
+  const C = {
+    code: "2330",
+    profile: { name: "台積電", industry: "半導體業", shares: 100e6 },
+    income: qs.map((q, i) => ({
+      q, rev: 1000e6 + i * 100e6,
+      gp: (1000e6 + i * 100e6) * (i >= 4 ? 0.54 : 0.50),
+      op: (1000e6 + i * 100e6) * (i >= 4 ? 0.42 : 0.38),
+      ni: (1000e6 + i * 100e6) * (i >= 4 ? 0.36 : 0.33),
+      nip: (1000e6 + i * 100e6) * (i >= 4 ? 0.36 : 0.33),
+      eps: 2 + i * 0.2,
+    })),
+    balance: qs.map((q, i) => ({
+      q, assets: 5000e6, liab: 1500e6, equity: 3500e6, parentEq: 3500e6,
+      ca: 2000e6, cl: 1000e6, capital: 1000e6 * (1 + i * 0.02),
+    })),
+    cash: qs.map(q => ({ q, ocf: 400e6, capex: -100e6, fcf: 300e6 })),
+    dividend: [
+      { y: 2020, cash: 4, stock: 0 },
+      { y: 2022, cash: 5, stock: 0.5 },
+      { y: 2023, cash: 6, stock: 0 },
+      { y: 2024, cash: 8, stock: 0 },
+    ],
+  };
+  const I = {
+    per: [
+      { d: "2021-06-01", pe: 12, pb: 2.0, dy: 4.5 },
+      { d: "2022-06-01", pe: 15, pb: 2.5, dy: 4.2 },
+      { d: "2023-06-01", pe: 18, pb: 3.0, dy: 3.8 },
+      { d: "2024-06-01", pe: 22, pb: 3.5, dy: 3.2 },
+      { d: "2025-06-01", pe: 20, pb: 3.2, dy: 3.5 },
+    ],
+  };
+  const tw = api.frTW(C, I);
+  assert.equal(tw.dividend.streak, 3, "2022-2024 連續配發應為 3 年（2021 中斷）");
+  assert.equal(tw.dividend.fcfCover, (1200e6) / (8 * 100e6), "配息對 FCF 覆蓋倍數應為 1.5 倍");
+  assert.ok(tw.dividend.dySeries.length === 5, "應產生 5 年殖利率走勢");
+  assert.ok(tw.dilution && Math.abs(tw.dilution.chgPct - 14) < 0.2, "台股股本增幅應正確計算");
+  assert.equal(tw.valuation.mode, "PE", "獲利股估值河流圖應使用 PE");
+  assert.equal(tw.valuation.switched, false);
+  assert.equal(tw.valuation.pct, 80, "20 在 [12,15,18,20,22] 應為第 80 百分位");
+  assert.ok(tw.summary.some(s => s.includes("本季毛利率") && s.includes("上升 4.0 個百分點")), "白話摘要應包含毛利率變動");
+  const htmlTW = api.frView(tw, "2330", false);
+  assert.match(htmlTW, /位於近 5 年第 <b>80<\/b> 百分位/, "估值河流圖應使用中性百分位措辭");
+  assert.doesNotMatch(htmlTW, /便宜|合理價|買點/, "估值河流圖禁用便宜／合理價／買點字眼");
+
+  // 2. 虧損股應切換 PB
+  const lossC = { ...C, income: C.income.map(x => ({ ...x, eps: -1.5, ni: -100e6, nip: -100e6 })) };
+  const lossTw = api.frTW(lossC, I);
+  assert.equal(lossTw.valuation.mode, "PB", "虧損股估值河流圖應切換為 PB");
+  assert.equal(lossTw.valuation.switched, true);
+
+  // 3. 金融股應隱藏負債比、流動比率、CCC 並標示「此指標不適用於金融業」
+  const finC = { ...C, code: "2881", profile: { name: "富邦金控", industry: "金融保險業" } };
+  const finTw = api.frTW(finC, I);
+  assert.equal(finTw.turnover, null, "金融股應隱藏營運週轉天數／CCC");
+  assert.ok(!finTw.items.some(x => x[0] === "負債比" || x[0] === "流動比率"), "金融股不應顯示負債比與流動比率");
+  const htmlFin = api.frView(finTw, "2881", false);
+  assert.match(htmlFin, /此指標不適用於金融業/, "金融股應標示「此指標不適用於金融業」");
+
+  // 4. 美股 SBC、扣 SBC 調整 FCF、總股東回饋率與金融股隱藏
+  const U = {
+    profile: { name: "Tech Co", industry: "Technology", cap: 100e9 },
+    fin: {
+      q: [
+        { p: "2024Q2", rev: 10e9, gp: 6e9, op: 3e9, ni: 2.5e9, sbc: 1e9, ocf: 3e9, capex: 0.5e9, buyback: 1e9, divPaid: 0.5e9 },
+        { p: "2024Q3", rev: 11e9, gp: 6.6e9, op: 3.3e9, ni: 2.7e9, sbc: 1e9, ocf: 3e9, capex: 0.5e9, buyback: 1e9, divPaid: 0.5e9 },
+        { p: "2024Q4", rev: 12e9, gp: 7.2e9, op: 3.6e9, ni: 3.0e9, sbc: 1e9, ocf: 3e9, capex: 0.5e9, buyback: 1e9, divPaid: 0.5e9 },
+        { p: "2025Q1", rev: 12e9, gp: 7.2e9, op: 3.6e9, ni: 3.0e9, sbc: 1e9, ocf: 3e9, capex: 0.5e9, buyback: 1e9, divPaid: 0.5e9 },
+      ],
+      y: [],
+    },
+    metric: { roe: 25, de: 0.8, cr: 1.8, revG: 12, epsG: 15 },
+  };
+  const us = api.frUS(U);
+  assert.ok(Math.abs(us.dilution.sbcRatio - (4 / 45) * 100) < 0.1, "美股 SBC 佔營收比應正確");
+  assert.equal(us.dilution.adjFcf, 6e9, "扣 SBC 調整後 FCF 應為 (12B - 2B) - 4B = 6B");
+  assert.equal(us.dilution.tsy, 6, "總股東回饋率應為 (2B + 4B) / 100B = 6%");
+  const usBank = api.frUS({ ...U, profile: { name: "JPM", industry: "Banking", cap: 100e9 } });
+  assert.ok(!usBank.items.some(x => x[0] === "負債權益比" || x[0] === "流動比率"), "美股銀行應隱藏負債權益比與流動比率");
+  assert.match(api.frView(usBank, "JPM", true), /此指標不適用於金融業/);
+
+  // 5. 資料不足應省略不顯示假數字
+  assert.equal(api.frDividendTW({}, {}), null, "無股利資料應省略");
+  assert.equal(api.frDilutionTW([]), null, "無股本資料應省略");
+  assert.equal(api.frSbcUS({ fin: { q: [], y: [] } }), null, "無 SBC 資料應省略");
+  assert.equal(api.frValuationRiver({ per: [{ d: "2025-01-01", pe: 10 }] }, [], []), null, "估值資料不足 4 筆應省略");
+});

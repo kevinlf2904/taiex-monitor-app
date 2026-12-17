@@ -101,7 +101,7 @@ export default async function handler(req, res) {
     ["inst", () => finmind("TaiwanStockInstitutionalInvestorsBuySell", code, daysAgo(120)).then(parseInst)],
     ["margin", () => finmind("TaiwanStockMarginPurchaseShortSale", code, daysAgo(120)).then(parseMargin)],
     ["short", () => finmind("TaiwanDailyShortSaleBalances", code, daysAgo(120)).then(parseShort)],
-    ["per", () => finmind("TaiwanStockPER", code, daysAgo(365 * 3)).then(parsePer)],
+    ["per", () => finmind("TaiwanStockPER", code, daysAgo(365 * 5)).then(parsePer)],
     ["revenue", () => finmind("TaiwanStockMonthRevenue", code, daysAgo(365 * 2 + 60)).then(parseRevenue)],
     ["fin", () => finmind("TaiwanStockFinancialStatements", code, daysAgo(365 * 3)).then(parseFin)],
   ];
