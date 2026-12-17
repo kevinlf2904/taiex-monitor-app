@@ -2715,5 +2715,33 @@ test("財報分析：逐季趨勢圖（三率、EPS、ROE）、杜邦分析與�
 
   // 資料不足／邊界情境：不崩潰且不顯示無效區塊
   assert.equal(api.frDupontUS({ roe: 20, roa: 0, nm: 10 }), null, "ROA 為 0 時不應算杜邦");
+  assert.equal(api.frDupontUS({ roe: 20, roa: 0.1, nm: 0.2 }), null, "美股杜邦極小分母不應反推");
+  assert.match(htmlUS, /Finnhub/, "美股杜邦應標示反推來源");
   assert.equal(api.frTurnoverTW([], []), null, "空資料不應算週轉天數");
+
+  // 缺季（不連續）與損益／資產負債最新季未對齊：不硬算
+  const gapQ = C.income.filter(x => x.q !== "2025Q1");
+  assert.equal(api.frDupontTW(gapQ, C.balance), null, "缺季不應硬算杜邦");
+  assert.equal(api.frTurnoverTW(gapQ, C.balance), null, "缺季不應硬算週轉天數");
+  assert.equal(api.frDupontTW(C.income, C.balance.slice(0, -1)), null, "資產負債落後損益最新季不應硬算杜邦");
+  assert.equal(api.frTurnoverTW(C.income, C.balance.slice(0, -1)), null, "資產負債落後損益最新季不應硬算週轉");
+
+  // 三率：rev <= 0 與非數值防呆
+  const mBad = api.frMarginSeries([
+    { q: "2024Q1", rev: 0, gp: 10, op: 5, ni: 2 },
+    { q: "2024Q2", rev: -100, gp: 10, op: 5, ni: 2 },
+    { q: "2024Q3", rev: 100, gp: 50, op: "", ni: "bad" },
+    { q: "2024Q4", rev: 200, gp: 100, op: 40, ni: 20 },
+  ], "q");
+  assert.equal(mBad.length, 2);
+  assert.equal(mBad[0].om, null);
+  assert.equal(mBad[0].nm, null);
+
+  // 趨勢圖：缺值斷線（多段 polyline）與偶數點數 X 軸含最新季
+  const svgGap = api.frMultiLineSvg(
+    Array.from({ length: 10 }, (_, i) => ({ label: `24Q${i}`, gm: i === 4 ? null : 40 + i })),
+    [{ k: "gm", n: "毛利率", c: "red" }]
+  );
+  assert.equal((svgGap.match(/<polyline /g) || []).length, 2, "缺值處應斷開為兩段 polyline");
+  assert.match(svgGap, />24Q9<\/text>/, "偶數季數 X 軸標籤仍應包含最新季");
 });
