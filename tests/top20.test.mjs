@@ -50,7 +50,8 @@ test("top20: buildUsTop20 回傳美股前 20 大並套用 usm 與 quotes", () =>
 test("top20: renderTop20Html 顯示資料日期、產業篩選、描述性措辭與跳轉按鈕", () => {
   const data = KLTop20.buildUsTop20({ usm: { date: "2026-12-16", megas: [{ code: "NVDA", price: 150, chgPct: 1.2 }] } });
   const htmlAll = KLTop20.renderTop20Html({ market: "us", industry: "all" }, data);
-  assert.match(htmlAll, /市值排序參考日期：2026\/12\/17/);
+  assert.match(htmlAll, /靜態參考名單與約略市值，非即時市值/);
+  assert.match(htmlAll, /參考日期：2026\/12\/17/);
   assert.match(htmlAll, /不構成買賣建議/);
   assert.match(htmlAll, /data-t20-sel="NVDA"/);
   assert.match(htmlAll, /data-t20-ind="半導體"/);
@@ -58,11 +59,61 @@ test("top20: renderTop20Html 顯示資料日期、產業篩選、描述性措辭
   const htmlSemi = KLTop20.renderTop20Html({ market: "us", industry: "半導體" }, data);
   assert.match(htmlSemi, /data-t20-sel="NVDA"/);
   assert.doesNotMatch(htmlSemi, /data-t20-sel="JPM"/);
+
+  // date 空值防護
+  const htmlNoDate = KLTop20.renderTop20Html({ market: "us", industry: "all" }, { ...data, date: null, quoteDate: null });
+  assert.match(htmlNoDate, /參考日期：—/);
 });
 
-test("top20: watch.html 已掛載 top20.js、快速入口與彈窗", () => {
+test("top20: 嚴格數值檢查、分別 fallback、台股排序去重與無效代號過濾", () => {
+  const after = {
+    date: "2026-12-17",
+    ranks: [{
+      id: "mcap",
+      tabs: [{
+        id: "cap",
+        rows: [
+          { c: "", n: "無效", p: 10, pct: 1, cap: 99999 },
+          { c: "BAD!CODE", n: "無效2", p: 10, pct: 1, cap: 99999 },
+          { c: "2881", n: "富邦金", p: 90, pct: 1.2, cap: 12000 },
+          { c: "2330", n: "台積電", p: 1000, pct: 2.5, cap: 260000 },
+          { c: "2330", n: "台積電重複", p: 999, pct: 0, cap: 100 },
+          { c: "2317", n: "鴻海", p: "", pct: null, cap: "" },
+        ],
+      }],
+    }],
+  };
+  // quotes 有 price 但 chgPct 為 ""，應分別 fallback 到 after 的 pct
+  const quotes = new Map([["2330", { price: 1050, chgPct: "" }], ["2881", { price: null, chgPct: 3.1 }]]);
+  const tw = KLTop20.buildTwTop20({ after, quotes });
+  assert.equal(tw.items.length, 3);
+  assert.equal(tw.items[0].code, "2330");
+  assert.equal(tw.items[0].price, 1050);
+  assert.equal(tw.items[0].pct, 2.5);
+  assert.equal(tw.items[1].code, "2881");
+  assert.equal(tw.items[1].price, 90);
+  assert.equal(tw.items[1].pct, 3.1);
+  assert.equal(tw.items[2].code, "2317");
+  assert.equal(tw.items[2].capVal, null);
+  assert.equal(tw.items[2].capText, "—");
+  assert.equal(tw.items[2].price, null);
+  assert.equal(tw.items[2].pct, null);
+
+  // 美股價格與漲跌幅分別 fallback
+  const us = KLTop20.buildUsTop20({
+    usm: { date: "2026-12-16", megas: [{ code: "NVDA", price: 140, chgPct: 1.8 }] },
+    quotes: new Map([["NVDA", { price: 145, chgPct: null }]]),
+  });
+  const nvda = us.items.find(x => x.code === "NVDA");
+  assert.equal(nvda.price, 145);
+  assert.equal(nvda.pct, 1.8);
+});
+
+test("top20: watch.html 已掛載 top20.js、快速入口、IA_B 入口與 BRK-B 支援", () => {
   const html = readFileSync(new URL("../learner/watch.html", import.meta.url), "utf8");
   assert.match(html, /<script src="top20\.js"><\/script>/);
   assert.match(html, /data-top20/);
+  assert.match(html, /t20-iab-row/);
   assert.match(html, /id="top20Sheet"/);
+  assert.match(html, /isUSStk = c => .*\[.-]\[A-Z]/);
 });

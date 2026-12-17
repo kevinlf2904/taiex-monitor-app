@@ -1192,6 +1192,9 @@ tr.on td { background: var(--surface-2); }
 }
 /* 前 20 大公司分類快速檢索 */
 .t20btn { flex: 0 0 auto; white-space: nowrap; font-weight: 600; color: var(--accent, var(--ink)); }
+.t20-iab-row { display: none; margin: 0 0 6px; }
+:root[data-ia="b"] .t20-iab-row { display: flex; justify-content: flex-end; }
+.t20-iab-row .t20btn { font-size: 12px; padding: 4px 10px; min-height: 30px; }
 .t20-sheet { max-height: 86vh; overflow-y: auto; overscroll-behavior: contain; width: min(680px, 100%); box-sizing: border-box; }
 .t20-mkt { display: flex; gap: 6px; margin-bottom: 8px; }
 .t20-mkt button { flex: 1; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
@@ -1244,6 +1247,7 @@ tr.on td { background: var(--surface-2); }
       <div class="l-ix" id="ix2"></div>
       <div class="seg full ltabs" role="group" aria-label="清單" id="lTabs"><button type="button" class="gsbtn" data-gsearch aria-label="搜尋個股"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin:0" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button type="button" class="t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大</button><button data-l="watch">自選</button><button data-l="hold">資產</button><button data-l="tools">盯盤工具</button><button data-l="mkt">大盤</button><button data-l="screen">選股</button><button data-l="today">今日市場</button><button type="button" data-l="mon">盤中監控</button><button data-l="money">資金籌碼</button><button data-l="earn">財報</button><button data-l="ind">供應鏈</button><button data-l="etf">ETF</button><button data-l="pod">財經節目</button><button data-l="cong">大戶申報</button><button data-l="rank">熱門排行</button><button type="button" class="ltedit" data-tabcfg aria-label="編輯分頁（順序、隱藏）" title="編輯分頁">⚙ 自訂</button></div>
       <div class="groups" id="groups"></div>
+      <div class="t20-iab-row"><button type="button" class="btn t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大公司</button></div>
       <div class="search" id="searchBox">
         <button type="button" class="gsadd" data-gsearch-add><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜尋代號或名稱，加入自選</button>
         <form id="addForm" autocomplete="off" hidden><input class="code" id="addCode" placeholder="代號或名稱：2330、台積、NVDA" inputmode="search" enterkeyhint="go" aria-label="搜尋股票（代號或名稱，美股用英文代號）" aria-autocomplete="list" aria-controls="sugg"><button class="btn primary" type="submit">加入</button></form>
@@ -6778,7 +6782,7 @@ W.dsub = { ovw: "state", chips: "sum", fin: "rev", ...(store.get("watch:dsub", n
 // ETF 的子頁：沒有營收、財報、健檢、評價推估、產業鏈，改成 ETF 自己的基本資料、成分股、成分股變動
 const DSUB_ETF = { fin: [["etfinfo", "基本資料"], ["etfhold", "成分股"], ["etfchg", "成分股變動"], ["div", "配息", 1]] }, ETF_NO = new Set(["check", "target", "attr"]);
 // 美股個股：財務分頁改成 Finnhub＋SEC 的公司與指標、營收與獲利、分析師與財報
-const DSUB_US = { fin: [["usco", "公司與指標"], ["usfin", "營收與獲利"], ["usana", "分析師與財報"], ["fana", "財報分析"]] }, isUSStk = c => isUS(c) && !isEtf(c) && /^[A-Z]{1,5}(\.[A-Z])?$/.test(c || "");
+const DSUB_US = { fin: [["usco", "公司與指標"], ["usfin", "營收與獲利"], ["usana", "分析師與財報"], ["fana", "財報分析"]] }, isUSStk = c => isUS(c) && !isEtf(c) && /^[A-Z]{1,5}([.-][A-Z])?$/.test(c || "");
 const dSubs = t => (isEtf(W.sel) && DSUB_ETF[t] ? DSUB_ETF[t] : isUSStk(W.sel) && DSUB_US[t] ? DSUB_US[t] : (DSUB[t] || []).filter(x => !(isEtf(W.sel) && ETF_NO.has(x[0])))).filter(x => !x[2] || isTW(W.sel));
 function dSub(t = W.dtab) { const L = dSubs(t); return L.some(x => x[0] === W.dsub[t]) ? W.dsub[t] : L[0]?.[0]; }
 const isSxSub = () => !!DSUB[W.dtab] && !DSUB_OWN.has(dSub());
@@ -8262,11 +8266,15 @@ if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0
       st.usLoading = true; render();
       try {
         const codes = KLTop20.US_TOP20.map(x => x.code);
+        let anyOk = false;
         for (let i = 0; i < codes.length; i += 10) {
           const j = await getJ(`/api/quote?codes=${encodeURIComponent(codes.slice(i, i + 10).join(","))}`).catch(() => null);
-          if (j?.ok && Array.isArray(j.quotes)) for (const q of j.quotes) if (q?.code) W.quotes.set(q.code, q);
+          if (j?.ok && Array.isArray(j.quotes) && j.quotes.length) {
+            anyOk = true;
+            for (const q of j.quotes) if (q?.code) W.quotes.set(q.code, q);
+          }
         }
-        st.usAt = Date.now();
+        if (anyOk) st.usAt = Date.now();
       } finally { st.usLoading = false; if (st.open) render(); }
     }
   }

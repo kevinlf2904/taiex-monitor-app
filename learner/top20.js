@@ -66,36 +66,43 @@
     return s || "";
   }
 
+  function toNum(v) {
+    if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
   function fmtTwCap(capYi) {
-    if (capYi == null || !Number.isFinite(+capYi)) return "—";
-    const v = +capYi;
+    const v = toNum(capYi);
+    if (v == null) return "—";
     if (v >= 10000) return `${(v / 10000).toFixed(2)} 兆`;
     return `${Math.round(v).toLocaleString("zh-TW")} 億`;
   }
 
   function fmtUsCap(capB) {
-    if (capB == null || !Number.isFinite(+capB)) return "—";
-    const v = +capB;
+    const v = toNum(capB);
+    if (v == null) return "—";
     if (v >= 1000) return `$${(v / 1000).toFixed(2)}T`;
     return `$${Math.round(v).toLocaleString("en-US")}B`;
   }
 
   function fmtPrice(p, market) {
-    if (p == null || !Number.isFinite(+p)) return "—";
-    const v = +p;
+    const v = toNum(p);
+    if (v == null) return "—";
     if (market === "us") return `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     return v.toLocaleString("zh-TW", { maximumFractionDigits: 2 });
   }
 
   function fmtPct(pct) {
-    if (pct == null || !Number.isFinite(+pct)) return "—";
-    const v = +pct;
+    const v = toNum(pct);
+    if (v == null) return "—";
     return `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
   }
 
   function pctClass(pct) {
-    if (pct == null || !Number.isFinite(+pct) || +pct === 0) return "";
-    return +pct > 0 ? "up" : "down";
+    const v = toNum(pct);
+    if (v == null || v === 0) return "";
+    return v > 0 ? "up" : "down";
   }
 
   function groupByIndustry(items) {
@@ -106,25 +113,43 @@
       const g = map.get(ind);
       g.items.push(item);
       g.count += 1;
-      g.totalCap += Number.isFinite(+item.capVal) ? +item.capVal : 0;
+      const cap = toNum(item.capVal);
+      if (cap != null) g.totalCap += cap;
     }
     return [...map.values()].sort((a, b) => b.totalCap - a.totalCap);
   }
 
   function buildTwTop20({ after, stocks, quotes } = {}) {
     const rank = Array.isArray(after?.ranks) ? after.ranks.find(r => r.id === "mcap") : null;
-    const rows = (rank?.tabs?.[0]?.rows || []).slice(0, 20);
+    const rawRows = Array.isArray(rank?.tabs?.[0]?.rows) ? rank.tabs[0].rows : [];
     const indMap = new Map();
     if (Array.isArray(stocks)) {
       for (const s of stocks) {
         if (Array.isArray(s) && s[0] && s[3]) indMap.set(String(s[0]), normalizeTwIndustry(s[3]));
       }
     }
-    const items = rows.map((r, idx) => {
-      const code = String(r.c || "");
+    const dedup = new Map();
+    for (const r of rawRows) {
+      const code = String(r?.c ?? "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,6}$/.test(code)) continue;
+      const capVal = toNum(r?.cap);
+      const prev = dedup.get(code);
+      if (!prev || (capVal != null && (prev.capVal == null || capVal > prev.capVal))) {
+        dedup.set(code, { r, code, capVal });
+      }
+    }
+    const sorted = [...dedup.values()]
+      .sort((a, b) => {
+        if (a.capVal == null && b.capVal == null) return 0;
+        if (a.capVal == null) return 1;
+        if (b.capVal == null) return -1;
+        return b.capVal - a.capVal;
+      })
+      .slice(0, 20);
+    const items = sorted.map(({ r, code, capVal }, idx) => {
       const q = quotes && typeof quotes.get === "function" ? quotes.get(code) : null;
-      const price = q && Number.isFinite(+q.price) ? +q.price : (Number.isFinite(+r.p) ? +r.p : null);
-      const pct = q && Number.isFinite(+q.chgPct) ? +q.chgPct : (Number.isFinite(+r.pct) ? +r.pct : null);
+      const price = toNum(q?.price) ?? toNum(r.p);
+      const pct = toNum(q?.chgPct) ?? toNum(r.pct);
       const industry = indMap.get(code) || TW_IND_FALLBACK[code] || "其他";
       return {
         rank: idx + 1,
@@ -133,8 +158,8 @@
         market: "tw",
         board: r.m || "",
         industry,
-        capVal: Number.isFinite(+r.cap) ? +r.cap : 0,
-        capText: fmtTwCap(r.cap),
+        capVal,
+        capText: fmtTwCap(capVal),
         price,
         pct,
       };
@@ -157,9 +182,8 @@
     const items = US_TOP20.map((r, idx) => {
       const q = quotes && typeof quotes.get === "function" ? quotes.get(r.code) : null;
       const m = megaMap.get(r.code);
-      const src = (q && Number.isFinite(+q.price)) ? q : m;
-      const price = src && Number.isFinite(+src.price) ? +src.price : null;
-      const pct = src && Number.isFinite(+src.chgPct) ? +src.chgPct : null;
+      const price = toNum(q?.price) ?? toNum(m?.price);
+      const pct = toNum(q?.chgPct) ?? toNum(m?.chgPct);
       return {
         rank: idx + 1,
         code: r.code,
@@ -202,9 +226,11 @@
     const activeInd = industry !== "all" && groups.some(g => g.industry === industry) ? industry : "all";
     const visibleGroups = activeInd === "all" ? groups : groups.filter(g => g.industry === activeInd);
 
+    const safeDate = data.date ? String(data.date).replace(/-/g, "/") : "—";
+    const safeQuoteDate = data.quoteDate ? String(data.quoteDate).replace(/-/g, "/") : "";
     const dateText = market === "tw"
-      ? `市值排序資料日期：${esc((data.date || "—").replace(/-/g, "/"))}（證交所／櫃買中心盤後資料）`
-      : `市值排序參考日期：${esc(data.date.replace(/-/g, "/"))}；報價來源：Yahoo Finance${data.quoteDate ? `（${esc(data.quoteDate.replace(/-/g, "/"))}）` : ""}`;
+      ? `市值排序資料日期：${esc(safeDate)}（證交所／櫃買中心盤後資料）`
+      : `靜態參考名單與約略市值，非即時市值（參考日期：${esc(safeDate)}）；報價來源：Yahoo Finance${safeQuoteDate ? `（${esc(safeQuoteDate)}）` : ""}`;
 
     const chips = `<div class="t20-chips" role="group" aria-label="產業篩選">
       <button type="button" data-t20-ind="all" aria-pressed="${activeInd === "all"}">全部 (${data.items.length})</button>
