@@ -2657,3 +2657,63 @@ test("公開頁面都宣告 favicon 與主畫面圖示，且對應圖檔存在�
     }
   }
 });
+
+test("財報分析：逐季趨勢圖（三率、EPS、ROE）、杜邦分析與應收／存貨週轉天數", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../learner/finrep.js", import.meta.url), "utf8");
+  const env = {
+    SX: {}, W: {}, esc: s => String(s ?? ""), barLineSvg: items => `<svg class="blsvg" data-n="${items.length}"></svg>`,
+    document: { addEventListener() {}, createElement: () => ({ textContent: "" }), head: { appendChild() {} } },
+  };
+  const api = new Function("SX", "W", "esc", "barLineSvg", "document",
+    src + "\nreturn { frTW, frUS, frView, frMarginSeries, frRoeSeriesTW, frDupontTW, frDupontUS, frTurnoverTW, frMultiLineSvg };"
+  )(env.SX, env.W, env.esc, env.barLineSvg, env.document);
+
+  // 台股假資料：6 季損益與資產負債
+  const qs = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1", "2025Q2"];
+  const C = {
+    income: qs.map((q, i) => ({ q, rev: 1000 + i * 100, gp: 500 + i * 60, op: 300 + i * 40, ni: 250 + i * 30, nip: 250 + i * 30, eps: 2.5 + i * 0.3 })),
+    balance: qs.map((q, i) => ({ q, assets: 10000 + i * 200, liab: 4000 + i * 50, equity: 6000 + i * 150, parentEq: 6000 + i * 150, ca: 5000, cl: 2000, ar: 800 + i * 20, inv: 600 + i * 10 })),
+    cash: [], dividend: [],
+  };
+  const tw = api.frTW(C, { revenue: [], fin: [] });
+  assert.equal(tw.trend.margins.length, 6, "台股三率應有 6 季");
+  assert.equal(tw.trend.eps.length, 6, "台股 EPS 應有 6 季");
+  assert.equal(tw.trend.roe.length, 3, "6 季資料可算出 3 季滾動 ROE");
+  assert.ok(tw.dupont, "台股杜邦分析應可計算");
+  assert.ok(Math.abs(tw.dupont.npm * tw.dupont.at * tw.dupont.em - tw.dupont.roe) < 0.05, "台股杜邦三因子相乘應等於 ROE");
+  assert.ok(tw.turnover && tw.turnover.dso > 0 && tw.turnover.dio > 0, "台股應收與存貨週轉天數應可計算");
+  const htmlTW = api.frView(tw, "2330", false);
+  assert.match(htmlTW, /財報趨勢圖/, "應渲染財報趨勢圖區塊");
+  assert.match(htmlTW, /三率逐季走勢/, "應渲染三率逐季走勢");
+  assert.match(htmlTW, /逐季 EPS/, "應渲染逐季 EPS");
+  assert.match(htmlTW, /逐季 ROE/, "應渲染逐季 ROE");
+  assert.match(htmlTW, /杜邦分析/, "應渲染杜邦分析");
+  assert.match(htmlTW, /ROE ＝ 淨利率 × 資產周轉率 × 權益乘數/, "應附杜邦公式");
+  assert.match(htmlTW, /應收帳款週轉天數/, "應渲染應收帳款週轉天數");
+  assert.match(htmlTW, /存貨週轉天數/, "應渲染存貨週轉天數");
+
+  // 美股假資料：SEC 季報 + Finnhub 指標 + EPS
+  const U = {
+    fin: { q: [
+      { p: "2024Q3", rev: 100, gp: 45, op: 30, ni: 25 },
+      { p: "2024Q4", rev: 120, gp: 55, op: 38, ni: 30 },
+      { p: "2025Q1", rev: 110, gp: 50, op: 34, ni: 28 },
+    ] },
+    earn: [{ y: 2024, q: 4, actual: 2.1, est: 2.0, surp: 5 }, { y: 2025, q: 1, actual: 2.3, est: 2.1, surp: 9.5 }],
+    metric: { roe: 30, roa: 15, nm: 25, gm: 45, om: 30 },
+  };
+  const us = api.frUS(U);
+  assert.equal(us.trend.margins.length, 3, "美股三率應有 3 季");
+  assert.equal(us.trend.eps.length, 2, "美股 EPS 應有 2 季");
+  assert.ok(us.dupont, "美股杜邦分析應可計算");
+  assert.ok(Math.abs(us.dupont.npm * us.dupont.at * us.dupont.em - us.dupont.roe) < 0.05, "美股杜邦三因子相乘應等於 ROE");
+  assert.equal(us.turnover, null, "美股缺應收／存貨資料時不應硬算週轉天數");
+  const htmlUS = api.frView(us, "AAPL", true);
+  assert.match(htmlUS, /杜邦分析/, "美股應渲染杜邦分析");
+  assert.doesNotMatch(htmlUS, /營運週轉天數/, "美股無資料時不應顯示營運週轉天數");
+
+  // 資料不足／邊界情境：不崩潰且不顯示無效區塊
+  assert.equal(api.frDupontUS({ roe: 20, roa: 0, nm: 10 }), null, "ROA 為 0 時不應算杜邦");
+  assert.equal(api.frTurnoverTW([], []), null, "空資料不應算週轉天數");
+});
