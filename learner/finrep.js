@@ -56,23 +56,27 @@ function frMarginSeries(rows, labelKey) {
   }).filter(x => x.label && (x.gm != null || x.om != null || x.nm != null));
   return pts.length >= 2 ? pts : [];
 }
+function frNiEqPair(win, bNow) {
+  if (win.every(x => frNum(x?.nip) != null) && frNum(bNow?.parentEq) > 0) return { niK: "nip", eqK: "parentEq" };
+  if (win.every(x => frNum(x?.ni) != null) && frNum(bNow?.equity) > 0) return { niK: "ni", eqK: "equity" };
+  return null;
+}
 function frRoeSeriesTW(Q, B) {
   if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return [];
-  const niK = Q.every(x => frNum(x?.nip) != null) ? "nip" : "ni";
   const bMap = new Map(B.map(x => [x.q, x]));
   const out = [];
   for (let i = 3; i < Q.length; i++) {
     const win = Q.slice(i - 3, i + 1);
     if (!frIsConsecutive4(win)) continue;
-    if (!win.every(x => frNum(x?.[niK]) != null)) continue;
     const q = win[3].q;
     const bNow = bMap.get(q); if (!bNow) continue;
-    const eqK = frNum(bNow.parentEq) != null ? "parentEq" : "equity", eqA = frNum(bNow[eqK]);
-    if (!(eqA > 0)) continue;
+    const pair = frNiEqPair(win, bNow); if (!pair) continue;
+    const eqA = frNum(bNow[pair.eqK]);
     const qAgo = frQShift(q, -4);
-    const bAgo = qAgo ? bMap.get(qAgo) : null, eqB = frNum(bAgo?.[eqK]);
-    const avgEq = (eqA + (eqB > 0 ? eqB : eqA)) / 2;
-    const ni4 = win.reduce((s, x) => s + frNum(x[niK]), 0);
+    const bAgo = qAgo ? bMap.get(qAgo) : null, eqB = frNum(bAgo?.[pair.eqK]);
+    if (!(eqB > 0)) continue;
+    const avgEq = (eqA + eqB) / 2;
+    const ni4 = win.reduce((s, x) => s + frNum(x[pair.niK]), 0);
     out.push({ label: String(q).slice(2), v: +((ni4 / avgEq) * 100).toFixed(1) });
   }
   return out.length >= 2 ? out.slice(-12) : [];
@@ -86,16 +90,18 @@ function frDupontTW(Q, B) {
   const bMap = new Map(B.map(x => [x.q, x]));
   const bNow = bMap.get(qNow);
   if (!bNow) return null;
+  const pair = frNiEqPair(win, bNow);
+  if (!pair) return null;
   const bAgo = bMap.get(frQShift(qNow, -4));
   const rev4 = win.every(x => frNum(x?.rev) != null) ? win.reduce((s, x) => s + frNum(x.rev), 0) : null;
-  const niK = win.every(x => frNum(x?.nip) != null) ? "nip" : "ni";
-  const ni4 = win.every(x => frNum(x?.[niK]) != null) ? win.reduce((s, x) => s + frNum(x[niK]), 0) : null;
+  const ni4 = win.reduce((s, x) => s + frNum(x[pair.niK]), 0);
   const aA = frNum(bNow.assets), aB = frNum(bAgo?.assets);
-  const eqK = frNum(bNow.parentEq) != null ? "parentEq" : "equity", eqA = frNum(bNow[eqK]), eqB = frNum(bAgo?.[eqK]);
-  if (!(rev4 > 0) || ni4 == null || !(aA > 0) || !(eqA > 0)) return null;
-  const avgA = (aA + (aB > 0 ? aB : aA)) / 2, avgEq = (eqA + (eqB > 0 ? eqB : eqA)) / 2;
+  const eqA = frNum(bNow[pair.eqK]), eqB = frNum(bAgo?.[pair.eqK]);
+  if (!(rev4 > 0) || !(aA > 0) || !(eqA > 0)) return null;
+  const estA = !(aB > 0), estEq = !(eqB > 0), estimated = estA || estEq;
+  const avgA = estA ? aA : (aA + aB) / 2, avgEq = estEq ? eqA : (eqA + eqB) / 2;
   const npm = (ni4 / rev4) * 100, at = rev4 / avgA, em = avgA / avgEq, roe = (ni4 / avgEq) * 100;
-  return { roe, npm, at, em, q: qNow };
+  return { roe, npm, at, em, q: qNow, estimated, ...(estimated ? { source: "缺一年前期初餘額，以期末餘額估算" } : {}) };
 }
 function frDupontUS(M) {
   const npm = frNum(M?.nm), roa = frNum(M?.roa), roe = frNum(M?.roe);
@@ -116,10 +122,11 @@ function frTurnoverTW(Q, B) {
   if (!bNow) return null;
   const bAgo = bMap.get(frQShift(qNow, -4));
   const rev4 = q4.every(x => frNum(x?.rev) != null) ? q4.reduce((s, x) => s + frNum(x.rev), 0) : null;
-  let dso = null, dio = null;
+  let dso = null, dio = null, dsoEst = false, dioEst = false;
   const arNow = frNum(bNow.ar), arAgo = frNum(bAgo?.ar);
   if (rev4 > 0 && arNow != null && arNow >= 0) {
-    const avgAr = (arNow + (arAgo != null && arAgo >= 0 ? arAgo : arNow)) / 2;
+    dsoEst = !(arAgo != null && arAgo >= 0);
+    const avgAr = dsoEst ? arNow : (arNow + arAgo) / 2;
     dso = (avgAr / rev4) * 365;
   }
   const cogs4 = q4.every(x => frNum(x?.rev) != null && frNum(x?.gp) != null)
@@ -127,10 +134,12 @@ function frTurnoverTW(Q, B) {
     : null;
   const invNow = frNum(bNow.inv), invAgo = frNum(bAgo?.inv);
   if (cogs4 > 0 && invNow != null && invNow >= 0) {
-    const avgInv = (invNow + (invAgo != null && invAgo >= 0 ? invAgo : invNow)) / 2;
+    dioEst = !(invAgo != null && invAgo >= 0);
+    const avgInv = dioEst ? invNow : (invNow + invAgo) / 2;
     dio = (avgInv / cogs4) * 365;
   }
-  return dso != null || dio != null ? { dso, dio, q: qNow } : null;
+  const estimated = (dso != null && dsoEst) || (dio != null && dioEst);
+  return dso != null || dio != null ? { dso, dio, dsoEst, dioEst, estimated, q: qNow } : null;
 }
 function frMultiLineSvg(pts, series) {
   const vals = pts.flatMap(p => series.map(s => p[s.k])).filter(v => v != null);
@@ -194,10 +203,10 @@ function frDupontHtml(D) {
 }
 function frTurnoverHtml(X) {
   if (!X) return "";
-  return `<div class="frsec"><h4>營運週轉天數<span class="note">${X.q ? `截至 ${esc(X.q)}` : ""}</span></h4>
+  return `<div class="frsec"><h4>營運週轉天數<span class="note">${X.q ? `截至 ${esc(X.q)}` : ""}${X.estimated ? "（估算：缺期初餘額，以期末餘額代計）" : ""}</span></h4>
     <div class="frdp frdp2">
-      ${X.dso != null ? `<div><span>應收帳款週轉天數</span><b>${X.dso.toFixed(1)} 天</b><small class="note">平均應收帳款 ÷ 近四季營收 × 365，表示貨賣出後平均幾天收到現金。</small></div>` : ""}
-      ${X.dio != null ? `<div><span>存貨週轉天數</span><b>${X.dio.toFixed(1)} 天</b><small class="note">平均存貨 ÷ 近四季營業成本 × 365，表示存貨平均放幾天賣出。</small></div>` : ""}
+      ${X.dso != null ? `<div><span>應收帳款週轉天數${X.dsoEst ? "（估算）" : ""}</span><b>${X.dso.toFixed(1)} 天</b><small class="note">平均應收帳款 ÷ 近四季營收 × 365，表示貨賣出後平均幾天收到現金。</small></div>` : ""}
+      ${X.dio != null ? `<div><span>存貨週轉天數${X.dioEst ? "（估算）" : ""}</span><b>${X.dio.toFixed(1)} 天</b><small class="note">平均存貨 ÷ 近四季營業成本 × 365，表示存貨平均放幾天賣出。</small></div>` : ""}
     </div></div>`;
 }
 // 台股：損益（單季、元）、資產負債（季底）、現金流（單季）、股利、月營收
