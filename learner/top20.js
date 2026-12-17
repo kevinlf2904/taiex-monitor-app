@@ -119,6 +119,16 @@
     return [...map.values()].sort((a, b) => b.totalCap - a.totalCap);
   }
 
+  const US_STALE_DAYS = 30;
+
+  function isUsListStale(dateStr, nowMs = Date.now()) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
+    if (!m) return false;
+    const baseMs = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    if (!Number.isFinite(baseMs) || !Number.isFinite(nowMs)) return false;
+    return (nowMs - baseMs) / 86400000 > US_STALE_DAYS;
+  }
+
   function buildTwTop20({ after, stocks, quotes } = {}) {
     const rank = Array.isArray(after?.ranks) ? after.ranks.find(r => r.id === "mcap") : null;
     const rawRows = Array.isArray(rank?.tabs?.[0]?.rows) ? rank.tabs[0].rows : [];
@@ -133,18 +143,14 @@
       const code = String(r?.c ?? "").trim().toUpperCase();
       if (!/^[A-Z0-9]{4,6}$/.test(code)) continue;
       const capVal = toNum(r?.cap);
+      if (!(capVal > 0)) continue;
       const prev = dedup.get(code);
-      if (!prev || (capVal != null && (prev.capVal == null || capVal > prev.capVal))) {
+      if (!prev || capVal > prev.capVal) {
         dedup.set(code, { r, code, capVal });
       }
     }
     const sorted = [...dedup.values()]
-      .sort((a, b) => {
-        if (a.capVal == null && b.capVal == null) return 0;
-        if (a.capVal == null) return 1;
-        if (b.capVal == null) return -1;
-        return b.capVal - a.capVal;
-      })
+      .sort((a, b) => b.capVal - a.capVal)
       .slice(0, 20);
     const items = sorted.map(({ r, code, capVal }, idx) => {
       const q = quotes && typeof quotes.get === "function" ? quotes.get(code) : null;
@@ -206,7 +212,7 @@
     };
   }
 
-  function renderTop20Html({ market = "tw", industry = "all", loading = false, err = null } = {}, data) {
+  function renderTop20Html({ market = "tw", industry = "all", loading = false, err = null, nowMs = Date.now() } = {}, data) {
     const mkTabs = `<div class="t20-mkt" role="tablist" aria-label="市場切換">
       <button type="button" role="tab" data-t20-mk="tw" aria-selected="${market === "tw"}">台股前 20 大</button>
       <button type="button" role="tab" data-t20-mk="us" aria-selected="${market === "us"}">美股前 20 大</button>
@@ -231,6 +237,9 @@
     const dateText = market === "tw"
       ? `市值排序資料日期：${esc(safeDate)}（證交所／櫃買中心盤後資料）`
       : `靜態參考名單與約略市值，非即時市值（參考日期：${esc(safeDate)}）；報價來源：Yahoo Finance${safeQuoteDate ? `（${esc(safeQuoteDate)}）` : ""}`;
+    const staleWarn = market === "us" && isUsListStale(data.date, nowMs)
+      ? `<p class="note err t20-stale">⚠︎ 美股靜態參考名單已超過 ${US_STALE_DAYS} 天未更新（參考日期：${esc(safeDate)}），市值排名可能已變動。</p>`
+      : "";
 
     const chips = `<div class="t20-chips" role="group" aria-label="產業篩選">
       <button type="button" data-t20-ind="all" aria-pressed="${activeInd === "all"}">全部 (${data.items.length})</button>
@@ -255,6 +264,7 @@
 
     return `${mkTabs}
       <p class="note t20-meta">${dateText}</p>
+      ${staleWarn}
       ${chips}
       <div class="t20-list">${body}</div>
       <p class="note t20-disc">依市值排序與產業分類整理，點選個股直接開啟走勢與資訊頁；僅供快速檢索參考，不構成買賣建議。</p>`;
@@ -263,7 +273,9 @@
   return {
     US_TOP20_DATE,
     US_TOP20,
+    US_STALE_DAYS,
     TW_IND_FALLBACK,
+    isUsListStale,
     normalizeTwIndustry,
     fmtTwCap,
     fmtUsCap,

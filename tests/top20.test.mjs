@@ -79,6 +79,8 @@ test("top20: 嚴格數值檢查、分別 fallback、台股排序去重與無效�
           { c: "2330", n: "台積電", p: 1000, pct: 2.5, cap: 260000 },
           { c: "2330", n: "台積電重複", p: 999, pct: 0, cap: 100 },
           { c: "2317", n: "鴻海", p: "", pct: null, cap: "" },
+          { c: "2454", n: "零市值", p: 100, pct: 0, cap: 0 },
+          { c: "2308", n: "負市值", p: 100, pct: 0, cap: -50 },
         ],
       }],
     }],
@@ -86,18 +88,13 @@ test("top20: 嚴格數值檢查、分別 fallback、台股排序去重與無效�
   // quotes 有 price 但 chgPct 為 ""，應分別 fallback 到 after 的 pct
   const quotes = new Map([["2330", { price: 1050, chgPct: "" }], ["2881", { price: null, chgPct: 3.1 }]]);
   const tw = KLTop20.buildTwTop20({ after, quotes });
-  assert.equal(tw.items.length, 3);
+  assert.equal(tw.items.length, 2, "缺有效正市值（空、0、負值）不得入選前 20");
   assert.equal(tw.items[0].code, "2330");
   assert.equal(tw.items[0].price, 1050);
   assert.equal(tw.items[0].pct, 2.5);
   assert.equal(tw.items[1].code, "2881");
   assert.equal(tw.items[1].price, 90);
   assert.equal(tw.items[1].pct, 3.1);
-  assert.equal(tw.items[2].code, "2317");
-  assert.equal(tw.items[2].capVal, null);
-  assert.equal(tw.items[2].capText, "—");
-  assert.equal(tw.items[2].price, null);
-  assert.equal(tw.items[2].pct, null);
 
   // 美股價格與漲跌幅分別 fallback
   const us = KLTop20.buildUsTop20({
@@ -116,4 +113,20 @@ test("top20: watch.html 已掛載 top20.js、快速入口、IA_B 入口與 BRK-B
   assert.match(html, /t20-iab-row/);
   assert.match(html, /id="top20Sheet"/);
   assert.match(html, /isUSStk = c => .*\[.-]\[A-Z]/);
+  assert.match(html, /usRetryAfter/);
+  assert.match(html, /usFailCount/);
+});
+
+test("top20: 美股靜態名單超過 30 天顯示過期警示，30 天內不顯示", () => {
+  const data = KLTop20.buildUsTop20({});
+  const baseMs = Date.UTC(2026, 11, 17); // 2026-12-17
+  assert.equal(KLTop20.isUsListStale("2026-12-17", baseMs + 30 * 86400000), false);
+  assert.equal(KLTop20.isUsListStale("2026-12-17", baseMs + 31 * 86400000), true);
+
+  const htmlFresh = KLTop20.renderTop20Html({ market: "us", nowMs: baseMs + 10 * 86400000 }, data);
+  assert.doesNotMatch(htmlFresh, /t20-stale/);
+
+  const htmlStale = KLTop20.renderTop20Html({ market: "us", nowMs: baseMs + 35 * 86400000 }, data);
+  assert.match(htmlStale, /t20-stale/);
+  assert.match(htmlStale, /超過 30 天/);
 });

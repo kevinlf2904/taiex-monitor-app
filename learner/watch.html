@@ -8245,7 +8245,7 @@ if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0
 /* ---------- 前 20 大公司分類快速檢索 ---------- */
 (() => {
   if (typeof KLTop20 === "undefined") return;
-  const st = { open: false, market: "tw", industry: "all", usAt: 0, usLoading: false };
+  const st = { open: false, market: "tw", industry: "all", usAt: 0, usLoading: false, usFailCount: 0, usRetryAfter: 0 };
   const bg = $("#top20Bg"), sheet = $("#top20Sheet"), body = $("#top20Body");
   if (!bg || !sheet || !body) return;
   function render() {
@@ -8262,7 +8262,7 @@ if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0
       if (!W.af && !W.afLoading && typeof loadAfter === "function") jobs.push(loadAfter());
       if (!W.stocks && !W.off && typeof loadStocks === "function") jobs.push(loadStocks());
       if (jobs.length) { render(); await Promise.allSettled(jobs); if (st.open) render(); }
-    } else if (!W.off && !st.usLoading && Date.now() - st.usAt > 5 * 60e3) {
+    } else if (!W.off && !st.usLoading && Date.now() - st.usAt > 5 * 60e3 && Date.now() >= st.usRetryAfter) {
       st.usLoading = true; render();
       try {
         const codes = KLTop20.US_TOP20.map(x => x.code);
@@ -8274,7 +8274,14 @@ if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0
             for (const q of j.quotes) if (q?.code) W.quotes.set(q.code, q);
           }
         }
-        if (anyOk) st.usAt = Date.now();
+        if (anyOk) {
+          st.usAt = Date.now();
+          st.usFailCount = 0;
+          st.usRetryAfter = 0;
+        } else {
+          st.usFailCount = Math.min(st.usFailCount + 1, 5);
+          st.usRetryAfter = Date.now() + Math.min(15 * 60e3, 30e3 * (2 ** (st.usFailCount - 1)));
+        }
       } finally { st.usLoading = false; if (st.open) render(); }
     }
   }
