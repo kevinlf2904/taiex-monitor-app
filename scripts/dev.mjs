@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const ROOT = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
+const HOST = process.env.HOST || "127.0.0.1";
 const PORT = process.env.PORT || 3000;
 const PROXY_TARGET = (process.env.API_HOST || "").trim();
+const MAX_BODY_BYTES = Math.floor(4.5 * 1024 * 1024);
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -29,14 +31,41 @@ function parseQuery(searchParams, route) {
   return query;
 }
 
-async function readBody(req) {
+async function readRawBody(req) {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return undefined;
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) {
+      const err = new Error("Payload too large");
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
   if (!chunks.length) return undefined;
-  const raw = Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
+}
+
+async function readBody(req) {
+  const buf = await readRawBody(req);
+  if (!buf) return undefined;
+  const raw = buf.toString("utf8");
   const ct = String(req.headers["content-type"] || "").toLowerCase();
   if (ct.includes("application/json")) return JSON.parse(raw);
+  if (ct.includes("application/x-www-form-urlencoded")) {
+    const params = new URLSearchParams(raw);
+    const out = {};
+    for (const [k, v] of params.entries()) {
+      if (Object.hasOwn(out, k)) {
+        out[k] = Array.isArray(out[k]) ? [...out[k], v] : [out[k], v];
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
   return raw;
 }
 
@@ -74,40 +103,81 @@ function enhanceRes(res) {
 }
 
 async function handleLocalApi(req, res, urlObj) {
-  const route = decodeURIComponent(urlObj.pathname.slice("/api/".length)).replace(/\/+$/, "");
   enhanceRes(res);
+  let route;
+  try {
+    route = decodeURIComponent(urlObj.pathname.slice("/api/".length)).replace(/\/+$/, "");
+  } catch {
+    return res.status(400).json({ ok: false, error: "Invalid URL encoding" });
+  }
   if (!route || route.includes("/")) {
-    return res.status(404).json({ ok: false, error: `沒有 /api/${route} 這個服務` });
+    return res.status(404).json({ ok: false, error: "Not found" });
   }
   req.query = parseQuery(urlObj.searchParams, route);
   try {
     req.body = await readBody(req);
   } catch (e) {
-    return res.status(400).json({ ok: false, error: "Invalid JSON body: " + (e?.message || String(e)) });
+    if (e?.statusCode === 413) {
+      return res.status(413).json({ ok: false, error: "Payload too large" });
+    }
+    return res.status(400).json({ ok: false, error: "Invalid request body" });
   }
   try {
     const { default: apiHandler } = await import("../api/[route].js");
     await apiHandler(req, res);
   } catch (e) {
+    console.error("[local-api]", e);
     if (!res.headersSent) {
-      res.status(500).json({ ok: false, error: "Local API error: " + (e?.message || String(e)) });
+      res.status(500).json({ ok: false, error: "Internal server error" });
     }
   }
 }
 
 const server = http.createServer(async (req, res) => {
-  const urlObj = new URL(req.url, `http://localhost:${PORT}`);
+  let urlObj;
+  try {
+    urlObj = new URL(req.url || "/", `http://${HOST}:${PORT}`);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("400 Bad Request");
+    return;
+  }
 
   if (urlObj.pathname.startsWith("/api/")) {
     if (PROXY_TARGET) {
-      const targetUrl = new URL(req.url, PROXY_TARGET);
+      let targetUrl;
       try {
+        targetUrl = new URL(req.url || "/", PROXY_TARGET);
+      } catch {
+        res.writeHead(400, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "Invalid request URL" }));
+        return;
+      }
+      let rawBody;
+      try {
+        rawBody = await readRawBody(req);
+      } catch (e) {
+        if (e?.statusCode === 413) {
+          res.writeHead(413, { "content-type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Payload too large" }));
+          return;
+        }
+        res.writeHead(400, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "Invalid request body" }));
+        return;
+      }
+      try {
+        const headers = {
+          "user-agent": req.headers["user-agent"] || "Mozilla/5.0",
+          "accept": req.headers["accept"] || "*/*"
+        };
+        if (req.headers["content-type"]) {
+          headers["content-type"] = req.headers["content-type"];
+        }
         const upstream = await fetch(targetUrl.href, {
           method: req.method,
-          headers: {
-            "user-agent": req.headers["user-agent"] || "Mozilla/5.0",
-            "accept": req.headers["accept"] || "*/*"
-          }
+          headers,
+          body: rawBody
         });
         res.writeHead(upstream.status, {
           "content-type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
@@ -116,8 +186,9 @@ const server = http.createServer(async (req, res) => {
         const buf = Buffer.from(await upstream.arrayBuffer());
         res.end(buf);
       } catch (e) {
-        res.writeHead(502, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: false, error: "API Proxy error: " + e.message }));
+        console.error("[api-proxy]", e);
+        res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "API proxy error" }));
       }
       return;
     }
@@ -125,10 +196,27 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  let u = decodeURIComponent(urlObj.pathname);
+  let u;
+  try {
+    u = decodeURIComponent(urlObj.pathname);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("400 Bad Request");
+    return;
+  }
+  if (u.includes("\0")) {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("400 Bad Request");
+    return;
+  }
   if (u === "/" || u === "") u = "/learner/";
   if (u.endsWith("/")) u += "index.html";
-  const f = path.join(ROOT, u);
+  const f = path.resolve(ROOT, "." + (u.startsWith("/") ? u : "/" + u));
+  if (f !== ROOT && !f.startsWith(ROOT + path.sep)) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("403 Forbidden");
+    return;
+  }
   try {
     const data = await readFile(f);
     res.writeHead(200, {
@@ -142,14 +230,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   const modeMsg = PROXY_TARGET
     ? `已自動轉發 /api/* ➔ ${PROXY_TARGET}`
     : `本機直接執行 api/[route].js（設定 API_HOST 環境變數可切換為轉發模式）`;
   console.log(`\n🚀 本地即時預覽伺服器已啟動！`);
-  console.log(`👉 首頁： http://localhost:${PORT}/learner/`);
-  console.log(`👉 看盤： http://localhost:${PORT}/learner/watch.html`);
-  console.log(`👉 存股： http://localhost:${PORT}/learner/savings.html\n`);
+  console.log(`👉 首頁： http://${HOST}:${PORT}/learner/`);
+  console.log(`👉 看盤： http://${HOST}:${PORT}/learner/watch.html`);
+  console.log(`👉 存股： http://${HOST}:${PORT}/learner/savings.html\n`);
   console.log(modeMsg);
   console.log(`修改程式碼後存檔，在瀏覽器按 F5 即可即時預覽！按 Ctrl + C 可停止。\n`);
 });
