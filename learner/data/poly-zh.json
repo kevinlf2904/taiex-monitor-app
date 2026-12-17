@@ -1,6 +1,14 @@
 {
-  "updated": "2026-12-16T05:38:09.444Z",
+  "updated": "2026-12-17T03:20:44.650Z",
   "items": {
+    "30828": {
+      "id": "30828",
+      "hash": "9ab361fc302b8e4f",
+      "source_title": "Xi Jinping out before 2027?",
+      "zh": "習 Jinping 在 2027 年之前下台嗎？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "30829": {
       "id": "30829",
       "hash": "968c0df39a9ed978",
@@ -33,6 +41,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "34044": {
+      "id": "34044",
+      "hash": "de13a88e7792caf5",
+      "source_title": "Will China invade Taiwan by end of 2026?",
+      "zh": "中國會在 2026 年底前侵略台灣嗎？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "34052": {
       "id": "34052",
       "hash": "a4f52b6be0c6a964",
@@ -41,12 +57,28 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "72347": {
+      "id": "72347",
+      "hash": "9409d016d7295003",
+      "source_title": "Will the Iranian regime fall before 2027?",
+      "zh": "伊朗政權會在 2027 年之前倒台嗎？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "73130": {
       "id": "73130",
       "hash": "8d5f32a81933ce0b",
       "source_title": "Will the U.S. invade Iran before 2027?",
       "zh": "美國會在 2027 年前入侵伊朗嗎？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "73897": {
+      "id": "73897",
+      "hash": "17fd18af26519226",
+      "source_title": "Who will leave Trump Administration before 2027?",
+      "zh": "誰會在 2027 年之前離開川普政府？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
     "73969": {
@@ -113,12 +145,44 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "148014": {
+      "id": "148014",
+      "hash": "5de4c9e59dfefcfb",
+      "source_title": "What will S&P 500 (SPX) hit by end of December?",
+      "zh": "標普 500 (SPX) 在 12 月底前會達到什麼價位？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "153719": {
       "id": "153719",
       "hash": "c54005a8403e1bcd",
       "source_title": "Will Satoshi move any Bitcoin by...?",
       "zh": "中本聰會在...之前轉移任何比特幣嗎？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "192787": {
+      "id": "192787",
+      "hash": "37f819fad07ef564",
+      "source_title": "What will Gold (GC) hit__ by end of December?",
+      "zh": "黃金 (GC) 在 12 月底前會達到什麼價位？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "200252": {
+      "id": "200252",
+      "hash": "48304d9f7ecdf785",
+      "source_title": "OpenAI IPO Closing Market Cap",
+      "zh": "OpenAI IPO 收盤市值",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "237598": {
+      "id": "237598",
+      "hash": "dbdb67fc4ad5afb9",
+      "source_title": "Iran leader end of 2026?",
+      "zh": "伊朗領導人會做到 2026 年底嗎？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
     "255195": {
@@ -161,6 +225,22 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "435099": {
+      "id": "435099",
+      "hash": "a39d984b20b3fb0b",
+      "source_title": "Crude Oil all time high by...?",
+      "zh": "原油會在何時創下歷史新高？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "455875": {
+      "id": "455875",
+      "hash": "30f06b8211e4c5cc",
+      "source_title": "Strait of Hormuz traffic returns to normal by December 31?",
+      "zh": "荷姆茲海峽交通會在 12 月 31 日前恢復正常嗎？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "486199": {
       "id": "486199",
       "hash": "4252792f62a142f4",
@@ -193,6 +273,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "620025": {
+      "id": "620025",
+      "hash": "3f7ef1ca23314549",
+      "source_title": "US-Iran Final Nuclear Deal by…?",
+      "zh": "美國與伊朗最終核協議達成時間在...？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "634802": {
       "id": "634802",
       "hash": "d61c81c5b3a0e566",
@@ -208,6 +296,14 @@
       "zh": "下一任西班牙首相是誰？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "638396": {
+      "id": "638396",
+      "hash": "25df7138f4afe6b8",
+      "source_title": "Discord IPO Closing Market Cap",
+      "zh": "Discord IPO 收盤市值",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "655483": {
       "id": "655483",
@@ -257,6 +353,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1045598": {
+      "id": "1045598",
+      "hash": "f4a82046cfb8d7c7",
+      "source_title": "Russia military action against EU country by...?",
+      "zh": "俄羅斯對歐盟國家採取軍事行動的時間在...？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1116384": {
       "id": "1116384",
       "hash": "365b47493955498c",
@@ -281,6 +385,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "1267895": {
+      "id": "1267895",
+      "hash": "d7ea67ea8dd67534",
+      "source_title": "Fed Decision in March?",
+      "zh": "聯準會在 3 月的決議為何？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1320942": {
       "id": "1320942",
       "hash": "4945f1962b2ebae5",
@@ -296,6 +408,22 @@
       "zh": "黃仁勳何時離婚？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1367271": {
+      "id": "1367271",
+      "hash": "14ceeac87e84f3e1",
+      "source_title": "NVIDIA VP Kimberly Powell announced resignation or removal by...?",
+      "zh": "輝達副總裁 Kimberly Powell 會在何時宣布辭職或遭到解職？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1373238": {
+      "id": "1373238",
+      "hash": "c44897c6d732be7f",
+      "source_title": "Next Russia-Ukraine senior diplomatic meeting by...?",
+      "zh": "下一次俄烏高級外交會議在...？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1375151": {
       "id": "1375151",
@@ -369,6 +497,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1445761": {
+      "id": "1445761",
+      "hash": "100fcd458727a6ab",
+      "source_title": "H100 average rental price in February 2027?",
+      "zh": "2027 年 2 月 H100 平均租賃價格為何？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1445762": {
       "id": "1445762",
       "hash": "070923b288374b0f",
@@ -376,6 +512,14 @@
       "zh": "2027 年 3 月 H100 平均租金價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1445763": {
+      "id": "1445763",
+      "hash": "147c298ec2d7a6f6",
+      "source_title": "H100 average rental price in June 2027?",
+      "zh": "2027 年 6 月 H100 平均租賃價格為何？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1448088": {
       "id": "1448088",
@@ -463,6 +607,14 @@
       "source_title": "U.S. anti-cartel operation on foreign soil by...?",
       "zh": "美國將在...在境外展開反販毒集團行動？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1507881": {
+      "id": "1507881",
+      "hash": "29cc2c2581d1894e",
+      "source_title": "Will Anthropic (ANT) Q1 revenue be above __?",
+      "zh": "Anthropic (ANT) 第一季營收會高於 __ 嗎？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1508201": {
@@ -561,6 +713,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1546899": {
+      "id": "1546899",
+      "hash": "8caf2e4648fa9731",
+      "source_title": "What will South Korea ETF (EWY) hit Week of December 14 2026?",
+      "zh": "南韓 ETF (EWY) 在 2026 年 12 月 14 日當周會達到什麼價位？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1550313": {
       "id": "1550313",
       "hash": "f2a283bc9fbb4f49",
@@ -632,6 +792,14 @@
       "zh": "12 月 16 日比特幣將達到什麼價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1569660": {
+      "id": "1569660",
+      "hash": "27ee5a64ef6d6bbb",
+      "source_title": "What price will Ethereum hit on December 16?",
+      "zh": "以太幣在 12 月 16 日會達到什麼價格？",
+      "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
     }
   }
 }
