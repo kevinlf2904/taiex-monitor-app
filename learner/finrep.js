@@ -65,19 +65,184 @@ function frDupontUS(M) {
   if (!(at > 0) || !(em > 0) || !Number.isFinite(at) || !Number.isFinite(em)) return null;
   return { roe, npm, at, em, q: "近四季" };
 }
+function frTurnoverAt(Q, B, idx) {
+  if (idx < 3) return null;
+  const q4 = Q.slice(idx - 3, idx + 1);
+  const rev4 = q4.every(x => x.rev != null) ? q4.reduce((s, x) => s + x.rev, 0) : null;
+  const cogs4 = q4.every(x => x.rev != null && x.gp != null) ? q4.reduce((s, x) => s + (x.rev - x.gp), 0) : null;
+  const bMap = new Map(B.map(x => [x.q, x]));
+  const qNow = Q[idx].q, bNow = bMap.get(qNow);
+  if (!bNow) return null;
+  const bAgo = idx >= 4 ? bMap.get(Q[idx - 4].q) : B[0];
+  const avg = k => {
+    if (bNow[k] == null || bNow[k] < 0) return null;
+    const prev = bAgo?.[k] != null && bAgo[k] >= 0 ? bAgo[k] : bNow[k];
+    return (bNow[k] + prev) / 2;
+  };
+  const avgAr = avg("ar"), avgInv = avg("inv"), avgAp = avg("ap");
+  const dso = rev4 > 0 && avgAr != null ? (avgAr / rev4) * 365 : null;
+  const dio = cogs4 > 0 && avgInv != null ? (avgInv / cogs4) * 365 : null;
+  const dpo = cogs4 > 0 && avgAp != null ? (avgAp / cogs4) * 365 : null;
+  const ccc = dso != null && dio != null && dpo != null ? dso + dio - dpo : null;
+  return dso != null || dio != null || dpo != null ? { dso, dio, dpo, ccc, q: qNow } : null;
+}
 function frTurnoverTW(Q, B) {
-  const rev4 = frSum(Q, "rev", 4), bNow = B.at(-1), bAgo = B.at(-5) ?? B[0];
-  let dso = null, dio = null;
-  if (rev4 > 0 && bNow?.ar != null && bNow.ar >= 0) {
-    const avgAr = (bNow.ar + (bAgo?.ar != null && bAgo.ar >= 0 ? bAgo.ar : bNow.ar)) / 2;
-    dso = (avgAr / rev4) * 365;
+  if (!Q.length || !B.length) return null;
+  const cur = frTurnoverAt(Q, B, Q.length - 1);
+  if (!cur) return null;
+  const hist = [];
+  for (let i = Math.max(3, Q.length - 8); i < Q.length; i++) {
+    const r = frTurnoverAt(Q, B, i);
+    if (r?.ccc != null) hist.push(r.ccc);
   }
-  const q4 = Q.slice(-4), cogs4 = q4.length === 4 && q4.every(x => x.rev != null && x.gp != null) ? q4.reduce((s, x) => s + (x.rev - x.gp), 0) : null;
-  if (cogs4 > 0 && bNow?.inv != null && bNow.inv >= 0) {
-    const avgInv = (bNow.inv + (bAgo?.inv != null && bAgo.inv >= 0 ? bAgo.inv : bNow.inv)) / 2;
-    dio = (avgInv / cogs4) * 365;
+  const cccAvg = hist.length >= 2 ? hist.reduce((s, v) => s + v, 0) / hist.length : null;
+  const cccDiff = cur.ccc != null && cccAvg != null ? cur.ccc - cccAvg : null;
+  return { ...cur, cccAvg, cccDiff, cccN: hist.length };
+}
+// 本業純度：業外損益佔稅前淨利比（近四季）
+function frCorePurity(Q) {
+  const q4 = Q.slice(-4);
+  if (q4.length < 4) return null;
+  const op4 = q4.every(x => x.op != null) ? q4.reduce((s, x) => s + x.op, 0) : null;
+  let ebt4 = q4.every(x => x.ebt != null) ? q4.reduce((s, x) => s + x.ebt, 0) : null;
+  let nonOp4 = q4.every(x => x.nonOp != null) ? q4.reduce((s, x) => s + x.nonOp, 0) : null;
+  if (nonOp4 == null && ebt4 != null && op4 != null) nonOp4 = ebt4 - op4;
+  if (ebt4 == null && op4 != null && nonOp4 != null) ebt4 = op4 + nonOp4;
+  if (ebt4 == null || ebt4 === 0 || nonOp4 == null) return null;
+  const nonOpRatio = (nonOp4 / Math.abs(ebt4)) * 100;
+  const coreRatio = op4 != null ? (op4 / Math.abs(ebt4)) * 100 : null;
+  return { nonOpRatio, coreRatio, op4, nonOp4, ebt4, q: q4.at(-1)?.q || q4.at(-1)?.p };
+}
+// 9 項歷史財報條件檢核（Piotroski F-Score 9 項，僅陳述歷史財報條件符合數）
+function frFScoreTW(Q, B, Cs) {
+  if (Q.length < 4 || !B.length) return null;
+  const bMap = new Map(B.map(x => [x.q, x]));
+  const niK = Q.every(x => x.nip != null) ? "nip" : "ni";
+  const sumAt = (arr, k, end, n = 4) => {
+    if (end - n + 1 < 0) return null;
+    const L = arr.slice(end - n + 1, end + 1);
+    return L.length === n && L.every(x => x[k] != null) ? L.reduce((s, x) => s + x[k], 0) : null;
+  };
+  const iNow = Q.length - 1, iAgo = Q.length - 5;
+  const bNow = bMap.get(Q[iNow].q), bAgo = iAgo >= 0 ? bMap.get(Q[iAgo].q) : null, bAgo2 = Q.length >= 9 ? bMap.get(Q[Q.length - 9].q) : null;
+  const avgA = (a, b) => (a?.assets > 0 ? (a.assets + (b?.assets > 0 ? b.assets : a.assets)) / 2 : null);
+  const aNow = avgA(bNow, bAgo), aAgo = avgA(bAgo, bAgo2);
+  const niNow = sumAt(Q, niK, iNow), niAgo = iAgo >= 3 ? sumAt(Q, niK, iAgo) : null;
+  const roaNow = niNow != null && aNow > 0 ? (niNow / aNow) * 100 : null;
+  const roaAgo = niAgo != null && aAgo > 0 ? (niAgo / aAgo) * 100 : null;
+  const ocfNow = frSum(Cs, "ocf", 4);
+  const levNow = bNow?.ncl != null && bNow.assets > 0 ? (bNow.ncl / bNow.assets) * 100 : null;
+  const levAgo = bAgo?.ncl != null && bAgo.assets > 0 ? (bAgo.ncl / bAgo.assets) * 100 : null;
+  const crNow = bNow?.ca != null && bNow?.cl > 0 ? bNow.ca / bNow.cl : null;
+  const crAgo = bAgo?.ca != null && bAgo?.cl > 0 ? bAgo.ca / bAgo.cl : null;
+  const capNow = bNow?.capital > 0 ? bNow.capital : null;
+  const capAgo = bAgo?.capital > 0 ? bAgo.capital : null;
+  const revNow = sumAt(Q, "rev", iNow), revAgo = iAgo >= 3 ? sumAt(Q, "rev", iAgo) : null;
+  const gpNow = sumAt(Q, "gp", iNow), gpAgo = iAgo >= 3 ? sumAt(Q, "gp", iAgo) : null;
+  const gmNow = revNow > 0 && gpNow != null ? (gpNow / revNow) * 100 : null;
+  const gmAgo = revAgo > 0 && gpAgo != null ? (gpAgo / revAgo) * 100 : null;
+  const atNow = revNow > 0 && aNow > 0 ? revNow / aNow : null;
+  const atAgo = revAgo > 0 && aAgo > 0 ? revAgo / aAgo : null;
+  const checks = [
+    { name: "ROA 為正", ok: roaNow != null ? roaNow > 0 : null, detail: roaNow != null ? `近四季 ROA ${roaNow.toFixed(1)}%` : "資料不足" },
+    { name: "營業現金流為正", ok: ocfNow != null ? ocfNow > 0 : null, detail: ocfNow != null ? `近四季 ${frYi(ocfNow)}` : "資料不足" },
+    { name: "ROA 較去年同期提升", ok: roaNow != null && roaAgo != null ? roaNow > roaAgo : null, detail: roaNow != null && roaAgo != null ? `${roaNow.toFixed(1)}% vs ${roaAgo.toFixed(1)}%` : "資料不足" },
+    { name: "營業現金流高於淨利", ok: ocfNow != null && niNow != null ? ocfNow > niNow : null, detail: ocfNow != null && niNow != null ? `${frYi(ocfNow)} vs ${frYi(niNow)}` : "資料不足" },
+    { name: "長期負債比率未上升", ok: levNow != null && levAgo != null ? levNow <= levAgo : null, detail: levNow != null && levAgo != null ? `${levNow.toFixed(1)}% vs ${levAgo.toFixed(1)}%` : "資料不足" },
+    { name: "流動比率較去年同期提升", ok: crNow != null && crAgo != null ? crNow > crAgo : null, detail: crNow != null && crAgo != null ? `${(crNow * 100).toFixed(0)}% vs ${(crAgo * 100).toFixed(0)}%` : "資料不足" },
+    { name: "普通股股本未增加", ok: capNow != null && capAgo != null ? capNow <= capAgo : null, detail: capNow != null && capAgo != null ? (capNow <= capAgo ? "股本未稀釋" : `增加 ${frChg(capNow, capAgo).toFixed(1)}%`) : "資料不足" },
+    { name: "毛利率較去年同期提升", ok: gmNow != null && gmAgo != null ? gmNow > gmAgo : null, detail: gmNow != null && gmAgo != null ? `${gmNow.toFixed(1)}% vs ${gmAgo.toFixed(1)}%` : "資料不足" },
+    { name: "資產周轉率較去年同期提升", ok: atNow != null && atAgo != null ? atNow > atAgo : null, detail: atNow != null && atAgo != null ? `${atNow.toFixed(2)} 次 vs ${atAgo.toFixed(2)} 次` : "資料不足" },
+  ];
+  const valid = checks.filter(x => x.ok != null);
+  if (valid.length < 4) return null;
+  return { passed: valid.filter(x => x.ok).length, total: valid.length, checks, q: Q[iNow].q };
+}
+// 財報異常偵測（中性措辭：值得留意／出現背離，不推斷造假）
+function frAnomaly(Q, B, Cs, us) {
+  const alerts = [];
+  let checked = 0;
+  // 1. 營收 vs 應收帳款／存貨增幅背離（台股）
+  if (!us && Q.length >= 8 && B.length >= 5) {
+    const rev4 = frSum(Q, "rev", 4), rev4p = frSum(Q, "rev", 4, 4), revG = frChg(rev4, rev4p);
+    const bNow = B.at(-1), bAgo = B.at(-5);
+    if (revG != null && bNow && bAgo) {
+      if (bNow.ar != null && bAgo.ar > 0) {
+        checked++;
+        const arG = frChg(bNow.ar, bAgo.ar);
+        if (arG != null && arG > 0 && arG - revG >= 15) {
+          alerts.push({ title: "應收帳款與營收增幅出現背離", detail: `應收帳款年增 ${frPctTxt(arG)}，高於近四季營收年增 ${frPctTxt(revG)}，值得留意收款天數與帳款回收狀況。` });
+        }
+      }
+      if (bNow.inv != null && bAgo.inv > 0) {
+        checked++;
+        const invG = frChg(bNow.inv, bAgo.inv);
+        if (invG != null && invG > 0 && invG - revG >= 15) {
+          alerts.push({ title: "存貨與營收增幅出現背離", detail: `存貨年增 ${frPctTxt(invG)}，高於近四季營收年增 ${frPctTxt(revG)}，值得留意庫存去化與備貨節奏。` });
+        }
+      }
+    }
   }
-  return dso != null || dio != null ? { dso, dio, q: bNow?.q } : null;
+  // 2. EPS／淨利與營業現金流背離（台股）
+  if (!us && Q.length >= 4 && Cs.length >= 4) {
+    const ni4 = frSum(Q, "ni", 4), ocf4 = frSum(Cs, "ocf", 4);
+    const eps4 = frSum(Q, "eps", 4), eps4p = frSum(Q, "eps", 4, 4), epsG = eps4p > 0 ? frChg(eps4, eps4p) : null;
+    const ocf4p = frSum(Cs, "ocf", 4, 4), ocfG = ocf4p > 0 ? frChg(ocf4, ocf4p) : null;
+    if (ni4 != null && ocf4 != null) {
+      checked++;
+      if ((ni4 > 0 && ocf4 < 0) || (ni4 > 0 && ocf4 / ni4 < 0.7 && (epsG == null || epsG >= 0)) || (epsG != null && epsG >= 10 && ocfG != null && ocfG <= -20)) {
+        alerts.push({ title: "獲利與營業現金流出現背離", detail: `近四季淨利 ${frYi(ni4)}，但營業現金流為 ${frYi(ocf4)}${ocfG != null ? `（年變動 ${frPctTxt(ocfG)}）` : ""}，值得留意帳面獲利與實際現金流入的落差。` });
+      }
+    }
+  }
+  // 3. 三率連續下降（連續 3 季逐季走低，台美股皆適用）
+  if (Q.length >= 4) {
+    const last4 = Q.slice(-4);
+    const marginPairs = [["毛利率", "gp"], ["營業利益率", "op"], ["淨利率", "ni"]];
+    const falling = [];
+    for (const [label, k] of marginPairs) {
+      const vals = last4.map(x => (x.rev > 0 && x[k] != null ? (x[k] / x.rev) * 100 : null));
+      if (vals.every(v => v != null)) {
+        checked++;
+        if (vals[0] > vals[1] && vals[1] > vals[2] && vals[2] > vals[3]) {
+          falling.push(`${label}（${vals[0].toFixed(1)}% → ${vals[3].toFixed(1)}%）`);
+        }
+      }
+    }
+    if (falling.length) {
+      alerts.push({ title: "獲利比率連續 3 季走低", detail: `${falling.join("、")}近 4 季呈現連續下降，值得留意成本結構或產品定價變化。` });
+    }
+  }
+  return checked > 0 ? { alerts, checked } : null;
+}
+// 歷史分位帶：主要指標在自身近 5 年（最多 20 季）中的百分位
+function frCalcPct(vals) {
+  const clean = vals.filter(v => v != null && Number.isFinite(v)).slice(-20);
+  if (clean.length < 4) return null;
+  const cur = clean.at(-1), min = Math.min(...clean), max = Math.max(...clean);
+  const rank = clean.filter(v => v <= cur).length;
+  const pct = Math.round((rank / clean.length) * 100);
+  return { cur, min, max, pct, n: clean.length };
+}
+function frPercentiles(Q, B, F, us, U) {
+  const rows = [];
+  const add = (name, vals, fmt) => {
+    const r = frCalcPct(vals);
+    if (r) rows.push({ name, ...r, fmt });
+  };
+  const ratio = (arr, k) => arr.map(x => (x.rev > 0 && x[k] != null ? (x[k] / x.rev) * 100 : null));
+  add("毛利率", ratio(Q, "gp"), v => `${v.toFixed(1)}%`);
+  add("營業利益率", ratio(Q, "op"), v => `${v.toFixed(1)}%`);
+  add("淨利率", ratio(Q, "ni"), v => `${v.toFixed(1)}%`);
+  if (!us) {
+    const roeSeq = frRoeSeriesTW(Q, B).map(x => x.v);
+    add("ROE（近四季）", roeSeq, v => `${v.toFixed(1)}%`);
+    const epsArr = (Q.filter(x => x.eps != null).length >= 4 ? Q : F).map(x => x.eps);
+    add("單季 EPS", epsArr, v => `${v.toFixed(2)} 元`);
+  } else if (U?.earn?.length) {
+    add("單季 EPS", U.earn.map(x => x.actual), v => `${v.toFixed(2)} 美元`);
+  }
+  return rows.length ? rows : null;
 }
 function frMultiLineSvg(pts, series) {
   const vals = pts.flatMap(p => series.map(s => p[s.k])).filter(v => v != null);
@@ -130,11 +295,71 @@ function frDupontHtml(D) {
 }
 function frTurnoverHtml(X) {
   if (!X) return "";
-  return `<div class="frsec"><h4>營運週轉天數<span class="note">${X.q ? `截至 ${esc(X.q)}` : ""}</span></h4>
+  const cccCmp = X.ccc != null && X.cccAvg != null
+    ? `近 ${X.cccN} 季均值 ${X.cccAvg.toFixed(1)} 天（${Math.abs(X.cccDiff) < 2 ? "接近自身均值" : X.cccDiff > 0 ? `較均值多 ${X.cccDiff.toFixed(1)} 天，資金週轉較慢` : `較均值少 ${Math.abs(X.cccDiff).toFixed(1)} 天，資金回收較快`}）。`
+    : "";
+  return `<div class="frsec"><h4>營運週轉天數與現金轉換循環（CCC）<span class="note">${X.q ? `截至 ${esc(X.q)}` : ""}</span></h4>
+    <div class="frdp">
+      ${X.dso != null ? `<div><span>應收帳款週轉天數（DSO）</span><b>${X.dso.toFixed(1)} 天</b><small class="note">貨賣出後平均幾天收到現金</small></div>` : ""}
+      ${X.dio != null ? `<div><span>存貨週轉天數（DIO）</span><b>${X.dio.toFixed(1)} 天</b><small class="note">存貨平均放幾天賣出</small></div>` : ""}
+      ${X.dpo != null ? `<div><span>應付帳款週轉天數（DPO）</span><b>${X.dpo.toFixed(1)} 天</b><small class="note">進貨後平均幾天付款給供應商</small></div>` : ""}
+      ${X.ccc != null ? `<div><span>現金轉換循環（CCC）</span><b>${X.ccc.toFixed(1)} 天</b><small class="note">DSO ＋ DIO － DPO</small></div>` : ""}
+    </div>
+    ${X.ccc != null ? `<p class="note">CCC 表示從付錢買料到賣貨收現平均佔用資金的天數，天數越短代表資金回收越快（負值表示先收現後付款）。${cccCmp}</p>` : ""}</div>`;
+}
+function frCorePurityHtml(P) {
+  if (!P) return "";
+  const absNonOp = Math.abs(P.nonOpRatio);
+  const desc = absNonOp <= 10 ? "近四季稅前淨利主要來自營業本業，業外損益佔比低。"
+    : absNonOp <= 30 ? "近四季獲利包含一定比例的業外損益，閱讀時可留意匯兌、利息或轉投資影響。"
+    : "近四季業外損益佔稅前淨利比例較高，獲利受非本業項目影響較明顯。";
+  return `<div class="frsec"><h4>本業純度<span class="note">${P.q ? `截至 ${esc(P.q)}（近四季）` : "近四季"}</span></h4>
     <div class="frdp frdp2">
-      ${X.dso != null ? `<div><span>應收帳款週轉天數</span><b>${X.dso.toFixed(1)} 天</b><small class="note">平均應收帳款 ÷ 近四季營收 × 365，表示貨賣出後平均幾天收到現金。</small></div>` : ""}
-      ${X.dio != null ? `<div><span>存貨週轉天數</span><b>${X.dio.toFixed(1)} 天</b><small class="note">平均存貨 ÷ 近四季營業成本 × 365，表示存貨平均放幾天賣出。</small></div>` : ""}
-    </div></div>`;
+      <div><span>業外損益佔稅前淨利比</span><b>${P.nonOpRatio > 0 ? "+" : ""}${P.nonOpRatio.toFixed(1)}%</b><small class="note">近四季業外損益 ÷ |稅前淨利|</small></div>
+      ${P.coreRatio != null ? `<div><span>本業營業利益佔比</span><b>${P.coreRatio.toFixed(1)}%</b><small class="note">近四季營業利益 ÷ |稅前淨利|</small></div>` : ""}
+    </div>
+    <p class="note">${desc}</p></div>`;
+}
+function frFScoreHtml(F) {
+  if (!F) return "";
+  const title = F.total === 9 ? `9 項歷史財報條件檢核 符合 ${F.passed}/9` : `歷史財報條件檢核 符合 ${F.passed}/${F.total}（共 9 項）`;
+  return `<div class="frsec"><h4>${esc(title)}<span class="note">${F.q ? `截至 ${esc(F.q)}` : ""}</span></h4>
+    <ul class="frchk">${F.checks.map(x => `<li><span class="frci ${x.ok === true ? "up" : x.ok === false ? "down" : "muted"}">${x.ok === true ? "✓" : x.ok === false ? "✕" : "—"}</span><b>${esc(x.name)}</b><small class="note">${esc(x.detail)}</small></li>`).join("")}</ul>
+    <p class="note">依公開歷史財報數字逐項核對 Piotroski 9 項條件，僅反映歷史財務變化，非投資建議。</p></div>`;
+}
+function frAnomalyHtml(An) {
+  if (!An) return "";
+  return `<div class="frsec"><h4>財報異常偵測<span class="note">已檢查 ${An.checked} 項</span></h4>
+    ${An.alerts.length
+      ? `<ul class="fralrt">${An.alerts.map(a => `<li><b>值得留意：${esc(a.title)}</b><small class="note">${esc(a.detail)}</small></li>`).join("")}</ul>`
+      : `<p class="note">近期未偵測到明顯背離或三率連續走低（僅依已公開財報數字比對）。</p>`}
+    <p class="note">偵測結果僅提示數據出現背離或連續變化，可能來自產業季節性、擴張備貨或產品組合調整，須搭配公司說明判讀。</p></div>`;
+}
+function frPercentilesHtml(P) {
+  if (!P || !P.length) return "";
+  return `<div class="frsec"><h4>歷史分位帶<span class="note">對照自身近 5 年（最多 20 季）</span></h4>
+    <div class="frpct">${P.map(r => `<div class="frpct-row">
+      <div class="frpct-hd"><b>${esc(r.name)}</b><span class="frv">${esc(r.fmt(r.cur))}</span><small class="note">第 ${r.pct} 百分位（${r.n >= 20 ? "近 5 年 20 季" : `近 ${r.n} 季樣本`}）</small></div>
+      <div class="frpct-bar"><span class="frpct-track"><i style="left:${Math.max(0, Math.min(100, r.pct))}%"></i></span><div class="frpct-mm note"><span>低 ${esc(r.fmt(r.min))}</span><span>高 ${esc(r.fmt(r.max))}</span></div></div>
+    </div>`).join("")}</div></div>`;
+}
+function frCredibilityHtml(A, c, us) {
+  const upd = A.fetchedAt ? String(A.fetchedAt).slice(0, 16).replace("T", " ") + " UTC" : (A.q ? `財報截至 ${A.q}` : "—");
+  const unit = us ? "美元（USD）" : "新台幣（元／億）";
+  const singleNote = us
+    ? (A.hasDerivedQ ? "部分 Q4 數據為年報（10-K）扣除前三季推算之單季化計算值" : "損益表為 SEC 申報單季數據")
+    : "現金流量表原始申報為當年累計，本頁已換算為單季化計算值";
+  const srcUrl = us
+    ? `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&${A.cik ? `CIK=${encodeURIComponent(A.cik)}` : `ticker=${encodeURIComponent(c)}`}&type=10-&dateb=&owner=include&count=40`
+    : `https://mops.twse.com.tw/mops/web/t164sb03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=${encodeURIComponent(c)}`;
+  const srcLabel = us ? "SEC EDGAR 原始申報 ↗" : "公開資訊觀測站（MOPS）↗";
+  return `<div class="frsec frmeta"><h4>資料可信度與來源</h4>
+    <div class="frmeta-grid">
+      <div><span>最新財報／更新</span><b>${esc(A.q || "—")}</b><small class="note">${esc(upd)}</small></div>
+      <div><span>金額單位</span><b>${esc(unit)}</b><small class="note">${esc(A.source || (us ? "SEC EDGAR、Finnhub" : "公開資訊觀測站、證交所"))}</small></div>
+      <div><span>單季化計算標示</span><b>${us && !A.hasDerivedQ ? "原始單季" : "含單季化計算值"}</b><small class="note">${esc(singleNote)}</small></div>
+    </div>
+    <p class="note">原始申報查詢：<a target="_blank" rel="noopener" href="${srcUrl}">${srcLabel}</a></p></div>`;
 }
 // 台股：損益（單季、元）、資產負債（季底）、現金流（單季）、股利、月營收
 function frTW(C, I) {
@@ -164,7 +389,11 @@ function frTW(C, I) {
     eps: epsSrc.length >= 2 ? epsSrc.map(x => ({ label: String(x.q).slice(2), v: x.eps })) : [],
     roe: frRoeSeriesTW(Q, B),
   };
-  return frWrap(out.filter(Boolean), Q.at(-1)?.q, { trend, dupont: frDupontTW(Q, B), turnover: frTurnoverTW(Q, B) });
+  return frWrap(out.filter(Boolean), Q.at(-1)?.q, {
+    trend, dupont: frDupontTW(Q, B), turnover: frTurnoverTW(Q, B),
+    purity: frCorePurity(Q), fscore: frFScoreTW(Q, B, Cs), anomaly: frAnomaly(Q, B, Cs, false),
+    percentiles: frPercentiles(Q, B, F, false), fetchedAt: C?.fetchedAt || null, source: C?.source || null,
+  });
 }
 // 美股：SEC 季報（美元）＋Finnhub 指標（已是 %）
 function frUS(U) {
@@ -185,7 +414,12 @@ function frUS(U) {
     eps: epsUS.length >= 2 ? epsUS.map(x => ({ label: `${String(x.y).slice(2)}Q${x.q}`, v: x.actual })) : [],
     roe: [],
   };
-  return frWrap(out.filter(Boolean), Q.at(-1)?.p, { trend, dupont: frDupontUS(M), turnover: null });
+  return frWrap(out.filter(Boolean), Q.at(-1)?.p, {
+    trend, dupont: frDupontUS(M), turnover: null,
+    purity: frCorePurity(Q), fscore: null, anomaly: frAnomaly(Q, [], [], true),
+    percentiles: frPercentiles(Q, [], [], true, U), fetchedAt: U?.fetchedAt || null, source: U?.source || null,
+    cik: U?.cik || null, hasDerivedQ: Q.some(x => x.derived),
+  });
 }
 const frYi = v => (Math.abs(v) >= 1e8 ? `${(v / 1e8).toLocaleString(undefined, { maximumFractionDigits: 1 })} 億` : `${Math.round(v / 1e4).toLocaleString()} 萬`);
 function frWrap(items, q, extra = {}) {
@@ -195,11 +429,13 @@ function frWrap(items, q, extra = {}) {
   const sum = items.length ? `${tone}（優 ${good} 項、弱 ${bad} 項）。${good ? `強項：${pick("優")}。` : ""}${bad ? `要留意：${pick("弱")}。` : ""}` : "";
   return { items, q, sum, tone, ...extra };
 }
-// 畫面：總評＋每一項＋趨勢圖＋杜邦分析＋週轉天數＋下載按鈕
+// 畫面：總評＋每一項＋趨勢圖＋杜邦分析＋週轉天數／CCC＋本業純度＋9項檢核＋異常偵測＋歷史分位帶＋資料可信度＋下載按鈕
 function frView(A, c, us) {
   const dl = `<div class="frdl"><button type="button" class="btn sm" data-frdl="${esc(c)}">⬇ 下載財報 CSV</button>${frLinks(c, us)}</div>`;
-  const extra = frTrendHtml(A.trend, us) + frDupontHtml(A.dupont) + frTurnoverHtml(A.turnover);
-  if (!A.items.length && !extra) return `<p class="note">財報資料不夠，無法分析。</p>${dl}`;
+  const extra = frTrendHtml(A.trend, us) + frDupontHtml(A.dupont) + frTurnoverHtml(A.turnover)
+    + frCorePurityHtml(A.purity) + frFScoreHtml(A.fscore) + frAnomalyHtml(A.anomaly)
+    + frPercentilesHtml(A.percentiles) + frCredibilityHtml(A, c, us);
+  if (!A.items.length && !A.trend && !A.dupont && !A.turnover && !A.purity && !A.fscore && !A.anomaly && !A.percentiles) return `<p class="note">財報資料不夠，無法分析。</p>${dl}`;
   return `${A.items.length ? `<p class="frsum ${A.tone.includes("強") ? "up" : A.tone.includes("弱") ? "down" : ""}">${esc(A.sum)}</p>
     <ul class="frlist">${A.items.map(([k, v, g, t]) => `<li><span class="frg ${g === "優" ? "up" : g === "弱" ? "down" : "muted"}">${g}</span><b>${esc(k)}</b><span class="frv">${esc(v)}</span><small class="note">${esc(t)}</small></li>`).join("")}</ul>` : ""}${extra}${dl}
     <p class="note">依${A.q ? ` ${esc(A.q)} 為止的` : ""}財報數字照公式計算，「優／中／弱」是一般經驗值，不同產業標準不同；只是整理，不是投資建議。</p>`;
@@ -273,5 +509,18 @@ document.addEventListener("click", e => {
 .frdp.frdp2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .frdp > div { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .frdp span { font-size: 12px; color: var(--muted); } .frdp b { font: 600 15px var(--font-num); } .frdp small { font-size: 11px; line-height: 1.4; }
-@media (max-width: 640px) { .frdp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 420px) { .frlist li { grid-template-columns: 2.2em minmax(0, 1fr); } .frlist .frv { grid-column: 2; text-align: left; } .frdp.frdp2 { grid-template-columns: 1fr; } }`; document.head.appendChild(css); }
+.frchk, .fralrt { list-style: none; margin: 0 0 6px; padding: 0; }
+.frchk li { display: grid; grid-template-columns: 1.5em minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
+.frchk li:first-child { border-top: 0; } .frchk .frci { font-weight: 600; text-align: center; } .frchk b { font-size: 13px; font-weight: 500; }
+.fralrt li { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; margin: 0 0 6px; display: flex; flex-direction: column; gap: 2px; }
+.fralrt b { font-size: 13px; font-weight: 500; }
+.frpct { display: flex; flex-direction: column; gap: 8px; margin: 0 0 6px; }
+.frpct-hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 4px; } .frpct-hd b { font-size: 13px; font-weight: 500; } .frpct-hd .frv { font: 500 13px var(--font-num); }
+.frpct-track { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--surface-2); }
+.frpct-track i { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--s2); transform: translate(-50%, -50%); }
+.frpct-mm { display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px; }
+.frmeta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 6px; }
+.frmeta-grid > div { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.frmeta-grid span { font-size: 12px; color: var(--muted); } .frmeta-grid b { font-size: 13px; font-weight: 500; } .frmeta-grid small { font-size: 11px; line-height: 1.4; }
+@media (max-width: 640px) { .frdp, .frmeta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .frlist li { grid-template-columns: 2.2em minmax(0, 1fr); } .frlist .frv { grid-column: 2; text-align: left; } .frdp.frdp2, .frmeta-grid { grid-template-columns: 1fr; } .frchk li { grid-template-columns: 1.5em minmax(0, 1fr); } .frchk small { grid-column: 2; } }`; document.head.appendChild(css); }

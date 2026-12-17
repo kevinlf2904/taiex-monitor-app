@@ -61,7 +61,8 @@ async function secFin(sym) {
   let rev = null; for (const t of REV) { try { const r = await concept(t); if (r.q.length || r.y.length) { if (!rev || (r.q.at(-1)?.p || "") > (rev.q.at(-1)?.p || "")) rev = r; } } catch {} } // 公司換過科目名稱時取最新的那個
   const [ni, gp, op] = await Promise.all(["NetIncomeLoss", "GrossProfit", "OperatingIncomeLoss"].map(t => concept(t).catch(() => null)));
   const pick = (r, k) => Object.fromEntries((r?.[k] || []).map(x => [x.p, x.v]));
-  const rows = k => { const R = pick(rev, k), N = pick(ni, k), G = pick(gp, k), O = pick(op, k); return [...new Set([...Object.keys(R), ...Object.keys(N)])].sort().map(p => ({ p, rev: R[p] ?? null, ni: N[p] ?? null, gp: G[p] ?? null, op: O[p] ?? null })).slice(k === "q" ? -8 : -5); };
+  const derivedSet = new Set((rev?.q || []).concat(ni?.q || []).filter(x => x.derived).map(x => x.p));
+  const rows = k => { const R = pick(rev, k), N = pick(ni, k), G = pick(gp, k), O = pick(op, k); return [...new Set([...Object.keys(R), ...Object.keys(N)])].sort().map(p => ({ p, rev: R[p] ?? null, ni: N[p] ?? null, gp: G[p] ?? null, op: O[p] ?? null, ...(k === "q" && derivedSet.has(p) ? { derived: true } : {}) })).slice(k === "q" ? -8 : -5); };
   return { cik, q: rows("q"), y: rows("y") };
 }
 
@@ -79,6 +80,6 @@ export default async function handler(req, res) {
   if (!on) errors.push("沒有設定 FINNHUB_API_KEY，公司資料、指標、分析師評等、EPS 拿不到");
   if (!pr && !me && !fin?.q?.length) return res.status(200).json({ ok: false, error: `拿不到 ${sym} 的公司資料（${errors.join("；")}）` });
   res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=86400");
-  return res.status(200).json({ ok: true, code: sym, profile: pr, metric: me, rec: rc || [], earn: ea || [], fin: fin ? { q: fin.q, y: fin.y } : null, cik: fin?.cik || null, errors,
+  return res.status(200).json({ ok: true, code: sym, fetchedAt: new Date().toISOString(), profile: pr, metric: me, rec: rc || [], earn: ea || [], fin: fin ? { q: fin.q, y: fin.y } : null, cik: fin?.cik || null, errors,
     source: [on ? "Finnhub" : "", fin ? "SEC EDGAR" : ""].filter(Boolean).join("、") });
 }
