@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 財報逐季趨勢與杜邦分析、台美前 20 大公司快速檢索、本機開發伺服器直接執行 API（2026.12.18-321）
+- #528 財報分析新增逐季趨勢圖（三率、EPS、ROE）、杜邦分析與週轉天數；#529 看盤頁新增台美前 20 大公司分類快速檢索；#530 本機開發伺服器直接執行 api/[route].js 並保留 API_HOST 轉發切換。
+
 ### 預測市場 P2（2026.12.17-320）
 - 機率走勢與追蹤提醒
 
