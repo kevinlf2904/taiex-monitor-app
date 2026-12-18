@@ -18,81 +18,144 @@ function frMarginItem(name, M, what) {
     `最新一季${what} ÷ 營收。和一年前同一季比${M.d == null ? "（資料不夠一年，無法比）" : M.d >= 1 ? "變好，產品組合或定價能力提升" : M.d > -1 ? "差不多" : "變差，要留意成本上升或價格競爭"}。`];
 }
 // 逐季趨勢資料（三率、EPS、ROE）、杜邦分析、應收與存貨週轉天數
+const frNum = v => (v === null || v === undefined || v === "" || typeof v === "boolean" ? null : Number.isFinite(+v) ? +v : null);
+function frQIdx(q) {
+  const m = /^(\d{4})Q([1-4])$/.exec(String(q || "").trim());
+  return m ? (+m[1]) * 4 + (+m[2] - 1) : null;
+}
+function frQShift(q, delta) {
+  const idx = frQIdx(q);
+  if (idx == null) return null;
+  const n = idx + delta;
+  return `${Math.floor(n / 4)}Q${(n % 4) + 1}`;
+}
+function frIsConsecutive4(win) {
+  if (!Array.isArray(win) || win.length !== 4) return false;
+  const ids = win.map(x => frQIdx(x?.q));
+  if (ids.some(id => id == null)) return false;
+  return ids[1] - ids[0] === 1 && ids[2] - ids[1] === 1 && ids[3] - ids[2] === 1;
+}
 function frMarginSeries(rows, labelKey) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const isRateRow = rows.some(r => frNum(r?.gross) != null || frNum(r?.net) != null)
+    && !rows.some(r => frNum(r?.gp) != null || frNum(r?.ni) != null);
   const pts = rows.map(r => {
-    const rev = r.rev;
-    const pct = v => (rev && v != null ? +((v / rev) * 100).toFixed(1) : null);
-    const gm = r.gross != null ? +r.gross.toFixed(1) : pct(r.gp);
-    const om = r.op != null && rev == null ? +r.op.toFixed(1) : pct(r.op);
-    const nm = r.net != null ? +r.net.toFixed(1) : pct(r.ni);
-    return { label: String(r[labelKey] || "").slice(2), gm, om, nm };
+    const rev = frNum(r?.rev);
+    const pct = v => {
+      const n = frNum(v);
+      return rev != null && rev > 0 && n != null ? +((n / rev) * 100).toFixed(1) : null;
+    };
+    const round1 = v => {
+      const n = frNum(v);
+      return n != null ? +n.toFixed(1) : null;
+    };
+    const gm = isRateRow ? round1(r?.gross) : pct(r?.gp);
+    const om = isRateRow ? round1(r?.op) : pct(r?.op);
+    const nm = isRateRow ? round1(r?.net) : pct(r?.ni);
+    return { label: String(r?.[labelKey] || "").slice(2), gm, om, nm };
   }).filter(x => x.label && (x.gm != null || x.om != null || x.nm != null));
   return pts.length >= 2 ? pts : [];
 }
+function frNiEqPair(win, bNow) {
+  if (win.every(x => frNum(x?.nip) != null) && frNum(bNow?.parentEq) > 0) return { niK: "nip", eqK: "parentEq" };
+  if (win.every(x => frNum(x?.ni) != null) && frNum(bNow?.equity) > 0) return { niK: "ni", eqK: "equity" };
+  return null;
+}
 function frRoeSeriesTW(Q, B) {
-  if (Q.length < 4 || !B.length) return [];
-  const niK = Q.every(x => x.nip != null) ? "nip" : "ni";
+  if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return [];
   const bMap = new Map(B.map(x => [x.q, x]));
   const out = [];
   for (let i = 3; i < Q.length; i++) {
-    const q = Q[i].q, win = Q.slice(i - 3, i + 1);
-    if (!win.every(x => x[niK] != null)) continue;
+    const win = Q.slice(i - 3, i + 1);
+    if (!frIsConsecutive4(win)) continue;
+    const q = win[3].q;
     const bNow = bMap.get(q); if (!bNow) continue;
-    const eqK = bNow.parentEq != null ? "parentEq" : "equity", eqA = bNow[eqK];
-    if (!(eqA > 0)) continue;
-    const bAgo = i >= 4 ? bMap.get(Q[i - 4].q) : null, eqB = bAgo?.[eqK];
-    const avgEq = (eqA + (eqB > 0 ? eqB : eqA)) / 2;
-    const ni4 = win.reduce((s, x) => s + x[niK], 0);
+    const pair = frNiEqPair(win, bNow); if (!pair) continue;
+    const eqA = frNum(bNow[pair.eqK]);
+    const qAgo = frQShift(q, -4);
+    const bAgo = qAgo ? bMap.get(qAgo) : null, eqB = frNum(bAgo?.[pair.eqK]);
+    if (!(eqB > 0)) continue;
+    const avgEq = (eqA + eqB) / 2;
+    const ni4 = win.reduce((s, x) => s + frNum(x[pair.niK]), 0);
     out.push({ label: String(q).slice(2), v: +((ni4 / avgEq) * 100).toFixed(1) });
   }
   return out.length >= 2 ? out.slice(-12) : [];
 }
 function frDupontTW(Q, B) {
-  const rev4 = frSum(Q, "rev", 4), ni4 = frSum(Q, Q.every(x => x.nip != null) ? "nip" : "ni", 4);
-  const bNow = B.at(-1), bAgo = B.at(-5) ?? B[0];
-  const aA = bNow?.assets, aB = bAgo?.assets;
-  const eqK = bNow?.parentEq != null ? "parentEq" : "equity", eqA = bNow?.[eqK], eqB = bAgo?.[eqK];
-  if (!(rev4 > 0) || ni4 == null || !(aA > 0) || !(eqA > 0)) return null;
-  const avgA = (aA + (aB > 0 ? aB : aA)) / 2, avgEq = (eqA + (eqB > 0 ? eqB : eqA)) / 2;
+  if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return null;
+  const win = Q.slice(-4);
+  if (!frIsConsecutive4(win)) return null;
+  const qNow = win[3].q;
+  if (B.at(-1)?.q !== qNow) return null;
+  const bMap = new Map(B.map(x => [x.q, x]));
+  const bNow = bMap.get(qNow);
+  if (!bNow) return null;
+  const pair = frNiEqPair(win, bNow);
+  if (!pair) return null;
+  const bAgo = bMap.get(frQShift(qNow, -4));
+  const rev4 = win.every(x => frNum(x?.rev) != null) ? win.reduce((s, x) => s + frNum(x.rev), 0) : null;
+  const ni4 = win.reduce((s, x) => s + frNum(x[pair.niK]), 0);
+  const aA = frNum(bNow.assets), aB = frNum(bAgo?.assets);
+  const eqA = frNum(bNow[pair.eqK]), eqB = frNum(bAgo?.[pair.eqK]);
+  if (!(rev4 > 0) || !(aA > 0) || !(eqA > 0)) return null;
+  const estA = !(aB > 0), estEq = !(eqB > 0), estimated = estA || estEq;
+  const avgA = estA ? aA : (aA + aB) / 2, avgEq = estEq ? eqA : (eqA + eqB) / 2;
   const npm = (ni4 / rev4) * 100, at = rev4 / avgA, em = avgA / avgEq, roe = (ni4 / avgEq) * 100;
-  return { roe, npm, at, em, q: bNow.q };
+  return { roe, npm, at, em, q: qNow, estimated, ...(estimated ? { source: "缺一年前期初餘額，以期末餘額估算" } : {}) };
 }
 function frDupontUS(M) {
-  if (!M || M.nm == null || M.roa == null || M.roe == null) return null;
-  const npm = +M.nm, roa = +M.roa, roe = +M.roe;
-  if (Math.abs(npm) < 0.01 || Math.abs(roa) < 0.01) return null;
+  const npm = frNum(M?.nm), roa = frNum(M?.roa), roe = frNum(M?.roe);
+  if (npm == null || roa == null || roe == null) return null;
+  if (Math.abs(npm) < 0.5 || Math.abs(roa) < 0.5) return null;
   const at = roa / npm, em = roe / roa;
-  if (!(at > 0) || !(em > 0) || !Number.isFinite(at) || !Number.isFinite(em)) return null;
-  return { roe, npm, at, em, q: "近四季" };
+  if (!(at > 0 && at <= 50) || !(em > 0 && em <= 100) || !Number.isFinite(at) || !Number.isFinite(em)) return null;
+  return { roe, npm, at, em, q: "近四季", source: "由 Finnhub 近四季指標（ROE／ROA／淨利率）反推" };
 }
-function frTurnoverAt(Q, B, idx) {
+function frTurnoverAt(Q, B, idx, bMap) {
   if (idx < 3) return null;
   const q4 = Q.slice(idx - 3, idx + 1);
-  const rev4 = q4.every(x => x.rev != null) ? q4.reduce((s, x) => s + x.rev, 0) : null;
-  const cogs4 = q4.every(x => x.rev != null && x.gp != null) ? q4.reduce((s, x) => s + (x.rev - x.gp), 0) : null;
-  const bMap = new Map(B.map(x => [x.q, x]));
-  const qNow = Q[idx].q, bNow = bMap.get(qNow);
+  if (!frIsConsecutive4(q4)) return null;
+  const qNow = q4[3].q;
+  const map = bMap || new Map(B.map(x => [x.q, x]));
+  const bNow = map.get(qNow);
   if (!bNow) return null;
-  const bAgo = idx >= 4 ? bMap.get(Q[idx - 4].q) : B[0];
-  const avg = k => {
-    if (bNow[k] == null || bNow[k] < 0) return null;
-    const prev = bAgo?.[k] != null && bAgo[k] >= 0 ? bAgo[k] : bNow[k];
-    return (bNow[k] + prev) / 2;
-  };
-  const avgAr = avg("ar"), avgInv = avg("inv"), avgAp = avg("ap");
-  const dso = rev4 > 0 && avgAr != null ? (avgAr / rev4) * 365 : null;
-  const dio = cogs4 > 0 && avgInv != null ? (avgInv / cogs4) * 365 : null;
-  const dpo = cogs4 > 0 && avgAp != null ? (avgAp / cogs4) * 365 : null;
+  const bAgo = map.get(frQShift(qNow, -4));
+  const rev4 = q4.every(x => frNum(x?.rev) != null) ? q4.reduce((s, x) => s + frNum(x.rev), 0) : null;
+  const cogs4 = q4.every(x => frNum(x?.rev) != null && frNum(x?.gp) != null)
+    ? q4.reduce((s, x) => s + (frNum(x.rev) - frNum(x.gp)), 0)
+    : null;
+  let dso = null, dio = null, dpo = null, dsoEst = false, dioEst = false, dpoEst = false;
+  const arNow = frNum(bNow.ar), arAgo = frNum(bAgo?.ar);
+  if (rev4 > 0 && arNow != null && arNow >= 0) {
+    dsoEst = !(arAgo != null && arAgo >= 0);
+    const avgAr = dsoEst ? arNow : (arNow + arAgo) / 2;
+    dso = (avgAr / rev4) * 365;
+  }
+  const invNow = frNum(bNow.inv), invAgo = frNum(bAgo?.inv);
+  if (cogs4 > 0 && invNow != null && invNow >= 0) {
+    dioEst = !(invAgo != null && invAgo >= 0);
+    const avgInv = dioEst ? invNow : (invNow + invAgo) / 2;
+    dio = (avgInv / cogs4) * 365;
+  }
+  const apNow = frNum(bNow.ap), apAgo = frNum(bAgo?.ap);
+  if (cogs4 > 0 && apNow != null && apNow >= 0) {
+    dpoEst = !(apAgo != null && apAgo >= 0);
+    const avgAp = dpoEst ? apNow : (apNow + apAgo) / 2;
+    dpo = (avgAp / cogs4) * 365;
+  }
   const ccc = dso != null && dio != null && dpo != null ? dso + dio - dpo : null;
-  return dso != null || dio != null || dpo != null ? { dso, dio, dpo, ccc, q: qNow } : null;
+  const estimated = (dso != null && dsoEst) || (dio != null && dioEst) || (dpo != null && dpoEst);
+  return dso != null || dio != null || dpo != null ? { dso, dio, dpo, ccc, dsoEst, dioEst, dpoEst, estimated, q: qNow } : null;
 }
 function frTurnoverTW(Q, B) {
-  if (!Q.length || !B.length) return null;
-  const cur = frTurnoverAt(Q, B, Q.length - 1);
+  if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return null;
+  if (B.at(-1)?.q !== Q.at(-1)?.q) return null;
+  const bMap = new Map(B.map(x => [x.q, x]));
+  const cur = frTurnoverAt(Q, B, Q.length - 1, bMap);
   if (!cur) return null;
   const hist = [];
   for (let i = Math.max(3, Q.length - 8); i < Q.length; i++) {
-    const r = frTurnoverAt(Q, B, i);
+    const r = frTurnoverAt(Q, B, i, bMap);
     if (r?.ccc != null) hist.push(r.ccc);
   }
   const cccAvg = hist.length >= 2 ? hist.reduce((s, v) => s + v, 0) / hist.length : null;
@@ -254,12 +317,23 @@ function frMultiLineSvg(pts, series) {
   const Y = v => Pt + ((mx - v) / ((mx - mn) || 1)) * (Hv - Pt - Pb);
   const grid = [mx, (mx + mn) / 2, mn].map(v => `<line x1="${Pl}" x2="${Wv - Pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${Pl - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${v.toFixed(0)}%</text>`).join("");
   const lines = series.map(s => {
-    const seg = pts.map((p, i) => (p[s.k] == null ? null : `${X(i).toFixed(1)},${Y(p[s.k]).toFixed(1)}`)).filter(Boolean).join(" ");
-    if (!seg) return "";
+    const segs = [];
+    let cur = [];
+    for (let i = 0; i < pts.length; i++) {
+      const v = pts[i][s.k];
+      if (v == null) {
+        if (cur.length >= 2) segs.push(cur.join(" "));
+        cur = [];
+      } else {
+        cur.push(`${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+      }
+    }
+    if (cur.length >= 2) segs.push(cur.join(" "));
+    const polys = segs.map(seg => `<polyline points="${seg}" fill="none" stroke="${s.c}" stroke-width="1.6"/>`).join("");
     const dots = pts.map((p, i) => (p[s.k] == null ? "" : `<circle cx="${X(i).toFixed(1)}" cy="${Y(p[s.k]).toFixed(1)}" r="2.6" fill="${s.c}"/>`)).join("");
-    return `<polyline points="${seg}" fill="none" stroke="${s.c}" stroke-width="1.6"/>${dots}`;
+    return polys + dots;
   }).join("");
-  const labs = pts.map((p, i) => (pts.length <= 8 || i % 2 === pts.length % 2 ? `<text x="${X(i).toFixed(1)}" y="${Hv - 6}" text-anchor="middle">${esc(p.label)}</text>` : "")).join("");
+  const labs = pts.map((p, i) => (pts.length <= 8 || i === pts.length - 1 || i % 2 === (pts.length - 1) % 2 ? `<text x="${X(i).toFixed(1)}" y="${Hv - 6}" text-anchor="middle">${esc(p.label)}</text>` : "")).join("");
   const svg = `<svg class="blsvg" viewBox="0 0 ${Wv} ${Hv}" role="img" aria-label="三率逐季走勢">${grid}${lines}${labs}</svg>`;
   if (typeof xhWrap !== "function") return svg;
   return xhWrap(svg, pts.map((_, i) => X(i)), i => {
@@ -291,18 +365,18 @@ function frDupontHtml(D) {
       <div><span>資產周轉率</span><b>${D.at.toFixed(2)} 次</b><small class="note">近四季營收 ÷ 平均總資產，反映資產運用效率</small></div>
       <div><span>權益乘數</span><b>${D.em.toFixed(2)} 倍</b><small class="note">平均總資產 ÷ 平均股東權益，反映財務槓桿程度</small></div>
     </div>
-    <p class="note">依${D.q ? ` ${esc(D.q)} ` : ""}資料拆解：${D.npm.toFixed(1)}% × ${D.at.toFixed(2)} × ${D.em.toFixed(2)} ≈ ${D.roe.toFixed(1)}%。數字呈現獲利能力、資產效率與財務槓桿的組合，不同產業結構差異大，僅供閱讀財報參考。</p></div>`;
+    <p class="note">依${D.q ? ` ${esc(D.q)} ` : ""}資料拆解${D.source ? `（${esc(D.source)}）` : ""}：${D.npm.toFixed(1)}% × ${D.at.toFixed(2)} × ${D.em.toFixed(2)} ≈ ${D.roe.toFixed(1)}%。數字呈現獲利能力、資產效率與財務槓桿的組合，不同產業結構差異大，僅供閱讀財報參考。</p></div>`;
 }
 function frTurnoverHtml(X) {
   if (!X) return "";
   const cccCmp = X.ccc != null && X.cccAvg != null
     ? `近 ${X.cccN} 季均值 ${X.cccAvg.toFixed(1)} 天（${Math.abs(X.cccDiff) < 2 ? "接近自身均值" : X.cccDiff > 0 ? `較均值多 ${X.cccDiff.toFixed(1)} 天，資金週轉較慢` : `較均值少 ${Math.abs(X.cccDiff).toFixed(1)} 天，資金回收較快`}）。`
     : "";
-  return `<div class="frsec"><h4>營運週轉天數與現金轉換循環（CCC）<span class="note">${X.q ? `截至 ${esc(X.q)}` : ""}</span></h4>
+  return `<div class="frsec"><h4>營運週轉天數與現金轉換循環（CCC）<span class="note">${X.q ? `截至 ${esc(X.q)}` : ""}${X.estimated ? "（估算：缺期初餘額，以期末餘額代計）" : ""}</span></h4>
     <div class="frdp">
-      ${X.dso != null ? `<div><span>應收帳款週轉天數（DSO）</span><b>${X.dso.toFixed(1)} 天</b><small class="note">貨賣出後平均幾天收到現金</small></div>` : ""}
-      ${X.dio != null ? `<div><span>存貨週轉天數（DIO）</span><b>${X.dio.toFixed(1)} 天</b><small class="note">存貨平均放幾天賣出</small></div>` : ""}
-      ${X.dpo != null ? `<div><span>應付帳款週轉天數（DPO）</span><b>${X.dpo.toFixed(1)} 天</b><small class="note">進貨後平均幾天付款給供應商</small></div>` : ""}
+      ${X.dso != null ? `<div><span>應收帳款週轉天數（DSO）${X.dsoEst ? "（估算）" : ""}</span><b>${X.dso.toFixed(1)} 天</b><small class="note">貨賣出後平均幾天收到現金</small></div>` : ""}
+      ${X.dio != null ? `<div><span>存貨週轉天數（DIO）${X.dioEst ? "（估算）" : ""}</span><b>${X.dio.toFixed(1)} 天</b><small class="note">存貨平均放幾天賣出</small></div>` : ""}
+      ${X.dpo != null ? `<div><span>應付帳款週轉天數（DPO）${X.dpoEst ? "（估算）" : ""}</span><b>${X.dpo.toFixed(1)} 天</b><small class="note">進貨後平均幾天付款給供應商</small></div>` : ""}
       ${X.ccc != null ? `<div><span>現金轉換循環（CCC）</span><b>${X.ccc.toFixed(1)} 天</b><small class="note">DSO ＋ DIO － DPO</small></div>` : ""}
     </div>
     ${X.ccc != null ? `<p class="note">CCC 表示從付錢買料到賣貨收現平均佔用資金的天數，天數越短代表資金回收越快（負值表示先收現後付款）。${cccCmp}</p>` : ""}</div>`;

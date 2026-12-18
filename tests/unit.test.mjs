@@ -2679,10 +2679,11 @@ test("財報分析：逐季趨勢圖（三率、EPS、ROE）、杜邦分析與�
   const tw = api.frTW(C, { revenue: [], fin: [] });
   assert.equal(tw.trend.margins.length, 6, "台股三率應有 6 季");
   assert.equal(tw.trend.eps.length, 6, "台股 EPS 應有 6 季");
-  assert.equal(tw.trend.roe.length, 3, "6 季資料可算出 3 季滾動 ROE");
+  assert.equal(tw.trend.roe.length, 2, "6 季資料中僅 2 季具一年前期初權益，可算出 2 季滾動 ROE");
   assert.ok(tw.dupont, "台股杜邦分析應可計算");
+  assert.equal(tw.dupont.estimated, false, "具備期初餘額時杜邦不應標估算");
   assert.ok(Math.abs(tw.dupont.npm * tw.dupont.at * tw.dupont.em - tw.dupont.roe) < 0.05, "台股杜邦三因子相乘應等於 ROE");
-  assert.ok(tw.turnover && tw.turnover.dso > 0 && tw.turnover.dio > 0, "台股應收與存貨週轉天數應可計算");
+  assert.ok(tw.turnover && tw.turnover.dso > 0 && tw.turnover.dio > 0 && !tw.turnover.estimated, "台股應收與存貨週轉天數應可計算且非估算");
   const htmlTW = api.frView(tw, "2330", false);
   assert.match(htmlTW, /財報趨勢圖/, "應渲染財報趨勢圖區塊");
   assert.match(htmlTW, /三率逐季走勢/, "應渲染三率逐季走勢");
@@ -2715,7 +2716,60 @@ test("財報分析：逐季趨勢圖（三率、EPS、ROE）、杜邦分析與�
 
   // 資料不足／邊界情境：不崩潰且不顯示無效區塊
   assert.equal(api.frDupontUS({ roe: 20, roa: 0, nm: 10 }), null, "ROA 為 0 時不應算杜邦");
+  assert.equal(api.frDupontUS({ roe: 20, roa: 0.1, nm: 0.2 }), null, "美股杜邦極小分母不應反推");
+  assert.match(htmlUS, /Finnhub/, "美股杜邦應標示反推來源");
   assert.equal(api.frTurnoverTW([], []), null, "空資料不應算週轉天數");
+
+  // 缺季（不連續）與損益／資產負債最新季未對齊：不硬算
+  const gapQ = C.income.filter(x => x.q !== "2025Q1");
+  assert.equal(api.frDupontTW(gapQ, C.balance), null, "缺季不應硬算杜邦");
+  assert.equal(api.frTurnoverTW(gapQ, C.balance), null, "缺季不應硬算週轉天數");
+  assert.equal(api.frDupontTW(C.income, C.balance.slice(0, -1)), null, "資產負債落後損益最新季不應硬算杜邦");
+  assert.equal(api.frTurnoverTW(C.income, C.balance.slice(0, -1)), null, "資產負債落後損益最新季不應硬算週轉");
+
+  // 三率：rev <= 0 與非數值防呆
+  const mBad = api.frMarginSeries([
+    { q: "2024Q1", rev: 0, gp: 10, op: 5, ni: 2 },
+    { q: "2024Q2", rev: -100, gp: 10, op: 5, ni: 2 },
+    { q: "2024Q3", rev: 100, gp: 50, op: "", ni: "bad" },
+    { q: "2024Q4", rev: 200, gp: 100, op: 40, ni: 20 },
+  ], "q");
+  assert.equal(mBad.length, 2);
+  assert.equal(mBad[0].om, null);
+  assert.equal(mBad[0].nm, null);
+
+  // 趨勢圖：缺值斷線（多段 polyline）與偶數點數 X 軸含最新季
+  const svgGap = api.frMultiLineSvg(
+    Array.from({ length: 10 }, (_, i) => ({ label: `24Q${i}`, gm: i === 4 ? null : 40 + i })),
+    [{ k: "gm", n: "毛利率", c: "red" }]
+  );
+  assert.equal((svgGap.match(/<polyline /g) || []).length, 2, "缺值處應斷開為兩段 polyline");
+  assert.match(svgGap, />24Q9<\/text>/, "偶數季數 X 軸標籤仍應包含最新季");
+
+  // 缺期初資料（僅 4 季）：ROE 走勢不顯示缺期初點；杜邦與週轉標示估算
+  const C4 = { income: C.income.slice(0, 4), balance: C.balance.slice(0, 4), cash: [], dividend: [] };
+  assert.equal(api.frRoeSeriesTW(C4.income, C4.balance).length, 0, "缺期初權益時不應硬算逐季 ROE");
+  const dpEst = api.frDupontTW(C4.income, C4.balance);
+  assert.ok(dpEst && dpEst.estimated === true, "缺期初餘額時杜邦應標示 estimated");
+  assert.match(dpEst.source || "", /估算/, "缺期初餘額時杜邦 source 應標示估算");
+  const toEst = api.frTurnoverTW(C4.income, C4.balance);
+  assert.ok(toEst && toEst.estimated === true && toEst.dsoEst && toEst.dioEst, "缺期初餘額時週轉天數應標示估算");
+  const htmlEst = api.frView(api.frTW(C4, { revenue: [], fin: [] }), "2330", false);
+  assert.match(htmlEst, /估算/, "缺期初資料時畫面應標示估算");
+
+  // ni/nip 與權益口徑一致：無 nip 時改用 ni 配 equity（不得配 parentEq）；僅有 nip+equity 口徑不一致時不硬算
+  const incNiOnly = C.income.map(({ nip, ...rest }) => rest);
+  const balDiffEq = C.balance.map(b => ({ ...b, parentEq: 1000, equity: 6000 }));
+  const dpCons = api.frDupontTW(incNiOnly, balDiffEq);
+  const ni4Expected = incNiOnly.slice(-4).reduce((s, x) => s + x.ni, 0);
+  assert.ok(dpCons && Math.abs(dpCons.roe - (ni4Expected / 6000) * 100) < 0.05, "無 nip 時應使用 ni 配 equity，不得混用 parentEq");
+  const roeCons = api.frRoeSeriesTW(incNiOnly, balDiffEq);
+  assert.equal(roeCons.length, 2, "無 nip 時逐季 ROE 應以 ni/equity 計算");
+  assert.ok(Math.abs(roeCons.at(-1).v - +((ni4Expected / 6000) * 100).toFixed(1)) < 0.1, "無 nip 時逐季 ROE 數值應對應 equity");
+  const incNipOnly = C.income.map(({ ni, ...rest }) => rest);
+  const balEqOnly = C.balance.map(({ parentEq, ...rest }) => rest);
+  assert.equal(api.frDupontTW(incNipOnly, balEqOnly), null, "僅有 nip 與 equity 口徑不一致時不應硬算杜邦");
+  assert.equal(api.frRoeSeriesTW(incNipOnly, balEqOnly).length, 0, "僅有 nip 與 equity 口徑不一致時不應硬算逐季 ROE");
 });
 
 test("財報分析第一梯隊：CCC、本業純度、9項檢核、異常偵測、歷史分位帶、資料可信度", async () => {
