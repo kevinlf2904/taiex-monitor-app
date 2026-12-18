@@ -87,8 +87,8 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .w-main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr); gap: 16px; padding: 16px; max-width: 1480px; margin: 0 auto; align-items: start; }
 .w-list { display: flex; flex-direction: column; } /* 清單不另外捲動，跟著整頁捲（不會出現兩層捲動條） */
 :root[data-embed="1"] .w-main { padding: 0; }
-/* 嵌在首頁時，iframe 的高度跟著內容長（postHeight），自己不捲動：iOS 手指在 iframe 上滑時才會帶動外層頁面，不會卡在 iframe 裡回不到最上面 */
-:root[data-embed="1"], :root[data-embed="1"] body { overflow: hidden; overscroll-behavior: none; }
+/* 嵌在首頁時，iframe 的高度跟著內容長（postHeight），自己不捲動：保留 overflow:hidden 避免內層出雙捲動條，overscroll-behavior:auto 放行桌機滾輪 scroll chaining 傳給外層頁面 */
+:root[data-embed="1"], :root[data-embed="1"] body { overflow: hidden; overscroll-behavior: auto; }
 :root[data-embed="1"] .w-list { position: static; max-height: none; }
 :root[data-embed="1"] .w-top, :root[data-embed="1"] .qbar, :root[data-embed="1"] .foot { display: none !important; }
 :root[data-ia="b"] .ltabs-top, :root[data-ia="b"] #lTabs, :root[data-ia="b"] #dJump { display: none !important; }
@@ -112,9 +112,12 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 :root[data-ia="b"] .scrsub { margin-top: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
 .l-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .l-ix { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
-:root[data-embed="1"] .l-ix { display: flex; }
-/* IA-B 研究、資產區不重複顯示大盤報價列（外層頂部已有加權膠囊；#457 B-09） */
-:root[data-ia="b"]:is([data-ia-mode="research"], [data-ia-mode="asset"]) .l-ix { display: none; }
+/* 嵌入模式預設隱藏重複指數列（外層頂部已有 #mktChip，僅極窄螢幕 <=340px 才隱藏 #mktChip） */
+:root[data-embed="1"] .l-ix { display: none; }
+:root[data-embed="1"] #searchBox { display: none !important; }
+:root[data-ia="b"] .l-head.l-head-empty { display: none; }
+.l-tools:empty { display: none; }
+.groups .grp-add { margin-left: auto; font-weight: 500; color: var(--accent); }
 .groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 .groups button { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); border-radius: 3px; padding: 3px 12px; font-size: 13px; cursor: pointer; }
 .groups button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); font-weight: 500; }
@@ -469,7 +472,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 #secBook .ph { padding: 8px 10px; } #fTabs button { padding: 5px 4px; }
 .f-note { margin: 0; padding: 6px 12px 10px; font-size: 12px; } .f-note:empty { display: none; }
 .ticks { width: 100%; border-collapse: collapse; font: 13px var(--font-num); font-variant-numeric: tabular-nums; } .ticks th { font: 500 12px var(--font-body); color: var(--muted); padding: 6px 10px; text-align: right; position: sticky; top: 0; background: var(--surface); }
-.ticks td { padding: 3px 10px; text-align: right; } .ticks .up { color: var(--up); } .ticks .down { color: var(--down); } .fscroll { max-height: 380px; overflow-y: auto; overscroll-behavior: contain; }
+.ticks td { padding: 3px 10px; text-align: right; } .ticks .up { color: var(--up); } .ticks .down { color: var(--down); } .fscroll { max-height: 380px; overflow-y: auto; overscroll-behavior-x: contain; overscroll-behavior-y: auto; }
 .vbp { list-style: none; margin: 0; padding: 4px 0; font: 12.5px var(--font-num); } .vbp li { display: grid; grid-template-columns: 62px minmax(0, 1fr) 58px; gap: 6px; align-items: center; padding: 2px 10px; }
 .vbp li.cur { background: var(--accent-soft); } .vbp li > span:first-child { text-align: right; } .vbp li > span:last-child { text-align: right; color: var(--muted); }
 .vbp .bar { display: flex; height: 10px; } .vbp .bar i { display: block; height: 100%; } .vbp .bar .b { background: var(--up); opacity: .8; } .vbp .bar .s { background: var(--down); opacity: .8; } .vbp .bar .n { background: var(--muted); opacity: .6; }
@@ -1002,7 +1005,7 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 #impSheet .hg-x:hover { color: var(--ink); border-color: var(--accent); }
 .imp-live { margin: 0 0 8px; }
 .imp-live.err, .imp-live.warn { color: var(--s1, #d97706); padding: 6px 10px; border-radius: 4px; background: color-mix(in srgb, var(--s1, #d97706) 10%, transparent); border: 1px solid color-mix(in srgb, var(--s1, #d97706) 45%, transparent); }
-.hg-wrap { max-height: 52vh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 4px; }
+.hg-wrap { max-height: 52vh; overflow: auto; overscroll-behavior-x: contain; overscroll-behavior-y: auto; border: 1px solid var(--line); border-radius: 4px; }
 .sheet.imp.wide .hg-wrap { max-height: min(36vh, 360px); }
 @media (min-width: 901px) { .sheet.imp.wide .hg-wrap { max-height: min(44vh, 420px); } }
 .sheet.imp .lgimp-form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
@@ -1192,8 +1195,9 @@ tr.on td { background: var(--surface-2); }
 }
 /* 前 20 大公司分類快速檢索 */
 .t20btn { flex: 0 0 auto; white-space: nowrap; font-weight: 600; color: var(--accent, var(--ink)); }
-.t20-iab-row { display: none; margin: 0 0 6px; }
-:root[data-ia="b"] .t20-iab-row { display: flex; justify-content: flex-end; }
+.t20-iab-row { display: none; margin: 0 0 2px; }
+:root[data-ia="b"] .t20-iab-row:not([hidden]) { display: flex; justify-content: flex-end; }
+:root[data-ia="b"] .t20-iab-row[hidden] { display: none !important; }
 .t20-iab-row .t20btn { font-size: 12px; padding: 4px 10px; min-height: 30px; }
 .t20-sheet { max-height: 86vh; overflow-y: auto; overscroll-behavior: contain; width: min(680px, 100%); box-sizing: border-box; }
 .t20-mkt { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -1222,6 +1226,142 @@ tr.on td { background: var(--surface-2); }
 .t20-disc { margin: 8px 0 0; font-size: 11px; line-height: 1.5; }
 </style>
 <link rel="stylesheet" href="minimal.css">
+<style id="ia-b-tier-style">
+/* PR1-A：自選單排工具列（<=40px）、IA-B L3 膠囊分頁與 L4 個股輕量分段條（置於 minimal.css 之後以跨風格生效） */
+.w-tbar { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: 32px; max-height: 40px; }
+.w-tbar::-webkit-scrollbar { display: none; }
+:root .w-tbar .w-sort { flex: none; height: 30px; min-height: 30px; padding: 0 2px; font-size: 12px; color: var(--ink); background: var(--surface-2); border: 0; border-radius: 6px; cursor: pointer; }
+:root .w-tbar #wcolSeg { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--surface-2); border: 0; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+:root .w-tbar #wcolSeg::-webkit-scrollbar { display: none; }
+:root .w-tbar #wcolSeg button { flex: 1 0 auto; height: 26px; min-height: 26px; padding: 0 5px; font-size: 12px; line-height: 1; border-radius: 6px; border: 0; background-color: transparent; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; letter-spacing: 0; box-shadow: none; }
+:root .w-tbar #wcolSeg button::after { display: none !important; content: none; }
+:root .w-tbar #wcolSeg button[aria-pressed="true"] { background-color: var(--grad-strong); color: var(--on-strong); font-weight: 600; box-shadow: none; }
+:root .w-tbar .w-edit { flex: none; height: 30px; min-height: 30px; padding: 0 7px; font-size: 12px; line-height: 1; border-radius: 6px; background-color: var(--surface-2); border: 0; color: var(--muted); white-space: nowrap; }
+:root .w-tbar .w-edit:hover { color: var(--ink); }
+
+/* IA-B 頁內 L3 分頁：圓角膠囊 Pill（32px 視覺高度、高對比選中態，移除與外層 #zoneNav 重複的底線樣式） */
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) {
+  gap: 6px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: 2px;
+}
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv)::-webkit-scrollbar { display: none; }
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:not(.segall) {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0;
+  background-color: var(--surface-2);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background-color .15s, color .15s;
+}
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:not(.segall):hover {
+  color: var(--ink);
+  background-color: var(--surface-3);
+}
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:not(.segall)[aria-pressed="true"] {
+  background-color: var(--grad-strong);
+  color: var(--on-strong);
+  font-weight: 600;
+  box-shadow: none;
+}
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:not(.segall)[aria-pressed="true"]::after {
+  display: none !important;
+  content: none;
+}
+:root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  /* 手機／觸控維持 44px 點擊熱區（透明上下 6px 邊框＋padding-box 裁切，維持 32px 視覺膠囊） */
+  :root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:not(.segall) {
+    box-sizing: border-box;
+    height: 44px;
+    min-height: 44px;
+    border-block: 6px solid transparent;
+    border-inline: 0;
+    padding: 0 12px;
+    background-clip: padding-box !important;
+    border-radius: 999px;
+  }
+  :root[data-ia="b"] :is(.mkreg .mkseg, .scrseg, #lTools > .seg, .ia-filt .seg, .ia-filt .mkseg, .mkseg.otcv) button:not(.segall):focus-visible {
+    outline-offset: -4px;
+  }
+}
+/* 「▾ 全部」貼右時在左側補漸層淡出，避免文字被硬切（例如「台灣政」） */
+:root .segall { position: sticky !important; right: 0; overflow: visible; }
+:root .segall::before { content: ""; position: absolute; right: 100%; top: 0; bottom: 0; width: 28px; background: linear-gradient(90deg, transparent, var(--bg)); pointer-events: none; }
+
+/* 個股詳情頁 L4 子分頁（#sxNav）：輕量底色分段條（Segmented Bar，高度 ~30px），高權重蓋過 stockx.js 動態樣式與 minimal.css */
+:root:root #sxNav.dsub {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: none;
+}
+:root:root #sxNav.dsub[hidden] { display: none; }
+:root:root #sxNav.dsub::-webkit-scrollbar { display: none; }
+:root:root #sxNav.dsub button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background-color .15s, color .15s;
+}
+:root:root #sxNav.dsub button:hover { color: var(--ink); }
+:root:root #sxNav.dsub button[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+}
+:root:root[data-theme="dark"] #sxNav.dsub button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 16%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .26);
+}
+@media (prefers-color-scheme: dark) {
+  :root:root:not([data-theme="light"]) #sxNav.dsub button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--ink) 16%, var(--surface));
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .26);
+  }
+}
+:root:root #sxNav.dsub button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+</style>
 <script src="va.js" defer></script>
 </head>
 <body>
@@ -1247,7 +1387,7 @@ tr.on td { background: var(--surface-2); }
       <div class="l-ix" id="ix2"></div>
       <div class="seg full ltabs" role="group" aria-label="清單" id="lTabs"><button type="button" class="gsbtn" data-gsearch aria-label="搜尋個股"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin:0" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button type="button" class="t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大</button><button data-l="watch">自選</button><button data-l="hold">資產</button><button data-l="tools">盯盤工具</button><button data-l="mkt">大盤</button><button data-l="screen">選股</button><button data-l="today">今日市場</button><button type="button" data-l="mon">盤中監控</button><button data-l="money">資金籌碼</button><button data-l="earn">財報</button><button data-l="ind">供應鏈</button><button data-l="etf">ETF</button><button data-l="pod">財經節目</button><button data-l="cong">大戶申報</button><button data-l="rank">熱門排行</button><button type="button" class="ltedit" data-tabcfg aria-label="編輯分頁（順序、隱藏）" title="編輯分頁">⚙ 自訂</button></div>
       <div class="groups" id="groups"></div>
-      <div class="t20-iab-row"><button type="button" class="btn t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大公司</button></div>
+      <div class="t20-iab-row" id="t20Row" hidden><button type="button" class="btn t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大公司</button></div>
       <div class="search" id="searchBox">
         <button type="button" class="gsadd" data-gsearch-add><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜尋代號或名稱，加入自選</button>
         <form id="addForm" autocomplete="off" hidden><input class="code" id="addCode" placeholder="代號或名稱：2330、台積、NVDA" inputmode="search" enterkeyhint="go" aria-label="搜尋股票（代號或名稱，美股用英文代號）" aria-autocomplete="list" aria-controls="sugg"><button class="btn primary" type="submit">加入</button></form>
@@ -1386,7 +1526,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.18-323</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-324</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -2572,10 +2712,33 @@ function ltabsUi(center = false) {
   r.setProperty("--topH", th + "px"); r.setProperty("--stickH", th + (getComputedStyle(t).position === "sticky" ? t.offsetHeight : 0) + "px");
   t.classList.toggle("fl", t.scrollLeft > 4); t.classList.toggle("fr", t.scrollLeft + t.clientWidth < t.scrollWidth - 4); if (EMBED) requestAnimationFrame(postTabs);
 }
-$("#lTabs").addEventListener("scroll", () => ltabsUi(), { passive: true }); addEventListener("resize", () => ltabsUi());
-function hsFade(el) { const w = el.scrollWidth - el.clientWidth; el.classList.toggle("hs-l", w > 4 && el.scrollLeft > 4); el.classList.toggle("hs-r", w > 4 && el.scrollLeft < w - 4 && !el.querySelector(":scope > .segall")); } // 有「▾ 全部」貼在右邊時右緣不淡出（不然按鈕會被淡掉）
-function hsFadeAll() { document.querySelectorAll(".groups, .djump, .mn-days, .mkreg .mkseg, .mf-modes, .gcats, .scrseg, .kbar, #lTools > .seg").forEach(hsFade); }
-document.addEventListener("scroll", e => { if (e.target.matches?.(".groups, .djump, .mn-days, .mkreg .mkseg, .mf-modes, .gcats, .scrseg, .kbar, #lTools > .seg")) hsFade(e.target); }, { passive: true, capture: true });
+$("#lTabs").addEventListener("scroll", () => ltabsUi(), { passive: true }); addEventListener("resize", () => { ltabsUi(); hsFadeAll(); });
+const HS_FADE_SEL = ".groups, .djump, .mn-days, .mkreg .mkseg, .mkseg.otcv, .mf-modes, .gcats, .scrseg, .kbar, #lTools > .seg, .ia-filt, .sxnav";
+function hsFade(el) { const w = el.scrollWidth - el.clientWidth; el.classList.toggle("hs-l", w > 4 && el.scrollLeft > 4); el.classList.toggle("hs-r", w > 4 && el.scrollLeft < w - 4 && !el.querySelector(":scope > .segall")); } // 有「▾ 全部」貼在右邊時右緣改用 .segall::before 漸層（避免按鈕本身被淡掉）
+function hsFadeAll() { document.querySelectorAll(HS_FADE_SEL).forEach(hsFade); }
+function hsCenterActive(el, force = false) {
+  if (!el) return;
+  if (el.scrollWidth <= el.clientWidth + 2) { hsFade(el); return; }
+  const a = el.querySelector(':scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > * > [aria-pressed="true"]');
+  if (!a) { hsFade(el); return; }
+  const er = el.getBoundingClientRect(), ar = a.getBoundingClientRect();
+  if (!er.width || !ar.width) return;
+  const clipped = ar.left < er.left - 1 || ar.right > er.right + 1;
+  if (force || clipped) {
+    let canSiv = EMBED ? true : (er.top >= 0 && er.bottom <= innerHeight);
+    if (EMBED && parent !== window) {
+      try {
+        const fr = frameElement?.getBoundingClientRect();
+        if (fr) canSiv = (fr.top + er.top) >= 0 && (fr.top + er.bottom) <= parent.innerHeight;
+      } catch {}
+    }
+    if (canSiv && typeof a.scrollIntoView === "function") a.scrollIntoView({ inline: "center", block: "nearest" });
+    else el.scrollLeft = Math.max(0, el.scrollLeft + ar.left - er.left - (er.width - ar.width) / 2);
+  }
+  hsFade(el);
+}
+document.addEventListener("scroll", e => { if (e.target.matches?.(HS_FADE_SEL)) hsFade(e.target); }, { passive: true, capture: true });
+document.fonts?.ready?.then(() => { document.querySelectorAll(HS_FADE_SEL).forEach(el => hsCenterActive(el, false)); }).catch(() => {});
 // 每個分頁記住捲到哪裡，切回來時回到原位
 W.scrollMem = {};
 function resolveIaAfterTarget(raw) {
@@ -2702,7 +2865,7 @@ function wcolNote() {
 // 自動更新重畫清單時：保留展開中的 <details>；使用者正在操作 #lx 裡的輸入框、下拉選單時先不重畫
 function renderList() {
   const lx = $("#lx"), ae = document.activeElement;
-  if (W.ticking && lx.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
+  if (W.ticking && (lx.contains(ae) || $("#lTools").contains(ae)) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
   if (W.ticking && Date.now() - (W.lastPtr || 0) < 900) return;
   if (W.ticking && W.lt === "ind") { if (W.indLast) loadIndQuotes(W.indLast); return; } // 產業地圖（星系、圖解）每 5 秒整個重建很耗電：只重抓成員報價，有變動才重畫
   if (W.ticking && (W.lt === "money" || (W.lt === "screen" && W.scrG === "combo") || (W.lt === "hold" && (W.holdView === "risk" || W.holdView === "macro")))) return; // 資金分頁、條件組合、庫存風險與總經敏感度用收盤資料，自己載入完才重畫
@@ -2714,7 +2877,8 @@ function renderList() {
   // 某個分頁畫的時候出錯（資料格式不對、程式還沒載完）：不要留一片空白，說明並給「重試」，錯誤記到資料來源狀態
   try { renderList0(); } catch (e) { noteErr("畫面", e); lx.hidden = false; lx.innerHTML = `<p class="note err" style="padding:12px">⚠︎ 這個畫面暫時顯示不出來（${esc(e.message)}）。<button class="linkbtn" data-lxretry>重試</button></p>`; }
   if (opened.size) for (const d of lx.querySelectorAll("details:not([data-tdbox])")) { const k = sum(d); if (opened.has(k)) d.open = opened.get(k); }
-  hsRestore(xs); hsFadeAll(); segAllMount();
+  segAllMount(); hsRestore(xs); hsFadeAll();
+  if (!W.ticking) requestAnimationFrame(() => { document.querySelectorAll(".mkreg .mkseg, .mkseg.otcv, .scrseg, #lTools > .seg, .ia-filt").forEach(el => hsCenterActive(el, false)); });
   if (hold) { const r = document.createRange(); r.selectNodeContents(lx); const need = parseFloat(lx.style.minHeight) || 0;
     if (lx.hidden || r.getBoundingClientRect().height >= need - 40) lx.style.minHeight = ""; else W.lxHold = setTimeout(() => { lx.style.minHeight = ""; }, 900); }
 }
@@ -2741,9 +2905,12 @@ const hsKey = els => { const n = {}; return els.map(e => { const c = e.className
 function hsKeep() { const E = [$("#lTools"), $("#lx")].flatMap(r => [...r.querySelectorAll(HS_SEL)]), K = hsKey(E); return new Map(E.map((e, i) => [K[i], e.scrollLeft]).filter(([, x]) => x > 0)); }
 function hsRestore(M) {
   const E = [$("#lTools"), $("#lx")].flatMap(r => [...r.querySelectorAll(HS_SEL)]), K = hsKey(E);
-  E.forEach((e, i) => { if (e.scrollWidth <= e.clientWidth + 2) return; const x = M.get(K[i]); if (x) e.scrollLeft = x;
-    const a = e.querySelector(':scope > [aria-pressed="true"], :scope > * > [aria-pressed="true"]'); if (!a) return;
-    const er = e.getBoundingClientRect(), ar = a.getBoundingClientRect(); if (ar.left < er.left) e.scrollLeft -= er.left - ar.left + 16; else if (ar.right > er.right) e.scrollLeft += ar.right - er.right + 16; });
+  E.forEach((e, i) => {
+    if (e.scrollWidth <= e.clientWidth + 2) return;
+    const hasPrev = M.has(K[i]);
+    if (hasPrev) e.scrollLeft = M.get(K[i]);
+    if (!W.ticking) hsCenterActive(e, !hasPrev);
+  });
 }
 // 平板橫向、電腦：大盤、選股、資金、產業這些內容多的分頁用全寬；點個股時，個股頁從右邊滑出（抽屜），不會把內容擠成一條
 const WIDE_TABS = ["mkt", "screen", "ind", "today", "mon", "money", "earn", "pod", "after", "cong", "tools"], HOLD_WIDE = new Set(["tx", "risk", "macro", "paper", "journal"]), holdWide = () => W.lt === "hold" && HOLD_WIDE.has(W.holdView), wideMode = () => (WIDE_TABS.includes(W.lt) || holdWide()) && !isMobile(); // 投資組合（庫存 → 交易紀錄那一組、風險、總經敏感度、模擬交易、交易日記）在桌面也用全寬，圖表、表格才展得開
@@ -2802,12 +2969,14 @@ function renderList0() {
   document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
   postIaAt();
   const watch = W.lt === "watch"; renderOnb(); renderToday(watch);
+  const t20Show = IA_B && (W.lt === "watch" || W.lt === "rank");
+  const t20Row = $("#t20Row"); if (t20Row) t20Row.hidden = !t20Show;
   $("#groups").hidden = !watch; $("#searchBox").hidden = !watch; $("#lx").hidden = !["hold", ...WIDE_TABS].includes(W.lt); $("#wl").hidden = WIDE_TABS.includes(W.lt) || holdWide(); // 庫存的交易紀錄那一組、風險、總經敏感度、模擬交易、交易日記不用清單區（以「哪一頁」為準，不看螢幕寬度）。 全寬分頁共用同一份清單
-  $("#groups").innerHTML = W.groups.map((g, i) => `<button type="button" data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button type="button" data-g="new" title="新增群組">＋ 群組</button>`;
+  $("#groups").innerHTML = W.groups.map((g, i) => `<button type="button" data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button type="button" data-g="new" title="新增群組">＋ 群組</button>` + (EMBED ? `<button type="button" class="grp-add" data-gsearch-add aria-label="加入自選股票" title="搜尋代號或名稱，加入自選">＋加股</button>` : "");
   const n = $("#wlNote"); n.className = "note w-note"; let note = "";
   if (watch) {
     $("#lTools").innerHTML = W.editing ? `<span class="note">調整順序或移除</span><span><button type="button" class="btn sm" data-gx="rename">改群組名稱</button> <button type="button" class="btn sm" data-gx="delete" ${W.groups.length < 2 ? "disabled" : ""}>刪除群組</button> <button type="button" class="btn sm primary" data-gx="done">完成</button></span>`
-      : `<div class="seg" role="group" aria-label="排序" id="sortSeg"><button type="button" data-sort="custom" aria-pressed="${W.sort === "custom"}">自訂</button><button type="button" data-sort="chg" aria-pressed="${W.sort === "chg"}">漲跌幅</button><button type="button" data-sort="vol" aria-pressed="${W.sort === "vol"}">成交量</button></div><button type="button" class="btn sm" data-gx="edit">編輯</button>${wcolSeg()}`;
+      : `<div class="w-tbar"><select class="sel w-sort" id="sortSel" data-sort-sel aria-label="排序"><option value="custom"${W.sort === "custom" ? " selected" : ""}>排序：自訂</option><option value="chg"${W.sort === "chg" ? " selected" : ""}>排序：漲跌幅</option><option value="vol"${W.sort === "vol" ? " selected" : ""}>排序：成交量</option></select>${wcolSeg()}<button type="button" class="btn sm w-edit" data-gx="edit">編輯</button></div>`;
     if (!W.editing) wcolLoad();
     const mixed = !W.editing && groupMkt(W.groups[W.gi]) === "mix";
     const L = W.editing ? curList().map(c => ({ c })) : mixed ? [{ h: "台股" }, ...sortedWatch(curList().filter(c => !isUS(c))), { h: "美股（美元・可能延遲 15 分鐘）" }, ...sortedWatch(curList().filter(isUS))] : sortedWatch();
@@ -2923,9 +3092,15 @@ function renderList0() {
   if (W.off) note = "這個環境沒有資料服務；部署到網站（Vercel）後才會有即時資料。";
   else if (W.err) { n.className = "note w-note err"; note = `⚠︎ ${W.lt === "cong" ? esc(W.err) : W.err}${ago != null ? `（上次成功更新是 ${ago} 秒前）` : ""}`; }
   if (W.lt === "cong") n.innerHTML = note; else n.textContent = note;
+  const lh = document.querySelector(".l-head");
+  if (lh && IA_B) lh.classList.toggle("l-head-empty", !watch && !t20Show && !$("#lTools").children.length && !$("#lTools").textContent.trim());
   renderPort();
 }
-$("#listPane").addEventListener("change", e => { const t = e.target; if (t.dataset?.hopt === "hdisc") { W.hdisc = +t.value || 1; store.set("watch:hdisc", W.hdisc); renderList(); } });
+$("#listPane").addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset?.hopt === "hdisc") { W.hdisc = +t.value || 1; store.set("watch:hdisc", W.hdisc); renderList(); }
+  else if (t.matches?.("[data-sort-sel]") && ["custom", "chg", "vol"].includes(t.value)) { W.sort = t.value; store.set("watch:sort", W.sort); renderList(); navPush(); }
+});
 $("#listPane").addEventListener("click", e => {
   const t = e.target, s = t.closest("[data-sel]"), st = t.closest("[data-star]"), mv = t.closest("[data-mv]"), rm = t.closest("[data-rm]"), g = t.closest("[data-g]"), gx = t.closest("[data-gx]"), so = t.closest("[data-sort]"), us = t.closest("[data-us]"), rk = t.closest("[data-rank]");
   if (st) { const c = st.dataset.star; if (W.groups.some(x => x.list.includes(c))) unwatch(c, `已把 ${nameOf(c)} 移出自選`); else addToast(c, addTo(c)); saveGroups(); renderList(); }
@@ -6789,6 +6964,10 @@ const isSxSub = () => !!DSUB[W.dtab] && !DSUB_OWN.has(dSub());
 function renderDsub() {
   const nav = $("#sxNav"), L = dSubs(W.dtab), cur = dSub(); nav.hidden = !L.length;
   nav.innerHTML = L.map(([k, t]) => `<button type="button" role="tab" data-dsub="${k}" aria-pressed="${k === cur}">${t}</button>`).join("");
+  if (L.length) {
+    hsCenterActive(nav, true);
+    requestAnimationFrame(() => hsCenterActive(nav, false));
+  }
 }
 function setDsub(k) { W.dsub = { ...W.dsub, [W.dtab]: k }; store.set("watch:dsub", W.dsub); setDtab(W.dtab, false); navPush(); }
 function setDtab(t, scroll = true) {
