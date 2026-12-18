@@ -34,7 +34,7 @@ for (const width of [390, 1280]) test(`個股財報分析：台股、美股，CS
   await p.waitForFunction(() => /財報優於預期/.test($("#sxBox").innerText), null, { timeout: 15000 });
   const u = await p.evaluate(() => $("#sxBox").innerText);
   assert.match(u, /ROE[\s\S]*150\.2%/); assert.match(u, /負債權益比[\s\S]*1\.50 倍/);
-  assert.ok(await p.locator('#sxBox a[href*="sec.gov"][href*="CIK=0000320193"]').count() === 1, "SEC 連結");
+  assert.ok(await p.locator('#sxBox a[href*="sec.gov"][href*="CIK=0000320193"]').count() >= 1, "SEC 連結");
   const g = await csvOf(p, '#sxBox [data-frdl="AAPL"]'); assert.ok(g.txt.includes("單季損益") && g.txt.includes("2026Q2") && g.txt.includes("EPS 實際與預估"));
   await ctx.close(); assert.deepEqual(errs, []);
 });

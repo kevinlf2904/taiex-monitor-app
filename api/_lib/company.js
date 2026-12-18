@@ -44,15 +44,21 @@ function byDate(rows, spec) {
 export function parseIncome(rows) {
   return byDate(rows, [
     ["rev", ["Revenue"], ["營業收入合計", "營業收入"]], ["gp", ["GrossProfit"], ["營業毛利（毛損）", "營業毛利（毛損）淨額", "營業毛利"]],
-    ["op", ["OperatingIncome"], ["營業利益（損失）", "營業利益"]], ["ni", ["IncomeAfterTaxes", "IncomeAfterTax"], ["本期淨利（淨損）", "本期淨利"]],
+    ["op", ["OperatingIncome"], ["營業利益（損失）", "營業利益"]],
+    ["nonOp", ["TotalNonoperatingIncomeAndExpenses", "NonOperatingIncomeAndExpenses"], ["營業外收入及支出合計", "營業外收入及支出"]],
+    ["ebt", ["PreTaxIncome", "IncomeBeforeTaxes", "IncomeFromContinuingOperationsBeforeTax"], ["稅前淨利（淨損）", "繼續營業單位稅前淨利（淨損）"]],
+    ["ni", ["IncomeAfterTaxes", "IncomeAfterTax"], ["本期淨利（淨損）", "本期淨利"]],
     ["nip", ["EquityAttributableToOwnersOfParent"], ["母公司業主（淨利／損）", "淨利（損）歸屬於母公司業主"]], ["eps", ["EPS"], ["基本每股盈餘"]],
   ]).filter(x => x.rev != null || x.eps != null).map(x => ({ q: qOf(x.d), ...x }));
 }
 export function parseBalance(rows) {
   return byDate(rows, [
     ["assets", ["TotalAssets"], ["資產總額", "資產總計"]], ["liab", ["Liabilities"], ["負債總額", "負債總計"]], ["equity", ["Equity"], ["權益總額", "權益總計"]],
-    ["ca", ["CurrentAssets"], ["流動資產合計"]], ["cl", ["CurrentLiabilities"], ["流動負債合計"]], ["parentEq", ["EquityAttributableToOwnersOfParent"], ["歸屬於母公司業主之權益合計"]],
+    ["ca", ["CurrentAssets"], ["流動資產合計"]], ["cl", ["CurrentLiabilities"], ["流動負債合計"]], ["ncl", ["NoncurrentLiabilities", "TotalNoncurrentLiabilities"], ["非流動負債合計"]],
+    ["parentEq", ["EquityAttributableToOwnersOfParent"], ["歸屬於母公司業主之權益合計"]],
     ["inv", ["Inventories"], ["存貨"]], ["ar", ["AccountsReceivableNet"], ["應收帳款淨額"]],
+    ["ap", ["AccountsPayable", "AccountsPayableNet"], ["應付帳款", "應付帳款淨額"]],
+    ["capital", ["OrdinaryShare", "CommonStock"], ["普通股股本", "股本合計"]],
   ]).filter(x => x.assets != null).map(x => ({ q: qOf(x.d), ...x, liab: x.liab ?? (x.equity != null ? x.assets - x.equity : null), equity: x.equity ?? (x.liab != null ? x.assets - x.liab : null) }));
 }
 // 現金流量表是「當年累計」：Q2 = 上半年 − Q1，依此類推
@@ -134,7 +140,7 @@ async function profileOf(code) {
 export default async function handler(req, res) {
   const code = String(req.query?.code || "").trim().toUpperCase();
   if (!/^\d{4,6}[A-Z]?$/.test(code)) return res.status(400).json({ ok: false, error: "公司資訊目前只支援台股（4～6 碼代號）。" });
-  const out = { ok: true, code, source: "FinMind（整理自公開資訊觀測站）、證交所／櫃買中心", income: [], balance: [], cash: [], dividend: [], holders: [], dist: null, foreign: [], profile: null, errors: [] };
+  const out = { ok: true, code, fetchedAt: new Date().toISOString(), source: "FinMind（整理自公開資訊觀測站）、證交所／櫃買中心", income: [], balance: [], cash: [], dividend: [], holders: [], dist: null, foreign: [], profile: null, errors: [] };
   const jobs = [
     ["income", () => finmind("TaiwanStockFinancialStatements", code, daysAgo(365 * 5 + 120)).then(parseIncome)],
     ["balance", () => finmind("TaiwanStockBalanceSheet", code, daysAgo(365 * 5 + 120)).then(parseBalance)],
