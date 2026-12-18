@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### Phase 1F：存股頁桌機滾輪暢通、橫向淡出遮罩與手機文案修正（2026.12.19-326）
+- 修正存股頁嵌入模式桌機 iframe 滾輪卡死（overscroll-behavior:auto，局部橫向容器鎖橫放縱）、390 手機兩排橫向捲動選單補 32px 左右淡出遮罩提示、修正手機斷點錯置文案為跨端通用「調整參數即時看模擬結果」。
+
 ### 新手指引與今日重點預設收合（2026.12.19-325）
 - 將新手指引（#onbBar）預設改為單行精簡提示條並限定於今日市場與自選清單顯示、關閉偏好存於 watch:onb:fold；將今日重點（#todayCard）新訪客預設改為單行膠囊收合態（收合態零額外 fetch）並保留老用戶既有展開偏好。
 
