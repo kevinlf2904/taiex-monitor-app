@@ -2867,6 +2867,63 @@ test("財報分析第一梯隊：CCC、本業純度、9項檢核、異常偵測�
   assert.ok(us.percentiles && us.percentiles.length >= 4, "美股應算出歷史分位帶（含樣本數）");
   const htmlUS = api.frView(us, "AAPL", true);
   assert.match(htmlUS, /近 4 季樣本/, "資料不足 20 季時應標明樣本數");
+  assert.match(htmlUS, /2024Q2～2025Q1/, "歷史分位帶應顯示起訖季");
+  assert.match(htmlUS, /本次資料取得時間/, "fetchedAt 應標示為本次資料取得時間");
   assert.match(htmlUS, /年報（10-K）扣除前三季推算之單季化計算值/, "美股應標示 Q4 單季化計算值");
   assert.match(htmlUS, /SEC EDGAR 原始申報/, "美股應連回 SEC EDGAR");
+
+  // 口徑標示檢查
+  assert.match(htmlTW, /以非流動負債計/, "F-Score 應標示非流動負債口徑");
+  assert.match(htmlTW, /以股本金額計/, "F-Score 應標示普通股股本口徑");
+
+  // 缺季不計分／不警示；缺歷史資產不假設平均
+  const qGap = [
+    { q: "2024Q1", rev: 100, gp: 50, op: 30, ni: 20, nip: 20 },
+    { q: "2024Q2", rev: 100, gp: 45, op: 25, ni: 18, nip: 18 },
+    { q: "2024Q4", rev: 100, gp: 40, op: 20, ni: 15, nip: 15 },
+    { q: "2025Q1", rev: 100, gp: 35, op: 15, ni: 12, nip: 12 },
+  ];
+  assert.equal(api.frFScoreTW(qGap, C.balance, C.cash), null, "損益表缺季時 F-Score 不應計分");
+  assert.equal(api.frAnomaly(qGap, C.balance, C.cash, false), null, "損益表缺季時異常偵測不應警示");
+  const balNoHist = C.balance.slice(-4); // 只有近 4 季，缺一年前歷史資產
+  const fNoHist = api.frFScoreTW(C.income.slice(-4), balNoHist, C.cash.slice(-4));
+  assert.equal(fNoHist, null, "缺歷史資產不應假設平均，有效項不足 4 項應回傳 null");
+
+  // 本業純度：稅前虧損 (ebt <= 0) 與 ebt 近 0 不顯示占比，改顯示金額方向
+  const qLoss = [
+    { q: "2024Q2", rev: 100, op: -20, nonOp: -10, ebt: -30 },
+    { q: "2024Q3", rev: 100, op: -20, nonOp: -10, ebt: -30 },
+    { q: "2024Q4", rev: 100, op: -20, nonOp: -10, ebt: -30 },
+    { q: "2025Q1", rev: 100, op: -20, nonOp: -10, ebt: -30 },
+  ];
+  const pLoss = api.frCorePurity(qLoss);
+  assert.equal(pLoss.loss, true, "稅前虧損應標記 loss");
+  assert.equal(pLoss.nonOpRatio, null, "稅前虧損不應計算占比");
+  const htmlLoss = api.frView(api.frTW({ income: qLoss, balance: [], cash: [], dividend: [] }, { revenue: [], fin: [] }), "2330", false);
+  assert.match(htmlLoss, /近四季稅前為虧損，不計算占比解讀/, "稅前虧損應改顯示金額方向說明");
+
+  const qNear0 = [
+    { q: "2024Q2", rev: 1000, op: 100, nonOp: -99.9, ebt: 0.1 },
+    { q: "2024Q3", rev: 1000, op: 100, nonOp: -99.9, ebt: 0.1 },
+    { q: "2024Q4", rev: 1000, op: 100, nonOp: -99.9, ebt: 0.1 },
+    { q: "2025Q1", rev: 1000, op: 100, nonOp: -99.9, ebt: 0.1 },
+  ];
+  const pNear0 = api.frCorePurity(qNear0);
+  assert.equal(pNear0.nearZero, true, "稅前淨利近 0 應標記 nearZero 防極端百分比");
+  assert.equal(pNear0.nonOpRatio, null, "稅前淨利近 0 不應輸出極端百分比");
+
+  // 歷史分位：最新季缺值不遞補
+  const qMissLast = [
+    { q: "2024Q1", rev: 100, gp: 50, op: 30, ni: 20 },
+    { q: "2024Q2", rev: 100, gp: 48, op: 28, ni: 18 },
+    { q: "2024Q3", rev: 100, gp: 46, op: 26, ni: 16 },
+    { q: "2024Q4", rev: 100, gp: 44, op: 24, ni: 14 },
+    { q: "2025Q1", rev: 100, gp: null, op: null, ni: null },
+  ];
+  assert.equal(api.frPercentiles(qMissLast, [], [], false), null, "歷史分位最新季缺值時不應遞補前季");
+
+  // 空資料退場修復（trend 三陣列皆空判空）
+  const emptyTw = api.frTW({ income: [], balance: [], cash: [], dividend: [] }, { revenue: [], fin: [] });
+  const htmlEmpty = api.frView(emptyTw, "2330", false);
+  assert.match(htmlEmpty, /財報資料不夠，無法分析/, "trend 三陣列皆空時應觸發空資料退場");
 });
