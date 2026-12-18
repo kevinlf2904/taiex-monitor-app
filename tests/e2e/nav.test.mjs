@@ -10,7 +10,7 @@ const frame = async p => { for (let i = 0; i < 50; i++) { const f = p.frames().f
 test("頂部固定五區：市場、看盤、研究、資產、學堂；學堂的課程與練習在次導覽", async () => {
   for (const width of [390, 1280]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500 });
-    assert.equal((await p.evaluate(() => $(".tabs").innerText)).replace(/\s+/g, " ").trim(), "市場 看盤 研究 資產 學堂");
+    assert.equal((await p.evaluate(() => $(".tabs").innerText)).replace(/\s+/g, " ").trim(), "市場 自選 研究 資產 學堂");
     await p.click("#tab-btn-school"); assert.ok(await p.evaluate(() => !$("#schoolNav").hidden));
     assert.match(await p.evaluate(() => $("#schoolNav").innerText), /課程[\s\S]*圖表實驗室[\s\S]*AI 截圖診斷[\s\S]*實戰練習/);
     await p.click('#schoolNav [data-tab="practice"]'); assert.ok(await p.evaluate(() => !$("#practiceNav").hidden && !$("#view-challenge").hidden));
@@ -32,7 +32,7 @@ test("五區分類與舊網址路由相容：#radar/matrix 落市場、看盤不
   assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "今日市場 台股大盤 市場排行 國際總經 資金籌碼 官方公告");
   // 切到看盤：同一個 iframe 換成看盤的分頁組，不重複研究／市場頁
   await p.click("#tab-btn-watch"); await p.waitForTimeout(300);
-  assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 ETF 盯盤工具");
+  assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選清單 監控與提醒 ETF 盯盤工具");
   assert.ok(!["money", "earn", "ind", "pod", "cong"].includes(await f.evaluate(() => W.lt)));
   // 看盤裡的連結跳到研究分頁（大戶國會）：外層自動切到研究區
   await f.evaluate(() => setLt("cong")); await p.waitForTimeout(300);

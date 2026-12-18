@@ -37,7 +37,7 @@ test("Phase 4.1：五區 × 24 個二級入口＋實戰練習 3 子模式完整�
       subs: [["today", "today"], ["tw", "mkt"], ["rank", "rank"], ["global", "mkt"], ["flow", "money"], ["official", "mkt"]],
     },
     watch: {
-      labels: ["自選", "監控與提醒", "ETF", "盯盤工具"],
+      labels: ["自選清單", "監控與提醒", "ETF", "盯盤工具"],
       subs: [["list", "watch"], ["monitor", "mon"], ["etf", "etf"], ["tools", "tools"]],
     },
     research: {
@@ -50,7 +50,7 @@ test("Phase 4.1：五區 × 24 個二級入口＋實戰練習 3 子模式完整�
     },
   };
 
-  assert.deepEqual(await p.$$eval(".tabs [role=tab]", L => L.map(b => b.textContent.trim())), ["市場", "看盤", "研究", "資產", "學堂"]);
+  assert.deepEqual(await p.$$eval(".tabs [role=tab]", L => L.map(b => b.textContent.trim())), ["市場", "自選", "研究", "資產", "學堂"]);
 
   for (const [zone, spec] of Object.entries(EXPECT)) {
     await p.click(`#tab-btn-${zone}`);

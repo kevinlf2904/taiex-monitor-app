@@ -94,7 +94,7 @@ test("自選與盤中監控：多群組與排序切換、IA-B 空群組提示、
   await f.waitForFunction(() => W.sort === "chg");
   assert.equal(await f.getAttribute('#sortSeg [data-sort="chg"]', "aria-pressed"), "true");
 
-  // 切到空群組：IA-B 2.0 應引導至「市場 › 市場排行」，點按鈕跨區直達且頂部帶出「‹ 回自選」
+  // 切到空群組：IA-B 2.0 應引導至「市場 › 市場排行」，點按鈕跨區直達且頂部帶出「‹ 回清單」
   await f.click('#groups [data-g="1"]');
   await f.waitForSelector("#wl .empty", { timeout: 10000 });
   const emptyText = await f.textContent("#wl .empty");
@@ -102,7 +102,7 @@ test("自選與盤中監控：多群組與排序切換、IA-B 空群組提示、
   assert.ok(!/台股熱門.*美股熱門/.test(emptyText), `不應出現舊三頁名稱：${emptyText}`);
   await f.click('#wl .empty [data-iago="market/rank"][data-iaret="1"]');
   await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
-  await p.waitForFunction(() => !$("#navBackFab").hidden && /回自選/.test($("#navBackFab").textContent), null, { timeout: 5000 });
+  await p.waitForFunction(() => !$("#navBackFab").hidden && /回清單/.test($("#navBackFab").textContent), null, { timeout: 5000 });
   await p.click("#navBackFab");
   await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "list", null, { timeout: 10000 });
   await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });

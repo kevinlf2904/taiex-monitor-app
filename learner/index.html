@@ -747,7 +747,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
     </div>
     <nav class="tabs" role="tablist" aria-label="主要區塊">
       <button type="button" role="tab" data-tab="market" id="tab-btn-market" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/></svg><span>市場</span></button>
-      <button type="button" role="tab" data-tab="watch" id="tab-btn-watch" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg><span>看盤</span></button>
+      <button type="button" role="tab" data-tab="watch" id="tab-btn-watch" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.4l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>自選</span></button>
       <button type="button" role="tab" data-tab="research" id="tab-btn-research" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/></svg><span>研究</span></button>
       <button type="button" role="tab" data-tab="asset" id="tab-btn-asset" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16v-4M10 16V9M14 16v-6M18 16V6"/></svg><span>資產</span></button>
       <button type="button" role="tab" data-tab="school" id="tab-btn-school" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H4zM20 5h-4a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h4z"/></svg><span>學堂</span></button>
@@ -954,7 +954,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <div>
         <div class="eyebrow">AI CHART DIAGNOSIS</div>
         <h2>AI 截圖診斷：上傳 K 線截圖做結構與指標讀圖</h2>
-        <p class="note" style="margin:6px 0 0; max-width: 64ch">專注於讀懂一張 K 線圖：丟入看盤軟體截圖，瀏覽器會自動辨識每根 K 棒、副圖與聰明錢結構，並請 AI 教學解說（亦支援輸入股票代號對照證交所／櫃買中心真實日 K；即時看盤與多維研究請至「看盤」）。</p>
+        <p class="note" style="margin:6px 0 0; max-width: 64ch">專注於讀懂一張 K 線圖：丟入看盤軟體截圖，瀏覽器會自動辨識每根 K 棒、副圖與聰明錢結構，並請 AI 教學解說（亦支援輸入股票代號對照證交所／櫃買中心真實日 K；即時看盤與多維研究請至「自選」）。</p>
       </div>
     </div>
     <div class="src-seg seg" role="group" aria-label="資料來源"><button type="button" data-src="img" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/></svg>上傳截圖</button><button type="button" data-src="real" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15V9M12 15V7M16 15v-4"/></svg>輸入股票代號</button></div>
@@ -974,7 +974,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
       <p class="note real-status" id="realNote">資料來源：證交所、櫃買中心（日 K 每天收盤後更新），找不到時改用 Yahoo Finance；盤中會用證交所即時報價更新今天這根 K 棒。</p>
       <div class="live-bar" id="liveBar" hidden>
         <div class="live-main"><span class="live-dot" id="liveDot" aria-hidden="true"></span><strong id="liveName"></strong><span class="live-px num" id="livePx"></span><span class="num" id="liveChg"></span><span class="note" id="liveMeta"></span></div>
-        <div class="row live-ctl"><button type="button" class="btn sm" id="livePause">暫停即時</button><a class="btn sm" id="liveWatch" href="watch.html">到看盤看這檔</a><details class="live-book"><summary>五檔</summary><div id="liveBook"></div></details></div>
+        <div class="row live-ctl"><button type="button" class="btn sm" id="livePause">暫停即時</button><a class="btn sm" id="liveWatch" href="watch.html">到自選看這檔</a><details class="live-book"><summary>五檔</summary><div id="liveBook"></div></details></div>
       </div>
     </div>
     <details class="panel intra" id="intraPanel" hidden>
@@ -1070,7 +1070,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
   <!-- 測驗 -->
   <!-- 市場／看盤／研究／資產共用獨立頁面 watch.html（依 ia=b 四區模式切換） -->
   <section id="view-watch" role="tabpanel">
-    <iframe id="watchFrame" class="watch-frame" title="K線看盤" allow="clipboard-write" scrolling="no"></iframe>
+    <iframe id="watchFrame" class="watch-frame" title="自選與行情" allow="clipboard-write" scrolling="no"></iframe>
     <nav class="wtabs" id="watchTabs" aria-label="看盤分頁（捲動時固定）" hidden></nav>
   </section>
 
@@ -1104,7 +1104,7 @@ dialog.set-dlg::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(
 <dialog class="set-dlg" id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
   <div class="set-in" id="settingsBody"></div>
 </dialog>
-<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.18-322</span></footer>
+<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.18-323</span></footer>
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
 <script src="core.js"></script>
@@ -5140,7 +5140,7 @@ const CHAT_SYS = `你是「KLineLab K線情報局」裡的技術分析助教，�
 - 回答控制在 300 字以內，必要時用條列，不要用表格。
 - 不提供個股買賣建議、目標價或明牌，也不保證結果；被問到時說明技術分析的限制，並把問題轉成「該怎麼判讀」。
 - 不知道或畫面上沒有的資訊就直說，不要捏造數字。`;
-const TAB_NAMES = { market: "市場", intel: "市場", watch: "看盤", research: "研究", asset: "資產", learn: "課程", lab: "圖表實驗室", shot: "AI 截圖診斷", practice: "實戰練習", challenge: "實戰練習・判讀挑戰", savings: "存股規劃", quiz: "實戰練習・觀念測驗", draw: "實戰練習・畫線練習" };
+const TAB_NAMES = { market: "市場", intel: "市場", watch: "自選", research: "研究", asset: "資產", learn: "課程", lab: "圖表實驗室", shot: "AI 截圖診斷", practice: "實戰練習", challenge: "實戰練習・判讀挑戰", savings: "存股規劃", quiz: "實戰練習・觀念測驗", draw: "實戰練習・畫線練習" };
 const PROVIDER_NAMES = { gemini: "Gemini（Google）", claude: "Claude" };
 const chat = { provider: undefined, msgs: (() => { try { return JSON.parse(sessionStorage.getItem("chatMsgs") || "[]"); } catch { return []; } })(), busy: false, ctl: null };
 const curTab = () => CUR_TAB;
@@ -5279,9 +5279,9 @@ const ZONES = {
     ],
   },
   watch: {
-    label: "看盤", def: "list",
+    label: "自選", def: "list",
     items: [
-      { id: "list", label: "自選" },
+      { id: "list", label: "自選清單", short: "清單" },
       { id: "monitor", label: "監控與提醒", short: "監控提醒" },
       { id: "etf", label: "ETF" },
       { id: "tools", label: "盯盤工具" },
@@ -5322,8 +5322,8 @@ const ZONE_KEYS = ["market", "watch", "research", "asset", "school"];
 const NAV_SYN = {
   "market/today": "大盤 盤勢 今日 晨報", "market/tw": "加權 櫃買 上市 上櫃 興櫃 指數", "market/rank": "排行 熱門排行 漲幅 跌幅 成交量 成交值 熱門 美股熱門", "market/global": "美股 國際 總經 匯率 原物料",
   "market/flow": "法人 外資 投信 自營 融資 融券 籌碼 板塊 盤後籌碼", "market/official": "公告 重訊 處置 注意股 除權息 新股",
-  "watch/list": "自選 清單 我的股票", "watch/monitor": "監控 盤中監控 異動 警示 提醒",
-  "watch/etf": "ETF 指數基金", "watch/tools": "工具 多圖 筆記",
+  "watch/list": "自選 自選清單 清單 看盤 我的股票", "watch/monitor": "看盤 自選 監控 盤中監控 異動 警示 提醒",
+  "watch/etf": "看盤 自選 ETF 指數基金", "watch/tools": "看盤 自選 工具 多圖 筆記",
   "research/screen": "選股 篩選 條件 多因子 訊號回測 回測", "research/earnings": "財報 EPS 營收 市值 股利 殖利率 法說", "research/supply": "供應鏈 產業 族群",
   "research/congress": "機構 申報 大戶 國會 大戶國會 議員 千張大戶 內部人 13F", "research/podcast": "節目 Podcast 財經節目",
   "asset/overview": "持股 庫存 投資組合 損益 總覽", "asset/risk": "績效 風控 報酬 回撤 壓力測試", "asset/dividend": "股利 配息 稅 二代健保",
@@ -5903,7 +5903,7 @@ function renderSettings(focusSel = null) {
   const dark = document.documentElement.dataset.theme === "dark", song = document.documentElement.dataset.font === "song", big = document.documentElement.dataset.big === "1", cur = klStyle();
   const sw = ([bg, sf, acc, ink]) => `<span class="sp-sw" aria-hidden="true">${[bg, sf, acc, ink].map(c => `<i style="background:${c}"></i>`).join("")}</span>`;
   $("#settingsBody").innerHTML = `<div class="set-head"><h2 id="settingsTitle">設定</h2><button class="btn sm" data-sp="x" type="button" autofocus>完成</button></div>
-    <p class="note" style="margin:0">即點即套用（主題與字體同步學堂、看盤與存股；大按鈕與版面風格套用學堂與看盤）；偏好只記在這台裝置。</p>
+    <p class="note" style="margin:0">即點即套用（主題與字體同步學堂、自選與存股；大按鈕與版面風格套用學堂與自選）；偏好只記在這台裝置。</p>
     <div class="set-sec"><h3>外觀與顯示</h3>
       <div class="set-row"><span class="set-lbl">主題</span><div class="seg" role="group" aria-label="主題">${[["light", "淺色"], ["dark", "深色"]].map(([v, n]) => `<button type="button" data-spt="${v}" aria-pressed="${(v === "dark") === dark}">${n}</button>`).join("")}</div></div>
       ${cur === "chalk" ? '<p class="note" style="margin:-4px 0 0">黑板風格固定為深色底。</p>' : ""}

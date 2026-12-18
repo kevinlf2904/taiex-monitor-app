@@ -57,7 +57,7 @@ test("B-05：搜尋可找功能與課程，點了直接前往；B-18：切換分
   await f.waitForFunction(() => $("#gsearch").hidden && W.lt === "money", null, { timeout: 10000 });
 
   // ChatGPT 驗收情境（#457）：指定功能都要搜得到
-  for (const [q, r] of [["融資維持率", "asset/risk/margin"], ["報稅", "asset/dividend/tax"], ["備份同步", "settings/sync"], ["OpenAPI", "market/official/oapi"], ["圖表實驗室", "lab"], ["退休", "asset/savings"], ["13F", "research/congress"], ["備份", "settings/sync"], ["提醒", "watch/monitor/alert"], ["回測", "lab"], ["ETF", "watch/etf"], ["AI 截圖", "shot"]]) {
+  for (const [q, r] of [["融資維持率", "asset/risk/margin"], ["報稅", "asset/dividend/tax"], ["備份同步", "settings/sync"], ["OpenAPI", "market/official/oapi"], ["圖表實驗室", "lab"], ["退休", "asset/savings"], ["13F", "research/congress"], ["備份", "settings/sync"], ["提醒", "watch/monitor/alert"], ["回測", "lab"], ["ETF", "watch/etf"], ["AI 截圖", "shot"], ["看盤", "watch/list"], ["自選清單", "watch/list"]]) {
     assert.ok(await f.evaluate(([q, r]) => gsNavHits(q).some(x => x.r === r), [q, r]), `搜尋「${q}」要找到 ${r}`);
   }
   // 課程：輸入「K線」找到第一課，按 Enter 以鍵盤選取（先往下移到課程那一筆）
@@ -80,7 +80,7 @@ test("B-05：搜尋可找功能與課程，點了直接前往；B-18：切換分
 });
 
 test("Antigravity #459 審查：看盤區子頁從設定進備份同步也有「‹ 回」；搜尋開著時點加權膠囊會收起搜尋", async () => {
-  for (const [route, zone, sub, label] of [["market/rank", "market", "rank", "市場"], ["watch/etf", "watch", "etf", "ETF"], ["watch/list", "watch", "list", "自選"]]) {
+  for (const [route, zone, sub, label] of [["market/rank", "market", "rank", "市場"], ["watch/etf", "watch", "etf", "ETF"], ["watch/list", "watch", "list", "清單"]]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html#" + route, { width: 390, touch: true });
     const f = await watchFrame(p);
     await p.click("#settingsBtn");

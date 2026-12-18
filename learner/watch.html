@@ -1226,7 +1226,7 @@ tr.on td { background: var(--surface-2); }
 </head>
 <body>
 <header class="w-top">
-  <a class="brand" href="./" aria-label="KLineLab 首頁"><img class="logo" src="logo.svg?v=4" alt="" width="34" height="34"><span class="bl-t"><b>KLineLab</b><small>看盤終端</small></span></a><a class="bl-pro" href="pro.html" title="公開測試版 (Beta)">Beta</a><a class="w-home" href="./#market/today" title="回 KLineLab 主站：市場、看盤、研究、資產、學堂全部功能">全部功能</a>
+  <a class="brand" href="./" aria-label="KLineLab 首頁"><img class="logo" src="logo.svg?v=4" alt="" width="34" height="34"><span class="bl-t"><b>KLineLab</b><small>看盤終端</small></span></a><a class="bl-pro" href="pro.html" title="公開測試版 (Beta)">Beta</a><a class="w-home" href="./#market/today" title="回 KLineLab 主站：市場、自選、研究、資產、學堂全部功能">全部功能</a>
   <div class="ix" id="ix" aria-label="大盤指數"></div>
   <div class="tools">
     <span class="stat" id="stat"><i class="dot" id="dot"></i><span class="st-t" id="statText">連線中…</span></span>
@@ -1265,7 +1265,7 @@ tr.on td { background: var(--surface-2); }
   </section>
 
   <section class="w-detail" id="detail" aria-live="polite">
-    <nav class="djump" id="dJump" aria-label="跳到看盤的其他分頁"></nav>
+    <nav class="djump" id="dJump" aria-label="跳到其他分頁"></nav>
     <div class="panel d-head" id="secQuote">
       <div class="d-title"><button class="btn sm back" id="backBtn" type="button">← 返回</button><h1 id="dName">—</h1><span class="cd" id="dCode"></span><span class="note" id="dMarket"></span><button class="btn sm dwbtn" id="dWide" type="button" aria-pressed="false" title="抽屜切換寬版／一般寬度（看同業 PK 等多欄表格）">⤢ 寬版</button><span class="dnav" id="dNav" hidden><button class="btn sm" data-dnav="-1" type="button" aria-label="上一檔">‹</button><span class="note" id="dNavPos"></span><button class="btn sm" data-dnav="1" type="button" aria-label="下一檔">›</button></span></div>
       <div class="d-px"><b id="dPx">—</b><span id="dChg"></span><span class="note" id="dTime"></span></div>
@@ -1386,7 +1386,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.18-322</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.18-323</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -6425,7 +6425,7 @@ function renderCong() {
     const b90 = all.filter(t => t.k === "buy" && t.traded >= congFrom(90)).map(t => t.traded).sort(), lags = all.map(t => congDays(t.traded, t.filed)).sort((a, b) => a - b), ppl = new Set(all.map(t => t.pid));
     h += `<section class="csec tw-p">${rkPerson(rkMono(rkInit(T), "#3fa36b", true), esc(T), `${esc(asset)}`)}
       <p class="tw-lead">${esc(T)} 共有 ${ppl.size} 位議員申報過 ${all.length} 筆交易（買進 ${all.filter(t => t.k === "buy").length}、賣出 ${all.filter(t => t.k === "sell").length}）${lags.length ? `，從交易到公開的時間中位數是 ${lags[lags.length >> 1]} 天` : ""}。</p>
-      <div class="tw-ctl"><button class="btn sm" data-copen="${esc(T)}">在看盤開啟</button><button class="btn sm" data-cask="stock:${esc(T)}">${ico("ai")}問 AI 整理</button></div>${stockActionBarHtml(T)}
+      <div class="tw-ctl"><button class="btn sm" data-copen="${esc(T)}">開啟個股</button><button class="btn sm" data-cask="stock:${esc(T)}">${ico("ai")}問 AI 整理</button></div>${stockActionBarHtml(T)}
       ${rkCards([st(30), st(90), { t: "買進日期（近 90 天）", sub: b90.length > 1 ? `相隔 ${congDays(b90[0], b90[b90.length - 1])} 天・${congDays(b90[0], b90[b90.length - 1]) <= 14 ? "集中在相近日期" : "分散在不同時間"}` : "", v: b90.length ? `${b90[0].slice(5).replace("-", "/")}～${b90[b90.length - 1].slice(5).replace("-", "/")}` : "—" }])}
       ${congAIHtml("stock:" + T)}<div class="chartbox" id="congChart"></div><p class="note">人物標記對應交易日期，標在當天的收盤價，<strong>不是實際成交價</strong>（申報只有日期和金額區間）。</p>
       ${cxF13Of(T)}
