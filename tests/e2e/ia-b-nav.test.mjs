@@ -9,7 +9,7 @@ test.after(async () => { await B.close(); S.close(); });
 test("新訪客預設進入「市場 → 今日市場」且五區與二級導覽一致（390 / 1280）", async () => {
   for (const width of [390, 1280]) {
     const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500 });
-    assert.equal((await p.evaluate(() => $(".tabs").innerText)).replace(/\s+/g, " ").trim(), "市場 看盤 研究 資產 學堂");
+    assert.equal((await p.evaluate(() => $(".tabs").innerText)).replace(/\s+/g, " ").trim(), "市場 自選 研究 資產 學堂");
     assert.deepEqual(await p.evaluate(() => [CUR_ZONE, CUR_SUB, $("#tab-btn-market").getAttribute("aria-selected"), $("#hero").hidden, $("#progChip").hidden]), ["market", "today", "true", false, true]);
     assert.equal(await p.evaluate(() => localStorage.getItem("kline:tab")), null, "新訪客未主動切換前不可寫入舊鍵 kline:tab");
     const f = await watchFrame(p);
@@ -19,7 +19,7 @@ test("新訪客預設進入「市場 → 今日市場」且五區與二級導覽
 
     // 切換看盤／研究／資產（含存股規劃同列無縫切換）／學堂
     await p.click("#tab-btn-watch");
-    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選 監控與提醒 ETF 盯盤工具");
+    assert.equal((await p.evaluate(() => $("#zoneNav").innerText)).replace(/\s+/g, " ").trim(), "自選清單 監控與提醒 ETF 盯盤工具");
     await f.waitForFunction(() => W.lt === "watch", null, { timeout: 10000 });
 
     await p.click("#tab-btn-research");
@@ -162,7 +162,7 @@ test("6 斷點（375/390/430/768/834/1280）：無橫向溢位、44px 觸控目�
   // pro.html 五區頁首連結在 375/390/1280 均無溢位
   for (const width of [375, 390, 1280]) {
     const { ctx, p, errs } = await open(B, S.url, "pro.html", { width, touch: width < 500 });
-    assert.match(await p.evaluate(() => document.querySelector("header nav").innerText), /市場[\s\S]*看盤[\s\S]*研究[\s\S]*資產[\s\S]*學堂/);
+    assert.match(await p.evaluate(() => document.querySelector("header nav").innerText), /市場[\s\S]*自選[\s\S]*研究[\s\S]*資產[\s\S]*學堂/);
     assert.ok(await noHOverflow(p), `pro.html 寬度 ${width} 不可橫向溢位`);
     await ctx.close(); assert.deepEqual(errs, []);
   }

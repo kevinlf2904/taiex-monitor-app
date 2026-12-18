@@ -266,17 +266,17 @@ test("PR①-5（P2-1）：跨區 watch-go (ret: true) 往返、F5 與手動切�
     await f.waitForSelector('#wl .empty [data-iago="market/rank"][data-iaret="1"]', { timeout: 10000 });
     await f.click('#wl .empty [data-iago="market/rank"][data-iaret="1"]');
     await p.waitForFunction(() => CUR_ZONE === "market" && CUR_SUB === "rank", null, { timeout: 10000 });
-    await p.waitForFunction(() => !$("#navBackFab").hidden && /回自選/.test($("#navBackFab").textContent), null, { timeout: 5000 });
+    await p.waitForFunction(() => !$("#navBackFab").hidden && /回清單/.test($("#navBackFab").textContent), null, { timeout: 5000 });
     assert.ok(await noHOverflow(p), `market/rank ${width}px 不可溢位`);
 
-    // 1. 點擊「‹ 回自選」精準返回看盤自選並隱藏返回鈕
+    // 1. 點擊「‹ 回清單」精準返回看盤自選並隱藏返回鈕
     await p.click("#navBackFab");
     await p.waitForFunction(() => CUR_ZONE === "watch" && CUR_SUB === "list" && $("#navBackFab").hidden, null, { timeout: 10000 });
 
     // 2. 再次跳往 market/rank 後，手動切外層分頁 → 返回狀態自然清除
     await f.waitForSelector('#wl .empty [data-iago="market/rank"][data-iaret="1"]', { timeout: 10000 });
     await f.click('#wl .empty [data-iago="market/rank"][data-iaret="1"]');
-    await p.waitForFunction(() => !$("#navBackFab").hidden && /回自選/.test($("#navBackFab").textContent), null, { timeout: 5000 });
+    await p.waitForFunction(() => !$("#navBackFab").hidden && /回清單/.test($("#navBackFab").textContent), null, { timeout: 5000 });
     await p.click('#zoneNav [data-zsub="tw"]');
     await p.waitForFunction(() => CUR_SUB === "tw" && $("#navBackFab").hidden, null, { timeout: 5000 });
 
