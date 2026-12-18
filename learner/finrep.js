@@ -191,7 +191,7 @@ function frCorePurity(Q) {
   return { loss: false, nearZero: false, nonOpRatio, coreRatio, op4, nonOp4, ebt4, q };
 }
 // 9 項歷史財報條件檢核（Piotroski F-Score 9 項，僅陳述歷史財報條件符合數）
-function frFScoreTW(Q, B, Cs) {
+function frFScoreTW(Q, B, Cs, opts = {}) {
   if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return null;
   const winNow = Q.slice(-4);
   if (!frIsConsecutive4(winNow)) return null;
@@ -224,23 +224,25 @@ function frFScoreTW(Q, B, Cs) {
   const gmAgo = revAgo > 0 && gpAgo != null ? (gpAgo / revAgo) * 100 : null;
   const atNow = revNow > 0 && aNow > 0 ? revNow / aNow : null;
   const atAgo = revAgo > 0 && aAgo > 0 ? revAgo / aAgo : null;
-  const checks = [
+  const allChecks = [
     { name: "ROA 為正", ok: roaNow != null ? roaNow > 0 : null, detail: roaNow != null ? `近四季 ROA ${roaNow.toFixed(1)}%` : "資料不足" },
     { name: "營業現金流為正", ok: ocfNow != null ? ocfNow > 0 : null, detail: ocfNow != null ? `近四季 ${frYi(ocfNow)}` : "資料不足" },
     { name: "ROA 較去年同期提升", ok: roaNow != null && roaAgo != null ? roaNow > roaAgo : null, detail: roaNow != null && roaAgo != null ? `${roaNow.toFixed(1)}% vs ${roaAgo.toFixed(1)}%` : "資料不足" },
     { name: "營業現金流高於淨利", ok: ocfNow != null && niNow != null ? ocfNow > niNow : null, detail: ocfNow != null && niNow != null ? `${frYi(ocfNow)} vs ${frYi(niNow)}` : "資料不足" },
-    { name: "非流動負債比率未上升（以非流動負債計）", ok: levNow != null && levAgo != null ? levNow <= levAgo : null, detail: levNow != null && levAgo != null ? `${levNow.toFixed(1)}% vs ${levAgo.toFixed(1)}%` : "資料不足" },
-    { name: "流動比率較去年同期提升", ok: crNow != null && crAgo != null ? crNow > crAgo : null, detail: crNow != null && crAgo != null ? `${(crNow * 100).toFixed(0)}% vs ${(crAgo * 100).toFixed(0)}%` : "資料不足" },
+    { name: "非流動負債比率未上升（以非流動負債計）", finSkip: true, ok: levNow != null && levAgo != null ? levNow <= levAgo : null, detail: levNow != null && levAgo != null ? `${levNow.toFixed(1)}% vs ${levAgo.toFixed(1)}%` : "資料不足" },
+    { name: "流動比率較去年同期提升", finSkip: true, ok: crNow != null && crAgo != null ? crNow > crAgo : null, detail: crNow != null && crAgo != null ? `${(crNow * 100).toFixed(0)}% vs ${(crAgo * 100).toFixed(0)}%` : "資料不足" },
     { name: "普通股股本未增加（以股本金額計）", ok: capNow != null && capAgo != null ? capNow <= capAgo : null, detail: capNow != null && capAgo != null ? (capNow <= capAgo ? "股本未稀釋" : `增加 ${frChg(capNow, capAgo).toFixed(1)}%`) : "資料不足" },
-    { name: "毛利率較去年同期提升", ok: gmNow != null && gmAgo != null ? gmNow > gmAgo : null, detail: gmNow != null && gmAgo != null ? `${gmNow.toFixed(1)}% vs ${gmAgo.toFixed(1)}%` : "資料不足" },
-    { name: "資產周轉率較去年同期提升", ok: atNow != null && atAgo != null ? atNow > atAgo : null, detail: atNow != null && atAgo != null ? `${atNow.toFixed(2)} 次 vs ${atAgo.toFixed(2)} 次` : "資料不足" },
+    { name: "毛利率較去年同期提升", finSkip: true, ok: gmNow != null && gmAgo != null ? gmNow > gmAgo : null, detail: gmNow != null && gmAgo != null ? `${gmNow.toFixed(1)}% vs ${gmAgo.toFixed(1)}%` : "資料不足" },
+    { name: "資產周轉率較去年同期提升", finSkip: true, ok: atNow != null && atAgo != null ? atNow > atAgo : null, detail: atNow != null && atAgo != null ? `${atNow.toFixed(2)} 次 vs ${atAgo.toFixed(2)} 次` : "資料不足" },
   ];
+  const checks = opts.isFinancial ? allChecks.filter(x => !x.finSkip) : allChecks;
   const valid = checks.filter(x => x.ok != null);
-  if (valid.length < 4) return null;
-  return { passed: valid.filter(x => x.ok).length, total: valid.length, checks, q: qNow, niK, ...(niFallback ? { niNote: "合併淨利缺值，改以母公司業主淨利估算" } : {}) };
+  const minValid = opts.isFinancial ? 3 : 4;
+  if (valid.length < minValid) return null;
+  return { passed: valid.filter(x => x.ok).length, total: valid.length, checks, q: qNow, finFiltered: !!opts.isFinancial, niK, ...(niFallback ? { niNote: "合併淨利缺值，改以母公司業主淨利估算" } : {}) };
 }
 // 財報異常偵測（中性措辭：值得留意／出現背離，不推斷造假）
-function frAnomaly(Q, B, Cs, us) {
+function frAnomaly(Q, B, Cs, us, opts = {}) {
   const alerts = [];
   let checked = 0;
   const winNow = Array.isArray(Q) && Q.length >= 4 ? Q.slice(-4) : null;
@@ -249,8 +251,8 @@ function frAnomaly(Q, B, Cs, us) {
   const qAgo = qNow ? frQShift(qNow, -4) : null;
   const qMap = !us && hasConsec4 ? new Map(Q.map(x => [x.q, x])) : null;
   const winAgo = qMap && qAgo ? frWindow4(qMap, qAgo) : null;
-  // 1. 營收 vs 應收帳款／存貨增幅背離（台股）
-  if (!us && hasConsec4 && winAgo && Array.isArray(B) && B.length) {
+  // 1. 營收 vs 應收帳款／存貨增幅背離（台股，金融股不適用）
+  if (!us && !opts.isFinancial && hasConsec4 && winAgo && Array.isArray(B) && B.length) {
     const rev4 = frSumWin(winNow, "rev"), rev4p = frSumWin(winAgo, "rev"), revG = frChg(rev4, rev4p);
     const bMap = new Map(B.map(x => [x.q, x]));
     const bNow = bMap.get(qNow), bAgo = bMap.get(qAgo);
@@ -286,9 +288,9 @@ function frAnomaly(Q, B, Cs, us) {
       }
     }
   }
-  // 3. 三率連續下降（連續 3 季逐季走低，台美股皆適用）
+  // 3. 三率連續下降（連續 3 季逐季走低，台美股皆適用；金融股略過毛利率）
   if (hasConsec4) {
-    const marginPairs = [["毛利率", "gp"], ["營業利益率", "op"], ["淨利率", "ni"]];
+    const marginPairs = opts.isFinancial ? [["營業利益率", "op"], ["淨利率", "ni"]] : [["毛利率", "gp"], ["營業利益率", "op"], ["淨利率", "ni"]];
     const falling = [];
     for (const [label, k] of marginPairs) {
       const vals = winNow.map(x => (x.rev > 0 && x[k] != null ? (x[k] / x.rev) * 100 : null));
@@ -337,6 +339,175 @@ function frPercentiles(Q, B, F, us, U) {
     add("單季 EPS", U.earn.map(x => ({ label: x.y && x.q ? `${x.y}Q${x.q}` : "", v: x.actual })), v => `${v.toFixed(2)} 美元`);
   }
   return rows.length ? rows : null;
+}
+// 金融股判斷（銀行／保險／金控／證券／期貨：隱藏負債比、流動比率、營運週轉天數、F-Score 不適用項）
+function frIsFinancial(C, U, us) {
+  if (us) return /bank|insur|financial|broker|capital market|securities|futures/i.test(String(U?.profile?.industry || ""));
+  const ind = String(C?.profile?.industry || "").trim(), nm = String(C?.profile?.name || "") + String(C?.profile?.short || "");
+  if (/^17$/.test(ind) || /金融|保險|銀行|證券|期貨|票券/.test(ind) || /金控|銀行|商銀|人壽|產險|保險|保經|證券|期貨|票券/.test(nm)) return true;
+  return /^(28\d{2}|5876|5880|60\d{2})$/.test(String(C?.code || ""));
+}
+// 股利歷史與 FCF 覆蓋（台股）
+function frDividendTW(C, I) {
+  const divs = (C?.dividend || []).filter(x => x && x.y != null && ((x.cash || 0) > 0 || (x.stock || 0) > 0)).sort((a, b) => a.y - b.y);
+  const latest = divs.at(-1) || null;
+  const incY = C?.income?.length ? +String(C.income.at(-1)?.q || "").slice(0, 4) : 0;
+  const perY = I?.per?.length ? +String(I.per.at(-1)?.d || "").slice(0, 4) : 0;
+  const refY = Math.max(incY || 0, perY || 0) || new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
+  const minY = incY ? Math.min(incY - 1, refY - 2) : refY - 2;
+  let streak = 0;
+  if (latest && latest.y >= minY) {
+    for (let i = divs.length - 1; i >= 0; i--) {
+      if (i === divs.length - 1 || divs[i + 1].y - divs[i].y === 1) streak++;
+      else break;
+    }
+  }
+  const per = (I?.per || []).filter(x => x && x.d && x.dy != null && x.dy > 0);
+  const byYr = new Map();
+  for (const x of per) byYr.set(String(x.d).slice(0, 4), x.dy);
+  const dySeries = [...byYr.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-6).map(([y, v]) => ({ label: y, v: +v.toFixed(2) }));
+  const cs = C?.cash || [];
+  const cWin = cs.length >= 4 && frIsConsecutive4(cs.slice(-4)) ? cs.slice(-4) : null;
+  const fcf4 = frSumWin(cWin, "fcf");
+  const bal = C?.balance || [];
+  const bMatch = latest ? [...bal].reverse().find(b => String(b.q || "").startsWith(String(latest.y)) && b.capital > 0) : null;
+  const bLast = bal.at(-1);
+  const capRef = C?.profile?.capital > 0 ? C.profile.capital : (bLast?.capital > 0 ? bLast.capital : null);
+  const par = capRef > 0 && C?.profile?.shares > 0 ? capRef / C.profile.shares : (C?.profile?.par > 0 ? C.profile.par : null);
+  const nonPar10 = par != null && Math.abs(par - 10) >= 0.5;
+  let shares = null, sharesNote = "";
+  if (C?.profile?.shares > 0) {
+    shares = C.profile.shares;
+    sharesNote = nonPar10 ? `依已發行普通股數（推算面額約 ${par.toFixed(1)} 元）` : "依已發行普通股數估算";
+  } else if (!nonPar10) {
+    if (bMatch) { shares = bMatch.capital / 10; sharesNote = `依 ${bMatch.q} 股本估算`; }
+    else if (bLast?.capital > 0) { shares = bLast.capital / 10; sharesNote = "依最新股本估算"; }
+  }
+  const totalCashDiv = latest?.cash > 0 && shares > 0 ? latest.cash * shares : null;
+  const fcfCover = fcf4 != null && totalCashDiv > 0 ? fcf4 / totalCashDiv : null;
+  if (!divs.length && dySeries.length < 2) return null;
+  return { streak, rows: divs.slice(-8).reverse(), latest, dySeries: dySeries.length >= 2 ? dySeries : [], fcfCover, fcf4, totalCashDiv, sharesNote };
+}
+// 股本稀釋（台股近 5 年股本增幅）
+function frDilutionTW(B) {
+  const caps = (B || []).filter(x => x && x.capital > 0).slice(-20);
+  if (caps.length < 2) return null;
+  const first = caps[0], last = caps.at(-1);
+  const chgPct = frChg(last.capital, first.capital);
+  if (chgPct == null) return null;
+  return { fromQ: first.q, toQ: last.q, fromCap: first.capital, toCap: last.capital, chgPct, n: caps.length };
+}
+// 美股 SBC 佔營收比、扣 SBC 調整 FCF、總股東回饋率（鎖定同一期間：同組連續 4 季或最新 10-K 年度，不跨期混算、SBC 缺失不當 0）
+function frSbcUS(U) {
+  const Q = U?.fin?.q || [], Y = U?.fin?.y || [];
+  const q4 = Q.length >= 4 && frIsConsecutive4(Q.slice(-4)) ? Q.slice(-4) : null;
+  const yLast = Y.length ? Y.at(-1) : null;
+  const pickSamePeriod = keys => {
+    if (q4 && keys.every(k => q4.every(x => x[k] != null))) {
+      const o = { span: "近四季" };
+      for (const k of keys) o[k] = q4.reduce((s, x) => s + x[k], 0);
+      return o;
+    }
+    if (yLast && keys.every(k => yLast[k] != null)) {
+      const o = { span: `${yLast.p} 年度` };
+      for (const k of keys) o[k] = yLast[k];
+      return o;
+    }
+    return null;
+  };
+  const sbcP = pickSamePeriod(["sbc", "rev"]);
+  const sbcRatio = sbcP && sbcP.rev > 0 ? (sbcP.sbc / sbcP.rev) * 100 : null;
+  const fcfP = pickSamePeriod(["ocf", "capex", "sbc"]);
+  const fcf = fcfP ? fcfP.ocf - Math.abs(fcfP.capex) : null;
+  const adjFcf = fcf != null ? fcf - fcfP.sbc : null;
+  const cap = U?.profile?.cap > 0 ? U.profile.cap : null;
+  let tsy = null, divYield = null, buybackYield = null, tsySpan = "";
+  if (cap) {
+    const tsyP = pickSamePeriod(["divPaid", "buyback"]);
+    if (tsyP) {
+      const divAmt = Math.abs(tsyP.divPaid), bbAmt = Math.abs(tsyP.buyback);
+      tsySpan = tsyP.span;
+      tsy = ((divAmt + bbAmt) / cap) * 100;
+      divYield = (divAmt / cap) * 100;
+      buybackYield = (bbAmt / cap) * 100;
+    }
+  }
+  if (sbcRatio == null && adjFcf == null && tsy == null) return null;
+  return {
+    sbcRatio, sbcVal: sbcP?.sbc ?? null, sbcSpan: sbcP?.span || "",
+    fcf, adjFcf, fcfSpan: fcfP?.span || "",
+    tsy, tsySpan, divYield, buybackYield,
+  };
+}
+// 歷史估值河流圖（PE／PB 依實際跨度分位帶；虧損、EPS 缺失或最新日無正 PE 切換為 PB；中性措辭）
+function frValuationRiver(I, Q, F) {
+  const per = (I?.per || []).filter(x => x && x.d);
+  if (per.length < 4) return null;
+  const eq = (Q || []).filter(x => x.eps != null).length >= 4 ? Q : (F || []);
+  const eqWin = eq.length >= 4 && frIsConsecutive4(eq.slice(-4)) ? eq.slice(-4) : null;
+  const eps4 = frSumWin(eqWin, "eps");
+  const pePts = per.filter(x => x.pe != null && x.pe > 0 && Number.isFinite(x.pe)).map(x => ({ d: x.d, v: x.pe }));
+  const pbPts = per.filter(x => x.pb != null && x.pb > 0 && Number.isFinite(x.pb)).map(x => ({ d: x.d, v: x.pb }));
+  const lastPer = per.at(-1);
+  const lastPeValid = !!(lastPer && lastPer.pe != null && lastPer.pe > 0 && Number.isFinite(lastPer.pe));
+  const epsMissing = eps4 == null;
+  const loss = epsMissing || eps4 <= 0 || !lastPeValid || pePts.length < 4;
+  const mode = loss ? "PB" : "PE";
+  const pts = loss ? pbPts : pePts;
+  if (pts.length < 4) return null;
+  const sorted = pts.map(x => x.v).sort((a, b) => a - b);
+  const qtl = p => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)))];
+  const cur = pts.at(-1).v;
+  const rank = sorted.filter(v => v <= cur).length;
+  const pct = Math.round((rank / sorted.length) * 100);
+  const step = Math.max(1, Math.floor(pts.length / 28));
+  const sampled = pts.filter((_, i) => i % step === 0);
+  if (sampled.at(-1)?.d !== pts.at(-1).d) sampled.push(pts.at(-1));
+  const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts.at(-1).d);
+  const spanYears = Number.isFinite(t0) && Number.isFinite(t1) && t1 > t0 ? (t1 - t0) / (365.25 * 86400e3) : 0;
+  const spanLabel = spanYears >= 4.5 ? "近 5 年" : spanYears >= 1 ? `近 ${spanYears.toFixed(1)} 年` : `近 ${Math.max(1, Math.round(spanYears * 12))} 個月`;
+  const switchReason = !loss ? "" : epsMissing ? "缺近四季 EPS 資料，已切換為股價淨值比 PB" : "近四季虧損或無正本益比，已切換為股價淨值比 PB";
+  return {
+    mode, switched: loss, switchReason, cur, pct, n: pts.length, spanLabel,
+    bands: { p10: qtl(0.1), p25: qtl(0.25), p50: qtl(0.5), p75: qtl(0.75), p90: qtl(0.9) },
+    min: sorted[0], max: sorted.at(-1), pts: sampled,
+    from: pts[0].d.slice(0, 7), to: pts.at(-1).d.slice(0, 7),
+  };
+}
+// 財報變化白話摘要（規則模板產生，不用 LLM，中性措辭；依季度對齊）
+function frPlainSummary(Q, B, Cs, us, U) {
+  const lines = [];
+  const winNow = Array.isArray(Q) && Q.length >= 4 && frIsConsecutive4(Q.slice(-4)) ? Q.slice(-4) : null;
+  const qNow = winNow ? (winNow[3].q ?? winNow[3].p) : (Q?.at(-1)?.q ?? Q?.at(-1)?.p ?? null);
+  const qAgo = qNow ? frQShift(qNow, -4) : null;
+  const qMap = Array.isArray(Q) ? new Map(Q.map(x => [x.q ?? x.p, x])) : null;
+  const winAgo = qMap && qAgo ? frWindow4(qMap, qAgo) : null;
+  const rev4 = frSumWin(winNow, "rev"), rev4p = frSumWin(winAgo, "rev"), rg = frChg(rev4, rev4p) ?? (us ? U?.metric?.revG ?? null : null);
+  if (rg != null) lines.push(`近四季營收較前一年同期${rg >= 0 ? "成長" : "減少"} ${Math.abs(rg).toFixed(1)}%。`);
+  const qNowRow = qNow && qMap ? qMap.get(qNow) : null, qAgoRow = qAgo && qMap ? qMap.get(qAgo) : null;
+  const addM = (label, k) => {
+    const r = x => (x && x.rev > 0 && x[k] != null ? (x[k] / x.rev) * 100 : null);
+    const now = r(qNowRow), ago = r(qAgoRow), d = now != null && ago != null ? now - ago : null;
+    if (now == null || d == null) return;
+    lines.push(`本季${label}為 ${now.toFixed(1)}%，較去年同期${Math.abs(d) < 0.1 ? "大致持平" : `${d > 0 ? "上升" : "下降"} ${Math.abs(d).toFixed(1)} 個百分點`}。`);
+  };
+  addM("毛利率", "gp");
+  addM("營業利益率", "op");
+  addM("淨利率", "ni");
+  if (!us) {
+    const eps4 = frSumWin(winNow, "eps"), eps4p = frSumWin(winAgo, "eps");
+    if (eps4 != null && eps4p != null && eps4p > 0) {
+      const eg = frChg(eps4, eps4p);
+      if (eg != null) lines.push(`近四季 EPS 合計 ${eps4.toFixed(2)} 元，較前一年同期${eg >= 0 ? "增加" : "減少"} ${Math.abs(eg).toFixed(1)}%。`);
+    }
+    const cWin = Array.isArray(Cs) && Cs.length >= 4 && frIsConsecutive4(Cs.slice(-4)) ? Cs.slice(-4) : null;
+    const fcf4 = frSumWin(cWin, "fcf");
+    if (fcf4 != null) lines.push(`近四季自由現金流為 ${frYi(fcf4)}（${fcf4 >= 0 ? "呈淨流入" : "呈淨流出"}）。`);
+  } else if (U?.metric?.epsG != null) {
+    const eg = +U.metric.epsG;
+    lines.push(`近四季 EPS 較前一年同期${eg >= 0 ? "增加" : "減少"} ${Math.abs(eg).toFixed(1)}%。`);
+  }
+  return lines.length ? lines : null;
 }
 function frMultiLineSvg(pts, series) {
   const vals = pts.flatMap(p => series.map(s => p[s.k])).filter(v => v != null);
@@ -440,10 +611,13 @@ function frCorePurityHtml(P, us) {
 }
 function frFScoreHtml(F) {
   if (!F) return "";
-  const title = F.total === 9 ? `9 項歷史財報條件檢核 符合 ${F.passed}/9` : `歷史財報條件檢核 符合 ${F.passed}/${F.total}（共 9 項）`;
+  const maxN = F.finFiltered ? 5 : 9;
+  const title = F.finFiltered
+    ? `金融股 5 項歷史財報條件檢核 符合 ${F.passed}/${F.total}（共 5 項）`
+    : (F.total === 9 ? `9 項歷史財報條件檢核 符合 ${F.passed}/9` : `歷史財報條件檢核 符合 ${F.passed}/${F.total}（共 9 項）`);
   return `<div class="frsec"><h4>${esc(title)}<span class="note">${F.q ? `截至 ${esc(F.q)}` : ""}</span></h4>
     <ul class="frchk">${F.checks.map(x => `<li><span class="frci ${x.ok === true ? "up" : x.ok === false ? "down" : "muted"}">${x.ok === true ? "✓" : x.ok === false ? "✕" : "—"}</span><b>${esc(x.name)}</b><small class="note">${esc(x.detail)}</small></li>`).join("")}</ul>
-    <p class="note">${F.niNote ? `${esc(F.niNote)}。` : ""}依公開歷史財報數字逐項核對 Piotroski 9 項條件，僅反映歷史財務變化，非投資建議。</p></div>`;
+    <p class="note">${F.niNote ? `${esc(F.niNote)}。` : ""}依公開歷史財報數字逐項核對 Piotroski ${maxN} 項條件${F.finFiltered ? "（金融業已省略 4 項不適用條件）" : ""}，僅反映歷史財務變化，非投資建議。</p></div>`;
 }
 function frAnomalyHtml(An) {
   if (!An) return "";
@@ -460,6 +634,72 @@ function frPercentilesHtml(P) {
       <div class="frpct-hd"><b>${esc(r.name)}</b><span class="frv">${esc(r.fmt(r.cur))}</span><small class="note">第 ${r.pct} 百分位（${r.from && r.to ? `${esc(r.from)}～${esc(r.to)}，` : ""}${r.n >= 20 ? "近 5 年 20 季" : `近 ${r.n} 季樣本`}）</small></div>
       <div class="frpct-bar"><span class="frpct-track"><i style="left:${Math.max(0, Math.min(100, r.pct))}%"></i></span><div class="frpct-mm note"><span>低 ${esc(r.fmt(r.min))}</span><span>高 ${esc(r.fmt(r.max))}</span></div></div>
     </div>`).join("")}</div></div>`;
+}
+const frUsd = v => {
+  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  if (a >= 1e9) return `${s}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${s}$${(a / 1e6).toFixed(1)}M`;
+  return `${s}$${Math.round(a).toLocaleString()}`;
+};
+function frSummaryHtml(S) {
+  if (!S || !S.length) return "";
+  return `<div class="frsec"><h4>財報變化白話摘要<span class="note">規則模板整理</span></h4>
+    <ul class="frsum-list">${S.map(line => `<li>${esc(line)}</li>`).join("")}</ul></div>`;
+}
+function frDividendHtml(D) {
+  if (!D) return "";
+  const cards = [];
+  if (D.streak > 0) cards.push(`<div><span>連續配發年數</span><b>${D.streak} 年</b><small class="note">依近 8 年公開股利紀錄</small></div>`);
+  if (D.latest) cards.push(`<div><span>最新年度股利（${D.latest.y}）</span><b>現金 ${D.latest.cash.toFixed(2)} 元</b><small class="note">${D.latest.stock > 0 ? `股票 ${D.latest.stock.toFixed(2)} 元` : "無股票股利"}</small></div>`);
+  if (D.fcfCover != null) cards.push(`<div><span>配息對 FCF 覆蓋倍數（估算）</span><b>${D.fcfCover.toFixed(2)} 倍</b><small class="note">近四季 FCF ${frYi(D.fcf4)} ÷ 估算現金股利總額 ${frYi(D.totalCashDiv)}（${esc(D.sharesNote || "估算")}）</small></div>`);
+  const tbl = D.rows.length ? `<table class="tbl frdiv-tbl"><thead><tr><th>年度</th><th>現金股利（元）</th><th>股票股利（元）</th><th>合計（元）</th></tr></thead><tbody>${D.rows.map(r => `<tr><td>${r.y}</td><td>${r.cash.toFixed(2)}</td><td>${r.stock.toFixed(2)}</td><td>${(r.cash + r.stock).toFixed(2)}</td></tr>`).join("")}</tbody></table>` : "";
+  const chart = D.dySeries.length >= 2 && typeof barLineSvg === "function"
+    ? `<div class="frbox"><h5>歷年殖利率走勢<span class="note">單位：%</span></h5>${barLineSvg(D.dySeries, { bar: "var(--s1)", fmtV: v => (+v).toFixed(2) + "%" })}</div>` : "";
+  return `<div class="frsec"><h4>股利歷史與 FCF 覆蓋</h4>${cards.length ? `<div class="frdp${cards.length <= 2 ? " frdp2" : ""}">${cards.join("")}</div>` : ""}${tbl}${chart}</div>`;
+}
+function frDilutionHtml(D, us) {
+  if (!D) return "";
+  if (!us) {
+    return `<div class="frsec"><h4>股本稀釋觀察<span class="note">${esc(D.fromQ)} → ${esc(D.toQ)}（近 ${D.n} 季）</span></h4>
+      <div class="frdp frdp2">
+        <div><span>近 5 年股本增幅</span><b>${frPctTxt(D.chgPct)}</b><small class="note">比較最早與最新季底普通股股本</small></div>
+        <div><span>股本變化</span><b>${frYi(D.fromCap)} → ${frYi(D.toCap)}</b><small class="note">單位：新台幣元</small></div>
+      </div></div>`;
+  }
+  const cards = [];
+  if (D.sbcRatio != null) cards.push(`<div><span>SBC 佔營收比</span><b>${D.sbcRatio.toFixed(1)}%</b><small class="note">${esc(D.sbcSpan)}股權獎酬 ${frUsd(D.sbcVal)}</small></div>`);
+  if (D.adjFcf != null) cards.push(`<div><span>扣 SBC 調整後 FCF</span><b>${frUsd(D.adjFcf)}</b><small class="note">${esc(D.fcfSpan)}原 FCF ${frUsd(D.fcf)} 扣除 SBC</small></div>`);
+  if (D.tsy != null) {
+    const parts = [D.divYield != null ? `股利 ${D.divYield.toFixed(2)}%` : "", D.buybackYield != null ? `回購 ${D.buybackYield.toFixed(2)}%` : ""].filter(Boolean).join("＋");
+    cards.push(`<div><span>總股東回饋率</span><b>${D.tsy.toFixed(2)}%</b><small class="note">${D.tsySpan ? `${esc(D.tsySpan)}：` : ""}${parts || "（股利＋回購）÷ 市值"}</small></div>`);
+  }
+  return cards.length ? `<div class="frsec"><h4>股本稀釋、SBC 與股東回饋</h4><div class="frdp${cards.length <= 2 ? " frdp2" : ""}">${cards.join("")}</div></div>` : "";
+}
+function frValuationRiverSvg(V) {
+  const pts = V.pts;
+  if (pts.length < 2) return "";
+  const Wv = 600, Hv = 160, Pl = 42, Pr = 16, Pt = 16, Pb = 24;
+  const all = [...pts.map(p => p.v), V.bands.p10, V.bands.p90];
+  const rawMx = Math.max(...all), rawMn = Math.min(...all), pad = (rawMx - rawMn) * 0.12 || 1;
+  const mx = rawMx + pad, mn = Math.max(0, rawMn - pad);
+  const X = i => Pl + (i / (pts.length - 1)) * (Wv - Pl - Pr);
+  const Y = v => Pt + ((mx - v) / ((mx - mn) || 1)) * (Hv - Pt - Pb);
+  const band = (hi, lo, op) => `<rect x="${Pl}" y="${Y(hi).toFixed(1)}" width="${Wv - Pl - Pr}" height="${Math.max(1, Y(lo) - Y(hi)).toFixed(1)}" fill="var(--s2)" opacity="${op}"/>`;
+  const bandsSvg = band(V.bands.p90, V.bands.p10, "0.08") + band(V.bands.p75, V.bands.p25, "0.12");
+  const midLine = `<line x1="${Pl}" x2="${Wv - Pr}" y1="${Y(V.bands.p50).toFixed(1)}" y2="${Y(V.bands.p50).toFixed(1)}" stroke="var(--line)" stroke-dasharray="4 3"/>`;
+  const ticks = [V.bands.p90, V.bands.p50, V.bands.p10].map(v => `<text x="${Pl - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${v.toFixed(1)}</text>`).join("");
+  const poly = pts.map((p, i) => `${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(" ");
+  const lastX = X(pts.length - 1).toFixed(1), lastY = Y(pts.at(-1).v).toFixed(1);
+  const labs = [0, Math.floor((pts.length - 1) / 2), pts.length - 1].map(i => `<text x="${X(i).toFixed(1)}" y="${Hv - 6}" text-anchor="middle">${esc(pts[i].d.slice(0, 7))}</text>`).join("");
+  return `<svg class="blsvg" viewBox="0 0 ${Wv} ${Hv}" role="img" aria-label="歷史估值河流圖">${bandsSvg}${midLine}${ticks}<polyline points="${poly}" fill="none" stroke="var(--s1)" stroke-width="1.8"/><circle cx="${lastX}" cy="${lastY}" r="3.2" fill="var(--s1)"/>${labs}</svg>`;
+}
+function frValuationHtml(V) {
+  if (!V) return "";
+  const note = V.switched ? `（${V.switchReason || "近四季虧損或無正本益比，已切換為股價淨值比 PB"}）` : "";
+  return `<div class="frsec"><h4>歷史估值河流圖（${esc(V.mode)}）<span class="note">${esc(V.from)}～${esc(V.to)}</span></h4>
+    <p class="frval-txt">目前 ${esc(V.mode)} <b>${V.cur.toFixed(2)} 倍</b>，位於${esc(V.spanLabel || "歷史區間")}第 <b>${V.pct}</b> 百分位。${esc(note)}</p>
+    ${frValuationRiverSvg(V)}
+    <p class="note">分位帶參考：P10 ${V.bands.p10.toFixed(1)} ／ P25 ${V.bands.p25.toFixed(1)} ／ 中位數 ${V.bands.p50.toFixed(1)} ／ P75 ${V.bands.p75.toFixed(1)} ／ P90 ${V.bands.p90.toFixed(1)} 倍（共 ${V.n} 筆歷史資料，僅呈現歷史區間分布）。</p></div>`;
 }
 function frCredibilityHtml(A, c, us) {
   const upd = A.fetchedAt ? `本次資料取得時間：${String(A.fetchedAt).slice(0, 16).replace("T", " ")} UTC` : (A.q ? `財報截至 ${A.q}` : "—");
@@ -492,9 +732,10 @@ function frTW(C, I) {
   const ni4 = frSum(Q, Q.every(x => x.nip != null) ? "nip" : "ni", 4), eqK = B.at(-1)?.parentEq != null ? "parentEq" : "equity", eqA = B.at(-1)?.[eqK], eqB = B.at(-5)?.[eqK] ?? B[0]?.[eqK];
   const roe = ni4 != null && eqA > 0 ? (ni4 / ((eqA + (eqB > 0 ? eqB : eqA)) / 2)) * 100 : null;
   if (roe != null) out.push(["ROE 股東權益報酬率", `${roe.toFixed(1)}%`, frGrade(roe, 15, 8), "近四季淨利 ÷ 平均股東權益：公司拿股東的錢一年賺幾 %。15% 以上很好，8% 以下偏低。"]);
+  const fin = frIsFinancial(C, null, false);
   const b = B.at(-1), debt = b?.assets ? (b.liab / b.assets) * 100 : null, cr = b?.ca != null && b?.cl ? (b.ca / b.cl) * 100 : null;
-  if (debt != null) out.push(["負債比", `${debt.toFixed(1)}%`, frGrade(debt, 50, 70, true), `總負債 ÷ 總資產（${b.q}）。50% 以下穩健；銀行、保險本來就靠負債營運，負債比 90% 以上是正常的。`]);
-  if (cr != null) out.push(["流動比率", `${cr.toFixed(0)}%`, frGrade(cr, 150, 100), "流動資產 ÷ 流動負債：一年內能變現的資產夠不夠還一年內到期的債。100% 以下短期資金比較緊。"]);
+  if (!fin && debt != null) out.push(["負債比", `${debt.toFixed(1)}%`, frGrade(debt, 50, 70, true), `總負債 ÷ 總資產（${b.q}）。50% 以下穩健；銀行、保險本來就靠負債營運，負債比 90% 以上是正常的。`]);
+  if (!fin && cr != null) out.push(["流動比率", `${cr.toFixed(0)}%`, frGrade(cr, 150, 100), "流動資產 ÷ 流動負債：一年內能變現的資產夠不夠還一年內到期的債。100% 以下短期資金比較緊。"]);
   const ocf4 = frSum(Cs, "ocf", 4), q4 = frSum(Q, "ni", 4), fcf4 = frSum(Cs, "fcf", 4), cq = ocf4 != null && q4 > 0 ? ocf4 / q4 : null;
   if (cq != null) out.push(["獲利含金量", `${cq.toFixed(2)} 倍`, frGrade(cq, 1, 0.7), "近四季營業現金流 ÷ 淨利。大於 1 代表賺的是真的收到的現金；長期小於 1 要留意應收帳款、存貨堆積。"]);
   if (fcf4 != null) out.push(["自由現金流", frYi(fcf4), fcf4 > 0 ? "優" : "弱", "近四季營業現金流扣掉資本支出。正的才有餘力配息、還債；擴廠期間短暫為負不一定是壞事。"]);
@@ -508,9 +749,15 @@ function frTW(C, I) {
     roe: frRoeSeriesTW(Q, B),
   };
   return frWrap(out.filter(Boolean), Q.at(-1)?.q, {
-    trend, dupont: frDupontTW(Q, B), turnover: frTurnoverTW(Q, B),
-    purity: frCorePurity(Q), fscore: frFScoreTW(Q, B, Cs), anomaly: frAnomaly(Q, B, Cs, false),
-    percentiles: frPercentiles(Q, B, F, false), fetchedAt: C?.fetchedAt || null, source: C?.source || null,
+    trend, dupont: frDupontTW(Q, B), turnover: fin ? null : frTurnoverTW(Q, B),
+    purity: frCorePurity(Q), fscore: frFScoreTW(Q, B, Cs, { isFinancial: fin }), anomaly: frAnomaly(Q, B, Cs, false, { isFinancial: fin }),
+    percentiles: frPercentiles(Q, B, F, false),
+    summary: frPlainSummary(Q, B, Cs, false),
+    dividend: frDividendTW(C, I),
+    dilution: frDilutionTW(B),
+    valuation: frValuationRiver(I, Q, F),
+    finHidden: fin ? ["負債比", "流動比率", "營運週轉天數／CCC", "F-Score 不適用項（負債／流動比率／毛利率／資產周轉率）"] : null,
+    fetchedAt: C?.fetchedAt || null, source: C?.source || null,
   });
 }
 // 美股：SEC 季報（美元）＋Finnhub 指標（已是 %）
@@ -522,9 +769,10 @@ function frUS(U) {
   const gm = frMargin(Q, "gp"), om = frMargin(Q, "op");
   out.push(gm.now != null ? frMarginItem("毛利率", gm, "毛利") : M.gm != null ? ["毛利率", `${(+M.gm).toFixed(1)}%`, "中", "近四季毛利 ÷ 營收（Finnhub）。"] : null);
   out.push(om.now != null ? frMarginItem("營業利益率", om, "營業利益") : M.om != null ? ["營業利益率", `${(+M.om).toFixed(1)}%`, "中", "近四季營業利益 ÷ 營收（Finnhub）。"] : null);
+  const fin = frIsFinancial(null, U, true);
   if (M.roe != null) out.push(["ROE 股東權益報酬率", `${(+M.roe).toFixed(1)}%`, frGrade(M.roe, 15, 8), "近四季淨利 ÷ 股東權益。大量買回庫藏股的公司權益很小，ROE 會被放大。"]);
-  if (M.de != null) out.push(["負債權益比", `${(+M.de).toFixed(2)} 倍`, frGrade(M.de, 1, 2, true), "總負債 ÷ 股東權益（Finnhub）。1 倍以下穩健；銀行、公用事業本來就高。"]);
-  if (M.cr != null) out.push(["流動比率", `${(+M.cr).toFixed(2)} 倍`, frGrade(M.cr, 1.5, 1), "流動資產 ÷ 流動負債。1 倍以下短期資金比較緊（現金多的大公司例外）。"]);
+  if (!fin && M.de != null) out.push(["負債權益比", `${(+M.de).toFixed(2)} 倍`, frGrade(M.de, 1, 2, true), "總負債 ÷ 股東權益（Finnhub）。1 倍以下穩健；銀行、公用事業本來就高。"]);
+  if (!fin && M.cr != null) out.push(["流動比率", `${(+M.cr).toFixed(2)} 倍`, frGrade(M.cr, 1.5, 1), "流動資產 ÷ 流動負債。1 倍以下短期資金比較緊（現金多的大公司例外）。"]);
   if (E.length) { const n = E.filter(x => x.surp > 0).length; out.push(["財報優於預期", `${n}／${E.length} 季`, n / E.length >= 0.75 ? "優" : n / E.length >= 0.5 ? "中" : "弱", "最近幾季 EPS 比分析師預估高的次數。常常優於預期代表公司財測保守、執行力好。"]); }
   const epsUS = (U?.earn || []).filter(x => x.actual != null).slice(-8);
   const trend = {
@@ -534,8 +782,14 @@ function frUS(U) {
   };
   return frWrap(out.filter(Boolean), Q.at(-1)?.p, {
     trend, dupont: frDupontUS(M), turnover: null,
-    purity: frCorePurity(Q), fscore: null, anomaly: frAnomaly(Q, [], [], true),
-    percentiles: frPercentiles(Q, [], [], true, U), fetchedAt: U?.fetchedAt || null, source: U?.source || null,
+    purity: frCorePurity(Q), fscore: null, anomaly: frAnomaly(Q, [], [], true, { isFinancial: fin }),
+    percentiles: frPercentiles(Q, [], [], true, U),
+    summary: frPlainSummary(Q, [], [], true, U),
+    dividend: null,
+    dilution: frSbcUS(U),
+    valuation: null,
+    finHidden: fin ? ["負債權益比", "流動比率"] : null,
+    fetchedAt: U?.fetchedAt || null, source: U?.source || null,
     cik: U?.cik || null, hasDerivedQ: Q.some(x => x.derived),
   });
 }
@@ -550,13 +804,16 @@ function frWrap(items, q, extra = {}) {
 // 畫面：總評＋每一項＋趨勢圖＋杜邦分析＋週轉天數／CCC＋本業純度＋9項檢核＋異常偵測＋歷史分位帶＋資料可信度＋下載按鈕
 function frView(A, c, us) {
   const dl = `<div class="frdl"><button type="button" class="btn sm" data-frdl="${esc(c)}">⬇ 下載財報 CSV</button>${frLinks(c, us)}</div>`;
+  const finNote = A.finHidden?.length ? `<p class="frfin-note note">已隱藏${esc(A.finHidden.join("、"))}（此指標不適用於金融業）。</p>` : "";
   const hasTrend = !!(A.trend && (A.trend.margins?.length || A.trend.eps?.length || A.trend.roe?.length));
-  if (!A.items.length && !hasTrend && !A.dupont && !A.turnover && !A.purity && !A.fscore && !A.anomaly && !A.percentiles) return `<p class="note">財報資料不夠，無法分析。</p>${dl}`;
-  const extra = frTrendHtml(A.trend, us) + frDupontHtml(A.dupont) + frTurnoverHtml(A.turnover)
+  if (!A.items.length && !A.summary && !hasTrend && !A.valuation && !A.dividend && !A.dilution && !A.dupont && !A.turnover && !A.purity && !A.fscore && !A.anomaly && !A.percentiles) return `<p class="note">財報資料不夠，無法分析。</p>${dl}`;
+  const extra = frSummaryHtml(A.summary) + frTrendHtml(A.trend, us) + frValuationHtml(A.valuation)
+    + frDividendHtml(A.dividend) + frDilutionHtml(A.dilution, us)
+    + frDupontHtml(A.dupont) + frTurnoverHtml(A.turnover)
     + frCorePurityHtml(A.purity, us) + frFScoreHtml(A.fscore) + frAnomalyHtml(A.anomaly)
     + frPercentilesHtml(A.percentiles) + frCredibilityHtml(A, c, us);
   return `${A.items.length ? `<p class="frsum ${A.tone.includes("強") ? "up" : A.tone.includes("弱") ? "down" : ""}">${esc(A.sum)}</p>
-    <ul class="frlist">${A.items.map(([k, v, g, t]) => `<li><span class="frg ${g === "優" ? "up" : g === "弱" ? "down" : "muted"}">${g}</span><b>${esc(k)}</b><span class="frv">${esc(v)}</span><small class="note">${esc(t)}</small></li>`).join("")}</ul>` : ""}${extra}${dl}
+    ${finNote}<ul class="frlist">${A.items.map(([k, v, g, t]) => `<li><span class="frg ${g === "優" ? "up" : g === "弱" ? "down" : "muted"}">${g}</span><b>${esc(k)}</b><span class="frv">${esc(v)}</span><small class="note">${esc(t)}</small></li>`).join("")}</ul>` : finNote}${extra}${dl}
     <p class="note">依${A.q ? ` ${esc(A.q)} 為止的` : ""}財報數字照公式計算，「優／中／弱」是一般經驗值，不同產業標準不同；只是整理，不是投資建議。</p>`;
 }
 function frLinks(c, us) {
@@ -641,5 +898,9 @@ document.addEventListener("click", e => {
 .frmeta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 6px; }
 .frmeta-grid > div { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .frmeta-grid span { font-size: 12px; color: var(--muted); } .frmeta-grid b { font-size: 13px; font-weight: 500; } .frmeta-grid small { font-size: 11px; line-height: 1.4; }
+.frfin-note { margin: 4px 0 8px; padding: 6px 10px; border-radius: 6px; background: var(--surface-2); }
+.frsum-list { margin: 0 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.frdiv-tbl { width: 100%; margin: 6px 0 10px; font-size: 12px; } .frdiv-tbl td, .frdiv-tbl th { text-align: right; } .frdiv-tbl td:first-child, .frdiv-tbl th:first-child { text-align: left; }
+.frval-txt { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
 @media (max-width: 640px) { .frdp, .frmeta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .frlist li { grid-template-columns: 2.2em minmax(0, 1fr); } .frlist .frv { grid-column: 2; text-align: left; } .frdp.frdp2, .frmeta-grid { grid-template-columns: 1fr; } .frchk li { grid-template-columns: 1.5em minmax(0, 1fr); } .frchk small { grid-column: 2; } }`; document.head.appendChild(css); }

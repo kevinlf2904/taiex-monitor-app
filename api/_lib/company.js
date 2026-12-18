@@ -126,7 +126,7 @@ const pickKey = (r, ...res) => { for (const re of res) { const k = Object.keys(r
 const rocDate = s => { const m = String(s || "").match(/^(\d{2,4})(\d{2})(\d{2})$/) || String(s || "").match(/^(\d{2,4})[/-](\d{1,2})[/-](\d{1,2})$/); if (!m) return s || null; const y = +m[1] < 1911 ? +m[1] + 1911 : +m[1]; return `${y}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`; };
 export function parseProfile(r) {
   if (!r) return null;
-  return { name: pickKey(r, /^公司名稱$/, /CompanyName$/i), short: pickKey(r, /^公司簡稱$/, /CompanyAbbreviation|Abbreviation/i), chairman: pickKey(r, /^董事長$/, /Chairman/i), ceo: pickKey(r, /^總經理$/, /GeneralManager|President/i),
+  return { name: pickKey(r, /^公司名稱$/, /CompanyName$/i), short: pickKey(r, /^公司簡稱$/, /CompanyAbbreviation|Abbreviation/i), industry: pickKey(r, /^產業別$/, /Industry/i), chairman: pickKey(r, /^董事長$/, /Chairman/i), ceo: pickKey(r, /^總經理$/, /GeneralManager|President/i),
     founded: rocDate(pickKey(r, /^成立日期$/, /DateOfIncorporation|Establish/i)), listed: rocDate(pickKey(r, /^上市日期$/, /^上櫃日期$/, /DateOfListing|ListingDate/i)), capital: num(pickKey(r, /^實收資本額/, /PaidIn.?Capital|Capital/i)),
     shares: num(pickKey(r, /已發行普通股數/, /IssueShares|IssuedShares/i)), web: pickKey(r, /^網址$/, /Web/i), address: pickKey(r, /^住址$/, /Address/i), spokesman: pickKey(r, /^發言人$/, /Spokesman/i) };
 }
