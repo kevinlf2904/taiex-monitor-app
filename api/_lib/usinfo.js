@@ -57,16 +57,17 @@ export async function cikOf(sym) {
 const REV = ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet", "RevenueFromContractWithCustomerIncludingAssessedTax"];
 async function secFin(sym) {
   const cik = await cikOf(sym); if (!cik) throw new Error("SEC 找不到這個代號（可能是外國公司，申報 20-F）");
-  const concept = async tag => parseConcept(await sec(`https://data.sec.gov/api/xbrl/companyconcept/CIK${cik}/us-gaap/${tag}.json`));
-  let rev = null; for (const t of REV) { try { const r = await concept(t); if (r.q.length || r.y.length) { if (!rev || (r.q.at(-1)?.p || "") > (rev.q.at(-1)?.p || "")) rev = r; } } catch {} } // 公司換過科目名稱時取最新的那個
-  const [ni, gp, op, sbc, ocf, capex, buyback, divPaid] = await Promise.all([
+  const facts = (await sec(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`))?.facts?.["us-gaap"] || {};
+  const concept = tag => (facts[tag] ? parseConcept(facts[tag]) : null);
+  let rev = null; for (const t of REV) { const r = concept(t); if (r && (r.q.length || r.y.length)) { if (!rev || (r.q.at(-1)?.p || "") > (rev.q.at(-1)?.p || "")) rev = r; } } // 公司換過科目名稱時取最新的那個
+  const [ni, gp, op, sbc, ocf, capex, buyback, divPaid] = [
     "NetIncomeLoss", "GrossProfit", "OperatingIncomeLoss",
     "AllocatedShareBasedCompensationExpense", "NetCashProvidedByUsedInOperatingActivities",
     "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsForRepurchaseOfCommonStock",
     "PaymentsOfDividendsCommonStock",
-  ].map(t => concept(t).catch(() => null)));
-  const sbc2 = sbc?.q?.length || sbc?.y?.length ? sbc : await concept("ShareBasedCompensation").catch(() => null);
-  const div2 = divPaid?.q?.length || divPaid?.y?.length ? divPaid : await concept("PaymentsOfDividends").catch(() => null);
+  ].map(concept);
+  const sbc2 = sbc?.q?.length || sbc?.y?.length ? sbc : concept("ShareBasedCompensation");
+  const div2 = divPaid?.q?.length || divPaid?.y?.length ? divPaid : concept("PaymentsOfDividends");
   const pick = (r, k) => Object.fromEntries((r?.[k] || []).map(x => [x.p, x.v]));
   const derivedSet = new Set((rev?.q || []).concat(ni?.q || []).filter(x => x.derived).map(x => x.p));
   const rows = k => {
