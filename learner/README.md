@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### 新手指引與今日重點預設收合（2026.12.19-325）
+- 將新手指引（#onbBar）預設改為單行精簡提示條並限定於今日市場與自選清單顯示、關閉偏好存於 watch:onb:fold；將今日重點（#todayCard）新訪客預設改為單行膠囊收合態（收合態零額外 fetch）並保留老用戶既有展開偏好。
+
 ### Phase 1A：桌機滾輪暢通、自選工具列瘦身與 L3/L4 分頁層級（2026.12.19-324）
 - 修正桌機 iframe 滾輪卡死、嵌入隱藏重複指數列 .l-ix、前 20 大去重並僅在自選／排行顯示、自選 #lTools 瘦身單排（<=40px）與嵌入隱藏 #searchBox 並於群組列補「＋加股」、以及 L3 膠囊 Pill 與個股 L4 輕量分段條＋溢位淡出自動置中
 
