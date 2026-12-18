@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### Phase 1C：外層覆蓋式全域搜尋與平級返回鍵修正（2026.12.19-326）
+- 新增外層覆蓋式全域搜尋對話框（#gsDlg）與共用搜尋比對模組（gs-core.js），在學堂與存股開搜尋不載入 watchFrame、零輪詢且共用 kline:watch:stocks2 快取；修正五區主分頁與子分頁平級切換時誤現返回鍵的問題。
+
 ### 新手指引與今日重點預設收合（2026.12.19-325）
 - 將新手指引（#onbBar）預設改為單行精簡提示條並限定於今日市場與自選清單顯示、關閉偏好存於 watch:onb:fold；將今日重點（#todayCard）新訪客預設改為單行膠囊收合態（收合態零額外 fetch）並保留老用戶既有展開偏好。
 
