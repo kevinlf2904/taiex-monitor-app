@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-17T03:20:44.650Z",
+  "updated": "2026-12-18T02:30:18.165Z",
   "items": {
     "30828": {
       "id": "30828",
@@ -57,6 +57,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "51456": {
+      "id": "51456",
+      "hash": "ac869549d7c5ed31",
+      "source_title": "How many Fed rate cuts in 2026?",
+      "zh": "2026 年聯準會將降息幾次？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "72347": {
       "id": "72347",
       "hash": "9409d016d7295003",
@@ -89,6 +97,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "74056": {
+      "id": "74056",
+      "hash": "9e6b638e2154dbbb",
+      "source_title": "Where will Zelenskyy and Putin meet next before 2027?",
+      "zh": "澤倫斯基與普丁在 2027 年之前接下來將在哪裡會面？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "79041": {
       "id": "79041",
       "hash": "d3453588f25e893a",
@@ -99,10 +115,10 @@
     },
     "79987": {
       "id": "79987",
-      "hash": "10d4de899bb6adf8",
-      "source_title": "Next French Presidential Election",
-      "zh": "下屆法國總統大選",
-      "translated_at": "2026-12-16T05:38:09.444Z",
+      "hash": "fe8cc5e53ecb5c10",
+      "source_title": "French Presidential Election Winner",
+      "zh": "法國總統大選獲勝者",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "89502": {
@@ -159,6 +175,14 @@
       "source_title": "Will Satoshi move any Bitcoin by...?",
       "zh": "中本聰會在...之前轉移任何比特幣嗎？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "158505": {
+      "id": "158505",
+      "hash": "c0ac05e00b4636f8",
+      "source_title": "Clarity Act (H.R.3633) signed into law in 2026?",
+      "zh": "《明確法案》（H.R.3633）是否會在 2026 年簽署成為法律？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "192787": {
@@ -231,6 +255,14 @@
       "source_title": "Crude Oil all time high by...?",
       "zh": "原油會在何時創下歷史新高？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "435390": {
+      "id": "435390",
+      "hash": "a6d7007534b58de6",
+      "source_title": "Argentina Presidential Election Winner",
+      "zh": "阿根廷總統大選獲勝者",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "455875": {
@@ -337,6 +369,22 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "800884": {
+      "id": "800884",
+      "hash": "669e2a5e6564a5b8",
+      "source_title": "Nvidia’s Market Cap end of 2026?",
+      "zh": "輝達 2026 年底市值為多少？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "906699": {
+      "id": "906699",
+      "hash": "127d7a26887b11b4",
+      "source_title": "Will Russia announce a new forced mobilization by...?",
+      "zh": "俄羅斯是否會在……之前宣布新的強制動員？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1025305": {
       "id": "1025305",
       "hash": "d5fcd4a062b46692",
@@ -344,6 +392,14 @@
       "zh": "歐洲央行利率：2026 年 12 月",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1025328": {
+      "id": "1025328",
+      "hash": "ef5a199b6a0237ac",
+      "source_title": "Bank of Russia decision in December?",
+      "zh": "俄羅斯央行在 12 月的決議為何？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1045438": {
       "id": "1045438",
@@ -369,6 +425,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "1178436": {
+      "id": "1178436",
+      "hash": "c8c6613e2dca488f",
+      "source_title": "French Presidential Election First Round Winner",
+      "zh": "法國總統大選首輪勝出者",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1185010": {
       "id": "1185010",
       "hash": "38bcaaf3ac32c2d1",
@@ -385,12 +449,28 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "1230652": {
+      "id": "1230652",
+      "hash": "92c0dbee0340c88b",
+      "source_title": "Houthis capture Taiz by...? (castle)",
+      "zh": "胡塞武裝在……之前攻佔塔伊茲？（城堡）",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1267895": {
       "id": "1267895",
       "hash": "d7ea67ea8dd67534",
       "source_title": "Fed Decision in March?",
       "zh": "聯準會在 3 月的決議為何？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1309907": {
+      "id": "1309907",
+      "hash": "44202a241e806409",
+      "source_title": "Trump impeached and removed by...?",
+      "zh": "川普在……之前遭到彈劾並解職？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1320942": {
@@ -408,6 +488,14 @@
       "zh": "黃仁勳何時離婚？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1352534": {
+      "id": "1352534",
+      "hash": "7f169d24cb05e732",
+      "source_title": "Alice Huang federally charged by?",
+      "zh": "Alice Huang 在何時遭到聯邦起訴？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1367271": {
       "id": "1367271",
@@ -441,6 +529,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1405873": {
+      "id": "1405873",
+      "hash": "34e842f319063d76",
+      "source_title": "French presidential odds leader on December 31?",
+      "zh": "12 月 31 日法國總統民調領先者為誰？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1445599": {
       "id": "1445599",
       "hash": "a3a7b109e62f7063",
@@ -471,6 +567,14 @@
       "source_title": "B300 average rental price in January 2027?",
       "zh": "B300 在 2027 年 1 月的平均租賃價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1445749": {
+      "id": "1445749",
+      "hash": "e3b9da3eeaae8822",
+      "source_title": "B200 average rental price in January 2027?",
+      "zh": "2027 年 1 月 B200 平均租賃價格為多少？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1445750": {
@@ -529,6 +633,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1455776": {
+      "id": "1455776",
+      "hash": "3428a499505a97f2",
+      "source_title": "Fear & Greed Index on December 24?",
+      "zh": "12 月 24 日恐懼與貪婪指數為多少？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1456699": {
       "id": "1456699",
       "hash": "eeb0b3714014098a",
@@ -559,6 +671,14 @@
       "source_title": "H200 average rental price in March 2027?",
       "zh": "2027 年 3 月 H200 平均租賃價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1470158": {
+      "id": "1470158",
+      "hash": "810af2becdd22f87",
+      "source_title": "Who will Trump meet with by December 31?",
+      "zh": "川普在 12 月 31 日之前將會晤誰？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1470179": {
@@ -625,6 +745,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1520581": {
+      "id": "1520581",
+      "hash": "9d219654ec76abb6",
+      "source_title": "Bitcoin's cryptography broken by...?",
+      "zh": "比特幣的密碼學被破解於……？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1525658": {
       "id": "1525658",
       "hash": "9a9df7b93a2feded",
@@ -655,6 +783,14 @@
       "source_title": "Bitcoin above ___ on December 16?",
       "zh": "比特幣在 12 月 16 日高於 ___？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1535124": {
+      "id": "1535124",
+      "hash": "2b8e663fefd97a25",
+      "source_title": "Which AI labs will be acquired or acquihired before 2028?",
+      "zh": "哪家 AI 實驗室將在 2028 年之前被收購或進行人才併購？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1540366": {
@@ -719,6 +855,14 @@
       "source_title": "What will South Korea ETF (EWY) hit Week of December 14 2026?",
       "zh": "南韓 ETF (EWY) 在 2026 年 12 月 14 日當周會達到什麼價位？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1550312": {
+      "id": "1550312",
+      "hash": "821c6696dedf085b",
+      "source_title": "Bitcoin price on December 19?",
+      "zh": "比特幣在 12 月 19 日的價格為何？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1550313": {
@@ -799,6 +943,22 @@
       "source_title": "What price will Ethereum hit on December 16?",
       "zh": "以太幣在 12 月 16 日會達到什麼價格？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1575266": {
+      "id": "1575266",
+      "hash": "486bc557200dca19",
+      "source_title": "What price will Bitcoin hit on December 17?",
+      "zh": "比特幣在 12 月 17 日將達到什麼價格？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1575267": {
+      "id": "1575267",
+      "hash": "c038be6d179b4903",
+      "source_title": "What price will Ethereum hit on December 17?",
+      "zh": "以太幣在 12 月 17 日將達到什麼價格？",
+      "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
