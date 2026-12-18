@@ -2723,7 +2723,7 @@ function hsCenterActive(el, force = false) {
   if (!a) { hsFade(el); return; }
   const er = el.getBoundingClientRect(), ar = a.getBoundingClientRect();
   if (!er.width || !ar.width) return;
-  const clipped = ar.left < er.left + 12 || ar.right > er.right - 12;
+  const clipped = ar.left < er.left - 1 || ar.right > er.right + 1;
   if (force || clipped) {
     let canSiv = EMBED ? true : (er.top >= 0 && er.bottom <= innerHeight);
     if (EMBED && parent !== window) {
@@ -2877,7 +2877,7 @@ function renderList() {
   // 某個分頁畫的時候出錯（資料格式不對、程式還沒載完）：不要留一片空白，說明並給「重試」，錯誤記到資料來源狀態
   try { renderList0(); } catch (e) { noteErr("畫面", e); lx.hidden = false; lx.innerHTML = `<p class="note err" style="padding:12px">⚠︎ 這個畫面暫時顯示不出來（${esc(e.message)}）。<button class="linkbtn" data-lxretry>重試</button></p>`; }
   if (opened.size) for (const d of lx.querySelectorAll("details:not([data-tdbox])")) { const k = sum(d); if (opened.has(k)) d.open = opened.get(k); }
-  hsRestore(xs); segAllMount(); hsFadeAll();
+  segAllMount(); hsRestore(xs); hsFadeAll();
   if (!W.ticking) requestAnimationFrame(() => { document.querySelectorAll(".mkreg .mkseg, .mkseg.otcv, .scrseg, #lTools > .seg, .ia-filt").forEach(el => hsCenterActive(el, false)); });
   if (hold) { const r = document.createRange(); r.selectNodeContents(lx); const need = parseFloat(lx.style.minHeight) || 0;
     if (lx.hidden || r.getBoundingClientRect().height >= need - 40) lx.style.minHeight = ""; else W.lxHold = setTimeout(() => { lx.style.minHeight = ""; }, 900); }
