@@ -423,20 +423,13 @@ function frSbcUS(U) {
   const cap = U?.profile?.cap > 0 ? U.profile.cap : null;
   let tsy = null, divYield = null, buybackYield = null, tsySpan = "";
   if (cap) {
-    let divAmt = null, bbAmt = null;
-    if (q4 && (q4.every(x => x.divPaid != null) || q4.every(x => x.buyback != null))) {
-      tsySpan = "近四季";
-      if (q4.every(x => x.divPaid != null)) divAmt = Math.abs(q4.reduce((s, x) => s + x.divPaid, 0));
-      if (q4.every(x => x.buyback != null)) bbAmt = Math.abs(q4.reduce((s, x) => s + x.buyback, 0));
-    } else if (yLast && (yLast.divPaid != null || yLast.buyback != null)) {
-      tsySpan = `${yLast.p} 年度`;
-      if (yLast.divPaid != null) divAmt = Math.abs(yLast.divPaid);
-      if (yLast.buyback != null) bbAmt = Math.abs(yLast.buyback);
-    }
-    if (divAmt != null || bbAmt != null) {
-      tsy = (((divAmt || 0) + (bbAmt || 0)) / cap) * 100;
-      divYield = divAmt != null ? (divAmt / cap) * 100 : null;
-      buybackYield = bbAmt != null ? (bbAmt / cap) * 100 : null;
+    const tsyP = pickSamePeriod(["divPaid", "buyback"]);
+    if (tsyP) {
+      const divAmt = Math.abs(tsyP.divPaid), bbAmt = Math.abs(tsyP.buyback);
+      tsySpan = tsyP.span;
+      tsy = ((divAmt + bbAmt) / cap) * 100;
+      divYield = (divAmt / cap) * 100;
+      buybackYield = (bbAmt / cap) * 100;
     }
   }
   if (sbcRatio == null && adjFcf == null && tsy == null) return null;

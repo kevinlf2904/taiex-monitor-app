@@ -49,6 +49,85 @@ export function parseConcept(j) {
   const sort = m => [...m.values()].sort((a, b) => a.p.localeCompare(b.p));
   return { q: sort(q).slice(-12), y: sort(y).slice(-6) };
 }
+// SEC 現金流科目（OCF/CapEx/SBC/Buyback/Dividend）：依 start/end duration 區分單季 3M 與 YTD 累計，YTD 扣前期累計單季化，不把累計當單季
+const durDays = (start, end) => {
+  if (!start || !end) return null;
+  const a = Date.parse(start), b = Date.parse(end);
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? Math.round((b - a) / 86400000) : null;
+};
+const endToQ = end => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(end || ""));
+  if (!m) return null;
+  let yr = +m[1], mo = +m[2], day = +m[3];
+  if (day <= 7 && (mo === 1 || mo === 4 || mo === 7 || mo === 10)) {
+    const d = new Date(Date.UTC(yr, mo - 1, day) - 10 * 86400000);
+    yr = d.getUTCFullYear(); mo = d.getUTCMonth() + 1;
+  }
+  return `${yr}Q${Math.ceil(mo / 3)}`;
+};
+const endToY = end => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(end || ""));
+  if (!m) return null;
+  const yr = +m[1], mo = +m[2], day = +m[3];
+  return String(mo === 1 && day <= 15 ? yr - 1 : yr);
+};
+const setLatest = (map, key, rec) => {
+  const prev = map.get(key);
+  if (prev && prev.filed && rec.filed && rec.filed < prev.filed) return;
+  map.set(key, rec);
+};
+export function parseCashflowConcept(j) {
+  const L = Object.values(j?.units || {})[0] || [], q = new Map(), y = new Map(), ytd = new Map();
+  const putYtd = (start, span, rec) => {
+    if (!start) return;
+    let g = ytd.get(start); if (!g) { g = new Map(); ytd.set(start, g); }
+    setLatest(g, span, rec);
+  };
+  for (const x of L) {
+    const f = String(x.frame || ""), v = num(x.val);
+    if (v == null) continue;
+    const days = durDays(x.start, x.end), is10K = /10-K/.test(x.form || ""), filed = String(x.filed || "");
+    const qFromFrame = /^CY(\d{4}Q[1-4])$/.exec(f)?.[1] || null;
+    const yFromFrame = /^CY(\d{4})$/.exec(f)?.[1] || null;
+    if (days != null) {
+      if (days >= 70 && days <= 115) {
+        const p = qFromFrame || endToQ(x.end);
+        if (p) {
+          const rec = { p, v, end: x.end, filed };
+          setLatest(q, p, rec);
+          putYtd(x.start, 1, rec);
+        }
+      } else if (days >= 150 && days <= 210) {
+        const p = qFromFrame || endToQ(x.end);
+        if (p) putYtd(x.start, 2, { p, v, end: x.end, filed });
+      } else if (days >= 240 && days <= 300) {
+        const p = qFromFrame || endToQ(x.end);
+        if (p) putYtd(x.start, 3, { p, v, end: x.end, filed });
+      } else if (days >= 330 && days <= 390 && is10K) {
+        const yr = yFromFrame || endToY(x.end);
+        const p = endToQ(x.end) || (yr ? `${yr}Q4` : null);
+        if (yr) setLatest(y, yr, { p: yr, v, end: x.end, filed });
+        if (p) putYtd(x.start, 4, { p, v, end: x.end, filed });
+      }
+    } else if (yFromFrame && is10K) {
+      setLatest(y, yFromFrame, { p: yFromFrame, v, end: x.end, filed });
+    }
+  }
+  for (const g of ytd.values()) {
+    const m1 = g.get(1), m2 = g.get(2), m3 = g.get(3), m4 = g.get(4);
+    if (m2 && !q.has(m2.p) && m1) q.set(m2.p, { p: m2.p, v: m2.v - m1.v, end: m2.end, derived: true });
+    if (m3 && !q.has(m3.p) && m2) q.set(m3.p, { p: m3.p, v: m3.v - m2.v, end: m3.end, derived: true });
+    if (m4 && !q.has(m4.p) && m3) q.set(m4.p, { p: m4.p, v: m4.v - m3.v, end: m4.end, derived: true });
+  }
+  for (const [yr, a] of y) {
+    const k = `${yr}Q4`;
+    if (q.has(k)) continue;
+    const p = [1, 2, 3].map(i => q.get(`${yr}Q${i}`));
+    if (p.every(Boolean)) q.set(k, { p: k, v: a.v - p.reduce((s, x) => s + x.v, 0), end: a.end, derived: true });
+  }
+  const clean = m => [...m.values()].map(({ filed, ...rest }) => rest).sort((a, b) => a.p.localeCompare(b.p));
+  return { q: clean(q).slice(-12), y: clean(y).slice(-6) };
+}
 let TICK = null; // ticker → CIK（約 1 萬檔，同一個執行個體重用）
 export async function cikOf(sym) {
   if (!TICK || Date.now() - TICK.at > 864e5) { const j = await sec("https://www.sec.gov/files/company_tickers.json"); const m = new Map(); for (const x of Object.values(j || {})) if (x?.ticker) m.set(String(x.ticker).toUpperCase(), x.cik_str); TICK = { m, at: Date.now() }; }
@@ -68,14 +147,16 @@ async function secFin(sym) {
   let rev = null, ni = null, gp = null, op = null, sbc2 = null, ocf = null, capex = null, buyback = null, div2 = null;
   if (facts) {
     const concept = tag => (facts[tag] ? parseConcept(facts[tag]) : null);
+    const cfConcept = tag => (facts[tag] ? parseCashflowConcept(facts[tag]) : null);
     rev = pickNewer(...REV.map(concept));
-    [ni, gp, op, ocf, capex, buyback] = [
-      "NetIncomeLoss", "GrossProfit", "OperatingIncomeLoss",
+    [ni, gp, op] = ["NetIncomeLoss", "GrossProfit", "OperatingIncomeLoss"].map(concept);
+    [ocf, capex, buyback] = [
       "NetCashProvidedByUsedInOperatingActivities",
-      "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsForRepurchaseOfCommonStock",
-    ].map(concept);
-    sbc2 = pickNewer(concept("AllocatedShareBasedCompensationExpense"), concept("ShareBasedCompensation"));
-    div2 = pickNewer(concept("PaymentsOfDividendsCommonStock"), concept("PaymentsOfDividends"));
+      "PaymentsToAcquirePropertyPlantAndEquipment",
+      "PaymentsForRepurchaseOfCommonStock",
+    ].map(cfConcept);
+    sbc2 = pickNewer(cfConcept("AllocatedShareBasedCompensationExpense"), cfConcept("ShareBasedCompensation"));
+    div2 = pickNewer(cfConcept("PaymentsOfDividendsCommonStock"), cfConcept("PaymentsOfDividends"));
   } else {
     const fetchConcept = async tag => parseConcept(await sec(`https://data.sec.gov/api/xbrl/companyconcept/CIK${cik}/us-gaap/${tag}.json`));
     for (const t of REV) { try { const r = await fetchConcept(t); if (r.q.length || r.y.length) rev = pickNewer(rev, r); } catch {} }

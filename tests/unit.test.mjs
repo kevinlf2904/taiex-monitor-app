@@ -533,6 +533,54 @@ test("美股公司資料：Finnhub 指標、評等、EPS 與 SEC 季報解析（
   assert.deepEqual(C.y.map(x => [x.p, x.v]), [["2025", 50]]);
 });
 
+test("美股 SEC XBRL 現金流單季化：區分 3M 單季與 YTD 累計、Q1-Q4 與 10-K 扣前期累計、不把累計當單季", async () => {
+  const { parseCashflowConcept } = await import("../api/_lib/usinfo.js");
+  // 1. 典型 10-Q YTD（Q1 3M、Q2 6M YTD、Q3 9M YTD）＋ 10-K 全年（12M）
+  const CF = parseCashflowConcept({
+    units: {
+      USD: [
+        { start: "2025-01-01", end: "2025-03-31", val: 100, form: "10-Q", frame: "CY2025Q1", filed: "2025-05-01" },
+        { start: "2025-01-01", end: "2025-06-30", val: 230, form: "10-Q", filed: "2025-08-01" }, // 6M YTD，無 frame
+        { start: "2025-01-01", end: "2025-09-30", val: 380, form: "10-Q", filed: "2025-11-01" }, // 9M YTD，無 frame
+        { start: "2025-01-01", end: "2025-12-31", val: 550, form: "10-K", frame: "CY2025", filed: "2026-02-20" },
+      ],
+    },
+  });
+  assert.deepEqual(CF.q.map(x => [x.p, x.v, !!x.derived]), [
+    ["2025Q1", 100, false],
+    ["2025Q2", 130, true],
+    ["2025Q3", 150, true],
+    ["2025Q4", 170, true],
+  ]);
+  assert.deepEqual(CF.y.map(x => [x.p, x.v]), [["2025", 550]]);
+
+  // 2. YTD 累計即使帶有 Q2 frame 且缺 Q1，絕不把 6M 累計當成單季
+  const noQ1 = parseCashflowConcept({
+    units: {
+      USD: [
+        { start: "2025-01-01", end: "2025-06-30", val: 230, form: "10-Q", frame: "CY2025Q2" },
+        { start: "2025-01-01", end: "2025-09-30", val: 380, form: "10-Q", frame: "CY2025Q3" },
+      ],
+    },
+  });
+  assert.deepEqual(noQ1.q.map(x => [x.p, x.v]), [["2025Q3", 150]]);
+
+  // 3. 同時申報 3M 單季與 6M YTD 時，優先保留 3M 單季
+  const both = parseCashflowConcept({
+    units: {
+      USD: [
+        { start: "2025-01-01", end: "2025-03-31", val: 100, form: "10-Q", frame: "CY2025Q1" },
+        { start: "2025-04-01", end: "2025-06-30", val: 125, form: "10-Q", frame: "CY2025Q2" },
+        { start: "2025-01-01", end: "2025-06-30", val: 230, form: "10-Q" },
+      ],
+    },
+  });
+  assert.deepEqual(both.q.map(x => [x.p, x.v, !!x.derived]), [
+    ["2025Q1", 100, false],
+    ["2025Q2", 125, false],
+  ]);
+});
+
 test("AI 回答快取鍵：同一天同樣內容才相同、不含原文", async () => {
   const { cacheKey } = await import("../api/_lib/chat.js"), t = [{ role: "user", content: "台積電怎麼看" }];
   assert.equal(cacheKey("s", t, "2026-10-18"), cacheKey("s", t, "2026-10-18"));
@@ -3056,7 +3104,7 @@ test("財報分析第二梯隊：股利歷史與FCF覆蓋、股本稀釋/SBC、�
   assert.equal(api.frSbcUS({ fin: { q: [], y: [] } }), null, "無 SBC 資料應省略");
   assert.equal(api.frValuationRiver({ per: [{ d: "2025-01-01", pe: 10 }] }, [], []), null, "估值資料不足 4 筆應省略");
 
-  // 6. 審查修正驗證：美股跨期不混算／舊年度股利不殘留／SBC 缺失不當 0
+  // 6. 審查修正驗證：美股跨期不混算／舊年度股利不殘留／SBC 與 TSY 缺失不當 0
   const usMix = api.frSbcUS({
     profile: { cap: 100e9 },
     fin: {
@@ -3067,10 +3115,17 @@ test("財報分析第二梯隊：股利歷史與FCF覆蓋、股本稀釋/SBC、�
       ],
     },
   });
-  assert.equal(usMix.sbcRatio, null, "最新年度缺 SBC 時不應跨期取舊年度或當 0");
-  assert.equal(usMix.adjFcf, null, "SBC 缺失時不應當 0 計算調整後 FCF");
-  assert.equal(usMix.divYield, null, "舊年度股利不應殘留混入最新年度 TSY");
-  assert.equal(usMix.tsy, 3, "僅用最新 2024 年度回購計算 TSY");
+  assert.equal(usMix, null, "最新年度缺 SBC 且 TSY 缺股利時不應把缺項當 0，應省略");
+  const usTsyBoth = api.frSbcUS({
+    profile: { cap: 100e9 },
+    fin: {
+      q: [],
+      y: [{ p: "2024", rev: 40e9, divPaid: 2e9, buyback: 3e9 }],
+    },
+  });
+  assert.equal(usTsyBoth.tsy, 5, "TSY 股利與回購兩項皆有資料才顯示 (2B + 3B) / 100B = 5%");
+  assert.equal(usTsyBoth.divYield, 2);
+  assert.equal(usTsyBoth.buybackYield, 3);
 
   // 7. 股利連續配發檢查最近年度未斷配
   const divStopped = api.frDividendTW({
