@@ -2926,4 +2926,26 @@ test("財報分析第一梯隊：CCC、本業純度、9項檢核、異常偵測�
   const emptyTw = api.frTW({ income: [], balance: [], cash: [], dividend: [] }, { revenue: [], fin: [] });
   const htmlEmpty = api.frView(emptyTw, "2330", false);
   assert.match(htmlEmpty, /財報資料不夠，無法分析/, "trend 三陣列皆空時應觸發空資料退場");
+
+  // F-Score 統一合併 ni 口徑（對齊 assets/ocf），缺 ni 時退 nip 並標示
+  const qNiDiff = C.income.map(x => ({ ...x, ni: x.ni, nip: x.ni * 0.5 }));
+  const fNi = api.frFScoreTW(qNiDiff, C.balance, C.cash);
+  assert.equal(fNi.niK, "ni", "F-Score 應優先使用合併淨利 ni 對齊 assets/ocf");
+  assert.equal(fNi.niNote, undefined, "使用合併淨利時不應出現退回標示");
+  const qNoNi = C.income.map(x => ({ ...x, ni: null, nip: x.nip }));
+  const fNip = api.frFScoreTW(qNoNi, C.balance, C.cash);
+  assert.equal(fNip.niK, "nip", "合併淨利缺值時應退回使用 nip");
+  assert.match(fNip.niNote || "", /母公司業主淨利/, "退回 nip 時應標示口徑說明");
+
+  // ROE 歷史分位樣本上限可達 20 季（不受趨勢圖 12 季截斷）
+  const q24 = [], b24 = [];
+  for (let i = 0; i < 24; i++) {
+    const y = 2020 + Math.floor(i / 4), q = (i % 4) + 1;
+    const ql = `${y}Q${q}`;
+    q24.push({ q: ql, rev: 1000, gp: 400, op: 200, ni: 100 + i, nip: 100 + i, eps: 1 });
+    b24.push({ q: ql, assets: 5000, equity: 2000, parentEq: 2000 });
+  }
+  const pct24 = api.frPercentiles(q24, b24, [], false);
+  const roePct = pct24.find(r => r.name.startsWith("ROE"));
+  assert.ok(roePct && roePct.n === 20, `ROE 分位樣本應達 20 季，實際為 ${roePct?.n}`);
 });

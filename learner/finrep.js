@@ -70,7 +70,7 @@ function frNiEqPair(win, bNow) {
   if (win.every(x => frNum(x?.ni) != null) && frNum(bNow?.equity) > 0) return { niK: "ni", eqK: "equity" };
   return null;
 }
-function frRoeSeriesTW(Q, B) {
+function frRoeSeriesTW(Q, B, maxN = 12) {
   if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return [];
   const bMap = new Map(B.map(x => [x.q, x]));
   const out = [];
@@ -88,7 +88,7 @@ function frRoeSeriesTW(Q, B) {
     const ni4 = win.reduce((s, x) => s + frNum(x[pair.niK]), 0);
     out.push({ label: String(q).slice(2), v: +((ni4 / avgEq) * 100).toFixed(1) });
   }
-  return out.length >= 2 ? out.slice(-12) : [];
+  return out.length >= 2 ? out.slice(-maxN) : [];
 }
 function frDupontTW(Q, B) {
   if (!Array.isArray(Q) || Q.length < 4 || !Array.isArray(B) || !B.length) return null;
@@ -201,7 +201,10 @@ function frFScoreTW(Q, B, Cs) {
   const cMap = new Map((Cs || []).map(x => [x.q, x]));
   const winAgo = frWindow4(qMap, qAgo);
   const cWinNow = frWindow4(cMap, qNow);
-  const niK = winNow.every(x => x.nip != null) && (!winAgo || winAgo.every(x => x.nip != null)) ? "nip" : "ni";
+  const hasNi = winNow.every(x => x.ni != null) && (!winAgo || winAgo.every(x => x.ni != null));
+  const hasNip = winNow.every(x => x.nip != null) && (!winAgo || winAgo.every(x => x.nip != null));
+  const niK = hasNi ? "ni" : hasNip ? "nip" : "ni";
+  const niFallback = !hasNi && hasNip;
   const bNow = bMap.get(qNow), bAgo = qAgo ? bMap.get(qAgo) : null, bAgo2 = qAgo2 ? bMap.get(qAgo2) : null;
   const avgA = (a, b) => (a?.assets > 0 && b?.assets > 0 ? (a.assets + b.assets) / 2 : null);
   const aNow = avgA(bNow, bAgo), aAgo = avgA(bAgo, bAgo2);
@@ -234,7 +237,7 @@ function frFScoreTW(Q, B, Cs) {
   ];
   const valid = checks.filter(x => x.ok != null);
   if (valid.length < 4) return null;
-  return { passed: valid.filter(x => x.ok).length, total: valid.length, checks, q: qNow };
+  return { passed: valid.filter(x => x.ok).length, total: valid.length, checks, q: qNow, niK, ...(niFallback ? { niNote: "合併淨利缺值，改以母公司業主淨利估算" } : {}) };
 }
 // 財報異常偵測（中性措辭：值得留意／出現背離，不推斷造假）
 function frAnomaly(Q, B, Cs, us) {
@@ -326,7 +329,7 @@ function frPercentiles(Q, B, F, us, U) {
   add("營業利益率", ratio(Q, "op"), v => `${v.toFixed(1)}%`);
   add("淨利率", ratio(Q, "ni"), v => `${v.toFixed(1)}%`);
   if (!us) {
-    const roeSeq = frRoeSeriesTW(Q, B).map(x => ({ label: x.label.length === 4 ? `20${x.label}` : x.label, v: x.v }));
+    const roeSeq = frRoeSeriesTW(Q, B, 20).map(x => ({ label: x.label.length === 4 ? `20${x.label}` : x.label, v: x.v }));
     add("ROE（近四季）", roeSeq, v => `${v.toFixed(1)}%`);
     const epsSrc = Q.filter(x => x.eps != null).length >= 4 ? Q : F;
     add("單季 EPS", epsSrc.map(x => ({ label: String(x.q || ""), v: x.eps })), v => `${v.toFixed(2)} 元`);
@@ -440,7 +443,7 @@ function frFScoreHtml(F) {
   const title = F.total === 9 ? `9 項歷史財報條件檢核 符合 ${F.passed}/9` : `歷史財報條件檢核 符合 ${F.passed}/${F.total}（共 9 項）`;
   return `<div class="frsec"><h4>${esc(title)}<span class="note">${F.q ? `截至 ${esc(F.q)}` : ""}</span></h4>
     <ul class="frchk">${F.checks.map(x => `<li><span class="frci ${x.ok === true ? "up" : x.ok === false ? "down" : "muted"}">${x.ok === true ? "✓" : x.ok === false ? "✕" : "—"}</span><b>${esc(x.name)}</b><small class="note">${esc(x.detail)}</small></li>`).join("")}</ul>
-    <p class="note">依公開歷史財報數字逐項核對 Piotroski 9 項條件，僅反映歷史財務變化，非投資建議。</p></div>`;
+    <p class="note">${F.niNote ? `${esc(F.niNote)}。` : ""}依公開歷史財報數字逐項核對 Piotroski 9 項條件，僅反映歷史財務變化，非投資建議。</p></div>`;
 }
 function frAnomalyHtml(An) {
   if (!An) return "";
