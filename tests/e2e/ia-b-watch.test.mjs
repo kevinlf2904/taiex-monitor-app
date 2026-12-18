@@ -90,9 +90,9 @@ test("自選與盤中監控：多群組與排序切換、IA-B 空群組提示、
   await f.waitForFunction(() => W.lt === "watch" && document.querySelectorAll("#groups button").length >= 3, null, { timeout: 10000 });
 
   // 切換排序
-  await f.click('#sortSeg [data-sort="chg"]');
+  await f.selectOption("#sortSel", "chg");
   await f.waitForFunction(() => W.sort === "chg");
-  assert.equal(await f.getAttribute('#sortSeg [data-sort="chg"]', "aria-pressed"), "true");
+  assert.equal(await f.inputValue("#sortSel"), "chg");
 
   // 切到空群組：IA-B 2.0 應引導至「市場 › 市場排行」，點按鈕跨區直達且頂部帶出「‹ 回清單」
   await f.click('#groups [data-g="1"]');
