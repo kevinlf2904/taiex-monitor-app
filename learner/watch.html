@@ -317,8 +317,8 @@ input[type="number"] { padding: 6px 9px; border: 1px solid var(--line); border-r
 .gs-list li.gs-sec { border-bottom: 0; padding: 14px 4px 4px; color: var(--muted); font-size: 12px; } /* 「功能」「課程」小標（#457 B-05） */
 .gs-hint { margin: 2px 4px 6px; }
 .ltabs .gsbtn { flex: none; padding: 0 10px; }
-.today { margin: 8px 12px 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 13px; } .today > summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; list-style: none; min-height: 28px; align-items: center; } .today > summary::-webkit-details-marker { display: none; } .today > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; } .today:not([open]) > summary::after { transform: rotate(-90deg); }
-.onb { display: flex; align-items: flex-start; gap: 8px; margin: 6px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 13px; line-height: 1.6; color: var(--ink); } .onb > span { flex: 1; min-width: 0; } .onb .linkbtn { font-weight: 500; } .onb-x { flex: none; border: 0; background: none; color: var(--muted); font-size: 15px; width: 32px; height: 28px; cursor: pointer; }
+.today { margin: 2px 10px 4px; padding: 0; border: 0; background: transparent; font-size: 12.5px; } .today[open] { padding-bottom: 6px; } .today:not([open]) > :not(summary) { display: none; } .today > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; height: 32px; min-height: 32px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); line-height: 1; white-space: nowrap; } .today[open] > summary { border-radius: 8px; } .today > summary::-webkit-details-marker { display: none; } .today .td-hd { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .today .td-caret { color: var(--muted); font-size: 11px; transition: transform .15s; flex: none; } .today[open] .td-caret { transform: rotate(180deg); } .today .td-full { flex: none; font-size: 12px; color: var(--accent); padding: 4px 2px; line-height: 1; white-space: nowrap; }
+.onb { margin: 2px 10px; padding: 0; border: 0; background: transparent; font-size: 12px; color: var(--ink); } .onb-bar { display: flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 6px 0 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); } .onb-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; } .onb-tog { flex: none; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; font-size: 12px; padding: 4px 6px; cursor: pointer; white-space: nowrap; border-radius: 6px; line-height: 1; } .onb-tog:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } .onb-x { flex: none; border: 0; background: none; color: var(--muted); font-size: 14px; width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 6px; } .onb-body { padding: 6px 10px 8px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.6; } .onb-body[hidden] { display: none; } .onb .linkbtn { font-weight: 500; }
 .today ul { list-style: none; margin: 6px 0 4px; padding: 0; } .today li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); line-height: 1.5; } .today .tdk { color: var(--muted); font-size: 12px; } .today .tdv { min-width: 0; overflow-wrap: anywhere; } .today .linkbtn { text-align: left; } .today .tdmore { font-size: 12px; color: var(--muted); } .today .tdbtns { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; } .tgone h3 { margin: 0 0 8px; font-size: 16px; } .tgone .tgsteps { margin: 8px 0; padding-left: 20px; } .ltabs .ltedit { flex: none; padding: 0 10px; color: var(--muted); letter-spacing: .05em; }
 .tabcfg { list-style: none; margin: 8px 0 12px; padding: 0; } .tabcfg li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); } .tabcfg li:first-child { border-top: 0; }
 .tabcfg label { display: flex; align-items: center; gap: 8px; min-height: 36px; flex: 1; } .tabcfg span { display: flex; gap: 6px; } .tabcfg .btn { min-width: 40px; min-height: 36px; }
@@ -1361,6 +1361,27 @@ tr.on td { background: var(--surface-2); }
   }
 }
 :root:root #sxNav.dsub button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Phase 1B：嵌入清單標頭緊縮間距，並維持新手指引與今日重點單行無框膠囊（<=36px，符合無框設計規範） */
+:root[data-embed="1"] .l-head {
+  padding: 6px 12px;
+  gap: 5px;
+}
+:root:root #todayCard .today {
+  margin: 2px 10px 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+:root:root #todayCard .today[open] {
+  padding-bottom: 6px;
+}
+:root:root #onbBar .onb {
+  margin: 2px 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
 </style>
 <script src="va.js" defer></script>
 </head>
@@ -1526,7 +1547,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-324</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-325</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -1902,7 +1923,7 @@ async function tick() {
   if (!bad) { W.lastOk = Date.now(); W.pollFails = 0; W.pollInitDone = true; }
   else { W.pollFails = (W.pollFails || 0) + 1; }
   if (pollElector && pollElector.isLeader()) pollElector.broadcastData(pollSnapshot());
-  W.busy = 0; checkAlerts(); W.ticking = true; try { if (!Chart.busy()) renderAll(); } catch (e) { console.error("tick", e); } finally { W.ticking = false; } loadIntra(); if (W.dtab === "trend") loadFlow(); liveRefresh();
+  W.busy = 0; checkAlerts(); W.ticking = true; try { if (!Chart.busy()) renderAll(); else if (!W.idleRender) { W.idleRender = true; whenIdle(() => { W.idleRender = false; W.ticking = true; try { renderAll(); } finally { W.ticking = false; } }, true); } } catch (e) { console.error("tick", e); } finally { W.ticking = false; } loadIntra(); if (W.dtab === "trend") loadFlow(); liveRefresh();
 }
 // 即時更新：盤中依目前分頁自動重抓（大盤 10 秒、委買委賣、熱門股、排行 15 秒，選股 60 秒，產業報價 15 秒）；收盤後資金分頁每 10 分鐘看看今天的法人資料出來了沒
 function liveRefresh() {

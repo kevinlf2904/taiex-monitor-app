@@ -34,7 +34,12 @@ test("B-14（#469）：390／360 手機五主區維持滿版不偏左，底欄�
     const seed = route === "asset/overview" ? { "watch:hold": SAMPLE_HOLD, "pf:v1": SAMPLE_PF } : null;
     const { ctx, p, errs } = await openB14(route, { width: 390, touch: true, seed });
     const f = await watchFrame(p);
-    await f.waitForSelector(".w-main .w-list", { timeout: 10000 }); await p.waitForTimeout(500);
+    await f.waitForSelector(".w-main .w-list", { timeout: 10000 });
+    // Phase 1A/1B 收合頂部區塊使預設短自選變精簡：長頁滑動測試補滿自選檔數以驗證 #toTop 與上滑穿透
+    if (route === "watch/list") {
+      await f.evaluate(() => { W.groups[W.gi].list = ["2330", "2317", "2454", "2382", "2308", "2303", "2881", "2882", "2412", "0050", "0056", "2603", "3008", "3231", "3711"]; renderList(); });
+    }
+    await p.waitForTimeout(500);
 
     // 1. 滿版布局：不對 .w-main 加右側 32px 留白，主內容區左右對稱佔滿 390px
     const layout = await f.evaluate(() => {
@@ -129,7 +134,12 @@ test("B-14（#469）：390／360 手機五主區維持滿版不偏左，底欄�
     await p.setViewportSize({ width, height });
     if (route === "watch/list") await p.emulateMedia({ reducedMotion: "reduce" });
     const f = await watchFrame(p);
-    await f.waitForSelector(".w-main .w-list", { timeout: 10000 }); await p.waitForTimeout(500);
+    await f.waitForSelector(".w-main .w-list", { timeout: 10000 });
+    // Phase 1A/1B 收合頂部區塊使預設短自選變精簡：長頁滑動測試補滿自選檔數以驗證 #toTop 與上滑穿透
+    if (route === "watch/list") {
+      await f.evaluate(() => { W.groups[W.gi].list = ["2330", "2317", "2454", "2382", "2308", "2303", "2881", "2882", "2412", "0050", "0056", "2603", "3008", "3231", "3711"]; renderList(); });
+    }
+    await p.waitForTimeout(500);
     const maxY = await p.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight));
     const threshold = Math.min(700, height * 0.8);
     const scrollTarget = Math.min(maxY, 1200);
@@ -245,22 +255,26 @@ test("B-19：加權 5 位數（23,450）時，1280／1366 頂列維持單列", a
 });
 
 test("B-20：範例自選留在原頁；「到資產載入範例組合」與空帳本總覽都看得到範例按鈕，載入後到持股損益", async () => {
-  // 範例自選：在供應鏈點，留在供應鏈
-  let { ctx, p, errs } = await open(B, S.url, "index.html#research/supply", { width: 390, touch: true, onboard: true });
+  // 範例自選：在「市場 → 今日市場」展開新手指引並點載入範例，留在今日市場不跳財報（研究區不再重複顯示新手指引）
+  let { ctx, p, errs } = await open(B, S.url, "index.html#market/today", { width: 390, touch: true, onboard: true });
   let f = await watchFrame(p);
-  await f.waitForSelector('#onbBar [data-onb="demo"]', { state: "attached", timeout: 10000 });
-  await f.evaluate(() => document.querySelector('#onbBar [data-onb="demo"]').click());
+  await f.waitForSelector('#onbBar:not([hidden]) [data-onb="toggle"]', { timeout: 10000 });
+  await f.click('#onbBar [data-onb="toggle"]');
+  await f.waitForSelector('#onbBar [data-onb="demo"]', { state: "visible", timeout: 10000 });
+  await f.click('#onbBar [data-onb="demo"]');
   await f.waitForFunction(() => W.mine === true && W.groups?.length > 0, null, { timeout: 5000 });
   await p.waitForTimeout(400);
-  assert.equal(await f.evaluate(() => W.lt), "ind", "不再強制跳到財報");
-  assert.equal(await p.evaluate(() => CUR_SUB), "supply");
+  assert.equal(await f.evaluate(() => W.lt), "today", "不再強制跳到財報");
+  assert.equal(await p.evaluate(() => CUR_SUB), "today");
   await ctx.close(); assert.deepEqual(errs, []);
 
-  // 三步條的「到資產」：沒有持股時落在持股損益，看得到範例按鈕
-  ({ ctx, p, errs } = await open(B, S.url, "index.html#watch/rank", { width: 390, touch: true, onboard: true }));
+  // 三步條的「到資產」：在「自選 → 自選清單」展開後點擊，沒有持股時落在持股損益，看得到範例按鈕
+  ({ ctx, p, errs } = await open(B, S.url, "index.html#watch/list", { width: 390, touch: true, onboard: true }));
   f = await watchFrame(p);
-  await f.waitForSelector('#onbBar [data-onb="hold"]', { state: "attached", timeout: 10000 });
-  await f.evaluate(() => document.querySelector('#onbBar [data-onb="hold"]').click());
+  await f.waitForSelector('#onbBar:not([hidden]) [data-onb="toggle"]', { timeout: 10000 });
+  await f.click('#onbBar [data-onb="toggle"]');
+  await f.waitForSelector('#onbBar [data-onb="hold"]', { state: "visible", timeout: 10000 });
+  await f.click('#onbBar [data-onb="hold"]');
   await f.waitForFunction(() => W.lt === "hold" && W.holdView === "pnl" && !!document.querySelector('#lx [data-hdemo="load"]'), null, { timeout: 10000 });
   await ctx.close(); assert.deepEqual(errs, []);
 
