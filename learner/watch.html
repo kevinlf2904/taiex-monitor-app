@@ -1190,6 +1190,36 @@ tr.on td { background: var(--surface-2); }
   .mkseg button { padding: 5px 11px; } .groups button, .ichip { padding: 6px 12px; }
   #lx .dh-status-bar [data-tx], .td-page .dh-title-btns .td-ib, .td-ib { width: 44px; height: 44px; min-width: 44px; min-height: 44px; flex: 0 0 44px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0; margin: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
 }
+/* 前 20 大公司分類快速檢索 */
+.t20btn { flex: 0 0 auto; white-space: nowrap; font-weight: 600; color: var(--accent, var(--ink)); }
+.t20-iab-row { display: none; margin: 0 0 6px; }
+:root[data-ia="b"] .t20-iab-row { display: flex; justify-content: flex-end; }
+.t20-iab-row .t20btn { font-size: 12px; padding: 4px 10px; min-height: 30px; }
+.t20-sheet { max-height: 86vh; overflow-y: auto; overscroll-behavior: contain; width: min(680px, 100%); box-sizing: border-box; }
+.t20-mkt { display: flex; gap: 6px; margin-bottom: 8px; }
+.t20-mkt button { flex: 1; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.t20-mkt button[aria-selected="true"] { background: var(--accent, #2563eb); color: #fff; border-color: transparent; }
+.t20-meta { margin: 0 0 8px; font-size: 12px; line-height: 1.45; }
+.t20-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.t20-chips button { padding: 5px 10px; min-height: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.t20-chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.t20-grp { margin-bottom: 12px; }
+.t20-gh { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 6px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.t20-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+@media (min-width: 520px) { .t20-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.t20-item { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; box-sizing: border-box; text-align: left; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.t20-item:hover { background: var(--surface-2); }
+.t20-top, .t20-bot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.t20-rk { font-size: 11px; color: var(--muted); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.t20-nm { display: flex; align-items: baseline; gap: 5px; min-width: 0; flex: 1; overflow: hidden; }
+.t20-nm b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t20-nm small { font-size: 12px; color: var(--muted); flex: 0 0 auto; }
+.t20-cap { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.t20-px { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t20-px b { font-size: 13px; }
+.t20-px em { font-style: normal; font-size: 12px; font-weight: 600; }
+.t20-msg { padding: 16px 4px; text-align: center; }
+.t20-disc { margin: 8px 0 0; font-size: 11px; line-height: 1.5; }
 </style>
 <link rel="stylesheet" href="minimal.css">
 <script src="va.js" defer></script>
@@ -1215,8 +1245,9 @@ tr.on td { background: var(--surface-2); }
   <section class="w-list panel" aria-label="清單" id="listPane">
     <div class="l-head">
       <div class="l-ix" id="ix2"></div>
-      <div class="seg full ltabs" role="group" aria-label="清單" id="lTabs"><button type="button" class="gsbtn" data-gsearch aria-label="搜尋個股"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin:0" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button data-l="watch">自選</button><button data-l="hold">資產</button><button data-l="tools">盯盤工具</button><button data-l="mkt">大盤</button><button data-l="screen">選股</button><button data-l="today">今日市場</button><button type="button" data-l="mon">盤中監控</button><button data-l="money">資金籌碼</button><button data-l="earn">財報</button><button data-l="ind">供應鏈</button><button data-l="etf">ETF</button><button data-l="pod">財經節目</button><button data-l="cong">大戶申報</button><button data-l="rank">熱門排行</button><button type="button" class="ltedit" data-tabcfg aria-label="編輯分頁（順序、隱藏）" title="編輯分頁">⚙ 自訂</button></div>
+      <div class="seg full ltabs" role="group" aria-label="清單" id="lTabs"><button type="button" class="gsbtn" data-gsearch aria-label="搜尋個股"><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin:0" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button type="button" class="t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大</button><button data-l="watch">自選</button><button data-l="hold">資產</button><button data-l="tools">盯盤工具</button><button data-l="mkt">大盤</button><button data-l="screen">選股</button><button data-l="today">今日市場</button><button type="button" data-l="mon">盤中監控</button><button data-l="money">資金籌碼</button><button data-l="earn">財報</button><button data-l="ind">供應鏈</button><button data-l="etf">ETF</button><button data-l="pod">財經節目</button><button data-l="cong">大戶申報</button><button data-l="rank">熱門排行</button><button type="button" class="ltedit" data-tabcfg aria-label="編輯分頁（順序、隱藏）" title="編輯分頁">⚙ 自訂</button></div>
       <div class="groups" id="groups"></div>
+      <div class="t20-iab-row"><button type="button" class="btn t20btn" data-top20 aria-label="前 20 大公司分類快速檢索" title="台美前 20 大公司依產業快速檢索">前 20 大公司</button></div>
       <div class="search" id="searchBox">
         <button type="button" class="gsadd" data-gsearch-add><svg class="ico" width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜尋代號或名稱，加入自選</button>
         <form id="addForm" autocomplete="off" hidden><input class="code" id="addCode" placeholder="代號或名稱：2330、台積、NVDA" inputmode="search" enterkeyhint="go" aria-label="搜尋股票（代號或名稱，美股用英文代號）" aria-autocomplete="list" aria-controls="sugg"><button class="btn primary" type="submit">加入</button></form>
@@ -1355,7 +1386,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.17-320</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.18-321</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -1392,6 +1423,12 @@ tr.on td { background: var(--surface-2); }
   <p id="impLive" class="note imp-live" role="status" aria-live="polite" hidden></p>
   <div id="impBody"></div>
 </div>
+<div class="sheet-bg" id="top20Bg" hidden></div>
+<div class="sheet panel t20-sheet" id="top20Sheet" role="dialog" aria-modal="true" aria-labelledby="top20Title" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="hg-hdr"><h3 id="top20Title">前 20 大公司快速檢索</h3><button type="button" class="hg-x" data-t20-close aria-label="關閉">✕</button></div>
+  <div id="top20Body"></div>
+</div>
 <input type="file" id="impFile" accept="image/*" multiple hidden>
 <div id="toast" role="status" hidden></div>
 
@@ -1411,6 +1448,7 @@ tr.on td { background: var(--surface-2); }
 <script src="tschart.js"></script>
 <script src="stockx.js"></script>
 <script src="after.js"></script>
+<script src="top20.js"></script>
 <script src="indnews.js"></script>
 <script src="tools.js"></script>
 <script src="macrox.js"></script>
@@ -6744,7 +6782,7 @@ W.dsub = { ovw: "state", chips: "sum", fin: "rev", ...(store.get("watch:dsub", n
 // ETF 的子頁：沒有營收、財報、健檢、評價推估、產業鏈，改成 ETF 自己的基本資料、成分股、成分股變動
 const DSUB_ETF = { fin: [["etfinfo", "基本資料"], ["etfhold", "成分股"], ["etfchg", "成分股變動"], ["div", "配息", 1]] }, ETF_NO = new Set(["check", "target", "attr"]);
 // 美股個股：財務分頁改成 Finnhub＋SEC 的公司與指標、營收與獲利、分析師與財報
-const DSUB_US = { fin: [["usco", "公司與指標"], ["usfin", "營收與獲利"], ["usana", "分析師與財報"], ["fana", "財報分析"]] }, isUSStk = c => isUS(c) && !isEtf(c) && /^[A-Z]{1,5}(\.[A-Z])?$/.test(c || "");
+const DSUB_US = { fin: [["usco", "公司與指標"], ["usfin", "營收與獲利"], ["usana", "分析師與財報"], ["fana", "財報分析"]] }, isUSStk = c => isUS(c) && !isEtf(c) && /^[A-Z]{1,5}([.-][A-Z])?$/.test(c || "");
 const dSubs = t => (isEtf(W.sel) && DSUB_ETF[t] ? DSUB_ETF[t] : isUSStk(W.sel) && DSUB_US[t] ? DSUB_US[t] : (DSUB[t] || []).filter(x => !(isEtf(W.sel) && ETF_NO.has(x[0])))).filter(x => !x[2] || isTW(W.sel));
 function dSub(t = W.dtab) { const L = dSubs(t); return L.some(x => x[0] === W.dsub[t]) ? W.dsub[t] : L[0]?.[0]; }
 const isSxSub = () => !!DSUB[W.dtab] && !DSUB_OWN.has(dSub());
@@ -8204,6 +8242,64 @@ renderAll();
 if (Date.now() - (+store.get("watch:goK", 0) || 0) < 15000 && W.sel) { setDtab("tech", false); setTimeout(goKChart, 400); } // 從K線學堂「在 K 線圖打開」第一次打開看盤
 if (!W.off) { kick(); loadStocks(); }
 if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0); // 從最上層的「搜尋台美股」打開
+/* ---------- 前 20 大公司分類快速檢索 ---------- */
+(() => {
+  if (typeof KLTop20 === "undefined") return;
+  const st = { open: false, market: "tw", industry: "all", usAt: 0, usLoading: false, usFailCount: 0, usRetryAfter: 0 };
+  const bg = $("#top20Bg"), sheet = $("#top20Sheet"), body = $("#top20Body");
+  if (!bg || !sheet || !body) return;
+  function render() {
+    const data = st.market === "tw"
+      ? KLTop20.buildTwTop20({ after: W.af, stocks: W.stocks, quotes: W.quotes })
+      : KLTop20.buildUsTop20({ usm: W.usm, quotes: W.quotes });
+    const loading = st.market === "tw" ? !!W.afLoading : st.usLoading;
+    const err = st.market === "tw" ? W.af?.err : null;
+    body.innerHTML = KLTop20.renderTop20Html({ market: st.market, industry: st.industry, loading, err }, data);
+  }
+  async function ensureData() {
+    if (st.market === "tw") {
+      const jobs = [];
+      if (!W.af && !W.afLoading && typeof loadAfter === "function") jobs.push(loadAfter());
+      if (!W.stocks && !W.off && typeof loadStocks === "function") jobs.push(loadStocks());
+      if (jobs.length) { render(); await Promise.allSettled(jobs); if (st.open) render(); }
+    } else if (!W.off && !st.usLoading && Date.now() - st.usAt > 5 * 60e3 && Date.now() >= st.usRetryAfter) {
+      st.usLoading = true; render();
+      try {
+        const codes = KLTop20.US_TOP20.map(x => x.code);
+        let anyOk = false;
+        for (let i = 0; i < codes.length; i += 10) {
+          const j = await getJ(`/api/quote?codes=${encodeURIComponent(codes.slice(i, i + 10).join(","))}`).catch(() => null);
+          if (j?.ok && Array.isArray(j.quotes) && j.quotes.length) {
+            anyOk = true;
+            for (const q of j.quotes) if (q?.code) W.quotes.set(q.code, q);
+          }
+        }
+        if (anyOk) {
+          st.usAt = Date.now();
+          st.usFailCount = 0;
+          st.usRetryAfter = 0;
+        } else {
+          st.usFailCount = Math.min(st.usFailCount + 1, 5);
+          st.usRetryAfter = Date.now() + Math.min(15 * 60e3, 30e3 * (2 ** (st.usFailCount - 1)));
+        }
+      } finally { st.usLoading = false; if (st.open) render(); }
+    }
+  }
+  function openTop20() { st.open = true; bg.hidden = false; sheet.hidden = false; render(); ensureData(); }
+  function closeTop20() { st.open = false; bg.hidden = true; sheet.hidden = true; }
+  document.addEventListener("click", e => {
+    const t = e.target;
+    if (t.closest("[data-top20]")) { openTop20(); return; }
+    if (t === bg || t.closest("[data-t20-close]")) { closeTop20(); return; }
+    const mk = t.closest("[data-t20-mk]");
+    if (mk && sheet.contains(mk)) { st.market = mk.dataset.t20Mk; st.industry = "all"; render(); ensureData(); return; }
+    const ind = t.closest("[data-t20-ind]");
+    if (ind && sheet.contains(ind)) { st.industry = ind.dataset.t20Ind; render(); return; }
+    const sel = t.closest("[data-t20-sel]");
+    if (sel && sheet.contains(sel)) { const c = sel.dataset.t20Sel; closeTop20(); select(c); }
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && st.open) closeTop20(); });
+})();
 </script>
 </body>
 </html>
