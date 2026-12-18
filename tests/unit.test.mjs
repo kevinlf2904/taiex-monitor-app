@@ -3002,7 +3002,7 @@ test("財報分析第二梯隊：股利歷史與FCF覆蓋、股本稀釋/SBC、�
   };
   const tw = api.frTW(C, I);
   assert.equal(tw.dividend.streak, 3, "2022-2024 連續配發應為 3 年（2021 中斷）");
-  assert.ok(Math.abs(tw.dividend.fcfCover - (1200e6) / (8 * 106e6)) < 0.01, "配息對 FCF 覆蓋倍數應以對應年度股本推算");
+  assert.ok(Math.abs(tw.dividend.fcfCover - (1200e6) / (8 * 100e6)) < 0.01, "配息對 FCF 覆蓋倍數應優先使用 profile.shares 計算");
   assert.ok(tw.dividend.dySeries.length === 5, "應產生 5 年殖利率走勢");
   assert.ok(tw.dilution && Math.abs(tw.dilution.chgPct - 14) < 0.2, "台股股本增幅應正確計算");
   assert.equal(tw.valuation.mode, "PE", "獲利股估值河流圖應使用 PE");
@@ -3084,10 +3084,52 @@ test("財報分析第二梯隊：股利歷史與FCF覆蓋、股本稀釋/SBC、�
   assert.equal(valNoEps.mode, "PB", "EPS 缺失時不應預設獲利而用 PE，應切換 PB");
   assert.match(valNoEps.switchReason, /缺近四季 EPS/, "應標明因缺 EPS 切換 PB");
 
-  // 9. 金融股省略 F-Score 不適用項＋分類補證券/期貨與漏判代號
+  // 9. 金融股省略 F-Score 不適用項＋分類補證券/期貨與漏判代號與產業別代碼 17
   assert.ok(finTw.fscore && finTw.fscore.checks.length === 5, "金融股 F-Score 應省略 4 項不適用條件");
+  assert.match(htmlFin, /共 5 項/, "金融股 F-Score 標題應標示共 5 項");
   assert.equal(api.frIsFinancial({ code: "5880", profile: {} }, null, false), true, "5880 合庫金應判為金融股");
   assert.equal(api.frIsFinancial({ code: "5876", profile: {} }, null, false), true, "5876 上海商銀應判為金融股");
   assert.equal(api.frIsFinancial({ code: "6023", profile: { name: "元大期貨" } }, null, false), true, "6023 期貨股應判為金融股");
   assert.equal(api.frIsFinancial({ code: "6005", profile: { industry: "證券期貨業" } }, null, false), true, "6005 證券股應判為金融股");
+  assert.equal(api.frIsFinancial({ code: "9999", profile: { industry: "17" } }, null, false), true, "產業別代碼 17 應判為金融股");
+
+  // 10. 股利 streak 基準（2026 年初尚未公布 2025 股利時，2024 年度不誤判斷配）與股數優先 profile.shares／非 10 元面額
+  const divEarlyYr = api.frDividendTW({
+    income: [{ q: "2025Q3" }],
+    profile: { shares: 2e8, capital: 1e9 }, // 推算面額 5 元
+    cash: [
+      { q: "2024Q4", fcf: 5e8 }, { q: "2025Q1", fcf: 5e8 },
+      { q: "2025Q2", fcf: 5e8 }, { q: "2025Q3", fcf: 5e8 },
+    ],
+    balance: [{ q: "2024Q4", capital: 1e9 }],
+    dividend: [{ y: 2022, cash: 2, stock: 0 }, { y: 2023, cash: 2, stock: 0 }, { y: 2024, cash: 2.5, stock: 0 }],
+  }, { per: [{ d: "2026-02-01", dy: 4.5 }] });
+  assert.equal(divEarlyYr.streak, 3, "2026 年初最新股利為 2024 年度不應誤判斷配");
+  assert.equal(divEarlyYr.totalCashDiv, 5e8, "應優先使用 profile.shares（2e8 * 2.5 = 5e8）而非 capital/10");
+  const divNonPar10NoShares = api.frDividendTW({
+    profile: { par: 5 },
+    balance: [{ q: "2024Q4", capital: 1e9 }],
+    dividend: [{ y: 2024, cash: 2, stock: 0 }],
+  }, { per: [] });
+  assert.equal(divNonPar10NoShares.totalCashDiv, null, "已知非 10 元面額且無 profile.shares 時不應用 capital/10");
+
+  // 11. 最新日無正 PE 應切換 PB
+  const perLastNoPe = {
+    per: [
+      ...I.per,
+      { d: "2025-06-01", pe: 0, pb: 3.1, dy: 2.0 },
+    ],
+  };
+  const valLastNoPe = api.frValuationRiver(perLastNoPe, C.income, []);
+  assert.equal(valLastNoPe.mode, "PB", "最新日無正 PE 時應切換 PB");
+
+  // 12. 季度對齊：缺季時 frPlainSummary 不應跨季混算營收年增
+  const qGapSum = [
+    { q: "2024Q1", rev: 100, gp: 40, op: 20, ni: 15, eps: 1 },
+    { q: "2024Q2", rev: 100, gp: 40, op: 20, ni: 15, eps: 1 },
+    { q: "2024Q4", rev: 100, gp: 40, op: 20, ni: 15, eps: 1 },
+    { q: "2025Q1", rev: 100, gp: 40, op: 20, ni: 15, eps: 1 },
+  ];
+  const gapSummary = api.frPlainSummary(qGapSum, [], [], false);
+  assert.ok(!gapSummary || !gapSummary.some(s => /近四季營收/.test(s)), "缺季時白話摘要不應跨季混算近四季營收");
 });
