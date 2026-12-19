@@ -128,7 +128,7 @@ main{display:grid;gap:22px;min-width:0}
 .tip i{display:inline-block;width:8px;height:8px;border-radius:2px}
 .notes{font-size:12.5px;color:var(--muted);display:grid;gap:4px;max-width:80ch}
 .notes p{margin:0}
-.tablewrap{overflow-x:auto}
+.tablewrap{overflow-x:auto;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
 .tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:640px}
 .tbl th{font-size:12px;font-weight:500;color:var(--muted);text-align:right;padding:8px;border-bottom:1px solid var(--line);letter-spacing:.04em;white-space:nowrap}
 .tbl th.l,.tbl td.l{text-align:left}
@@ -210,7 +210,8 @@ h1,h2,h3,h4,h5,h6,b,strong,th,legend,dt{font-weight:500}
 input.num,select,.arow input,.mrow input{background:var(--field)}
 /* 嵌在 K線學堂裡：不留外框邊距、標題縮小、控制台不黏住（iframe 會依內容自動長高） */
 :root[data-embed="1"] .wrap{padding:0 0 24px;max-width:none}
-:root[data-embed="1"],:root[data-embed="1"] body{overflow:hidden;overscroll-behavior:none}
+/* 保留 overflow:hidden 避免 iframe 內層出雙捲動條，overscroll-behavior:auto 放行桌機滾輪 scroll chaining 傳給外層頁面 */
+:root[data-embed="1"],:root[data-embed="1"] body{overflow:hidden;overscroll-behavior:auto}
 :root[data-embed="1"] header h1{display:none}
 :root[data-embed="1"] .console{position:static;max-height:none}
 /* 和 K線學堂「版心留白」一致：近黑／米白底、金色重點；無框設計——面板、卡片、按鈕都不加框，只靠留白分隔 */
@@ -227,6 +228,11 @@ input.num:focus,select:focus,.arow input:focus,.mrow input:focus{outline:none;bo
 .chip[aria-pressed="true"]{background:transparent;border-color:transparent;color:var(--ink);box-shadow:inset 0 -1.5px 0 var(--accent);font-weight:500}
 .btn{color:var(--accent);box-shadow:inset 0 -1px 0 var(--accent)}
 .badge,.pill{color:var(--bg)}
+/* 橫向捲動選單（.sx-mi）：鎖橫放縱、左右尚可滑動時以 32px 遮罩淡出提示，捲到底自動解除無硬切殘字 */
+.sx-mi{overscroll-behavior-x:contain;overscroll-behavior-y:auto}
+.sx-mi[data-ovr]{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
+.sx-mi[data-ovl]{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px);mask-image:linear-gradient(to right,transparent,#000 32px)}
+.sx-mi[data-ovl][data-ovr]{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
 </style>
 
 <script src="va.js" defer></script>
@@ -236,7 +242,7 @@ input.num:focus,select:focus,.arow input:focus,.mrow input:focus{outline:none;bo
   <header>
     <a class="sav-home" href="./#savings">← 回 KLineLab 主站</a><!-- 直接開這個網址時才看得到；嵌在主站的存股分頁裡（?embed=1）會藏起來 -->
     <h1>存股與槓桿模擬器</h1>
-    <p>左邊設定，右邊看結果。用同樣的本金和每月投入，比較 <b style="color:var(--sA)">A 定期定額</b>、<b style="color:var(--sB)">B 核心衛星</b>、<b style="color:var(--sC)">C 借錢槓桿</b>。所有數字都能自訂，設定會記在這個瀏覽器裡。</p>
+    <p>調整參數即時看模擬結果。用同樣的本金和每月投入，比較 <b style="color:var(--sA)">A 定期定額</b>、<b style="color:var(--sB)">B 核心衛星</b>、<b style="color:var(--sC)">C 借錢槓桿</b>。所有數字都能自訂，設定會記在這個瀏覽器裡。</p>
   </header>
 
   <div class="layout">
@@ -954,6 +960,31 @@ if(_added){try{$("g-asset").value=G.main}catch(e){}save();try{history.replaceSta
 })();
 </script>
 <script src="savings-x.js"></script>
+<script>
+/* 兩排橫向選單（.sx-mi）捲動邊緣淡出遮罩：比照主站 #zoneNav 依捲動位置更新 data-ovl／data-ovr */
+(() => {
+  const bars = [...document.querySelectorAll(".sx-menu .sx-mi")];
+  if (!bars.length) return;
+  const edge = el => {
+    const max = el.scrollWidth - el.clientWidth, x = Math.abs(el.scrollLeft);
+    el.toggleAttribute("data-ovl", max > 2 && x > 2);
+    el.toggleAttribute("data-ovr", max > 2 && x < max - 2);
+  };
+  const all = () => bars.forEach(edge);
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(entries => entries.forEach(e => edge(e.target))) : null;
+  bars.forEach(el => {
+    el.addEventListener("scroll", () => edge(el), { passive: true });
+    ro?.observe(el);
+  });
+  document.querySelector(".sx-menu")?.addEventListener("click", () => requestAnimationFrame(all));
+  addEventListener("resize", all);
+  addEventListener("message", e => {
+    if (e.source === parent && e.origin === location.origin && (e.data?.type === "kline-font" || e.data?.type === "savings-go")) requestAnimationFrame(all);
+  });
+  document.fonts?.ready?.then(all);
+  all();
+})();
+</script>
 <p style="max-width:1100px;margin:18px auto 24px;padding:0 16px;font-size:11.5px;line-height:1.6;color:var(--muted,#a1a1aa)">KLineLab K線情報局・本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>
 </body>
 </html>

@@ -349,6 +349,9 @@ API：`GET /api/podcast?q=` 搜尋節目、`?feed=` 讀 RSS、`?act=cfg`；`POST
 `/api/company` 多回傳兩項：`dist`（最新一週的完整股權分散表）、`foreign`（外資持股比例，FinMind `TaiwanStockShareholding`）。
 
 
+### Phase 1F：存股頁桌機滾輪暢通、橫向淡出遮罩與手機文案修正（2026.12.19-327）
+- 修正存股頁嵌入模式桌機 iframe 滾輪卡死（overscroll-behavior:auto，局部橫向容器鎖橫放縱）、390 手機兩排橫向捲動選單補 32px 左右淡出遮罩提示、修正手機斷點錯置文案為跨端通用「調整參數即時看模擬結果」。
+
 ### Phase 1C：外層覆蓋式全域搜尋與平級返回鍵修正（2026.12.19-326）
 - 新增外層覆蓋式全域搜尋對話框（#gsDlg）與共用搜尋比對模組（gs-core.js），在學堂與存股開搜尋不載入 watchFrame、零輪詢且共用 kline:watch:stocks2 快取；修正五區主分頁與子分頁平級切換時誤現返回鍵的問題。
 
