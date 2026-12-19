@@ -40,6 +40,7 @@ test("統一設定 <dialog>：主題、字體、大按鈕、版面風格即套�
   // 設定視窗開啟時按 / 不應觸發全域搜尋
   await p.keyboard.press("/");
   assert.equal(await p.evaluate(() => $("#settingsDialog").open), true, "按 / 不應關閉設定視窗");
+  assert.equal(await p.evaluate(() => $("#gsDlg").open), false, "設定視窗開啟時 / 不應打開外層全域搜尋");
   assert.equal(await f.evaluate(() => $("#gsearch").hidden), true, "設定視窗開啟時 / 不應打開看盤搜尋");
 
   // 鍵盤 Esc 關閉後焦點回歸觸發鈕 #settingsBtn

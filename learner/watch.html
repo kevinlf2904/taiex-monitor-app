@@ -1547,7 +1547,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-326</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-327</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -1610,6 +1610,7 @@ tr.on td { background: var(--surface-2); }
 <script src="stockx.js"></script>
 <script src="after.js"></script>
 <script src="top20.js"></script>
+<script src="gs-core.js"></script>
 <script src="indnews.js"></script>
 <script src="tools.js"></script>
 <script src="macrox.js"></script>
@@ -2382,11 +2383,7 @@ document.addEventListener("click", e => { const b = e.target.closest(".ixc[data-
 /* ---------- 搜尋：代號或名稱（美股輸入英文代號） ---------- */
 // 全站搜尋：清單分頁列的放大鏡、個股頁上方的「搜尋」都會打開；點一檔直接看個股（不會自動加入自選，旁邊有「＋自選」）
 function gsHits(q) {
-  q = q.trim(); const Q = q.toUpperCase(); if (!q) return [];
-  const L = [...(W.stocks || Object.entries(W.names).filter(([c]) => isTW(c)).map(([c, n]) => [c, n, ""])), ...US_HINT.map(([c, n]) => [c, n, "美股"]), ["T00", "加權指數", "指數"], ["O00", "櫃買指數", "指數"]];
-  const hits = L.filter(([c, n]) => c.startsWith(Q) || (n || "").includes(q) || (n || "").toUpperCase().includes(Q)).sort((a, b) => (a[0].startsWith(Q) ? 0 : 1) - (b[0].startsWith(Q) ? 0 : 1) || a[0].length - b[0].length || a[0].localeCompare(b[0])).slice(0, 30);
-  if (okCode(Q) && !hits.some(h => h[0] === Q)) hits.unshift([Q, W.names[Q] || (isUS(Q) ? "（美股代號）" : "（代號）"), isUS(Q) ? "美股" : ""]);
-  return hits;
+  return KLGsCore.gsHits(q, { stocks: W.stocks, names: W.names, usHint: US_HINT });
 }
 function gsRender() {
   const q = $("#gsInput").value, inAny = c => W.groups.some(g => g.list.includes(c));
@@ -2402,10 +2399,7 @@ function gsRender() {
 }
 // 功能與課程（外層五區送來的索引，只有新版導覽有）：名稱、別名都比對，功能最多 6 筆、課程最多 5 筆
 function gsNavHits(q) {
-  q = q.trim().toUpperCase(); if (!q || !IA_B || !Array.isArray(W.iaIdx)) return [];
-  const m = W.iaIdx.filter(x => (x.t + " " + (x.k || "")).toUpperCase().includes(q)), score = x => x.t.toUpperCase().startsWith(q) ? 0 : x.t.toUpperCase().includes(q) ? 1 : 2;
-  const by = a => a.sort((x, y) => score(x) - score(y));
-  return [...by(m.filter(x => !x.l)).slice(0, 6), ...by(m.filter(x => x.l)).slice(0, 5)];
+  return KLGsCore.gsNavHits(q, W.iaIdx, { enabled: IA_B });
 }
 function gsNav(b) { gsHide(); navPush("replace"); post(b.dataset.gsles ? { type: "watch-go", lesson: b.dataset.gsles } : { type: "watch-go", route: b.dataset.gsnav }); }
 // 搜尋面板也算一頁：打開時記一筆，按「返回」（App 或瀏覽器的返回）就關掉，不會一直蓋在看盤上
@@ -2517,8 +2511,8 @@ document.addEventListener("submit", e => {
   else { W.alerts[c] = { up, dn, name: nameOf(c) }; toast(`已設 ${nameOf(c)} 的到價提醒${up != null ? `：漲到 ${up}` : ""}${dn != null ? `${up != null ? "、" : "："}跌到 ${dn}` : ""}`); }
   store.set("watch:alerts", W.alerts); closeSheet(); if (W.sel === c) renderDetailHead(); if (["watch", "rank", "tw", "us"].includes(W.lt)) renderList();
 });
-document.addEventListener("click", e => { if (e.target.closest("[data-gsearch-add]")) gsOpen("", true); else if (e.target.closest("[data-gsearch]")) gsOpen(); });
-document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && $("#gsearch").hidden) { e.preventDefault(); gsOpen(); } });
+document.addEventListener("click", e => { if (e.target.closest("[data-gsearch-add]")) gsOpen("", true); else if (e.target.closest("[data-gsearch]")) { if (EMBED && parent !== window) post({ type: "gs-open" }); else gsOpen(); } });
+document.addEventListener("keydown", e => { if (e.key === "/" && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable && $("#gsearch").hidden) { e.preventDefault(); if (EMBED && parent !== window) post({ type: "gs-open" }); else gsOpen(); } });
 // 個股頁上方的跳轉列：直接回到大盤、自選、選股…，不用一頁一頁返回
 // 分頁自訂：順序與隱藏記在這個瀏覽器（watch:tabcfg，開了雲端同步會一起備份）；目前所在的分頁不會被藏起來
 const tabCfg = () => ({ order: [], hide: [], ...(store.get("watch:tabcfg", null) || {}) });
@@ -8065,6 +8059,7 @@ if (EMBED) {
       e.data.ids.forEach(id => dBar.set(id, true)); Chart.setPref("sig", true); setDtab("tech"); drawK(); renderAna(); ksetSummary(); goKChart(); }
     else if (e.data.type === "ia-index" && Array.isArray(e.data.items)) { W.iaIdx = e.data.items.slice(0, 600); if (!$("#gsearch").hidden) gsRender(); }
     else if (e.data.type === "watch-home") { if (!$("#gsearch").hidden) gsClose(); else if ($("#main").classList.contains("show-detail")) showList(); else goY(0); }
+    else if (e.data.type === "watch-top20") { if (typeof window.openTop20 === "function") window.openTop20(); }
     else if (e.data.type === "watch-lt" && e.data.l) {
       if (e.data.l === "__search") gsOpen();
       else { IA_BOOT_ROUTE = false; const l = String(e.data.l); if (l !== W.lt) setLt(l, true); else renderList(); goY(0); }
@@ -8485,8 +8480,9 @@ if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0
       } finally { st.usLoading = false; if (st.open) render(); }
     }
   }
-  function openTop20() { st.open = true; bg.hidden = false; sheet.hidden = false; render(); ensureData(); }
+  function openTop20() { st.open = true; bg.hidden = false; sheet.hidden = false; place(sheet); render(); ensureData(); }
   function closeTop20() { st.open = false; bg.hidden = true; sheet.hidden = true; }
+  window.openTop20 = openTop20;
   document.addEventListener("click", e => {
     const t = e.target;
     if (t.closest("[data-top20]")) { openTop20(); return; }

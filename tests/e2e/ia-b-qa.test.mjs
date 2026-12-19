@@ -300,7 +300,7 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、open-savings 嚴格白名�
       openWatchTab("tools");
       goTab("watch/list"); // 看盤區已顯示：openWatch 原地開個股、不再自行切區（#457 B-04），所以先明確切到自選
       openWatch("2330");
-      topSearch();
+      sendWatch({ type: "watch-lt", l: "__search" });
       return {
         ready: WATCH_READY,
         items: WATCH_QUEUE.map(m => [m.type, m.route || m.code || m.l || "", m.seq || 0]),
@@ -314,6 +314,10 @@ test("Phase 4.3：iframe 雙向 postMessage 通訊、open-savings 嚴格白名�
       ["watch-lt", "__search"],
     ], "載入前所有指令須依原順序進入 WATCH_QUEUE");
     assert.ok(queued.items[1][2] > queued.items[0][2], "watch-mode seq 須嚴格遞增");
+    // topSearch() 改開外層覆蓋式 #gsDlg，不等 watchFrame 即可開啟
+    await qp.evaluate(() => topSearch());
+    assert.equal(await qp.evaluate(() => $("#gsDlg").open), true, "watchFrame 尚未就緒時 topSearch 仍可直接開啟外層 #gsDlg");
+    await qp.evaluate(() => gsDlgClose());
 
     releaseWatch();
     await qp.waitForFunction(() => WATCH_READY === true && WATCH_QUEUE.length === 0, null, { timeout: 10000 });
@@ -451,11 +455,11 @@ test("Phase 4.5：6 斷點（375/390/430/768/834/1280）全站跨區巡檢與完
   const f = await watchFrame(p);
   await f.waitForFunction(() => W.lt === "today", null, { timeout: 10000 });
 
-  // 1. / 鍵開啟全域搜尋，Esc 關閉
+  // 1. / 鍵開啟外層全域搜尋 #gsDlg，Esc 關閉
   await p.keyboard.press("/");
-  await f.waitForFunction(() => !$("#gsearch").hidden, null, { timeout: 10000 });
-  await f.evaluate(() => gsClose());
-  await f.waitForFunction(() => $("#gsearch").hidden, null, { timeout: 10000 });
+  await p.waitForFunction(() => $("#gsDlg")?.open === true, null, { timeout: 5000 });
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => $("#gsDlg")?.open === false, null, { timeout: 5000 });
 
   // 2. 統一設定 <dialog>：開啟與 Esc 焦點回歸 #settingsBtn
   await p.focus("#settingsBtn");
