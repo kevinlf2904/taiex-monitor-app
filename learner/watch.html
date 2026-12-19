@@ -1382,6 +1382,157 @@ tr.on td { background: var(--surface-2); }
   border: 0;
   background: transparent;
 }
+
+/* Phase 1D：桌機零請求全寬自選報價表、分欄／600–640px 覆蓋式抽屜與市場今日單行 KPI 條 */
+.row .px, .row .pc { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dclose { display: none; white-space: nowrap; flex: none; }
+.wl-whead {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.35fr) 86px 76px 80px 96px minmax(92px, 0.8fr) minmax(190px, 1.4fr);
+  gap: 0 12px;
+  align-items: center;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: .04em;
+}
+.wl-whead[hidden] { display: none; }
+.wl-whead > span { white-space: nowrap; }
+.wl-whead > span:nth-child(2),
+.wl-whead > span:nth-child(3),
+.wl-whead > span:nth-child(4),
+.wl-whead > span:nth-child(5),
+.wl-whead > span:nth-child(7) { text-align: right; }
+.wl-whead > span:nth-child(6) { text-align: center; }
+
+:root[data-ia="b"] .row.wrow {
+  grid-template-columns: minmax(150px, 1.35fr) 86px 76px 80px 96px minmax(92px, 0.8fr) minmax(190px, 1.4fr);
+  gap: 2px 12px;
+  padding: 9px 14px;
+  align-items: center;
+}
+:root[data-ia="b"] .row.wrow .nm { font-size: 14.5px; min-width: 0; }
+:root[data-ia="b"] .row.wrow .px { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 500; text-align: right; white-space: nowrap; overflow: visible; }
+:root[data-ia="b"] .row.wrow .chg { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 13.5px; text-align: right; white-space: nowrap; overflow: visible; }
+:root[data-ia="b"] .row.wrow .pc { min-width: 0; padding: 2px 4px; font-size: 13.5px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; overflow: visible; }
+:root[data-ia="b"] .row.wrow .vol { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; overflow: visible; }
+:root[data-ia="b"] .row.wrow .wrng { display: flex; align-items: center; min-width: 0; }
+:root[data-ia="b"] .row.wrow .wrng .rng { width: 100%; }
+:root[data-ia="b"] .row.wrow .wmet { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-ia="b"] .row.wrow .hold { grid-column: 1 / -1; font-size: 11.5px; padding-top: 2px; }
+
+@media (min-width: 901px) {
+  :root[data-ia="b"] .w-main.ia-watch-wide { grid-template-columns: minmax(0, 1fr); max-width: 1480px; }
+  :root[data-ia="b"] .w-main.ia-watch-wide:not(.show-detail) .w-detail { display: none; }
+  :root[data-ia="b"] .w-main.ia-watch-split { grid-template-columns: 360px minmax(0, 1fr); gap: 16px; max-width: 1480px; }
+  :root[data-ia="b"] .w-main.ia-watch-split .w-detail { display: flex; position: static; width: auto; box-shadow: none; padding: 0; animation: none; }
+  :root[data-ia="b"] .w-main.ia-watch-split .back,
+  :root[data-ia="b"] .w-main.ia-watch-split .dwbtn { display: none; }
+  :root[data-ia="b"] .w-main.ia-watch-split.show-detail .dclose,
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail .dclose { display: inline-flex; align-items: center; margin-left: auto; }
+  :root[data-ia="b"] .w-main.ia-watch-split.show-detail .dnav:not([hidden]) + .dclose,
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail .dnav:not([hidden]) + .dclose { margin-left: 4px; }
+  :root[data-ia="b"] .w-main.wide { max-width: 1480px; }
+  :root[data-ia="b"] .w-main.wide.ia-drawer.show-detail .w-detail { width: clamp(600px, 54vw, 640px); max-width: calc(100vw - 24px); }
+  :root[data-ia="b"] .w-main.wide.ia-drawer.dwide.show-detail .w-detail { width: min(1180px, 94vw); }
+  :root[data-ia="b"] .w-main.wide.ia-drawer.show-detail .back { display: none; }
+  /* 600–640px 抽屜內操作列與分時標題列單排不折行（含 1024×768） */
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail .d-act { flex-wrap: nowrap; gap: 4px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail .d-act::-webkit-scrollbar { display: none; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail .d-act .btn { flex: 0 0 auto; padding: 4px 7px; font-size: 12px; gap: 3px; white-space: nowrap; letter-spacing: 0; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail .d-act .btn .ico { width: 13px; height: 13px; margin-right: 0 !important; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs .ph { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding: 8px 12px; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs .ph h2 { flex: none; white-space: nowrap; font-size: 14px; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs #tsSeg { flex: none; overflow: visible; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs #tsSeg button { padding: 5px 8px; font-size: 13px; white-space: nowrap; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs #cdpBtn,
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs #tsExpandBtn { flex: none; padding: 4px 8px; font-size: 12.5px; white-space: nowrap; }
+  :root[data-ia="b"] .w-main.ia-drawer.show-detail #secTs #tsNote { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 11.5px; }
+  :root[data-ia="b"] .w-main.wide #lTools > #congSeg { flex: 1 1 100%; flex-wrap: nowrap; max-width: 100%; }
+}
+
+/* 市場今日頁（#market/today）桌機 KPI 條單行緊湊化，首屏露出法人資金流向雙欄長條圖 */
+.td-kpi-row { display: contents; }
+:root[data-vp] #lx .td-page { padding-top: 6px; }
+:root[data-vp] #lx .td-page .td-kpi-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0 8px;
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+:root[data-vp] #lx .td-page .td-kpi-row .dh-status-bar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+:root[data-vp] #lx .td-page .td-kpi-row .dh-sb-left { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+:root[data-vp] #lx .td-page .td-kpi-row .dh-title-btns { flex: 0 0 auto; margin-left: 2px; gap: 2px; }
+:root[data-vp] #lx .td-page .td-kpi-row .dh-title-btns .td-ib { width: 30px; height: 30px; min-width: 30px; min-height: 30px; flex: 0 0 30px; font-size: 14px; }
+:root[data-vp] #lx .td-page .td-kpi-row .td-market-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 0 10px;
+  margin: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.3;
+}
+:root[data-vp] #lx .td-page .td-kpi-row .td-ms-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:root[data-vp] #lx .td-page .td-kpi-row .td-ms-item {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-vp] #lx .td-page .td-kpi-row .td-ms-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+:root[data-vp] #lx .td-page .mc-nav { margin: 4px 0 6px; padding: 0; }
+:root[data-vp] #lx .td-page .mc-heading { margin: 0 0 8px; align-items: baseline; }
+:root[data-vp] #lx .td-page .mc-heading > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+:root[data-vp] #lx .td-page .mc-heading h4 { font-size: 16px; }
+:root[data-vp] #lx .td-page .td-hero { grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0 0 10px; }
+:root[data-vp] #lx .td-page .td-main,
+:root[data-vp] #lx .td-page .td-side { padding: 10px 12px; }
+:root[data-vp] #lx .td-page .td-ix-plot,
+:root[data-vp] #lx .td-page .td-ix-y,
+:root[data-vp] #lx .td-page .td-ix .td-ix-lv { height: 112px; }
 </style>
 <script src="va.js" defer></script>
 </head>
@@ -1419,6 +1570,7 @@ tr.on td { background: var(--surface-2); }
     <div id="onbBar" hidden></div>
     <div id="todayCard" hidden></div>
     <div class="lx" id="lx" hidden></div>
+    <div class="wl-whead" id="wlHead" hidden aria-hidden="true"><span>名稱 / 代號</span><span>現價</span><span>漲跌</span><span>漲跌幅</span><span>成交量</span><span>日內區間</span><span id="wlHeadMet">估值 / 籌碼</span></div>
     <ul class="wl" id="wl"></ul>
     <div class="port" id="port" hidden></div>
     <p class="note w-note" id="wlNote"></p>
@@ -1428,7 +1580,7 @@ tr.on td { background: var(--surface-2); }
   <section class="w-detail" id="detail" aria-live="polite">
     <nav class="djump" id="dJump" aria-label="跳到其他分頁"></nav>
     <div class="panel d-head" id="secQuote">
-      <div class="d-title"><button class="btn sm back" id="backBtn" type="button">← 返回</button><h1 id="dName">—</h1><span class="cd" id="dCode"></span><span class="note" id="dMarket"></span><button class="btn sm dwbtn" id="dWide" type="button" aria-pressed="false" title="抽屜切換寬版／一般寬度（看同業 PK 等多欄表格）">⤢ 寬版</button><span class="dnav" id="dNav" hidden><button class="btn sm" data-dnav="-1" type="button" aria-label="上一檔">‹</button><span class="note" id="dNavPos"></span><button class="btn sm" data-dnav="1" type="button" aria-label="下一檔">›</button></span></div>
+      <div class="d-title"><button class="btn sm back" id="backBtn" type="button">← 返回</button><h1 id="dName">—</h1><span class="cd" id="dCode"></span><span class="note" id="dMarket"></span><button class="btn sm dwbtn" id="dWide" type="button" aria-pressed="false" title="抽屜切換寬版／一般寬度（看同業 PK 等多欄表格）">⤢ 寬版</button><span class="dnav" id="dNav" hidden><button class="btn sm" data-dnav="-1" type="button" aria-label="上一檔">‹</button><span class="note" id="dNavPos"></span><button class="btn sm" data-dnav="1" type="button" aria-label="下一檔">›</button></span><button class="btn sm dclose" id="dCloseBtn" type="button" aria-label="關閉個股面板">✕ 回到寬表</button></div>
       <div class="d-px"><b id="dPx">—</b><span id="dChg"></span><span class="note" id="dTime"></span></div>
       <div class="d-ext" id="dExt" hidden></div>
       <div class="d-tags" id="dTags"></div>
@@ -1547,7 +1699,7 @@ tr.on td { background: var(--surface-2); }
     </div>
   </section>
 </main>
-<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-327</span></p>
+<p class="note foot">報價：台股用證交所 MIS（約 5 秒一筆快照，設定富果金鑰時個股與分 K 改用富果）；美股用 Yahoo Finance（可能延遲 15 分鐘）；日 K 來自證交所、櫃買中心或 Yahoo；籌碼與財報來自 FinMind 與證交所。不是逐筆即時、不能下單。</p><p class="disc foot-disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。<span class="data-note"></span><span class="num" style="margin-left:8px">版本 2026.12.19-328</span></p>
 
 <nav class="qbar" id="qbar" aria-label="快捷選單">
   <button data-q="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>清單</button>
@@ -2768,7 +2920,7 @@ function resolveIaAfterTarget(raw) {
   return { zone: "market", sub: "flow", rest: ["afchips", ...(sub ? [sub] : [])], route: "market/flow/afchips" + (sub ? "/" + sub : "") };
 }
 // keepY：按分頁列切回來時回到上次捲到的位置；從別處的連結跳過來（題材、板塊、排行…）一律從頂端開始
-function setLt(lt, keepY = false, save = true) {
+function setLt(lt, keepY = false, save = true, keepDetail = false) {
   if (IA_B) {
     if (lt === "tw") { W.rankType = "value"; lt = "rank"; }
     else if (lt === "after") {
@@ -2784,7 +2936,7 @@ function setLt(lt, keepY = false, save = true) {
   W.scrollMem[W.lt] = curY(); gsDrop();
   if (!inMode(lt)) { MODE = ltMode(lt); post({ type: "watch-mode-req", mode: MODE }); modeUi(); } // 從看盤連到情報局的分頁（或反過來）：請外層切換頂部分頁
   W.lt = lt; if (save) store.set(ltKey(ltMode(lt)), lt); W.editing = false; if (tabCfg().hide.length) modeUi(); // 藏起來的分頁離開後再藏
-  if (wideMode()) $("#main").classList.remove("show-detail"); // 換到全寬分頁時先把個股抽屜關起來
+  if (!keepDetail && (wideMode() || (IA_B && !isMobile()))) { $("#main").classList.remove("show-detail"); if (IA_B) { W.sel = null; W.detailQ = null; W.preDetailY = null; if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); } } // 換到全寬分頁或 IA-B 桌機換區時先把個股抽屜／面板關起來並停單檔輪詢
   if (save && IA_B && lt === "mkt") { if (MK_TW_KEYS.includes(W.mkReg)) store.set("nav:v1:mktTw", W.mkReg); else if (isGlReg(W.mkReg)) store.set("nav:v1:mktGl", W.mkReg); }
   if (save && IA_B && (lt === "rank" || lt === "us")) store.set("nav:v2:mktRank", lt);
   if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") { if (IA_B && (W.mf.view === "inst" || W.mf.view === "afchips")) loadAfter(); else if (!IA_B || W.mf.view !== "chips") loadMoney(10); } if (lt === "screen") { loadScreen(); if (!W.hot.tw) { if (W.hot["rank:value"] && !W.hot["rank:value"].err) W.hot.tw = W.hot["rank:value"]; else loadHot("tw"); } } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
@@ -2824,6 +2976,46 @@ function holdPnL(c, q) {
   const fr = W.hfee && !us ? 0.001425 * W.hdisc : 0, tr = W.hfee && !us ? taxOf(c, new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)) ?? 0.003 : 0, bf = fr && !h.lg ? Math.max(20, Math.round(buy * fr)) : 0, sf = fr ? Math.max(20, Math.round(mv * fr)) : 0, tax = Math.round(mv * tr);
   const dvAll = us && !h.lg ? null : holdDiv(c, h), got = h.lg ? h.dv || 0 : dvAll?.got, dv = W.hdiv ? got || 0 : 0, hc = buy + bf - dv, pnl = mv - sf - tax - hc;
   return { mv, pnl, pct: hc > 0 ? (pnl / hc) * 100 : null, day: q.chg != null ? h.sh * q.chg : null, fee: bf + sf, tax, dv, divGot: got ?? null, divYr: dvAll?.yr ?? null, hc, avg: hc / h.sh, be: hc / (h.sh * (1 - fr - tr)) };
+}
+function wideMetricText(c, q) {
+  if (W.wcol !== "quote") return wcolMetric(c) || "—";
+  const tw = isTW(c) && !isIdx(c), parts = [];
+  if (tw) {
+    const v = W.mfVal?.[c];
+    if (v) {
+      if (v[0] > 0) parts.push(`PE ${(+v[0]).toFixed(1)}`);
+      if (v[2] > 0) parts.push(`殖 ${(+v[2]).toFixed(1)}%`);
+    } else {
+      const y = yldNow(c, q?.price);
+      if (!W.yld?.[c]) yldWant(c);
+      if (y != null && y > 0) parts.push(`殖利率 ${y.toFixed(2)}%`);
+    }
+    const D = W.mf.days.at(-1);
+    if (D) {
+      if (W.wcolChip?.date !== D.date) W.wcolChip = { date: D.date, m: new Map(D.rows.map(r => [r[0], r])) };
+      const r = W.wcolChip.m.get(c);
+      if (r && r[4] != null) parts.push(`外資 ${wcolSign(r[4])}`);
+    }
+  }
+  return parts.length ? parts.join("・") : "—";
+}
+function wideRowHtml(c, q) {
+  q = q || {}; const nm = esc(q.name || nameOf(c)), al = W.alerts[c] && (W.alerts[c].up || W.alerts[c].dn), lo = q.low, hi = q.high, rng = lo != null && hi != null && hi > lo && q.price != null;
+  const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)), was = W.prevPx.get(c), flash = was != null && q.price != null && was !== q.price ? (q.price > was ? "flash-up" : "flash-down") : "", hp = holdPnL(c, q);
+  const chgTxt = q.chg != null ? `${q.chg > 0 ? "+" : q.chg < 0 ? "−" : ""}${fmtPx(Math.abs(q.chg), c)}` : "—";
+  const pctTxt = q.chgPct != null ? `${q.chgPct > 0 ? "+" : ""}${(+q.chgPct).toFixed(2)}%` : "—";
+  const volTxt = q.vol != null ? `${fmtVol(q.vol)} ${volUnit(c)}`.trim() : "—";
+  const metTxt = wideMetricText(c, q);
+  return `<li><button class="row wrow" data-sel="${c}" aria-current="${c === W.sel}">
+    <span class="nm">${nm}<span class="cd">${c}</span>${al ? `<span class="alert-tag" title="已設定價格提醒">${ico("bell")}</span>` : ""}</span>
+    <span class="px ${cls(q.chg)} ${flash}">${fmtPx(q.price, c)}</span>
+    <span class="chg ${cls(q.chg)}">${chgTxt}</span>
+    <span class="pc ${cls(q.chg)}">${pctTxt}</span>
+    <span class="vol">${volTxt}</span>
+    <span class="wrng"><span class="rng" title="今日最低 ${lo ?? "—"} ～ 最高 ${hi ?? "—"}">${rng ? `${q.prev ? `<u style="left:${pos(q.prev)}%"></u>` : ""}<i style="left:calc(${pos(q.price)}% - 1px)"></i>` : ""}</span></span>
+    <span class="wmet" title="${esc(metTxt)}">${esc(metTxt)}</span>
+    ${hp ? `<span class="hold ${cls(hp.pnl)}">持股 ${W.hold[c].sh.toLocaleString()} 股・損益 ${hp.pnl >= 0 ? "+" : ""}${Math.round(hp.pnl).toLocaleString()}${hp.pct != null ? `（${hp.pct >= 0 ? "+" : ""}${hp.pct.toFixed(2)}%）` : ""}</span>` : ""}
+  </button></li>`;
 }
 function rowHtml(c, q, { rank, metric, star } = {}) {
   q = q || {}; const nm = esc(q.name || nameOf(c)), al = W.alerts[c] && (W.alerts[c].up || W.alerts[c].dn), lo = q.low, hi = q.high, rng = lo != null && hi != null && hi > lo && q.price != null;
@@ -2928,13 +3120,53 @@ function hsRestore(M) {
   });
 }
 // 平板橫向、電腦：大盤、選股、資金、產業這些內容多的分頁用全寬；點個股時，個股頁從右邊滑出（抽屜），不會把內容擠成一條
-const WIDE_TABS = ["mkt", "screen", "ind", "today", "mon", "money", "earn", "pod", "after", "cong", "tools"], HOLD_WIDE = new Set(["tx", "risk", "macro", "paper", "journal"]), holdWide = () => W.lt === "hold" && HOLD_WIDE.has(W.holdView), wideMode = () => (WIDE_TABS.includes(W.lt) || holdWide()) && !isMobile(); // 投資組合（庫存 → 交易紀錄那一組、風險、總經敏感度、模擬交易、交易日記）在桌面也用全寬，圖表、表格才展得開
-function syncLayout() { const m = $("#main"), w = wideMode(); m.classList.toggle("wide", w); $("#dbg").hidden = !(w && m.classList.contains("show-detail")); placeDrawer(); if (EMBED) requestAnimationFrame(postTabs); }
+const hostWidth = () => { try { if (EMBED && parent && parent !== window && parent.innerWidth) return parent.innerWidth; } catch {} return innerWidth; };
+const isWideDesktop = () => hostWidth() >= 1280;
+const watchSplitMode = () => IA_B && W.lt === "watch" && isWideDesktop() && $("#main").classList.contains("show-detail");
+const watchWideTable = () => IA_B && W.lt === "watch" && !W.editing && hostWidth() >= 1024 && !watchSplitMode();
+const WIDE_TABS = ["mkt", "screen", "ind", "today", "mon", "money", "earn", "pod", "after", "cong", "tools"], HOLD_WIDE = new Set(["tx", "risk", "macro", "paper", "journal"]), holdWide = () => W.lt === "hold" && HOLD_WIDE.has(W.holdView), wideMode = () => {
+  if (isMobile()) return false;
+  if (IA_B) return !(W.lt === "watch" && isWideDesktop());
+  return WIDE_TABS.includes(W.lt) || holdWide();
+}; // IA-B 桌機：>=1280 自選點股收斂左 360px＋右個股面板，其餘分區與 1024–1279 窄桌機全區一律全寬＋600–640px 覆蓋式抽屜；獨立 watch.html 維持既有雙欄相容
+function syncLayout() {
+  const m = $("#main"), hw = hostWidth(), root = document.documentElement;
+  if (hw >= 1280) root.dataset.vp = "wide";
+  else if (hw >= 1024) root.dataset.vp = "desk";
+  else delete root.dataset.vp;
+  const w = wideMode(), det = m.classList.contains("show-detail");
+  const iaWatchWide = IA_B && W.lt === "watch" && hw >= 1024 && !(isWideDesktop() && det);
+  const iaWatchSplit = IA_B && W.lt === "watch" && isWideDesktop() && det;
+  const iaDrawer = IA_B && w;
+  m.classList.toggle("wide", w);
+  m.classList.toggle("ia-watch-wide", iaWatchWide);
+  m.classList.toggle("ia-watch-split", iaWatchSplit);
+  m.classList.toggle("ia-drawer", iaDrawer);
+  const closeBtn = $("#dCloseBtn");
+  if (closeBtn) {
+    if (iaWatchSplit) { closeBtn.textContent = "✕ 回到寬表"; closeBtn.setAttribute("aria-label", "關閉個股面板並回到寬表"); }
+    else if (iaDrawer) { closeBtn.textContent = "✕ 關閉"; closeBtn.setAttribute("aria-label", "關閉個股抽屜"); }
+  }
+  $("#dbg").hidden = !(w && det);
+  placeDrawer();
+  if (EMBED) requestAnimationFrame(postTabs);
+}
+function compactTodayKpi(lx) {
+  const page = lx?.querySelector(".td-page");
+  if (!page || page.querySelector(".td-kpi-row")) return;
+  const bar = page.querySelector(".dh-status-bar"), sum = page.querySelector(".td-market-summary");
+  if (!bar || !sum) return;
+  const row = document.createElement("div");
+  row.className = "td-kpi-row";
+  bar.before(row);
+  row.append(bar, sum);
+}
 // 嵌在 K線學堂裡時 iframe 和整頁一樣高，固定在 iframe 右側的抽屜會從 iframe 最上面一路拉到最下面：使用者往下捲過之後打開個股，
 // 內容在畫面外、抽屜本身也捲不動。所以抽屜改成貼齊使用者目前看得到的那一段，外層捲動或視窗大小改變時跟著移動。
-function placeDrawer() { const d = $("#detail"), m = $("#main");
-  if (!EMBED || !m.classList.contains("wide") || !m.classList.contains("show-detail") || isMobile()) { d.style.top = d.style.bottom = d.style.height = ""; return; }
-  const v = viewBox(); d.style.top = v.top + "px"; d.style.bottom = "auto"; d.style.height = Math.max(320, v.h) + "px"; }
+function placeDrawer() { const d = $("#detail"), m = $("#main"), bg = $("#dbg");
+  if (!EMBED || !m.classList.contains("wide") || !m.classList.contains("show-detail") || isMobile()) { d.style.top = d.style.bottom = d.style.height = ""; if (bg) bg.style.top = bg.style.bottom = bg.style.height = ""; return; }
+  const v = viewBox(); d.style.top = v.top + "px"; d.style.bottom = "auto"; d.style.height = Math.max(320, v.h) + "px";
+  if (bg) { bg.style.top = v.top + "px"; bg.style.bottom = "auto"; bg.style.height = Math.max(320, v.h) + "px"; } }
 // 選單凍結：嵌在 K線學堂裡時 iframe 和整頁一樣高，position: sticky 沒有作用。改成把分頁列的內容傳給外層頁面，
 // 由外層在標題列下方放一條真正固定（position: fixed）的分頁列，捲過看盤自己的分頁列時才出現；點了再傳回來切換分頁。
 function postTabs() {
@@ -2978,14 +3210,20 @@ function postIaAt() {
   postIaAt.k = key;
   post({ type: "watch-ia-at", ...st, route, seq: IA_SEQ });
 }
-if (EMBED) { let rq = 0; const re = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; placeDrawer(); }); }; try { parent.addEventListener("scroll", re, { passive: true }); parent.addEventListener("resize", re); } catch {} addEventListener("resize", re); }
+{ let rq = 0, lastWt = null; const onResize = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; const before = watchWideTable(); syncLayout(); const after = watchWideTable(); if (W.lt === "watch" && (before !== after || (lastWt !== null && lastWt !== after))) renderList(); lastWt = after; }); }; addEventListener("resize", onResize); if (EMBED) { const onScroll = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; placeDrawer(); }); }; try { parent.addEventListener("scroll", onScroll, { passive: true }); parent.addEventListener("resize", onResize); } catch {} } }
 function renderList0() {
   syncLayout();
   document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
   postIaAt();
-  const watch = W.lt === "watch"; renderOnb(); renderToday(watch);
+  const watch = W.lt === "watch", wideTbl = watchWideTable(); renderOnb(); renderToday(watch);
   const t20Show = IA_B && (W.lt === "watch" || W.lt === "rank");
   const t20Row = $("#t20Row"); if (t20Row) t20Row.hidden = !t20Show;
+  const wlHead = $("#wlHead");
+  if (wlHead) {
+    wlHead.hidden = !(wideTbl && curList().length > 0);
+    const met = $("#wlHeadMet");
+    if (met) met.textContent = { quote: "估值 / 籌碼", val: "估值（PE／PB／殖）", chips: "籌碼（外／投／自）", rev: "營收（月／年增）" }[W.wcol] || "估值 / 籌碼";
+  }
   $("#groups").hidden = !watch; $("#searchBox").hidden = !watch; $("#lx").hidden = !["hold", ...WIDE_TABS].includes(W.lt); $("#wl").hidden = WIDE_TABS.includes(W.lt) || holdWide(); // 庫存的交易紀錄那一組、風險、總經敏感度、模擬交易、交易日記不用清單區（以「哪一頁」為準，不看螢幕寬度）。 全寬分頁共用同一份清單
   $("#groups").innerHTML = W.groups.map((g, i) => `<button type="button" data-g="${i}" aria-pressed="${i === W.gi}">${esc(g.name)} <span class="note">${g.list.length}</span></button>`).join("") + `<button type="button" data-g="new" title="新增群組">＋ 群組</button>` + (EMBED ? `<button type="button" class="grp-add" data-gsearch-add aria-label="加入自選股票" title="搜尋代號或名稱，加入自選">＋加股</button>` : "");
   const n = $("#wlNote"); n.className = "note w-note"; let note = "";
@@ -3001,7 +3239,7 @@ function renderList0() {
     const inWin = pollWindowOpen();
     // 報價先成功、後來一直失敗（盤中超過 15 秒沒更新）：清單照舊顯示最後的價格，但上方註明暫停更新與時間，不讓舊價格看起來像即時
     const qStale = !qErr && !W.editing && !W.off && W.err && inWin && W.lastOk && Date.now() - W.lastOk > 15000 && L.some(x => x.c && W.quotes.get(x.c)?.price != null) ? `<li class="empty note err wl-stale">⚠︎ 報價暫停更新（${esc(W.err)}），價格停在 ${new Date(W.lastOk + 8 * 3600e3).toISOString().slice(11, 19)}。<button type="button" class="btn sm" data-wlretry>重試</button></li>` : "";
-    $("#wl").innerHTML = qErr + qStale + (L.length ? L.map(({ h, c, q }, k) => (h ? `<li class="sec-h">${h}</li>` : W.editing ? editRow(c, k) : rowHtml(c, q, { metric: wcolMetric(c) }))).join("")
+    $("#wl").innerHTML = qErr + qStale + (L.length ? L.map(({ h, c, q }, k) => (h ? `<li class="sec-h">${h}</li>` : W.editing ? editRow(c, k) : wideTbl ? wideRowHtml(c, q) : rowHtml(c, q, { metric: wcolMetric(c) }))).join("")
       : IA_B
         ? `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「市場 › 市場排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-iago="market/rank" data-iaret="1">前往市場排行 ›</button> <button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`
         : `<li class="empty note">這個群組還沒有股票。在上面輸入代號或名稱加入，或從「熱門排行」按 ☆ 加入（台股、美股會自動放進各自的群組）。<br><button type="button" class="btn sm" data-onb="fill">✨ 一鍵載入範例自選（2330／2317／2454／NVDA／AAPL）</button></li>`);
@@ -3075,7 +3313,7 @@ function renderList0() {
     note = renderCong();
   } else if (W.lt === "today") { // 情報局「今日市場」（原「今日重點」）：早報＋每日摘要整成一頁（brief.js 的 todayPage）
     // 自動更新時內容沒變就不重畫（不然每次報價更新整頁重建，按鈕會在手指按下去時被換掉）
-    const r = todayPage(), lx = $("#lx"); if (!(W.ticking && lx.dataset.v === "today" && lx._h === r.h)) { $("#lTools").innerHTML = ""; lx.innerHTML = r.h; lx._h = r.h; lx.dataset.v = "today"; window.KLMarketCenter?.enhance(lx, W); } note = r.note;
+    const r = todayPage(), lx = $("#lx"); if (!(W.ticking && lx.dataset.v === "today" && lx._h === r.h)) { $("#lTools").innerHTML = ""; lx.innerHTML = r.h; lx._h = r.h; lx.dataset.v = "today"; window.KLMarketCenter?.enhance(lx, W); compactTodayKpi(lx); } note = r.note;
   } else if (W.lt === "tools") {
     note = renderTools();
   } else if (W.lt === "mon") { // 情報局「盤中監控」（monitor.js）；IA-B 是「監控與提醒」：盤中監控＋我的提醒（#457 B-07）
@@ -3185,7 +3423,7 @@ function assetIaSave(page) { if (!IA_B) return; const [, g] = assetIaGroup(page)
 const holdPage = () => { if (HOLD_TOOL.has(W.holdView)) return W.holdView; if (W.holdView !== "tx") return HOLD_OWN.has(W.holdView) ? W.holdView : "pnl"; const v = W.lg?.view || "home"; return !IA_B && v === "report" ? "home" : v; }; // 獨立版報告（可列印）歸在總覽；IA-B 獨立對應「組合報告」
 function holdGo(page) {
   if (HOLD_TOOL.has(page) || HOLD_OWN.has(page)) W.holdView = page; else { W.holdView = "tx"; const L = (W.lg ||= { open: null, form: null, prev: null, msg: "" }); L.view = page; L.form = null; }
-  if (wideMode()) $("#main").classList.remove("show-detail"); // 換到全寬的頁面時先把個股抽屜關起來（和 setLt 一樣），不然抽屜和背景會蓋住分頁列
+  if (wideMode()) { $("#main").classList.remove("show-detail"); if (IA_B) { W.sel = null; W.detailQ = null; W.preDetailY = null; if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); } } // 換到全寬的頁面時先把個股抽屜關起來（和 setLt 一樣），不然抽屜和背景會蓋住分頁列
   if (IA_B) assetIaSave(page); else store.set("watch:hv", W.holdView);
   renderList();
 }
@@ -6696,7 +6934,18 @@ async function loadYield(c) {
 }
 /* ---------- 個股 ---------- */
 function showList(push = true) {
-  const was = listHidden(); $("#main").classList.remove("show-detail"); syncLayout(); if (was) try { renderList(); } catch {} setQ("list"); postHeight(); if (EMBED && isMobile()) post({ type: "watch-top", y: 0 });
+  const was = listHidden(), wasDetail = $("#main").classList.contains("show-detail");
+  const keepScroll = IA_B && !isMobile() && wasDetail ? W.preDetailY : null;
+  $("#main").classList.remove("show-detail");
+  if (IA_B) {
+    W.sel = null; W.detailQ = null; W.preDetailY = null;
+    if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes());
+  }
+  syncLayout();
+  if (was || (IA_B && !isMobile() && wasDetail)) try { renderList(); } catch {}
+  setQ("list"); postHeight();
+  if (EMBED && isMobile()) post({ type: "watch-top", y: 0 });
+  else if (keepScroll != null) restoreY(keepScroll);
   if (push) navPush();
 }
 // 個股頁「↻ 更新」：10 秒內的請求都不用瀏覽器快取（日 K、籌碼、公司資料、新聞），整檔重新載入
@@ -6708,6 +6957,8 @@ function refreshDetail() {
 function select(code, how = "push") {
   code = String(code).toUpperCase(); if (!okCode(code)) return;
   if (how !== "replace") { const L = navList(); W.navList = L.includes(code) ? L : null; }
+  const wasDetail = $("#main").classList.contains("show-detail");
+  if (!wasDetail && IA_B && !isMobile()) { const y0 = curY(); W.preDetailY = y0; NAV.y = y0; }
   const changed = code !== W.sel;
   W.sel = code; store.set("watch:last", code); renderDJump(); if (okCode(code)) store.set("watch:recent", [code, ...(store.get("watch:recent", []) || []).filter(x => x !== code)].slice(0, 10));
   if (changed) { W.detailQ = W.quotes.get(code) || null; W.daily = null; W.intra = null; W.intraAt = 0; W.mk = {}; W.info = null; W.tsHist = null; W.flow = null; W.news = null; W.flowAt = 0; kChart.view = null; $("#holdBox").hidden = $("#alertBox").hidden = true; }
@@ -6732,7 +6983,13 @@ const NAV = { ready: false, busy: false, q: 0, mode: null, y: 0, yt: 0 };
 const NAV_MAJOR = ["lt", "sel", "io", "af", "ms", "pg", "gs", "cv", "tv", "mp"];
 function curY() {
   if (!EMBED || parent === window) return scrollY;
-  try { const P = parent, hd = P.document.querySelector(".top"), st = hd && /sticky|fixed/.test(P.getComputedStyle(hd).position) ? hd.offsetHeight : 8; return Math.round(st - frameElement.getBoundingClientRect().top); } catch { return 0; }
+  try {
+    const P = parent, hd = P.document.querySelector(".top");
+    const sub = P.document.querySelector("#zoneNav")?.hidden ? P.document.querySelector("#setNav") : P.document.querySelector("#zoneNav");
+    const stick = hd && /sticky|fixed/.test(P.getComputedStyle(hd).position);
+    const st = ((stick ? hd.offsetHeight : 0) + (sub && !sub.hidden ? sub.offsetHeight : 0)) || 8;
+    return Math.max(0, Math.round(st - frameElement.getBoundingClientRect().top));
+  } catch { return 0; }
 }
 function goY(y = 0) { if (EMBED && parent !== window) post({ type: "watch-top", y }); else scrollTo({ top: Math.max(0, y) }); }
 // 內容可能還在長（嵌入時外框高度慢一拍、資料晚到）：沒捲到位就再補兩次
@@ -6821,11 +7078,12 @@ document.addEventListener("keydown", e => {
     }
   }
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && wideMode() && $("#main").classList.contains("show-detail") && $("#sheet").hidden && !document.querySelector(".izoom")) showList(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && (wideMode() || watchSplitMode()) && $("#main").classList.contains("show-detail") && $("#sheet").hidden && $("#gsearch").hidden && $("#top20Sheet").hidden && $("#impSheet").hidden && !document.querySelector(".izoom")) showList(); });
 // 電腦版抽屜寬版：記在這個瀏覽器（watch:dwide）
 const dWideSet = on => { $("#main").classList.toggle("dwide", on); $("#dWide").setAttribute("aria-pressed", String(on)); $("#dWide").textContent = on ? "⤡ 一般寬度" : "⤢ 寬版"; };
 dWideSet(!!store.get("watch:dwide", false));
 $("#dWide").addEventListener("click", () => { const on = !$("#main").classList.contains("dwide"); store.set("watch:dwide", on); dWideSet(on); });
+$("#dCloseBtn")?.addEventListener("click", () => showList());
 $("#backBtn").addEventListener("click", () => { if ((history.state?.d || 0) > 0) history.back(); else showList(); });
 // 上一檔／下一檔：依點進來時那個清單的順序（自選、熱門、排行、ETF、選股…），手機也可以左右滑
 function navList() { return [...new Set([...document.querySelectorAll("#wl [data-sel], #lx [data-sel]")].map(b => b.dataset.sel).filter(okCode))]; }
@@ -8425,13 +8683,14 @@ function renderAll() { renderTop(); renderList(); if (W.sel) { renderDetailHead(
 const h0 = location.hash.slice(1).toUpperCase();
 document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
 modeUi();
+const isInitStock = !isRouteHash(location.hash.slice(1)) && okCode(h0);
 if (isRouteHash(location.hash.slice(1))) { const bootSeq = IA_SEQ; IA_BOOT_ROUTE = true; setTimeout(() => { if (!IA_BOOT_ROUTE || IA_SEQ !== bootSeq) { IA_BOOT_ROUTE = false; return; } IA_BOOT_ROUTE = false; const was = NAV.ready; NAV.ready = false; applyRoute(location.hash.slice(1)); NAV.ready = was; }, 0); } // 先看是不是分頁網址（#daily、#radar、#market/* 這些字也長得像美股代號）；若父層已先送出更新指令（WATCH_QUEUE flush），略過舊啟動路由避免覆寫
-else if (okCode(h0)) select(h0, "none");
-else if (!isMobile()) { const c = W.last && okCode(W.last) ? W.last : curList()[0]; if (c) select(c, "none"); }
+else if (isInitStock) select(h0, "none");
+else if (!isMobile() && !IA_B) { const c = W.last && okCode(W.last) ? W.last : curList()[0]; if (c) select(c, "none"); }
 else setQ("list");
 holdSrcApply(); // 有交易紀錄就改用交易紀錄的持股（ledger.js 還沒載入時，載入後會重畫）
-setLt(W.lt, false, false);
-if (wideMode() && !okCode(h0)) showList(false); // 一打開就在全寬分頁：不自動跳出個股抽屜
+setLt(W.lt, false, false, isInitStock);
+if (wideMode() && !isInitStock) showList(false); // 一打開就在全寬分頁：不自動跳出個股抽屜
 renderAll();
 { const st = history.state; try { history.replaceState({ nav: navSnap(), d: st?.d || 0, y: st?.y || 0 }, "", location.href); } catch {} NAV.ready = true; NAV.y = curY(); navBackUi(); }
 if (Date.now() - (+store.get("watch:goK", 0) || 0) < 15000 && W.sel) { setDtab("tech", false); setTimeout(goKChart, 400); } // 從K線學堂「在 K 線圖打開」第一次打開看盤
