@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-18T02:30:18.165Z",
+  "updated": "2026-12-19T02:20:30.060Z",
   "items": {
     "30828": {
       "id": "30828",
@@ -57,6 +57,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "48978": {
+      "id": "48978",
+      "hash": "f9587703cf0098b2",
+      "source_title": "Will Ukraine recapture Crimean territory by...?",
+      "zh": "烏克蘭會在何時之前收復克里米亞領土？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "51456": {
       "id": "51456",
       "hash": "ac869549d7c5ed31",
@@ -79,6 +87,14 @@
       "source_title": "Will the U.S. invade Iran before 2027?",
       "zh": "美國會在 2027 年前入侵伊朗嗎？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "73871": {
+      "id": "73871",
+      "hash": "1db5f207c78abe3b",
+      "source_title": "Who will Trump meet with in 2026?",
+      "zh": "川普在 2026 年會與誰會面？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
     "73897": {
@@ -137,6 +153,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "106811": {
+      "id": "106811",
+      "hash": "661e0d18bfcb6d0e",
+      "source_title": "Bitcoin all time high by ___?",
+      "zh": "比特幣在 ___ 之前會創歷史新高嗎？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "143443": {
       "id": "143443",
       "hash": "a9858d6cb76c2f80",
@@ -193,12 +217,28 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "196914": {
+      "id": "196914",
+      "hash": "899942fe0a3a4d4c",
+      "source_title": "Largest IPO by market cap in 2026?",
+      "zh": "2026 年按市值計算最大的 IPO 是哪一家？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "200252": {
       "id": "200252",
       "hash": "48304d9f7ecdf785",
       "source_title": "OpenAI IPO Closing Market Cap",
       "zh": "OpenAI IPO 收盤市值",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "233098": {
+      "id": "233098",
+      "hash": "6e318bc29071ff94",
+      "source_title": "Trump declares election interference national emergency by...?",
+      "zh": "川普在何時宣布選舉干預為國家緊急狀態？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
     "237598": {
@@ -225,12 +265,28 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "276527": {
+      "id": "276527",
+      "hash": "952d802462537617",
+      "source_title": "Bab el-Mandeb Strait effectively closed by...?",
+      "zh": "曼德海峽被誰實質封鎖？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "281145": {
       "id": "281145",
       "hash": "15209f40f000f2b3",
       "source_title": "Will China invade Taiwan by December 31, 2027?",
       "zh": "中國會在 2027 年 12 月 31 日前武力犯台嗎？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "289908": {
+      "id": "289908",
+      "hash": "464e720a599f0b92",
+      "source_title": "Next Senate Majority Leader?",
+      "zh": "下一任參議院多數黨領袖是誰？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
     "326604": {
@@ -247,6 +303,14 @@
       "source_title": "Pete Hegseth out as Secretary of Defense by...",
       "zh": "皮特·赫格塞斯會在何時前卸任國防部長？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "333814": {
+      "id": "333814",
+      "hash": "e87f50fbf048df5e",
+      "source_title": "Bitcoin quantum-resistant upgrade implemented by...?",
+      "zh": "比特幣在何時實施抗量子攻擊升級？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
     "435099": {
@@ -465,6 +529,22 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1273034": {
+      "id": "1273034",
+      "hash": "d6c2df1cb79e8d12",
+      "source_title": "Fed Decision in April?",
+      "zh": "聯準會 4 月的決議為何？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1280526": {
+      "id": "1280526",
+      "hash": "473f42856bddf53a",
+      "source_title": "Bank of Russia Decision in February?",
+      "zh": "俄羅斯央行 2 月的決議為何？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1309907": {
       "id": "1309907",
       "hash": "44202a241e806409",
@@ -537,6 +617,14 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1412255": {
+      "id": "1412255",
+      "hash": "d8fb82eba5f460c1",
+      "source_title": "Canadian unwrought aluminum duty rate on December 31, 2027?",
+      "zh": "2027 年 12 月 31 日加拿大未鍛造鋁關稅稅率為何？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1445599": {
       "id": "1445599",
       "hash": "a3a7b109e62f7063",
@@ -569,6 +657,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1445721": {
+      "id": "1445721",
+      "hash": "edcf4a00792b138b",
+      "source_title": "B300 average rental price in February 2027?",
+      "zh": "2027 年 2 月 B300 平均租賃價格是多少？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1445749": {
       "id": "1445749",
       "hash": "e3b9da3eeaae8822",
@@ -591,6 +687,14 @@
       "source_title": "B200 average rental price in March 2027?",
       "zh": "2027 年 3 月 B200 平均租賃價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1445756": {
+      "id": "1445756",
+      "hash": "7615267d9c6a8670",
+      "source_title": "B200 average rental price in June 2027?",
+      "zh": "2027 年 6 月 B200 平均租賃價格是多少？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1445760": {
@@ -697,6 +801,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1487417": {
+      "id": "1487417",
+      "hash": "b03e2386d0e336ae",
+      "source_title": "Will Anthropic (ANT) 2027 revenue be above __?",
+      "zh": "Anthropic (ANT) 2027 年營收會高於 __ 嗎？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1488034": {
       "id": "1488034",
       "hash": "7068cb9b5752e3f7",
@@ -727,6 +839,14 @@
       "source_title": "U.S. anti-cartel operation on foreign soil by...?",
       "zh": "美國將在...在境外展開反販毒集團行動？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1501045": {
+      "id": "1501045",
+      "hash": "e1f035f7419eb401",
+      "source_title": "Cloudflare CEO's encryption warning: what was found?",
+      "zh": "Cloudflare 執行長的加密警告：發現了什麼？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1507881": {
@@ -873,6 +993,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1550344": {
+      "id": "1550344",
+      "hash": "2068d0c8afa38cdf",
+      "source_title": "Ethereum price on December 19?",
+      "zh": "以太幣在 12 月 19 日的價格為何？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1550353": {
       "id": "1550353",
       "hash": "79d45bdd72c5ace3",
@@ -888,6 +1016,14 @@
       "zh": "12 月 20 日以太幣價格高於 ___？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1555645": {
+      "id": "1555645",
+      "hash": "1a1633621d246c27",
+      "source_title": "Bitcoin price on December 20?",
+      "zh": "比特幣在 12 月 20 日的價格為何？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1555647": {
       "id": "1555647",
@@ -959,6 +1095,22 @@
       "source_title": "What price will Ethereum hit on December 17?",
       "zh": "以太幣在 12 月 17 日將達到什麼價格？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1580650": {
+      "id": "1580650",
+      "hash": "805ba77d93d31fca",
+      "source_title": "What price will Bitcoin hit on December 18?",
+      "zh": "比特幣在 12 月 18 日會達到什麼價格？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1580651": {
+      "id": "1580651",
+      "hash": "d42a8806ceea1c80",
+      "source_title": "What price will Ethereum hit on December 18?",
+      "zh": "以太幣在 12 月 18 日會達到什麼價格？",
+      "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
