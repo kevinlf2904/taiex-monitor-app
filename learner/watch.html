@@ -2920,7 +2920,7 @@ function resolveIaAfterTarget(raw) {
   return { zone: "market", sub: "flow", rest: ["afchips", ...(sub ? [sub] : [])], route: "market/flow/afchips" + (sub ? "/" + sub : "") };
 }
 // keepY：按分頁列切回來時回到上次捲到的位置；從別處的連結跳過來（題材、板塊、排行…）一律從頂端開始
-function setLt(lt, keepY = false, save = true) {
+function setLt(lt, keepY = false, save = true, keepDetail = false) {
   if (IA_B) {
     if (lt === "tw") { W.rankType = "value"; lt = "rank"; }
     else if (lt === "after") {
@@ -2936,7 +2936,7 @@ function setLt(lt, keepY = false, save = true) {
   W.scrollMem[W.lt] = curY(); gsDrop();
   if (!inMode(lt)) { MODE = ltMode(lt); post({ type: "watch-mode-req", mode: MODE }); modeUi(); } // 從看盤連到情報局的分頁（或反過來）：請外層切換頂部分頁
   W.lt = lt; if (save) store.set(ltKey(ltMode(lt)), lt); W.editing = false; if (tabCfg().hide.length) modeUi(); // 藏起來的分頁離開後再藏
-  if (wideMode() || (IA_B && !isMobile())) { $("#main").classList.remove("show-detail"); if (IA_B) { W.sel = null; W.detailQ = null; W.preDetailY = null; if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); } } // 換到全寬分頁或 IA-B 桌機換區時先把個股抽屜／面板關起來並停單檔輪詢
+  if (!keepDetail && (wideMode() || (IA_B && !isMobile()))) { $("#main").classList.remove("show-detail"); if (IA_B) { W.sel = null; W.detailQ = null; W.preDetailY = null; if (pollElector && pollElector.isActive() && !pollElector.isLeader()) pollElector.reportCodes(pollWantedCodes()); } } // 換到全寬分頁或 IA-B 桌機換區時先把個股抽屜／面板關起來並停單檔輪詢
   if (save && IA_B && lt === "mkt") { if (MK_TW_KEYS.includes(W.mkReg)) store.set("nav:v1:mktTw", W.mkReg); else if (isGlReg(W.mkReg)) store.set("nav:v1:mktGl", W.mkReg); }
   if (save && IA_B && (lt === "rank" || lt === "us")) store.set("nav:v2:mktRank", lt);
   if (lt === "cong") loadCong(); if (lt === "mkt") loadMkt(); if (lt === "after") loadAfter(); if (lt === "money") { if (IA_B && (W.mf.view === "inst" || W.mf.view === "afchips")) loadAfter(); else if (!IA_B || W.mf.view !== "chips") loadMoney(10); } if (lt === "screen") { loadScreen(); if (!W.hot.tw) { if (W.hot["rank:value"] && !W.hot["rank:value"].err) W.hot.tw = W.hot["rank:value"]; else loadHot("tw"); } } if (lt === "tw" && !W.hot.tw) loadHot("tw"); if (lt === "us" && !W.hot["us:" + W.usType]) loadHot("us"); if (lt === "rank" && !W.hot["rank:" + W.rankType]) loadHot("rank");
@@ -8683,13 +8683,14 @@ function renderAll() { renderTop(); renderList(); if (W.sel) { renderDetailHead(
 const h0 = location.hash.slice(1).toUpperCase();
 document.querySelectorAll("#lTabs [data-l]").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === ltTab()));
 modeUi();
+const isInitStock = !isRouteHash(location.hash.slice(1)) && okCode(h0);
 if (isRouteHash(location.hash.slice(1))) { const bootSeq = IA_SEQ; IA_BOOT_ROUTE = true; setTimeout(() => { if (!IA_BOOT_ROUTE || IA_SEQ !== bootSeq) { IA_BOOT_ROUTE = false; return; } IA_BOOT_ROUTE = false; const was = NAV.ready; NAV.ready = false; applyRoute(location.hash.slice(1)); NAV.ready = was; }, 0); } // 先看是不是分頁網址（#daily、#radar、#market/* 這些字也長得像美股代號）；若父層已先送出更新指令（WATCH_QUEUE flush），略過舊啟動路由避免覆寫
-else if (okCode(h0)) select(h0, "none");
+else if (isInitStock) select(h0, "none");
 else if (!isMobile() && !IA_B) { const c = W.last && okCode(W.last) ? W.last : curList()[0]; if (c) select(c, "none"); }
 else setQ("list");
 holdSrcApply(); // 有交易紀錄就改用交易紀錄的持股（ledger.js 還沒載入時，載入後會重畫）
-setLt(W.lt, false, false);
-if (wideMode() && !okCode(h0)) showList(false); // 一打開就在全寬分頁：不自動跳出個股抽屜
+setLt(W.lt, false, false, isInitStock);
+if (wideMode() && !isInitStock) showList(false); // 一打開就在全寬分頁：不自動跳出個股抽屜
 renderAll();
 { const st = history.state; try { history.replaceState({ nav: navSnap(), d: st?.d || 0, y: st?.y || 0 }, "", location.href); } catch {} NAV.ready = true; NAV.y = curY(); navBackUi(); }
 if (Date.now() - (+store.get("watch:goK", 0) || 0) < 15000 && W.sel) { setDtab("tech", false); setTimeout(goKChart, 400); } // 從K線學堂「在 K 線圖打開」第一次打開看盤
