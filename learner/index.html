@@ -56,7 +56,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .theme-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :root[data-theme="dark"] .theme-btn .ic-moon, :root:not([data-theme="dark"]) .theme-btn .ic-sun { display: none; }
 .top-inner {
-  max-width: 1180px; margin: 0 auto; padding: 10px 16px;
+  max-width: 100%; margin: 0 auto; padding: 10px 16px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
 }
 .top-inner:has(#progChip:not([hidden])) .brand p, .top-inner.navback-on .brand p { display: none; }
@@ -205,7 +205,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); background: var(--surface);
 }
 
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 40px; }
+main { max-width: 100%; margin: 0 auto; padding: 22px 16px 40px; }
 h2 { font-family: var(--font-display); font-weight: 500; font-size: clamp(24px, 3.4vw, 32px); line-height: 1.25; margin: 0; text-wrap: balance; letter-spacing: 0.02em; }
 h3 { font-size: 16px; margin: 0 0 6px; }
 .eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--accent); font-weight: 500; }
@@ -237,7 +237,7 @@ h3 { font-size: 16px; margin: 0 0 6px; }
 .lesson-list .done { color: var(--up); font-size: 13px; }
 .lesson { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .lesson-head { display: flex; flex-direction: column; gap: 4px; }
-.prose { max-width: 68ch; }
+.prose { max-width: 72ch; }
 .prose p { margin: 0 0 10px; }
 .prose ul { margin: 0 0 10px; padding-left: 1.3em; }
 .prose li { margin-bottom: 4px; }
@@ -258,7 +258,7 @@ h3 { font-size: 16px; margin: 0 0 6px; }
 .deep-tabs button b { font-family: var(--font-mono); font-weight: 500; margin-right: 5px; color: var(--accent); }
 .deep-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 500; }
 .deep-tabs button[aria-selected="true"] b { color: inherit; }
-.deep-body { padding: 16px 18px 6px; max-width: none; font-size: 15px; line-height: 1.75; }
+.deep-body { padding: 16px 18px 6px; max-width: 72ch; font-size: 15px; line-height: 1.75; }
 .deep-body > :first-child { margin-top: 0; }
 .deep-body ol { margin: 0 0 10px; padding-left: 1.4em; } .deep-body ol li { margin-bottom: 6px; }
 .deep-body .formula { white-space: pre-wrap; }
@@ -282,7 +282,7 @@ table.mini { border-collapse: collapse; font-size: 13px; margin: 6px 0 12px; } t
 .sav-head .btn { text-decoration: none; color: var(--ink); }
 .sav-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .sav-frame { display: block; width: 100%; height: 1600px; border: 0; background: transparent; color-scheme: normal; }
-.keys { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 18px; max-width: 68ch; }
+.keys { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 18px; max-width: 72ch; }
 .keys h3 { color: var(--accent); font-size: 13px; letter-spacing: .1em; }
 .keys ul { margin: 0; padding-left: 1.2em; }
 .try { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--muted); padding: 0 4px; }
@@ -404,10 +404,10 @@ details.verdict summary { cursor: pointer; list-style-position: outside; }
 .chat-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 @media (max-width: 640px) {
   /* 手機 AI 助手與回到最上面維持右下懸浮（不進底欄），滑動時依 html.fab-quiet 淡出隱藏不擋行情 */
-  .chat-fab { right: 14px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: 52px; height: 52px; padding: 0; justify-content: center; }
+  .chat-fab { right: 12px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: 44px; height: 44px; padding: 0; border-radius: 50%; justify-content: center; }
   .chat-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .chat-fab svg { flex: none; width: 24px; height: 24px; }
-  #toTop { right: 14px; bottom: calc(136px + env(safe-area-inset-bottom, 0px)); min-width: 44px; min-height: 44px; }
+  .chat-fab svg { flex: none; width: 20px; height: 20px; }
+  #toTop { right: 12px; bottom: calc(116px + env(safe-area-inset-bottom, 0px)); width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 50%; }
   .chat-panel { right: 0; left: 0; bottom: 0; top: 0; width: auto; height: auto; border-radius: 0; border: 0; z-index: 40; }
 }
 @media print { .chat-fab, .chat-panel { display: none !important; } }
@@ -611,7 +611,7 @@ footer .ver { margin-left: 8px; font-family: var(--font-mono); opacity: .7; whit
 .shot-pop input { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-3); color: var(--ink); font-family: var(--font-mono); }
 .shot-grid.wide { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 901px) { .shot-grid:not(.wide) .results { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; } }
-.ai-out { max-width: 75ch; font-size: 15px; }
+.ai-out { max-width: 72ch; font-size: 15px; }
 .ai-out h4 { margin: 14px 0 4px; font-size: 15px; color: var(--accent); }
 .ai-out p { margin: 0 0 8px; }
 .ai-out ul { margin: 0 0 8px; padding-left: 1.2em; }
@@ -619,15 +619,16 @@ footer .ver { margin-left: 8px; font-family: var(--font-mono); opacity: .7; whit
 
 /* ---------- 首頁 Hero：16:9 實驗室網格＋冷白微光 ---------- */
 /* ---------- 首頁 Hero：可收合抽屜（手機版預設收合） ---------- */
-.hero { position: relative; max-width: 1180px; margin: 12px auto 8px; padding: 0 16px; }
-.hero-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: background .15s, border-color .15s; user-select: none; }
+.hero { position: relative; max-width: 100%; margin: 12px auto 8px; padding: 0; }
+.hero-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; padding: 8px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: background .15s, border-color .15s; user-select: none; }
 .hero-bar:hover { border-color: var(--ink); }
-.hero-bar-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink); }
-.hero-bar-icon { font-size: 15px; }
-.hero-bar-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
-.hero-bar-actions { display: flex; align-items: center; gap: 10px; }
-.hero-toggle-btn { font-size: 12px; color: var(--accent); font-weight: 500; padding: 2px 6px; border-radius: 4px; background: var(--accent-soft); }
-.hero-bar .hero-x { position: static; width: 26px; height: 26px; font-size: 16px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.hero-bar-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink); min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.hero-bar-icon { font-size: 15px; flex-shrink: 0; }
+.hero-bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero-bar-sub { font-size: 12px; color: var(--muted); font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero-bar-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; white-space: nowrap; }
+.hero-toggle-btn { font-size: 12px; color: var(--accent); font-weight: 500; padding: 2px 6px; border-radius: 4px; background: var(--accent-soft); white-space: nowrap; flex-shrink: 0; }
+.hero-bar .hero-x { position: static; width: 26px; height: 26px; font-size: 16px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0; }
 .hero.open .hero-bar { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; }
 .hero-collapse { border: 1px solid var(--line); border-top: 0; border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; overflow: hidden; transition: max-height .25s ease, opacity .2s ease; }
 .hero:not(.open) .hero-collapse { max-height: 0; opacity: 0; border-color: transparent; pointer-events: none; visibility: hidden; transition: max-height .25s ease, opacity .2s ease, visibility 0s linear .25s; } /* 收合時按鈕不留在 Tab 順序、也不算可點（#457 B-09） */
@@ -635,7 +636,10 @@ footer .ver { margin-left: 8px; font-family: var(--font-mono); opacity: .7; whit
 .hero-collapse .hero-in { border-top-left-radius: 0; border-top-right-radius: 0; border: 0; }
 @media (max-width: 640px) {
   .hero-bar-sub { display: none; }
-  .hero-bar { padding: 6px 10px; }
+  .hero-bar { padding: 6px 10px; gap: 6px; }
+  .hero-bar-title { gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .hero-bar-actions { gap: 6px; flex-shrink: 0; white-space: nowrap; }
+  .hero-toggle-btn { white-space: nowrap; flex-shrink: 0; }
 }
 .hero-in { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; padding: 36px 32px 24px; background: var(--surface);
   background-image: radial-gradient(55% 80% at 78% 10%, rgba(255, 255, 255, .09), transparent 70%), linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
@@ -657,7 +661,7 @@ footer .ver { margin-left: 8px; font-family: var(--font-mono); opacity: .7; whit
 .hero-stats li { padding: 12px 12px 0 0; display: flex; flex-direction: column; gap: 2px; } .hero-stats b { font: 600 20px var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink); } .hero-stats span { font-size: 12px; color: var(--muted); }
 @media (max-width: 560px) { .hero-in { padding: 28px 18px 20px; } .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hero-x { position: absolute; top: 10px; right: 26px; z-index: 2; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
-footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 32px; font-size: 12.5px; color: var(--muted); }
+footer { max-width: 100%; margin: 0 auto; padding: 0 16px 32px; font-size: 12.5px; color: var(--muted); }
 footer .ft-brand { font-size: 13px; color: var(--ink); margin-bottom: 4px; } footer .ft-brand b { font-family: "Space Grotesk", var(--font-display); font-weight: 600; } footer .ft-brand a { color: var(--ink); }
 
 @media (max-width: 900px) {
@@ -771,6 +775,58 @@ dialog.gs-dlg::backdrop { background: rgba(0, 0, 0, .52); backdrop-filter: blur(
 .btn.primary { background: var(--grad-strong); color: var(--on-strong); border-color: var(--strong-line); }
 </style>
 <link rel="stylesheet" href="minimal.css">
+<style>
+/* PR1-E：桌機外框放寬 1440px、390 AI 助手避讓與安全底距、首頁簡介單行防折行、手機頂列隱藏 Beta（置於 minimal.css 之後以跨風格生效） */
+:root:root:root main:not(.w-main),
+:root:root:root .top-inner,
+:root:root:root footer { max-width: 100%; }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root:root:root main:not(.w-main),
+  :root:root:root .top-inner,
+  :root:root:root footer { max-width: 100%; padding-left: 16px; padding-right: 16px; }
+}
+@media (min-width: 1280px) {
+  :root:root:root main:not(.w-main),
+  :root:root:root .top-inner,
+  :root:root:root footer { max-width: min(1440px, 94vw); }
+}
+/* 學堂與文章閱讀內文維持 72ch 字寬保護，避免寬螢幕過長降低可讀性 */
+:root:root:root :is(.prose, .deep-body, .keys, .ai-out) { max-width: 72ch; }
+/* 外層彈窗／<dialog> 開啟或聚焦輸入框時自動隱藏 AI 助手浮動鈕，關閉／失焦後復原 */
+:root:root:root:is(.fab-avoid, :has(dialog[open], .stylepick)) .chat-fab {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+@media (max-width: 640px) {
+  /* 手機頂列隱藏 Beta 連結，避免誤觸與搶佔頂列寬度（桌機 >640px 維持顯示） */
+  :root:root:root .top .brand > .bl-pro { display: none; }
+  /* 手機 AI 助手縮小為 44×44px 圓形圖示鈕並避讓底部導覽列 .tabs（用 #chatFab 蓋過 minimal.css 的 :is(#toTop, .chat-fab) 圓角） */
+  :root:root:root #chatFab {
+    right: 12px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+  }
+  :root:root:root #chatFab svg { width: 20px; height: 20px; }
+  :root:root:root #toTop {
+    right: 12px;
+    bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+  /* 手機主內容與 iframe 容器底部統一 84px 安全留白，確保捲到底不壓住底層操作鈕與欄位 */
+  :root:root:root main:not(.w-main),
+  :root:root:root #view-watch,
+  :root:root:root #view-savings {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+</style>
 <script src="va.js" defer></script>
 </head>
 <body>
@@ -1124,7 +1180,7 @@ dialog.gs-dlg::backdrop { background: rgba(0, 0, 0, .52); backdrop-filter: blur(
     <div class="quiz" id="quiz"></div>
   </section>
 </main>
-<button class="chat-fab" id="chatFab" aria-expanded="false" aria-controls="chatPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg><span>AI 助手</span></button>
+<button class="chat-fab" id="chatFab" aria-label="AI 助手" title="AI 助手" aria-expanded="false" aria-controls="chatPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg><span>AI 助手</span></button>
 <section class="chat-panel panel" id="chatPanel" role="dialog" aria-label="AI 助手" hidden>
   <header class="chat-head">
     <div><strong>AI 助手</strong><span class="note" id="chatCtxNote">會參考你目前看的畫面</span></div>
@@ -5311,7 +5367,7 @@ async function chatAsk(q) {
 function chatAutosize() { const t = $("#chatInput"); t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px"; }
 function chatOpen(open) {
   $("#chatPanel").hidden = !open; $("#chatFab").setAttribute("aria-expanded", open);
-  if (open) { chatRender(); chatUpdate(); chatCheckProvider(); if (matchMedia("(min-width: 641px)").matches) $("#chatInput").focus(); } else $("#chatFab").focus();
+  if (open) { chatRender(); chatUpdate(); chatCheckProvider(); if (matchMedia("(min-width: 641px)").matches) $("#chatInput").focus(); } else { window.__syncFabAvoid?.(); $("#chatFab").focus(); }
 }
 $("#chatFab").addEventListener("click", () => chatOpen(true));
 $("#chatClose").addEventListener("click", () => chatOpen(false));
@@ -5668,6 +5724,7 @@ function switchTab(t, opts = {}) {
     if (CUR_SUB === "shot") makeSampleShot().then(s => { if (!shot.img && !REAL.cur) shotLoad(s.blob, s); }); // 已經載入真實個股（例如從看盤頁帶過來）就不蓋掉
   }
   if (!opts.keepScroll) window.scrollTo({ top: 0 });
+  window.__syncFabAvoid?.();
 }
 // 讓黏性二級導覽列永遠貼齊頂部列底緣（桌面／平板 57px，手機 0px）
 {
@@ -5744,6 +5801,76 @@ const goTab = (t, opts = {}) => {
   addEventListener("scroll", () => { const on = scrollY > Math.min(700, innerHeight * 0.8); if (b.hidden === on) b.hidden = !on; }, { passive: true }); }
 // 手機滑動時先隱藏懸浮按鈕（AI 助手、回到最上面），避免擋住重要行情資訊；停下 0.7 秒或回到頁首就恢復顯示
 { let y0 = scrollY, t = 0; const de = document.documentElement; addEventListener("scroll", () => { const y = scrollY, d = y - y0; clearTimeout(t); t = setTimeout(() => de.classList.remove("fab-quiet"), 700); if (y <= 40) { de.classList.remove("fab-quiet"); y0 = y; return; } if (Math.abs(d) < 8) return; de.classList.add("fab-quiet"); y0 = y; }, { passive: true }); }
+// PR1-E：開啟外層彈窗／<dialog> 或聚焦輸入框（含同源 iframe）時自動隱藏 AI 助手浮動鈕，關閉／失焦後復原
+{
+  const de = document.documentElement;
+  const isEditable = el => {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.closest?.("#chatPanel")) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (tag === "INPUT") {
+      const t = (el.type || "text").toLowerCase();
+      return !/^(button|submit|reset|checkbox|radio|hidden|image)$/.test(t);
+    }
+    return false;
+  };
+  const activeInFrames = () => {
+    for (const id of ["#watchFrame", "#savingsFrame"]) {
+      const f = $(id);
+      if (!f || !f.offsetParent) continue;
+      try {
+        const doc = f.contentDocument;
+        if (!doc) continue;
+        if ((document.activeElement === f || doc.hasFocus?.()) && isEditable(doc.activeElement)) return true;
+        if (doc.querySelector?.("dialog[open], .stylepick")) return true;
+      } catch {}
+    }
+    return false;
+  };
+  let rafId = 0;
+  const syncFabAvoid = () => {
+    const dlgOpen = !!document.querySelector("dialog[open], .stylepick");
+    const avoid = dlgOpen || isEditable(document.activeElement) || activeInFrames();
+    de.classList.toggle("fab-avoid", avoid);
+  };
+  const scheduleFabAvoid = () => {
+    queueMicrotask(syncFabAvoid);
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => { rafId = 0; syncFabAvoid(); });
+  };
+  document.addEventListener("focusin", syncFabAvoid, true);
+  document.addEventListener("focusout", scheduleFabAvoid, true);
+  window.addEventListener("blur", scheduleFabAvoid);
+  window.addEventListener("focus", scheduleFabAvoid);
+  for (const id of ["#gsDlg", "#settingsDialog"]) {
+    const d = $(id);
+    if (!d) continue;
+    d.addEventListener("close", syncFabAvoid);
+    d.addEventListener("cancel", scheduleFabAvoid);
+    new MutationObserver(syncFabAvoid).observe(d, { attributes: true, attributeFilter: ["open"] });
+  }
+  const bindFrameAvoid = f => {
+    if (!f) return;
+    const hook = () => {
+      try {
+        const doc = f.contentDocument, win = f.contentWindow;
+        if (!doc || !win || doc.__klFabBound) return;
+        doc.__klFabBound = true;
+        doc.addEventListener("focusin", syncFabAvoid, true);
+        doc.addEventListener("focusout", scheduleFabAvoid, true);
+        win.addEventListener("blur", scheduleFabAvoid);
+      } catch {}
+    };
+    f.addEventListener("load", hook);
+    hook();
+  };
+  bindFrameAvoid($("#watchFrame"));
+  bindFrameAvoid($("#savingsFrame"));
+  window.__syncFabAvoid = syncFabAvoid;
+  syncFabAvoid();
+}
 addEventListener("scroll", () => { PNAV.y = Math.round(scrollY); clearTimeout(PNAV.yt); PNAV.yt = setTimeout(pnavFlush, 250); }, { passive: true });
 addEventListener("popstate", e => { const st = e.state; if (!st?.tab) return;
   const ret = navRetActive() && NAV_RET.stock && NAV_RET.route === st.tab ? NAV_RET : null;
