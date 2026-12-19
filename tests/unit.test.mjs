@@ -1,6 +1,12 @@
 // 排程程式的解析函式：用固定的範例資料確認欄位對應沒壞（node --test tests/unit.test.mjs）
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
+
+// SEC-03 的 dispatch 測試模擬沒帶 X-KL-Client 的請求，測的是 308 標準網址，不是用戶端版本門檻（門檻在 tests/client-gate.test.mjs）：
+// 整個檔案關掉門檻（clientGate 每次請求才讀環境變數），跑完還原
+const savedClientGate = process.env.KL_CLIENT_GATE;
+process.env.KL_CLIENT_GATE = "0";
+after(() => { if (savedClientGate === undefined) delete process.env.KL_CLIENT_GATE; else process.env.KL_CLIENT_GATE = savedClientGate; });
 import { normRow, parseMopsDay } from "../scripts/insider.mjs";
 import { mergeRows, compare, parseInfoTable } from "../scripts/sec13f.mjs";
 import { parseTdcc, rankOf, addRow, needFix } from "../scripts/tdcc.mjs";

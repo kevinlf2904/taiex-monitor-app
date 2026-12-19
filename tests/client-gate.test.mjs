@@ -83,20 +83,21 @@ test("clientGate：低頻路由（company）沒帶標頭 → 不擋", async () =
   assert.equal(res.statusCode, 200); assert.equal(calls.company, 1);
 });
 
-test("clientGate：KL_CLIENT_GATE=0 → 不擋（就算在 Vercel 上）；沒設時只在 Vercel 執行環境開啟", async () => {
+test("clientGate：KL_CLIENT_GATE=0 → 不擋；沒設時一律開啟（不看 VERCEL）", async () => {
   const { routes, calls } = fakeRoutes(["quote"]);
   await withEnv({ KL_CLIENT_GATE: "0", VERCEL: "1" }, async () => {
     const res = mockRes(); await dispatch({ method: "GET", query: { route: "quote", codes: "2330" }, headers: {} }, res, { routes });
     assert.equal(res.statusCode, 200);
   });
   assert.equal(calls.quote, 1);
-  assert.equal(clientGateOn({}), false, "本機、單元測試（沒有 VERCEL）預設不擋");
-  assert.equal(clientGateOn({ VERCEL: "1" }), true, "Vercel 上沒設 KL_CLIENT_GATE 預設開啟");
-  assert.equal(clientGateOn({ VERCEL: "1", KL_CLIENT_GATE: "1" }), true);
-  assert.equal(clientGateOn({ KL_CLIENT_GATE: "1" }), true, "=1 強制開啟");
+  assert.equal(clientGateOn({}), true, "沒設 KL_CLIENT_GATE、也沒有 VERCEL 時門檻是開的（不依賴 Vercel 系統變數，#545 審查 P1）");
+  assert.equal(clientGateOn({ VERCEL: "1" }), true);
+  assert.equal(clientGateOn({ KL_CLIENT_GATE: "" }), true, "設成空字串也算沒設");
+  assert.equal(clientGateOn({ KL_CLIENT_GATE: "1" }), true);
+  assert.equal(clientGateOn({ KL_CLIENT_GATE: " 0 " }), false);
   assert.equal(clientGateOn({ VERCEL: "1", KL_CLIENT_GATE: "0" }), false);
   await withEnv({ KL_CLIENT_GATE: undefined, VERCEL: "1" }, () => assert.equal(clientGate("quote", { method: "GET", headers: {} }, mockRes()), true));
-  await withEnv({ KL_CLIENT_GATE: undefined, VERCEL: undefined }, () => assert.equal(clientGate("quote", { method: "GET", headers: {} }, mockRes()), false));
+  await withEnv({ KL_CLIENT_GATE: undefined, VERCEL: undefined }, () => assert.equal(clientGate("quote", { method: "GET", headers: {} }, mockRes()), true));
 });
 
 test("clientGate：POST 的 AI 路由不受影響", async () => {
@@ -202,4 +203,35 @@ test("舊版 index.html liveTick()：收到門檻的 404（純文字）→ LIVE.
   vm.createContext(c); vm.runInContext(extractFn(src, "async function liveTick(") + ";this.liveTick=liveTick;", c);
   await c.liveTick().catch(() => {});
   assert.equal(c.LIVE.off, true); assert.ok(paused.includes("off"));
+});
+
+// ---------- 打正式站的 scripts 要帶標頭（#545 審查 P3）：否則部署後排程健檢、本機代理的高頻路由會被當成舊分頁擋下 ----------
+test("scripts/health-check.mjs：預設 fetcher 打正式站時帶 X-KL-Client: 2", async () => {
+  const { main } = await import("../scripts/health-check.mjs"), real = globalThis.fetch, seen = [];
+  globalThis.fetch = async (url, init) => { seen.push({ url: String(url), h: new Headers(init?.headers) }); return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }); };
+  try { await main({ now: new Date("2026-12-01T02:07:00Z"), log: () => {} }); } finally { globalThis.fetch = real; }
+  assert.ok(seen.some(s => /\/api\/quote\b/.test(s.url)), "應該打到 /api/quote");
+  for (const s of seen) assert.equal(s.h.get("x-kl-client"), "2", s.url);
+});
+
+test("scripts/probe-live.mjs：hit() 打正式站時帶 X-KL-Client: 2", async () => {
+  const src = readFileSync(new URL("../scripts/probe-live.mjs", import.meta.url), "utf8"), seen = [];
+  const c = { SITE: "https://site.example", Date, AbortSignal, fetch: async (url, init) => { seen.push({ url, h: new Headers(init?.headers) }); return new Response("{}", { status: 200 }); } };
+  vm.createContext(c); vm.runInContext(extractFn(src, "async function hit(") + ";this.hit=hit;", c);
+  const r = await c.hit("/api/quote?codes=T00");
+  assert.equal(r.status, 200); assert.equal(seen[0].url, "https://site.example/api/quote?codes=T00");
+  assert.equal(seen[0].h.get("x-kl-client"), "2");
+});
+
+test("scripts/dev.mjs：API_HOST 代理模式把 x-kl-client 轉給上游；沒帶就不加", async () => {
+  const http = await import("node:http"), { createDevServer } = await import("../scripts/dev.mjs"), got = [];
+  const listen = s => new Promise((ok, no) => { s.once("error", no); s.listen(0, "127.0.0.1", () => ok(`http://127.0.0.1:${s.address().port}`)); });
+  const close = s => new Promise(ok => s.close(() => ok()));
+  const up = http.createServer((req, res) => { got.push(req.headers["x-kl-client"]); res.writeHead(200, { "content-type": "application/json" }); res.end('{"ok":true}'); });
+  const upUrl = await listen(up), px = createDevServer({ proxyTarget: upUrl }), pxUrl = await listen(px);
+  try {
+    assert.equal((await fetch(`${pxUrl}/api/quote?codes=2330`, { headers: { "X-KL-Client": "2" } })).status, 200);
+    assert.equal((await fetch(`${pxUrl}/api/quote?codes=2330`)).status, 200);
+    assert.deepEqual(got, ["2", undefined]);
+  } finally { await close(px); await close(up); }
 });

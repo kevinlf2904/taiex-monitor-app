@@ -74,11 +74,10 @@ export const CLIENT_GATE_ROUTES = new Set([
   "quote", "futures", "market", "hot", "intraday", "mktstats", "flow", "tpexinsti", "usmarket", "global", "screen",
 ]);
 export const CLIENT_GATE_BODY = "這個分頁是舊版，請重新整理";
-// 開關：KL_CLIENT_GATE=0 關閉、=1 強制開啟；沒設時只在 Vercel 執行環境（VERCEL 環境變數）開啟，
-// 本機 dev server 代理、單元測試直接呼叫 dispatch 時不擋。KL_CLIENT_MIN 是最低世代（預設 2）。
+// 開關：只有 KL_CLIENT_GATE=0 關閉，沒設或其他值一律開啟。不看 VERCEL：那個系統變數要專案開「自動公開系統環境變數」才有，
+// 靠它判斷的話正式站可能靜默不擋（#545 審查 P1）。要關門檻的單元測試自己設 KL_CLIENT_GATE=0。KL_CLIENT_MIN 是最低世代（預設 2）。
 export function clientGateOn(env = process.env) {
-  const v = String(env.KL_CLIENT_GATE ?? "").trim();
-  return v === "1" || (v === "" && !!env.VERCEL);
+  return String(env.KL_CLIENT_GATE ?? "").trim() !== "0";
 }
 // 要擋就回 true（已寫好回應），不擋回 false
 export function clientGate(name, req, res, env = process.env) {
