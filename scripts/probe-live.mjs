@@ -4,7 +4,7 @@ const SITE = (process.env.SITE_URL || "https://kline-school.vercel.app").replace
 const N = +process.argv[2] || 12, GAP = (+process.argv[3] || 10) * 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
 const tpe = ms => new Date(ms + 8 * 3600e3).toISOString().slice(11, 19);
 async function hit(path) {
-  const t0 = Date.now(); try { const r = await fetch(SITE + path, { headers: { "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(25000) }); const j = await r.json().catch(() => null);
+  const t0 = Date.now(); try { const r = await fetch(SITE + path, { headers: { "Cache-Control": "no-cache", "X-KL-Client": "2" }, signal: AbortSignal.timeout(25000) }); const j = await r.json().catch(() => null);
     return { ms: Date.now() - t0, status: r.status, age: r.headers.get("age"), cache: r.headers.get("x-vercel-cache"), j }; } catch (e) { return { ms: Date.now() - t0, err: e.message }; }
 }
 async function raw(url, n = 600) {
