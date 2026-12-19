@@ -688,3 +688,185 @@ test("R3-P2：nyDateParts 在無 Intl 環境的 fallback 正確區分冬令 UTC-
   // 夏令 EDT（UTC-4）：2026-10-27 美東 09:30 = 台北 21:30
   assert.equal(P.msUntilNextUsOpen(at("2026-10-27", "21:20"), noUsHol), 10 * 60e3, "無 Intl 夏令 EDT 應對準 UTC-4 (台北 21:30)");
 });
+
+// ===== CPU 止血 P0-B：createIdleGate／liveAllowed／readPolicy（注入時鐘，不等真實時間） =====
+const plain = (x) => JSON.parse(JSON.stringify(x)); // vm 沙盒物件跨 realm，比對前轉成本 realm 物件
+
+function makeIdleGate(extra = {}) {
+  const st = { now: 1_000_000, last: 1_000_000, idle: [], wake: 0 };
+  const gate = KL_POLL.createIdleGate({
+    now: () => st.now,
+    lastAct: () => st.last,
+    onIdle: (info) => st.idle.push(plain(info)),
+    onWake: () => { st.wake++; },
+    ...extra,
+  });
+  return { st, gate };
+}
+
+test("P0-B createIdleGate：預設 15 分鐘，14:59 不觸發、15:00 觸發且 onIdle 只呼叫一次", () => {
+  assert.equal(KL_POLL.IDLE_TIMEOUT_MS, 900000);
+  assert.equal(KL_POLL.IDLE_CHECK_MS, 30000);
+  const { st, gate } = makeIdleGate();
+  st.now = st.last + 14 * 60e3 + 59e3;
+  assert.equal(gate.check(), false);
+  assert.equal(gate.isIdle(), false);
+  assert.equal(st.idle.length, 0);
+  st.now = st.last + 15 * 60e3;
+  assert.equal(gate.check(), true);
+  assert.equal(gate.isIdle(), true);
+  assert.deepEqual(st.idle, [{ keepAlive: false }]);
+  // 閒置中再檢查不重複觸發
+  st.now += 30e3;
+  assert.equal(gate.check(), false);
+  assert.equal(st.idle.length, 1);
+});
+
+test("P0-B createIdleGate：lastAct 期間更新（例如 iframe 有操作）會延後閒置判定", () => {
+  const { st, gate } = makeIdleGate();
+  st.now = st.last + 10 * 60e3;
+  st.last = st.now; // 10 分鐘時有操作
+  st.now = st.last + 14 * 60e3 + 59e3;
+  assert.equal(gate.check(), false);
+  st.now = st.last + 15 * 60e3;
+  assert.equal(gate.check(), true);
+});
+
+test("P0-B createIdleGate：喚醒只觸發一次 onWake，連續多個操作事件不重複喚醒", () => {
+  const { st, gate } = makeIdleGate();
+  // 非閒置時操作不喚醒
+  assert.equal(gate.activity(), false);
+  assert.equal(st.wake, 0);
+  st.now = st.last + 15 * 60e3;
+  gate.check();
+  assert.equal(gate.isIdle(), true);
+  st.last = st.now;
+  assert.equal(gate.activity(), true);
+  for (let i = 0; i < 10; i++) assert.equal(gate.activity(), false); // pointerdown、keydown、wheel… 連續事件
+  assert.equal(st.wake, 1);
+  assert.equal(gate.isIdle(), false);
+  // 再次閒置後可再喚醒一次
+  st.now = st.last + 15 * 60e3;
+  assert.equal(gate.check(), true);
+  gate.activity(); gate.activity();
+  assert.equal(st.wake, 2);
+  assert.equal(st.idle.length, 2);
+});
+
+test("P0-B createIdleGate：timeoutMs 可注入；非法值回預設 15 分鐘", () => {
+  const { st, gate } = makeIdleGate({ timeoutMs: 1000 });
+  st.now = st.last + 999;
+  assert.equal(gate.check(), false);
+  st.now = st.last + 1000;
+  assert.equal(gate.check(), true);
+  for (const bad of [0, -1, NaN, Infinity, "900"]) {
+    const g = makeIdleGate({ timeoutMs: bad });
+    g.st.now = g.st.last + 15 * 60e3 - 1;
+    assert.equal(g.gate.check(), false, `timeoutMs=${String(bad)}`);
+    g.st.now = g.st.last + 15 * 60e3;
+    assert.equal(g.gate.check(), true, `timeoutMs=${String(bad)}`);
+  }
+});
+
+test("P0-B createIdleGate：無提醒規則閒置時 pollMs 回 null（停止）；非閒置回原間隔", () => {
+  const { st, gate } = makeIdleGate();
+  assert.equal(gate.pollMs(5000), 5000);
+  st.now = st.last + 15 * 60e3;
+  gate.check();
+  assert.equal(gate.pollMs(5000), null);
+  gate.activity();
+  assert.equal(gate.pollMs(5000), 5000);
+});
+
+test("P0-B createIdleGate：有到價提醒／盤中監控規則（keepAlive）閒置時降為每 60 秒，不完全停", () => {
+  let rules = true;
+  const { st, gate } = makeIdleGate({ keepAlive: () => rules });
+  assert.equal(KL_POLL.IDLE_KEEPALIVE_MS, 60000);
+  assert.equal(gate.pollMs(5000), 5000); // 非閒置不受影響
+  st.now = st.last + 15 * 60e3;
+  gate.check();
+  assert.deepEqual(st.idle, [{ keepAlive: true }]);
+  assert.equal(gate.pollMs(5000), 60000);
+  assert.equal(gate.pollMs(120000), 120000); // 只能變慢
+  assert.equal(gate.pollMs(undefined), 60000);
+  rules = false; // 規則關掉後即時改為停止
+  assert.equal(gate.pollMs(5000), null);
+  // keepAlive 丟例外或回非 true 值都視為沒有規則
+  const g2 = makeIdleGate({ keepAlive: () => { throw new Error("x"); } });
+  g2.st.now = g2.st.last + 15 * 60e3; g2.gate.check();
+  assert.equal(g2.gate.pollMs(5000), null);
+  const g3 = makeIdleGate({ keepAlive: () => 1 });
+  g3.st.now = g3.st.last + 15 * 60e3; g3.gate.check();
+  assert.equal(g3.gate.pollMs(5000), null);
+  // idleIntervalMs 可調
+  const g4 = makeIdleGate({ keepAlive: () => true, idleIntervalMs: 90000 });
+  g4.st.now = g4.st.last + 15 * 60e3; g4.gate.check();
+  assert.equal(g4.gate.pollMs(5000), 90000);
+});
+
+test("P0-B createIdleGate：lastAct 回非數字時不判定閒置", () => {
+  const { st, gate } = makeIdleGate({ lastAct: () => undefined });
+  st.now += 60 * 60e3;
+  assert.equal(gate.check(), false);
+  assert.equal(gate.isIdle(), false);
+});
+
+test("P0-B liveAllowed：正式網域與本機回 true（含埠號）", () => {
+  for (const h of ["kline-school.vercel.app", "klinelab-minj3.vercel.app", "localhost", "127.0.0.1", "[::1]", "::1",
+    "localhost:3000", "127.0.0.1:8787", "[::1]:8080", "KLINE-SCHOOL.vercel.app", "kline-school.vercel.app."]) {
+    assert.equal(KL_POLL.liveAllowed(h), true, h);
+  }
+});
+
+test("P0-B liveAllowed：預覽、舊部署與其他網域回 false", () => {
+  for (const h of ["kline-school-abc.vercel.app", "kline-school-git-main-minj3.vercel.app", "klinelab-git-main-minj3.vercel.app",
+    "klinelab-minj3-abc123.vercel.app", "evil.com", "kline-school.vercel.app.evil.com", "evil-kline-school.vercel.app",
+    "localhost.evil.com", "127.0.0.2", "[::2]", "[::1]x", "localhost:abc", "", "  ", null, undefined, 123, {}]) {
+    assert.equal(KL_POLL.liveAllowed(h), false, String(h));
+  }
+  // 白名單不可被外部改動
+  assert.throws(() => { "use strict"; KL_POLL.LIVE_HOSTS.push("evil.com"); });
+  assert.equal(KL_POLL.liveAllowed("evil.com"), false);
+});
+
+test("P0-B readPolicy：讀不到、JSON 壞掉、{}、非物件都回預設值", () => {
+  const DEF = { minLiveMs: 5000, stop: false, until: null };
+  for (const raw of [undefined, null, "", "{", "not json", "null", "[]", "123", "\"x\"", {}, "{}", [], 42, true]) {
+    assert.deepEqual(plain(KL_POLL.readPolicy(raw)), DEF, JSON.stringify(raw));
+  }
+});
+
+test("P0-B readPolicy：minLiveMs 小於 5000 夾回 5000，只能變慢；缺欄位用預設", () => {
+  const P = (o) => plain(KL_POLL.readPolicy(o));
+  assert.equal(P({ minLiveMs: 1000 }).minLiveMs, 5000);
+  assert.equal(P({ minLiveMs: 0 }).minLiveMs, 5000);
+  assert.equal(P({ minLiveMs: -5 }).minLiveMs, 5000);
+  assert.equal(P({ minLiveMs: 4999 }).minLiveMs, 5000);
+  assert.equal(P({ minLiveMs: 5000 }).minLiveMs, 5000);
+  assert.equal(P({ minLiveMs: 30000 }).minLiveMs, 30000);
+  assert.equal(P('{"minLiveMs": 60000}').minLiveMs, 60000);
+  for (const bad of ["30000", null, NaN, Infinity, true, {}]) assert.equal(P({ minLiveMs: bad }).minLiveMs, 5000, String(bad));
+  // 超過 setTimeout 上限會溢位成立即觸發（反而變快），夾到上限
+  assert.equal(P({ minLiveMs: 1e12 }).minLiveMs, 2147483647);
+  assert.deepEqual(P({ stop: true }), { minLiveMs: 5000, stop: true, until: null });
+});
+
+test("P0-B readPolicy：stop 只有嚴格等於 true 才算數", () => {
+  for (const v of ["true", 1, "1", "yes", {}, false, null]) {
+    assert.equal(KL_POLL.readPolicy({ stop: v }).stop, false, JSON.stringify(v));
+  }
+  assert.equal(KL_POLL.readPolicy('{"stop":true}').stop, true);
+});
+
+test("P0-B readPolicy：until 未到期生效、已過期或解析不了整份回預設值", () => {
+  const now = Date.parse("2026-12-20T12:00:00+08:00");
+  const DEF = { minLiveMs: 5000, stop: false, until: null };
+  const future = "2026-12-21T00:00:00+08:00";
+  assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, stop: true, until: future }, now)), { minLiveMs: 20000, stop: true, until: future });
+  assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, stop: true, until: "2026-12-20T12:00:00+08:00" }, now)), DEF); // 剛好到期
+  assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, stop: true, until: "2026-12-19T00:00:00+08:00" }, now)), DEF);
+  for (const bad of ["not a date", "", 1766246400000, true, {}]) {
+    assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, stop: true, until: bad }, now)), DEF, JSON.stringify(bad));
+  }
+  assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, until: null }, now)), { minLiveMs: 20000, stop: false, until: null });
+});

@@ -5,6 +5,7 @@
    3. 多分頁 BroadcastChannel 選 leader 單一輪詢並廣播結果；leader 關閉／隱藏／租約過期自動接手，具選舉競爭裁決。
    4. 輪詢間隔加入 ±0.5–1 秒 jitter，避免多分頁或裝置同時打伺服器。
    5. 失敗採指數退避 5 / 10 / 20 / 40 秒，失敗期間保留舊資料顯示。
+   6. CPU 止血 P0-B 純函式：createIdleGate（閒置 15 分鐘停止；有提醒規則時降為 60 秒）、liveAllowed（正式網域白名單）、readPolicy（遠端停詢政策，只能變慢）。
    learner/watch.html、learner/index.html 共用；一般 <script> 載入，同時支援 Node 單元測試。 */
 (function (root) {
   const BACKOFF_STEPS = [5000, 10000, 20000, 40000];
@@ -602,7 +603,134 @@
     };
   }
 
+  /* ===== CPU 止血 P0-B：閒置判斷／正式網域白名單／遠端停詢政策（純函式，接線在 P0-C） ===== */
+
+  const IDLE_TIMEOUT_MS = 15 * 60e3;   // 閒置 15 分鐘停止輪詢
+  const IDLE_CHECK_MS = 30e3;          // 呼叫端每 30 秒呼叫一次 check()
+  const IDLE_KEEPALIVE_MS = 60e3;      // 有到價提醒／盤中監控規則時，閒置改每 60 秒一次
+  const POLICY_MIN_LIVE_MS = 5000;     // 遠端政策只能讓輪詢變慢：下限寫死 5 秒
+  const LIVE_HOSTS = Object.freeze(["kline-school.vercel.app", "klinelab-minj3.vercel.app", "localhost", "127.0.0.1", "[::1]"]);
+
+  /**
+   * 閒置閘門（純邏輯，不開 timer）。
+   * @param {object} opts
+   * @param {number} [opts.timeoutMs=900000] 閒置門檻；now() - lastAct() >= timeoutMs 即判定閒置。
+   * @param {() => number} [opts.now] 時間來源（毫秒），預設 Date.now，測試可注入。
+   * @param {() => number} opts.lastAct 最後操作時間（P0-C 接 core.js 的 klLastAct()）。
+   * @param {(info: {keepAlive: boolean}) => void} [opts.onIdle] 轉為閒置時呼叫一次。
+   * @param {() => void} [opts.onWake] 由閒置轉回非閒置時呼叫一次（P0-C 在這裡 kick() 一次）。
+   * @param {() => boolean} [opts.keepAlive] 閒置時是否保持低頻輪詢（有啟用到價提醒或盤中監控規則時回 true）。
+   * @param {number} [opts.idleIntervalMs=60000] keepAlive 為 true 時，閒置期間的輪詢間隔下限。
+   * @returns {{check: () => boolean, activity: () => boolean, isIdle: () => boolean, pollMs: (baseMs: number) => (number|null)}}
+   *   check()：呼叫端每 30 秒呼叫；剛轉閒置時回 true。
+   *   activity()：使用者操作時呼叫；剛從閒置喚醒時回 true（連續多次操作只喚醒一次）。
+   *   pollMs(baseMs)：非閒置回 baseMs；閒置且 keepAlive() 為 true 回 max(baseMs, idleIntervalMs)；閒置且無提醒回 null（停止輪詢）。
+   */
+  function createIdleGate(opts = {}) {
+    const timeoutMs = (typeof opts.timeoutMs === "number" && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : IDLE_TIMEOUT_MS;
+    const idleIntervalMs = (typeof opts.idleIntervalMs === "number" && Number.isFinite(opts.idleIntervalMs) && opts.idleIntervalMs > 0) ? opts.idleIntervalMs : IDLE_KEEPALIVE_MS;
+    const nowFn = typeof opts.now === "function" ? opts.now : () => Date.now();
+    const lastActFn = typeof opts.lastAct === "function" ? opts.lastAct : () => nowFn();
+    const onIdle = typeof opts.onIdle === "function" ? opts.onIdle : () => {};
+    const onWake = typeof opts.onWake === "function" ? opts.onWake : () => {};
+    const keepAliveFn = typeof opts.keepAlive === "function" ? opts.keepAlive : () => false;
+    let idle = false;
+
+    function keepAlive() {
+      try { return keepAliveFn() === true; } catch { return false; }
+    }
+
+    function check() {
+      if (idle) return false;
+      const last = Number(lastActFn());
+      if (!Number.isFinite(last)) return false;
+      if (nowFn() - last < timeoutMs) return false;
+      idle = true;
+      onIdle({ keepAlive: keepAlive() });
+      return true;
+    }
+
+    function activity() {
+      if (!idle) return false;
+      idle = false;
+      onWake();
+      return true;
+    }
+
+    function pollMs(baseMs) {
+      if (!idle) return baseMs;
+      if (!keepAlive()) return null;
+      const b = (typeof baseMs === "number" && Number.isFinite(baseMs)) ? baseMs : 0;
+      return Math.max(b, idleIntervalMs);
+    }
+
+    return { check, activity, isIdle: () => idle, pollMs };
+  }
+
+  /**
+   * 正式網域白名單：只有正式網域與本機開發允許自動即時輪詢；預覽與舊部署網址回 false。
+   * @param {string} hostname location.hostname 或 location.host（可帶埠號，例如 "localhost:3000"、"[::1]:8080"）。
+   * @returns {boolean}
+   */
+  function liveAllowed(hostname) {
+    if (typeof hostname !== "string") return false;
+    let h = hostname.trim().toLowerCase();
+    if (!h) return false;
+    if (h === "::1") return true;
+    if (h.startsWith("[")) {
+      const end = h.indexOf("]");
+      if (end < 0) return false;
+      const rest = h.slice(end + 1);
+      if (rest && !/^:\d{1,5}$/.test(rest)) return false;
+      h = h.slice(0, end + 1);
+    } else {
+      const m = h.match(/^([^:]+)(?::(\d{1,5}))?$/);
+      if (!m) return false;
+      h = m[1];
+    }
+    if (h.endsWith(".")) h = h.slice(0, -1);
+    return LIVE_HOSTS.includes(h);
+  }
+
+  /**
+   * 讀遠端停詢政策（learner/data/poll-policy.json）。不丟例外；政策只能讓輪詢變慢。
+   * @param {string|object|null|undefined} raw JSON 字串或已解析物件。
+   * @param {number} [now] 目前時間（毫秒），預設 Date.now()。
+   * @returns {{minLiveMs: number, stop: boolean, until: string|null}}
+   *   讀不到、壞 JSON、非物件、until 解析不了或已過期 → 預設值 { minLiveMs: 5000, stop: false, until: null }。
+   *   minLiveMs 非有限數字用 5000；小於 5000 夾回 5000；大於 setTimeout 上限時夾到上限（避免溢位變成立即觸發）。
+   *   stop 只有嚴格等於 true 才算數。
+   */
+  function readPolicy(raw, now) {
+    const def = () => ({ minLiveMs: POLICY_MIN_LIVE_MS, stop: false, until: null });
+    let p = raw;
+    if (typeof p === "string") {
+      try { p = JSON.parse(p); } catch { return def(); }
+    }
+    if (!p || typeof p !== "object" || Array.isArray(p)) return def();
+    let until = null;
+    if (p.until != null) {
+      if (typeof p.until !== "string") return def();
+      const t = Date.parse(p.until);
+      if (!Number.isFinite(t)) return def();
+      const n = (typeof now === "number" && Number.isFinite(now)) ? now : Date.now();
+      if (n >= t) return def();
+      until = p.until;
+    }
+    const m = p.minLiveMs;
+    const minLiveMs = (typeof m === "number" && Number.isFinite(m)) ? Math.min(MAX_TIMEOUT_MS, Math.max(POLICY_MIN_LIVE_MS, m)) : POLICY_MIN_LIVE_MS;
+    return { minLiveMs, stop: p.stop === true, until };
+  }
+
   const KL_POLL = {
+    IDLE_TIMEOUT_MS,
+    IDLE_CHECK_MS,
+    IDLE_KEEPALIVE_MS,
+    POLICY_MIN_LIVE_MS,
+    LIVE_HOSTS,
+    createIdleGate,
+    liveAllowed,
+    readPolicy,
     BACKOFF_STEPS,
     JITTER_MIN_MS,
     JITTER_MAX_MS,
