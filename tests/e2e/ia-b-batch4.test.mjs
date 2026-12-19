@@ -228,7 +228,12 @@ test("B-15（#455）：390 觸控手機出現「‹ 返回」時頂列高度不�
   const { ctx, p, errs } = await open(B, S.url, "index.html#market/tw", { width: 390, touch: true });
   await watchFrame(p);
   const h0 = await p.evaluate(() => $(".top").getBoundingClientRect().height);
-  await p.click("#tab-btn-school");
+  // 透過外層搜尋深入課程觸發「‹ 返回」（平級點 #tab-btn-school 不再誤出返回）
+  await p.click("#gsTop");
+  await p.waitForFunction(() => $("#gsDlg")?.open === true, null, { timeout: 5000 });
+  await p.fill("#gsDlgInput", "蠟燭");
+  await p.waitForSelector('#gsDlgList [data-gsles="kline"]', { timeout: 5000 });
+  await p.click('#gsDlgList [data-gsles="kline"]');
   await p.waitForFunction(() => CUR_ZONE === "school" && !$("#navBackFab")?.hidden, null, { timeout: 10000 });
   const h1 = await p.evaluate(() => $(".top").getBoundingClientRect().height);
   assert.equal(h1, h0, `頂列高度 ${h0} → ${h1}，不可跳動`);

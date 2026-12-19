@@ -1,7 +1,7 @@
 // 這一版的 UX 串聯：分享圖卡在 iframe 裡也看得到預覽、全域搜尋、以股查人、隨處加自選、個股情報徽章、矩陣成分股、範例投資組合、畫線磁吸
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, serve, open, noHOverflow } from "./_harness.mjs";
+import { chromium, serve, open, watchFrame, noHOverflow } from "./_harness.mjs";
 
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
@@ -11,11 +11,14 @@ for (const width of [390, 1280]) test(`首頁：全域搜尋、分享圖卡預�
   await p.evaluate(() => goTab("school")); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => !!document.querySelector("#gsTop") && getComputedStyle(document.querySelector("#gsTop")).display !== "none"), true);
   await p.click("#gsTop");
-  await p.waitForFunction(() => { const f = document.querySelector("#watchFrame"); return f?.contentWindow?.document?.querySelector("#gsearch") && !f.contentWindow.document.querySelector("#gsearch").hidden; }, null, { timeout: 30000 }); // 第一次載入看盤頁（iframe）在 CI 上偶爾超過 15 秒
-  assert.equal(await p.evaluate(() => CUR_TAB), "watch");
-  // 情報局的大戶國會：在 iframe 裡按「分享情報圖卡」，預覽視窗出現在最上層頁面（看得到），有下載與複製
-  const f = p.frame({ url: /watch\.html/ });
-  await f.evaluate(() => { gsHide(); setLt("cong"); W.cv = "tw"; renderList(); });
+  await p.waitForFunction(() => $("#gsDlg")?.open === true, null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => CUR_ZONE), "school", "開啟外層全域搜尋不應切離學堂");
+  // 從外層全域搜尋捷徑直達機構與大戶申報：在 iframe 裡按「分享情報圖卡」，預覽視窗出現在最上層頁面（看得到），有下載與複製
+  await p.click('#gsDlgQuick [data-gsquick="research/congress"]');
+  await p.waitForFunction(() => !$("#gsDlg").open && CUR_ZONE === "research" && CUR_SUB === "congress", null, { timeout: 10000 });
+  const f = await watchFrame(p);
+  await f.waitForFunction(() => W.lt === "cong", null, { timeout: 15000 });
+  await f.evaluate(() => { W.cv = "tw"; renderList(); });
   await f.waitForFunction(() => document.querySelector("#lx ol.tw-rank li"), null, { timeout: 15000 });
   await f.click('[data-sharecard="cong"]');
   await p.waitForSelector(".sc-modal img", { timeout: 15000 });
