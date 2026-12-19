@@ -3,15 +3,17 @@
 //   hist   近 60 個交易日的大盤三大法人買賣超金額（BFI82U，上市，億元）與融資融券餘額（MI_MARGN，上市）
 //   ranks  最近一個交易日的排行：市值、籌碼總覽、法人買賣超、外資持股、法人散戶對做、土洋對做、資券增減、營收、股利
 //   fr     外資持股比率（代號 → %），下次執行時拿來算「持股比率增減」
+// 另寫 learner/data/market/margin.json：全市場（上市＋上櫃）個股融資增減（張），給自選清單「籌碼」視圖一次讀取（#481）
 import { writeFile, readFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { getJSON, num, companies } from "../api/_lib/_tw.js";
-import { closeToday, closeDayOk, parseInst, pickTable } from "../api/_lib/daily.js";
+import { closeToday, closeDayOk, parseInst, pickTable, extractTwseRwdDate, extractTpexDate } from "../api/_lib/daily.js";
 import { parseBfi82u } from "../api/_lib/market.js";
 import { parseMargin } from "../api/_lib/mktstats.js";
 import { parseRevenue, parseBw } from "../api/_lib/screen.js";
 
 const OUT = fileURLToPath(new URL("../learner/data/market/after.json", import.meta.url));
+const MARGIN_OUT = fileURLToPath(new URL("../learner/data/market/margin.json", import.meta.url));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ymdOf = t => new Date(t + 8 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "");
 const dash = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, slash = d => `${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}`, roc = d => `${+d.slice(0, 4) - 1911}/${d.slice(4, 6)}/${d.slice(6)}`;
@@ -34,6 +36,58 @@ export function parseMarginAll(j) {
     out.set(c, { name: clean(r[iN]), m, mChg: mp != null ? m - mp : null, s, sChg: s != null && sp != null ? s - sp : null }); // 單位：張
   }
   return out;
+}
+// 一個市場的個股資券回應 → { rows, src }：src 是來源自己寫的資料日期（讀不到是 null）。
+// 17:40 還沒公布或休市日，來源可能回前一個交易日的資料：日期寫的不是 d 就整邊丟掉，不把前一天的資券當成今天的（#481）
+export function marginSide(j, d, market) {
+  const req = dash(String(d).replace(/\D/g, "")), src = j ? (market === "tpex" ? extractTpexDate(j) : extractTwseRwdDate(j)) : null;
+  if (src && src !== req) return { rows: new Map(), src, why: `資料日期是 ${src}，不是 ${req}` };
+  const rows = j ? parseMarginAll(j) : new Map();
+  // 有資料但來源沒寫日期：排行照舊使用，margin.json 會拒收這一邊；留一句 note 讓 log 看得到（審查 P3）
+  return rows.size && !src ? { rows, src, note: `來源沒有日期（${rows.size} 檔），排行照用、margin.json 不收` } : { rows, src };
+}
+// margin.json 的內容（#481）：{ updated, date, markets: { twse, tpex }, partial?, chg: { 代號: 融資增減張數 } }
+//   markets.x ＝ { date, n }（這一邊放了幾檔）或 null（這一邊沒有資料）；markets.tpex 另有 codes（上櫃代號清單，同日沿用時分辨每檔屬於哪一邊）
+//   partial 列出缺的那一邊
+//   只收來源日期「確定」是 date 的那一邊（讀不到日期也不收），而且至少 MARGIN_MIN 檔：少於這個數字多半是來源還沒公布完整
+//   兩邊都不行 → 不寫（保留舊檔）；一邊不行 → 舊檔是同一天、那一邊有資料就沿用，否則標 partial
+//   舊檔比這次新（例如今天收盤行情抓不到、退回前一天）→ 不寫；內容（不含 updated）跟舊檔一樣 → 不寫，避免每次排程都多一個 commit（#386）
+//   融資增減缺值（「--」、沒有前日餘額）不放進 chg，不補 0；真的 0 張照存 0
+export const MARGIN_MIN = 200;
+const MKTS = ["twse", "tpex"];
+export function marginState(old, sides, date, now = Date.now()) {
+  const req = dash(String(date).replace(/\D/g, "")), ok = {}, why = [];
+  for (const k of MKTS) {
+    const s = sides?.[k];
+    if (!s || s.src !== req) why.push(`${k} 日期${s?.src ? "是 " + s.src : "讀不到"}`);
+    else if (!(s.rows?.size >= MARGIN_MIN)) why.push(`${k} 只有 ${s.rows?.size || 0} 檔`);
+    else ok[k] = s.rows;
+  }
+  if (!ok.twse && !ok.tpex) return { write: false, why: "兩邊都不能用：" + why.join("、") };
+  if (old?.date && old.date > req) return { write: false, why: `舊檔是 ${old.date}，比這次的 ${req} 新` };
+  const chg = {}, markets = { twse: null, tpex: null }, sameDay = old?.date === req && old?.chg && typeof old.chg === "object";
+  const codes = { twse: [], tpex: [] };
+  for (const k of MKTS) {
+    if (!ok[k]) continue;
+    for (const [c, v] of ok[k]) if (Number.isFinite(v?.mChg) && !(c in chg)) { chg[c] = v.mChg; codes[k].push(c); }
+    markets[k] = { date: req, n: codes[k].length };
+  }
+  // 同一天的舊檔有缺的那一邊：只沿用舊檔裡「確定屬於那一邊」的代號（審查 P2）。
+  // 每檔屬於哪一邊靠 markets.tpex.codes（上櫃代號清單）判斷：在清單裡是上櫃，其餘是上市；舊檔上櫃是 null 時全部是上市。
+  // 不能用「這次另一邊沒有的就是缺的那一邊」：這次另一邊的完整快照拿掉的代號會被錯當成缺的那一邊補回來。
+  // 舊檔有上櫃卻沒有代號清單（判斷不了）→ 不沿用，標 partial，不猜。
+  const oldTp = old?.markets?.tpex, oldTpSet = !oldTp ? new Set() : Array.isArray(oldTp.codes) ? new Set(oldTp.codes) : null;
+  for (const k of MKTS) {
+    if (markets[k] || !sameDay || !old.markets?.[k] || !oldTpSet) continue;
+    for (const [c, v] of Object.entries(old.chg)) if ((oldTpSet.has(c) ? "tpex" : "twse") === k && !(c in chg) && Number.isFinite(v)) { chg[c] = v; codes[k].push(c); }
+    markets[k] = { date: req, n: codes[k].length };
+  }
+  if (markets.tpex) markets.tpex.codes = codes.tpex.sort();
+  const partial = MKTS.filter(k => !markets[k]);
+  const out = { updated: new Date(now).toISOString(), date: req, markets, ...(partial.length ? { partial } : {}), chg };
+  const body = o => JSON.stringify([o?.date, o?.markets, o?.partial || null, o?.chg]);
+  if (old && body(old) === body(out)) return { write: false, why: "內容沒變", out };
+  return { write: true, why: why.join("、"), out };
 }
 // 外資持股（證交所 MI_QFIIS）：代號 → 全體外資及陸資持股比率
 export function parseQfiis(j) {
@@ -105,14 +159,18 @@ export async function dayData(d, gap, fetchDay = closeToday) {
   try { for (const [c, v] of parseInst(await getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${d}&selectType=ALLBUT0999&response=json`, 15000))) inst.set(c, v); } catch (e) { console.log("T86", e.message); }
   try { for (const [c, v] of parseInst(await tries([`https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&t=D&se=EW&d=${roc(d)}&o=json`]))) if (!inst.has(c)) inst.set(c, v); } catch (e) { console.log("tpex inst", e.message); }
   await sleep(gap);
-  const margin = new Map();
-  try { for (const [c, v] of parseMarginAll(await getJSON(`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${d}&selectType=ALL&response=json`, 20000))) margin.set(c, v); } catch (e) { console.log("MI_MARGN", e.message); }
-  try { for (const [c, v] of parseMarginAll(await tries([`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/margin_trading/margin_balance/margin_bal_result.php?l=zh-tw&o=json&d=${roc(d)}`]))) if (!margin.has(c)) margin.set(c, v); } catch (e) { console.log("tpex margin", e.message); }
+  // 資券：上市、上櫃分開留著（margin.json 要分別判斷），排行用合併的；來源日期不是 d 的那一邊整邊不用
+  const marginSides = { twse: { rows: new Map(), src: null }, tpex: { rows: new Map(), src: null } };
+  try { marginSides.twse = marginSide(await getJSON(`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${d}&selectType=ALL&response=json`, 20000), d, "twse"); } catch (e) { console.log("MI_MARGN", e.message); }
+  try { marginSides.tpex = marginSide(await tries([`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/margin_trading/margin_balance/margin_bal_result.php?l=zh-tw&o=json&d=${roc(d)}`]), d, "tpex"); } catch (e) { console.log("tpex margin", e.message); }
+  for (const k of ["twse", "tpex"]) { if (marginSides[k].why) console.log(d, k, "資券不用：" + marginSides[k].why); if (marginSides[k].note) console.log(d, k, "資券：" + marginSides[k].note); }
+  const margin = new Map(marginSides.twse.rows);
+  for (const [c, v] of marginSides.tpex.rows) if (!margin.has(c)) margin.set(c, v);
   await sleep(gap);
   let qfiis = new Map();
   try { qfiis = parseQfiis(await getJSON(`https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date=${d}&selectType=ALLBUT0999&response=json`, 20000)); } catch (e) { console.log("MI_QFIIS", e.message); }
   console.log(d, "行情", quotes.size, "法人", inst.size, "資券", margin.size, "外資持股", qfiis.size);
-  return { quotes, inst, margin, qfiis };
+  return { quotes, inst, margin, marginSides, qfiis };
 }
 async function histDay(d) {
   const [a, b] = await Promise.allSettled([getJSON(`https://www.twse.com.tw/rwd/zh/fund/BFI82U?type=day&dayDate=${d}&response=json`), getJSON(`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${d}&selectType=MS&response=json`)]);
@@ -151,6 +209,11 @@ export async function main({ now = Date.now(), gap = 2500 } = {}) {
     fr, frDate, frPrev };
   await mkdir(fileURLToPath(new URL("../learner/data/market/", import.meta.url)), { recursive: true });
   await writeFile(OUT, JSON.stringify(out));
+  // 全市場融資增減（#481）：另一個檔；不能用或內容沒變就不寫，保留舊檔
+  const oldM = await readFile(MARGIN_OUT, "utf8").then(JSON.parse).catch(() => null);
+  const ms = marginState(oldM, day.marginSides, date, now);
+  if (ms.write) await writeFile(MARGIN_OUT, JSON.stringify(ms.out));
+  console.log("margin.json", ms.write ? `寫入 ${Object.keys(ms.out.chg).length} 檔` : "不寫", ms.why || "");
   return out;
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main().then(o => console.log("ok", o.date, "歷史", o.hist.length, "天", "排行", o.ranks.map(r => r.id + ":" + r.tabs.length).join(" "))).catch(e => { console.error(e); process.exit(1); });
