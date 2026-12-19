@@ -1,6 +1,28 @@
 "use strict";
 /* K線學堂共用核心：工具函式、技術指標、指標開關、副圖訊號與 K 線圖（Chart）。
    learner/index.html（K線學堂）與 learner/watch.html（看盤）共用；一般 <script> 載入，定義在全域。 */
+/* 用戶端世代標頭（CPU 止血 P0-A）：同源 /api/* 請求自動帶 X-KL-Client，伺服器（api/[route].js 的 clientGate）對沒帶的高頻路由
+   回「不是 JSON 的 404」，讓沒換新程式的舊分頁停止輪詢。version.json、raw.githubusercontent.com、跨網域請求都不加。
+   原本傳入的 headers（物件、陣列、Headers 或 Request 自帶的）全部保留；呼叫端自己帶了 X-KL-Client 就不覆寫。
+   Node 沙盒（scripts/_engine.mjs、測試）沒有 window.fetch 時不做事。 */
+const KL_CLIENT = "2";
+(function klClientFetch(w) {
+  if (!w || typeof w.fetch !== "function" || w.fetch.klClient) return;
+  const orig = w.fetch, isApi = u => { try { const loc = w.location, x = new URL(u, loc.href); return x.origin === loc.origin && x.pathname.startsWith("/api/"); } catch { return false; } };
+  const wrapped = function (input, init) {
+    try {
+      const isReq = typeof w.Request === "function" && input instanceof w.Request;
+      if (isApi(isReq ? input.url : String(input))) {
+        const h = new w.Headers(init && init.headers !== undefined ? init.headers : isReq ? input.headers : undefined);
+        if (!h.has("X-KL-Client")) h.set("X-KL-Client", KL_CLIENT);
+        init = Object.assign({}, init, { headers: h });
+      }
+    } catch {} // 標頭加不上就照原樣送，不影響原本的請求
+    return orig.call(w, input, init);
+  };
+  wrapped.klClient = true;
+  w.fetch = wrapped;
+})(typeof window !== "undefined" ? window : null);
 /* ================= 工具 ================= */
 const $ = (s, r = document) => r.querySelector(s);
 const store = {

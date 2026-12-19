@@ -189,6 +189,10 @@ export function createDevServer({
           if (req.headers["content-type"]) {
             headers["content-type"] = req.headers["content-type"];
           }
+          // 用戶端世代標頭（learner/core.js 自動帶）要轉給正式站，否則高頻路由會被 clientGate 當成舊分頁擋下
+          if (req.headers["x-kl-client"]) {
+            headers["x-kl-client"] = req.headers["x-kl-client"];
+          }
           const upstream = await fetch(targetUrl.href, {
             method: req.method,
             headers,

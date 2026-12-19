@@ -66,6 +66,31 @@ export function canonUrl(name, query) {
   for (const k of keys) if (ok.includes(k)) for (const v of [].concat(query[k])) p.append(k, String(v));
   const s = p.toString(); return `/api/${name}${s ? "?" + s : ""}`;
 }
+// 用戶端版本門檻（CPU 止血 P0-A）：高頻輪詢路由要求 X-KL-Client 標頭（learner/core.js 包 fetch 自動帶）。
+// 沒帶或世代太舊的（已開著、換不到新程式的舊分頁）回「不是 JSON 的 404」：舊版 watch.html 的 getJ() 與 index.html 的 liveTick()
+// 只有在回應不是 JSON 且 status 404 時才設 W.off／LIVE.off 停止輪詢；回 JSON 只會退避後繼續重試。
+// 清單寫死（= SINGLE_FLIGHT_ROUTES 加 flow），低頻路由與 POST 的 AI 路由不擋。
+export const CLIENT_GATE_ROUTES = new Set([
+  "quote", "futures", "market", "hot", "intraday", "mktstats", "flow", "tpexinsti", "usmarket", "global", "screen",
+]);
+export const CLIENT_GATE_BODY = "這個分頁是舊版，請重新整理";
+// 開關：只有 KL_CLIENT_GATE=0 關閉，沒設或其他值一律開啟。不看 VERCEL：那個系統變數要專案開「自動公開系統環境變數」才有，
+// 靠它判斷的話正式站可能靜默不擋（#545 審查 P1）。要關門檻的單元測試自己設 KL_CLIENT_GATE=0。KL_CLIENT_MIN 是最低世代（預設 2）。
+export function clientGateOn(env = process.env) {
+  return String(env.KL_CLIENT_GATE ?? "").trim() !== "0";
+}
+// 要擋就回 true（已寫好回應），不擋回 false
+export function clientGate(name, req, res, env = process.env) {
+  if (!CLIENT_GATE_ROUTES.has(name) || !clientGateOn(env)) return false;
+  const min = Number.parseInt(env.KL_CLIENT_MIN, 10), need = Number.isFinite(min) ? min : 2;
+  const raw = headerVal(req?.headers, "x-kl-client"), gen = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (gen >= need) return false;
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", CDN_NO_STORE);
+  res.status(404);
+  if (typeof res.send === "function") res.send(CLIENT_GATE_BODY); else res.end(CLIENT_GATE_BODY);
+  return true;
+}
 const AI_ROUTES = new Set(["chat", "chart-read", "import", "podcast", "confai"]);
 // 只允許無狀態、高頻公開資料的 GET 路由進入 single-flight；個人化、認證或低頻路由一律排除
 export const SINGLE_FLIGHT_ROUTES = new Set([
@@ -193,6 +218,8 @@ export async function dispatch(req, res, { routes = ROUTES } = {}) {
   }
   // 動態路由的參數（route）不要傳給各處理程式，避免和它們自己的查詢參數混在一起
   if (req.query) { const { route, ...rest } = req.query; req.query = rest; }
+  // 舊分頁門檻要在 canonUrl 之前：否則舊分頁帶多餘參數時先拿到 308，跟過去後才被擋，多叫醒一次
+  if (clientGate(name, req, res)) return;
   if (req.method === "GET" || req.method === "HEAD") { const to = canonUrl(name, req.query); if (to) { res.setHeader("Location", to); return res.status(308).end(); } }
   // 會花錢的 AI 服務（POST）先檢查次數上限
   if (req.method === "POST" && AI_ROUTES.has(name)) { const { aiLimit } = await import("./_lib/_limit.js"), why = await aiLimit(req, name); if (why) { res.setHeader("Cache-Control", CDN_NO_STORE); return res.status(429).json({ ok: false, error: why }); } }

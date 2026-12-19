@@ -4,7 +4,7 @@
 // 3. 高頻 API 回應欄位裁剪（含美股新鮮度與期貨 d / vNa）（api/_lib/_trim.js）
 // 4. dispatch / handler 整合測試（併發合併、CDN bypass 不補 public、錯誤回應 no-store、真實 quote handler）
 // 5. Middleware 與高頻路由標頭檢查
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { validateCdnCacheHeader, normalizeCdnCacheHeader, stripPublicCacheHeader, hasCdnBypassHeader, cdnCacheHeader, CDN_NO_STORE } from "../api/_lib/_cdn.js";
@@ -12,6 +12,12 @@ import { singleFlightByKey } from "../api/_lib/_retry.js";
 import { trimQuoteItem, trimFuturesBar } from "../api/_lib/_trim.js";
 import handler, { dispatch, flightKey, canSingleFlight, SINGLE_FLIGHT_ROUTES } from "../api/[route].js";
 import { quoteReset } from "../api/_lib/quote.js";
+
+// 這裡的 dispatch／handler 整合測試模擬沒帶 X-KL-Client 的請求，測的是快取與 single-flight，不是用戶端版本門檻（門檻在 tests/client-gate.test.mjs）：
+// 整個檔案關掉門檻（clientGate 每次請求才讀環境變數），跑完還原
+const savedClientGate = process.env.KL_CLIENT_GATE;
+process.env.KL_CLIENT_GATE = "0";
+after(() => { if (savedClientGate === undefined) delete process.env.KL_CLIENT_GATE; else process.env.KL_CLIENT_GATE = savedClientGate; });
 
 function mockRes() {
   const headers = {};

@@ -70,7 +70,7 @@ export function closedSet(hol, now) {
 }
 const SITE = (process.env.SITE_URL || "https://kline-school.vercel.app").replace(/\/$/, "");
 async function get(path) {
-  try { const r = await fetch(SITE + path, { headers: { "Cache-Control": "no-cache", "User-Agent": "kline-health-check" }, signal: AbortSignal.timeout(30000) });
+  try { const r = await fetch(SITE + path, { headers: { "Cache-Control": "no-cache", "User-Agent": "kline-health-check", "X-KL-Client": "2" }, signal: AbortSignal.timeout(30000) });
     if (!r.ok) return { fetchError: `HTTP ${r.status}` }; return await r.json(); } catch (e) { return { fetchError: e.message }; }
 }
 export async function main({ now = new Date(), fetcher = get, log = console.log } = {}) {
