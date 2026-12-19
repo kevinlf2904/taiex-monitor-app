@@ -42,10 +42,13 @@ export function parseMarginAll(j) {
 export function marginSide(j, d, market) {
   const req = dash(String(d).replace(/\D/g, "")), src = j ? (market === "tpex" ? extractTpexDate(j) : extractTwseRwdDate(j)) : null;
   if (src && src !== req) return { rows: new Map(), src, why: `資料日期是 ${src}，不是 ${req}` };
-  return { rows: j ? parseMarginAll(j) : new Map(), src };
+  const rows = j ? parseMarginAll(j) : new Map();
+  // 有資料但來源沒寫日期：排行照舊使用，margin.json 會拒收這一邊；留一句 note 讓 log 看得到（審查 P3）
+  return rows.size && !src ? { rows, src, note: `來源沒有日期（${rows.size} 檔），排行照用、margin.json 不收` } : { rows, src };
 }
 // margin.json 的內容（#481）：{ updated, date, markets: { twse, tpex }, partial?, chg: { 代號: 融資增減張數 } }
-//   markets.x ＝ { date, n }（這一邊放了幾檔）或 null（這一邊沒有資料）；partial 列出缺的那一邊
+//   markets.x ＝ { date, n }（這一邊放了幾檔）或 null（這一邊沒有資料）；markets.tpex 另有 codes（上櫃代號清單，同日沿用時分辨每檔屬於哪一邊）
+//   partial 列出缺的那一邊
 //   只收來源日期「確定」是 date 的那一邊（讀不到日期也不收），而且至少 MARGIN_MIN 檔：少於這個數字多半是來源還沒公布完整
 //   兩邊都不行 → 不寫（保留舊檔）；一邊不行 → 舊檔是同一天、那一邊有資料就沿用，否則標 partial
 //   舊檔比這次新（例如今天收盤行情抓不到、退回前一天）→ 不寫；內容（不含 updated）跟舊檔一樣 → 不寫，避免每次排程都多一個 commit（#386）
@@ -63,20 +66,23 @@ export function marginState(old, sides, date, now = Date.now()) {
   if (!ok.twse && !ok.tpex) return { write: false, why: "兩邊都不能用：" + why.join("、") };
   if (old?.date && old.date > req) return { write: false, why: `舊檔是 ${old.date}，比這次的 ${req} 新` };
   const chg = {}, markets = { twse: null, tpex: null }, sameDay = old?.date === req && old?.chg && typeof old.chg === "object";
+  const codes = { twse: [], tpex: [] };
   for (const k of MKTS) {
     if (!ok[k]) continue;
-    let n = 0;
-    for (const [c, v] of ok[k]) if (Number.isFinite(v?.mChg) && !(c in chg)) { chg[c] = v.mChg; n++; }
-    markets[k] = { date: req, n };
+    for (const [c, v] of ok[k]) if (Number.isFinite(v?.mChg) && !(c in chg)) { chg[c] = v.mChg; codes[k].push(c); }
+    markets[k] = { date: req, n: codes[k].length };
   }
+  // 同一天的舊檔有缺的那一邊：只沿用舊檔裡「確定屬於那一邊」的代號（審查 P2）。
+  // 每檔屬於哪一邊靠 markets.tpex.codes（上櫃代號清單）判斷：在清單裡是上櫃，其餘是上市；舊檔上櫃是 null 時全部是上市。
+  // 不能用「這次另一邊沒有的就是缺的那一邊」：這次另一邊的完整快照拿掉的代號會被錯當成缺的那一邊補回來。
+  // 舊檔有上櫃卻沒有代號清單（判斷不了）→ 不沿用，標 partial，不猜。
+  const oldTp = old?.markets?.tpex, oldTpSet = !oldTp ? new Set() : Array.isArray(oldTp.codes) ? new Set(oldTp.codes) : null;
   for (const k of MKTS) {
-    if (markets[k] || !sameDay || !old.markets?.[k]) continue;
-    // 同一天的舊檔有這一邊：舊檔裡不屬於這次另一邊的代號就是這一邊的，沿用
-    const other = ok[k === "twse" ? "tpex" : "twse"];
-    let n = 0;
-    for (const [c, v] of Object.entries(old.chg)) if (!other?.has(c) && !(c in chg) && Number.isFinite(v)) { chg[c] = v; n++; }
-    markets[k] = { date: req, n };
+    if (markets[k] || !sameDay || !old.markets?.[k] || !oldTpSet) continue;
+    for (const [c, v] of Object.entries(old.chg)) if ((oldTpSet.has(c) ? "tpex" : "twse") === k && !(c in chg) && Number.isFinite(v)) { chg[c] = v; codes[k].push(c); }
+    markets[k] = { date: req, n: codes[k].length };
   }
+  if (markets.tpex) markets.tpex.codes = codes.tpex.sort();
   const partial = MKTS.filter(k => !markets[k]);
   const out = { updated: new Date(now).toISOString(), date: req, markets, ...(partial.length ? { partial } : {}), chg };
   const body = o => JSON.stringify([o?.date, o?.markets, o?.partial || null, o?.chg]);
@@ -157,7 +163,7 @@ export async function dayData(d, gap, fetchDay = closeToday) {
   const marginSides = { twse: { rows: new Map(), src: null }, tpex: { rows: new Map(), src: null } };
   try { marginSides.twse = marginSide(await getJSON(`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${d}&selectType=ALL&response=json`, 20000), d, "twse"); } catch (e) { console.log("MI_MARGN", e.message); }
   try { marginSides.tpex = marginSide(await tries([`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/margin_trading/margin_balance/margin_bal_result.php?l=zh-tw&o=json&d=${roc(d)}`]), d, "tpex"); } catch (e) { console.log("tpex margin", e.message); }
-  for (const k of ["twse", "tpex"]) if (marginSides[k].why) console.log(d, k, "資券不用：" + marginSides[k].why);
+  for (const k of ["twse", "tpex"]) { if (marginSides[k].why) console.log(d, k, "資券不用：" + marginSides[k].why); if (marginSides[k].note) console.log(d, k, "資券：" + marginSides[k].note); }
   const margin = new Map(marginSides.twse.rows);
   for (const [c, v] of marginSides.tpex.rows) if (!margin.has(c)) margin.set(c, v);
   await sleep(gap);

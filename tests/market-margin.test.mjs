@@ -56,6 +56,10 @@ test("17:40 全未公布：兩邊都沒資料或日期讀不到 → 不寫，保
   const noDate = tw => { const j = structuredClone(tw); delete j.date; delete j.tables[0].title; delete j.tables[0].date; return j; };
   const r = marginState(old, sides(noDate(twse(300)), noDate(tpex(300))), D, NOW);
   assert.equal(r.write, false, "來源日期讀不到：不寫");
+  const nd = marginSide(noDate(twse(300)), D, "twse");
+  assert.equal(nd.rows.size, 300, "排行照舊使用");
+  assert.match(nd.note, /來源沒有日期（300 檔）/, "有資料但缺日期：留 note 給 log（審查 P3）");
+  assert.equal(marginSide({ stat: "很抱歉，沒有符合條件的資料!" }, D, "twse").note, undefined, "沒資料就不用 note");
   assert.equal(marginState(old, { twse: null, tpex: undefined }, D, NOW).write, false, "抓取失敗（例外）");
 });
 
@@ -127,4 +131,28 @@ test("資料未變略過寫檔：只有 updated 不同時不寫；內容變了�
   assert.equal(changed.out.chg["1101"], 50);
   // 隔天的資料就算數字一樣也要寫（日期不同）
   assert.equal(marginState(disk, { twse: marginSide(twse(300, { date: "20261221" }), "20261221", "twse"), tpex: marginSide(tpex(260, { date: "20261221" }), "20261221", "tpex") }, "20261221", NOW).write, true);
+});
+
+test("同日沿用只補缺的那一邊原本的代號：這次權威那一邊已經不回報的代號不能復活（審查 P2）", () => {
+  // 舊檔（同一天）上市 300 檔＋上櫃 260 檔；這次上市失敗、上櫃成功但少了 5201、5202
+  const full = marginState(null, sides(twse(300), tpex(260)), D, NOW).out;
+  assert.equal(full.chg["5201"], -2);
+  const tp = tpex(260); tp.tables[0].data = tp.tables[0].data.filter(r => r[0] !== "5201" && r[0] !== "5202");
+  const a = marginState(JSON.parse(JSON.stringify(full)), sides({ stat: "查詢失敗" }, tp), D, NOW + 1);
+  assert.equal(a.write, true);
+  assert.ok(!("5201" in a.out.chg) && !("5202" in a.out.chg), "上櫃這次的完整快照沒有的代號不能從舊檔補回");
+  assert.equal(a.out.markets.twse.n, 300, "上市照樣沿用同日舊檔");
+  assert.equal(a.out.markets.tpex.n, 258);
+  assert.equal(a.out.partial, undefined);
+  // 反過來：上櫃失敗、上市成功但少了 1101 → 1101 也不能被當成上櫃的補回
+  const tw = twse(300); tw.tables[0].data = tw.tables[0].data.filter(r => r[0] !== "1101");
+  const b = marginState(JSON.parse(JSON.stringify(full)), sides(tw, null), D, NOW + 1);
+  assert.ok(!("1101" in b.out.chg), "上市這次沒有的代號不能從舊檔補回");
+  assert.equal(b.out.markets.tpex.n, 260, "上櫃照樣沿用同日舊檔");
+  assert.equal(b.out.chg["5201"], -2);
+  // 舊檔沒有記下上櫃代號（無法確定每檔屬於哪一邊）→ 不沿用，標 partial，不猜
+  const noCodes = JSON.parse(JSON.stringify(full)); delete noCodes.markets.tpex.codes;
+  const c = marginState(noCodes, sides({ stat: "查詢失敗" }, tpex(260)), D, NOW + 1);
+  assert.deepEqual(c.out.partial, ["twse"]);
+  assert.ok(!("1101" in c.out.chg));
 });
