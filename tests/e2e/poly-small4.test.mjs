@@ -295,7 +295,10 @@ for (const width of [1280, 390]) test(`預測市場分享 #poly-<id> 直連定�
   // 等待預測市場載入並自動展開目標事件（它排在第 45 件之後，須自動展開全部並定位）
   await p.waitForSelector('#lx .mk.pm[data-pmk="c:ev-deep-target"] .pmdet', { timeout: 10000 });
   assert.equal(await p.evaluate(() => W.lt + ":" + W.mkReg), "mkt:poly");
-  const pos = await p.$eval('#lx .mk.pm[data-pmk="c:ev-deep-target"]', el => {
+  // 同一個 evaluate 內重新查元素再量：$eval 是「先取 handle、再量」兩次往返，中間若有其他資料載入完成觸發 renderList 重畫 #lx，
+  // 量到的會是已被移出 DOM 的舊節點（rect 全 0），CI 機器慢時偶發誤判（見 PR 說明）
+  const pos = await p.evaluate(() => {
+    const el = document.querySelector('#lx .mk.pm[data-pmk="c:ev-deep-target"]');
     const r = el.getBoundingClientRect();
     return { top: r.top, bottom: r.bottom, vh: window.innerHeight, y: window.scrollY };
   });
