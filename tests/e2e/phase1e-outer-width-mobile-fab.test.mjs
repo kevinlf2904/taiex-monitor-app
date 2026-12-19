@@ -103,6 +103,10 @@ test("PR1-E 桌機外框寬度（1024/1280/1440/1920）、學堂 72ch 保護、w
         body.appendChild(probe);
         const max72 = probe.getBoundingClientRect().width;
         probe.remove();
+        // .deep-body 自帶 15px 字級，72ch 要用它自己的字型量（CI Linux 字型下與 #lessonBody 的 ch 不同）
+        const dcs = getComputedStyle(deep), cv = document.createElement("canvas").getContext("2d");
+        cv.font = `${dcs.fontStyle} ${dcs.fontWeight} ${dcs.fontSize} ${dcs.fontFamily}`;
+        const deep72 = 72 * cv.measureText("0").width;
         return {
           cols: getComputedStyle(learn).gridTemplateColumns,
           sideW: Math.round(side.getBoundingClientRect().width),
@@ -111,11 +115,12 @@ test("PR1-E 桌機外框寬度（1024/1280/1440/1920）、學堂 72ch 保護、w
           keysMax: getComputedStyle(keys).maxWidth,
           bodyW: Math.round(body.getBoundingClientRect().width),
           max72: Math.round(max72),
+          deep72: Math.round(deep72),
         };
       });
       assert.ok(school.sideW >= 210 && school.sideW <= 230, `${width}×${height} 學堂左目錄須維持 220px（實測 ${school.sideW}px）`);
       assert.ok(school.bodyW <= school.max72 + 2, `${width}×${height} 學堂內文寬度 ${school.bodyW}px 須受 72ch（≈${school.max72}px）保護`);
-      assert.ok(parseFloat(school.deepMax) <= school.max72 + 20, `${width}×${height} 深入學習內文亦須受 72ch 保護（${school.deepMax}）`);
+      assert.ok(parseFloat(school.deepMax) <= school.deep72 + 2, `${width}×${height} 深入學習內文亦須受 72ch（≈${school.deep72}px）保護（${school.deepMax}）`);
       assert.ok(await noHOverflow(p), `${width}×${height} 學堂不可橫向溢位`);
 
       // 切到存股驗證 #savingsFrame 寬度與滾輪流暢度
