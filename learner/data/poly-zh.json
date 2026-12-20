@@ -1,6 +1,14 @@
 {
-  "updated": "2026-12-19T02:20:30.060Z",
+  "updated": "2026-12-20T01:59:58.850Z",
   "items": {
+    "25413": {
+      "id": "25413",
+      "hash": "1c5daf1c6cc5512d",
+      "source_title": "Will Russia invade a NATO country by...?",
+      "zh": "俄羅斯將於何時之前入侵北約國家？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "30828": {
       "id": "30828",
       "hash": "9ab361fc302b8e4f",
@@ -81,6 +89,14 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "73056": {
+      "id": "73056",
+      "hash": "d94d080291db50be",
+      "source_title": "Ukraine signs peace deal with Russia by...?",
+      "zh": "烏克蘭將於何時之前與俄羅斯簽署和平協議？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "73130": {
       "id": "73130",
       "hash": "8d5f32a81933ce0b",
@@ -135,6 +151,14 @@
       "source_title": "French Presidential Election Winner",
       "zh": "法國總統大選獲勝者",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "85704": {
+      "id": "85704",
+      "hash": "5ea957f8cba22ecc",
+      "source_title": "Who will announce Presidential run before 2027?",
+      "zh": "誰會在 2027 年之前宣布參選總統？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     },
     "89502": {
@@ -207,6 +231,14 @@
       "source_title": "Clarity Act (H.R.3633) signed into law in 2026?",
       "zh": "《明確法案》（H.R.3633）是否會在 2026 年簽署成為法律？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "166793": {
+      "id": "166793",
+      "hash": "89f0b1bd9b08449b",
+      "source_title": "Will Russia invade another country by...?",
+      "zh": "俄羅斯將於何時之前入侵另一個國家？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     },
     "192787": {
@@ -287,6 +319,14 @@
       "source_title": "Next Senate Majority Leader?",
       "zh": "下一任參議院多數黨領袖是誰？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "326475": {
+      "id": "326475",
+      "hash": "00c9d42aac92ccec",
+      "source_title": "Iran agrees to end enrichment of uranium by December 31?",
+      "zh": "伊朗是否會在 12 月 31 日之前同意停止濃縮鈾？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     },
     "326604": {
@@ -753,6 +793,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "1461200": {
+      "id": "1461200",
+      "hash": "880e3607259bbbe0",
+      "source_title": "Will Anthropic (ANT) Q4 revenue be above __?",
+      "zh": "Anthropic (ANT) 第 4 季營收會高於 __ 嗎？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1461523": {
       "id": "1461523",
       "hash": "ec05073abaa5eae7",
@@ -775,6 +823,14 @@
       "source_title": "H200 average rental price in March 2027?",
       "zh": "2027 年 3 月 H200 平均租賃價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1464260": {
+      "id": "1464260",
+      "hash": "1fc9e101d13f4491",
+      "source_title": "Next Member of China’s Politburo Standing Committee (PBSC)?",
+      "zh": "中國中共中央政治局常務委員會 (PBSC) 的下一位成員是誰？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1470158": {
@@ -903,6 +959,14 @@
       "source_title": "Bitcoin above ___ on December 16?",
       "zh": "比特幣在 12 月 16 日高於 ___？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1535091": {
+      "id": "1535091",
+      "hash": "586472ad93ae6559",
+      "source_title": "Which big tech companies will acquire or acquihire an AI lab before 2028?",
+      "zh": "哪些科技巨頭會在 2028 年之前收購或兼併一家 AI 實驗室？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1535124": {
@@ -1065,6 +1129,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1566737": {
+      "id": "1566737",
+      "hash": "4a8b688d46501aac",
+      "source_title": "Bitcoin above ___ on December 22?",
+      "zh": "比特幣在 12 月 22 日會高於 ___ 嗎？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1569659": {
       "id": "1569659",
       "hash": "cb5c38610e3debea",
@@ -1111,6 +1183,22 @@
       "source_title": "What price will Ethereum hit on December 18?",
       "zh": "以太幣在 12 月 18 日會達到什麼價格？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1585131": {
+      "id": "1585131",
+      "hash": "1b69d18473062de7",
+      "source_title": "What price will Bitcoin hit on December 19?",
+      "zh": "比特幣在 12 月 19 日將觸及什麼價格？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1585133": {
+      "id": "1585133",
+      "hash": "5ac7d20954c026e6",
+      "source_title": "What price will Ethereum hit on December 19?",
+      "zh": "以太幣在 12 月 19 日將觸及什麼價格？",
+      "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
