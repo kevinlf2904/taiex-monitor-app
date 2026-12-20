@@ -30,8 +30,10 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   assert.match(why.find(t => /Tariffs/.test(t)), /歸類依據：標籤「Tariffs」含「Tariff」 → 歸到「關稅與貿易」/);
   assert.match(why[0], /標題含「Fed」 → 歸到「聯準會與利率」/);
   // aria-controls 一律指得到元素：收合時是空的 hidden 容器（不佔版面），展開後是詳情
-  const ctl = () => p.$$eval("#lx [aria-controls]", L => L.map(b => { const t = document.getElementById(b.getAttribute("aria-controls")); return [b.getAttribute("aria-controls"), !!t, b.getAttribute("aria-expanded"), t ? (t.hidden ? 0 : 1) + ":" + t.getBoundingClientRect().height : ""]; }));
-  { const C = await ctl(); assert.ok(C.length > 0); for (const [id, ok, ex, st] of C) { assert.ok(ok, `aria-controls ${id} 指到元素`); if (ex === "false") assert.equal(st, "0:0", `${id} 收合時隱藏且不佔版面`); } }
+  // 取元素與量測放同一個 evaluate：$$eval 是「先取 handle、再量」兩次往返，中間若 #lx 重畫，量到的是已移出 DOM 的舊節點（rect 全 0，收合檢查會空洞通過）
+  const ctl = () => p.evaluate(() => [...document.querySelectorAll("#lx [aria-controls]")].map(b => { const t = document.getElementById(b.getAttribute("aria-controls")); return [b.getAttribute("aria-controls"), !!t, b.getAttribute("aria-expanded"), t ? (t.hidden ? 0 : 1) + ":" + t.getBoundingClientRect().height : "", b.isConnected && !!t?.isConnected]; }));
+  { const C = await ctl(); assert.ok(C.length > 0); assert.ok(C.some(c => c[2] === "false"), "至少有一個收合中的按鈕（收合檢查不空跑）");
+    for (const [id, ok, ex, st, conn] of C) { assert.ok(ok, `aria-controls ${id} 指到元素`); assert.ok(conn, `${id} 量的是畫面上的節點`); assert.ok(ex === "true" || ex === "false", `${id} 有 aria-expanded`); if (ex === "false") assert.equal(st, "0:0", `${id} 收合時隱藏且不佔版面`); } }
 
   // 整張卡可點：點卡片空白處（成交量那行）展開，標題連結保留外連且不會切換展開
   const card = k => `#lx .mk.pm[data-pmk="c:${k}"]`;
@@ -67,7 +69,9 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   await p.click(fed); await p.waitForSelector(`${fed} .pmdet`);
   const mv = '#lx .pmli li[data-pmk="a:mv:e3"]'; await p.click(mv); await p.waitForSelector(`${mv} .pmdet`);
   // 機率變化最大：詳情的左右欄同一列（外層清單的直排不能套到詳情裡）
-  const mvRow = await p.$eval(`${mv} .pmdrows li`, li => { const [a, b] = li.children, ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return { dir: getComputedStyle(li).flexDirection, h: li.getBoundingClientRect().height, same: Math.abs(ra.top - rb.top) < 2 }; });
+  // 同一個 evaluate 內查元素再量（避免量到重畫後的舊節點：rect 全 0 時「同一列」「高度 <120」會空洞通過）
+  const mvRow = await p.evaluate(s => { const li = document.querySelector(s); if (!li) return null; const [a, b] = li.children, ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return { dir: getComputedStyle(li).flexDirection, h: li.getBoundingClientRect().height, same: Math.abs(ra.top - rb.top) < 2, conn: li.isConnected, sized: ra.height > 0 && rb.height > 0 }; }, `${mv} .pmdrows li`);
+  assert.ok(mvRow, "詳情裡有選項列"); assert.ok(mvRow.conn && mvRow.sized && mvRow.h > 0, "量的是畫面上的節點（左右欄都有高度）");
   assert.equal(mvRow.dir, "row"); assert.ok(mvRow.same, "左右欄同一列"); assert.ok(mvRow.h < 120, `沒有多餘空白 ${mvRow.h}`);
   // 選項名稱和題目一樣時不重複顯示
   await p.click(`${card("e4")} .pmtog`); await p.waitForSelector(`${card("e4")} .pmdet`);
@@ -78,7 +82,7 @@ for (const width of [1280, 390]) test(`預測市場 P1a ${width}`, async () => {
   assert.equal(await p.$$eval(`${card("e5")} .pmdrows li > span:first-child small.note`, L => L.length), 0);
   await p.click(`${card("e5")} .pmtog`); await p.waitForFunction(() => !document.querySelector('#lx [data-pmk="c:e5"] .pmdet'));
   // 展開中的分析項目：aria-controls 指到的就是詳情
-  { const C = await ctl(); for (const [id, ok, ex, st] of C) { assert.ok(ok, id); if (ex === "true") assert.match(st, /^1:/, `${id} 展開時可見`); } assert.ok(C.some(c => c[2] === "true")); }
+  { const C = await ctl(); for (const [id, ok, ex, st, conn] of C) { assert.ok(ok, id); assert.ok(conn, `${id} 量的是畫面上的節點`); if (ex === "true") assert.match(st, /^1:/, `${id} 展開時可見`); } assert.ok(C.some(c => c[2] === "true")); }
   // 分析的機率和詳情同一種寫法（小於 1% 留一位小數）
   assert.match(await p.evaluate(() => mxPolyHtml({ events: [{ id: "x", title: "War X?", cat: "台海與地緣政治", vol: 1, vol24: 1, markets: [{ q: "x", label: "", yes: 0.004, d1: 0 }] }] })), /0\.4%/);
 
@@ -196,9 +200,10 @@ for (const width of [1280, 390]) test(`預測市場資料健康度 ${width}`, as
   assert.equal(await p.$$eval("#lx [data-pmk^='a:'] .pmdet", L => L.length), 0, "都是收合狀態");
   await p.click('#lx [data-pmk="a:mv:e3"] [data-pmbtn]'); await p.waitForSelector('#lx [data-pmk="a:mv:e3"] .pmdet');
   assert.equal(await p.$$eval('#lx [data-pmk="a:mv:e3"] .pmlow', L => L.length), 1, "展開後不重複標記");
-  for (const k of ["a:mv:e3", "a:split:e3"]) { const r = await p.$eval(`#lx [data-pmk="${k}"] .pmlow`, x => { const a = x.getBoundingClientRect(), b = x.closest("[data-pmk]").getBoundingClientRect(); return [a.left >= b.left - 0.5, a.right <= b.right + 0.5, a.width < b.width]; }); assert.deepEqual(r, [true, true, true], k + " 標記在列內、不撐滿整列"); }
+  // 以下兩段都在同一個 evaluate 內查元素再量，避免量到重畫後的舊節點（rect 全 0 時「間距／不重疊」會空洞通過）
+  for (const k of ["a:mv:e3", "a:split:e3"]) { const r = await p.evaluate(s => { const x = document.querySelector(s); if (!x) return null; const a = x.getBoundingClientRect(), b = x.closest("[data-pmk]").getBoundingClientRect(); return [a.left >= b.left - 0.5, a.right <= b.right + 0.5, a.width < b.width, x.isConnected && a.width > 0 && a.height > 0]; }, `#lx [data-pmk="${k}"] .pmlow`); assert.deepEqual(r, [true, true, true, true], k + " 標記在列內、不撐滿整列（量的是畫面上的節點）"); }
   // 分析列標記與前一元素同一行時要有間距（≥4px），換行時不與前一元素重疊
-  for (const k of ["a:fed:e1", "a:split:e1", "a:split:e3", "a:risk:e6"]) { const [gap, same, over] = await p.$eval(`#lx [data-pmk="${k}"] .pmlow`, x => { const a = x.getBoundingClientRect(), pr = x.previousElementSibling.getClientRects(), b = pr[pr.length - 1]; const same = a.top < b.bottom - 2 && a.bottom > b.top + 2; return [a.left - b.right, same, a.top < b.bottom - 0.5 && a.left < b.right - 0.5]; }); if (same) assert.ok(gap >= 4, `${k} 標記與前一元素間距 ${gap}px`); assert.ok(!over, k + " 標記不與前一元素重疊"); if (width === 1280 && k === "a:split:e3") assert.ok(same && gap >= 4, `1280 下 ${k} 同行且間距 ≥4px（${gap}px）`); }
+  for (const k of ["a:fed:e1", "a:split:e1", "a:split:e3", "a:risk:e6"]) { const [gap, same, over, live] = await p.evaluate(s => { const x = document.querySelector(s); if (!x?.previousElementSibling) return [NaN, false, false, false]; const a = x.getBoundingClientRect(), pr = x.previousElementSibling.getClientRects(), b = pr[pr.length - 1]; if (!b) return [NaN, false, false, false]; const same = a.top < b.bottom - 2 && a.bottom > b.top + 2; return [a.left - b.right, same, a.top < b.bottom - 0.5 && a.left < b.right - 0.5, x.isConnected && a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0]; }, `#lx [data-pmk="${k}"] .pmlow`); assert.ok(live, `${k} 標記與前一元素都在畫面上且有尺寸`); if (same) assert.ok(gap >= 4, `${k} 標記與前一元素間距 ${gap}px`); assert.ok(!over, k + " 標記不與前一元素重疊"); if (width === 1280 && k === "a:split:e3") assert.ok(same && gap >= 4, `1280 下 ${k} 同行且間距 ≥4px（${gap}px）`); }
   assert.ok(await noHOverflow(p));
   await ctx.close(); assert.deepEqual(errs, []);
 });
