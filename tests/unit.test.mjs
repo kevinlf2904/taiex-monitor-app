@@ -3194,3 +3194,43 @@ test("財報分析第二梯隊：股利歷史與FCF覆蓋、股本稀釋/SBC、�
   const gapSummary = api.frPlainSummary(qGapSum, [], [], false);
   assert.ok(!gapSummary || !gapSummary.some(s => /近四季營收/.test(s)), "缺季時白話摘要不應跨季混算近四季營收");
 });
+
+test("財報分析串學堂（計畫 2a）：對應表只連現有課，金融股隱藏與資料不足時不留連結，文字中性", async () => {
+  const { readFileSync } = await import("node:fs");
+  const rd = f => readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8");
+  const src = rd("finrep.js");
+  const env = { SX: {}, W: {}, esc: s => String(s ?? ""), barLineSvg: items => `<svg data-n="${items.length}"></svg>`, document: { addEventListener() {}, createElement: () => ({ textContent: "" }), head: { appendChild() {} } } };
+  const api = new Function("SX", "W", "esc", "barLineSvg", "document", src + "\nreturn { FR_LESSON, frLessonId, frTW, frUS, frView };")(env.SX, env.W, env.esc, env.barLineSvg, env.document);
+  // 1. 對應表的每個課程 id 都存在於學堂 LESSONS（index.html＋lessons-pro.js）
+  const ids = new Set([...(rd("index.html") + rd("lessons-pro.js")).matchAll(/\{\s*id: "([\w-]+)", title: "/g)].map(m => m[1]));
+  assert.ok(ids.size > 20 && ids.has("kline"), "要能從原始碼讀到 LESSONS 的課程 id");
+  for (const [k, id] of Object.entries(api.FR_LESSON)) assert.ok(ids.has(id), `${k} 對應的課 ${id} 不存在`);
+  assert.deepEqual([...new Set(Object.values(api.FR_LESSON))].sort(), ["fund-rev", "fund-val"]);
+  for (const k of ["ROE 股東權益報酬率", "負債比", "負債權益比", "流動比率", "獲利含金量", "自由現金流", "杜邦分析", "本業純度", "財報優於預期"]) assert.equal(api.frLessonId(k), null, `${k} 不連課`);
+  // 外層送來的索引裡沒有這門課就不出連結；有就照常
+  env.W.iaIdx = [{ t: "K 線", l: "kline" }]; assert.equal(api.frLessonId("營收成長"), null, "課不存在就不顯示連結");
+  env.W.iaIdx = [{ t: "基本面", l: "fund-rev" }]; assert.equal(api.frLessonId("營收成長"), "fund-rev");
+  delete env.W.iaIdx;
+  // 2. 一般股：每列至多一個連結，只出現在對應表上的列；文字中性；底部優中弱說明保留
+  const qs = ["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q1", "2025Q2", "2025Q3", "2025Q4"];
+  const C = { code: "2330", profile: { name: "台積電", industry: "半導體業" },
+    income: qs.map((q, i) => ({ q, rev: 1000 + i * 100, gp: 500 + i * 60, op: 300 + i * 40, ni: 250 + i * 30, nip: 250 + i * 30, eps: 2.5 + i * 0.3 })),
+    balance: qs.map((q, i) => ({ q, assets: 10000 + i * 200, liab: 4000, equity: 6000 + i * 150, parentEq: 6000 + i * 150, ca: 5000, cl: 2000 })),
+    cash: qs.map(q => ({ q, ocf: 300, capex: -100, fcf: 200 })), dividend: [{ y: 2025, cash: 5, stock: 0 }] };
+  const rowsOf = h => (h.match(/<ul class="frlist">([\s\S]*?)<\/ul>/)?.[1] || "").split("</li>").filter(x => x.includes("<b>")).map(x => [x.match(/<b>([^<]+)<\/b>/)[1], (x.match(/data-frles=/g) || []).length]);
+  const html = api.frView(api.frTW(C, { revenue: [], fin: [] }), "2330", false);
+  assert.ok(rowsOf(html).length >= 8, "要讀到指標列");
+  for (const [k, n] of rowsOf(html)) assert.equal(n, api.FR_LESSON[k] ? 1 : 0, `${k} 的連結數`);
+  assert.ok(rowsOf(html).some(([k]) => k === "配息率") && /data-frles="fund-val">了解「配息率」怎麼看 ›/.test(html));
+  for (const m of html.matchAll(/data-frles="[^"]+">([^<]+)</g)) { assert.match(m[1], /^了解「[^」]+」怎麼看 ›$/); assert.doesNotMatch(m[1], /好壞|買點|強勢|值得買|推薦|必看/); }
+  assert.match(html, /「優／中／弱」是一般經驗值，不同產業標準不同；只是整理，不是投資建議。<\/p>\s*$/, "底部說明保留在最後");
+  // 3. 金融股：被隱藏的指標沒有殘留連結，連結數與畫面上看得到的對應列一致
+  const fin = api.frView(api.frTW({ ...C, code: "2881", profile: { name: "富邦金控", industry: "金融保險業" } }, { revenue: [], fin: [] }), "2881", false);
+  assert.match(fin, /此指標不適用於金融業/);
+  for (const [k, n] of rowsOf(fin)) assert.equal(n, api.FR_LESSON[k] ? 1 : 0, `金融股 ${k} 的連結數`);
+  assert.ok(!rowsOf(fin).some(([k]) => k === "負債比" || k === "流動比率"));
+  // 4. 資料不足：只有「財報資料不夠」，沒有任何學堂連結（台股、美股）
+  const none = api.frView(api.frTW({}, {}), "9999", false);
+  assert.match(none, /財報資料不夠/); assert.doesNotMatch(none, /data-frles/);
+  assert.doesNotMatch(api.frView(api.frUS({}), "ZZZZ", true), /data-frles/);
+});
