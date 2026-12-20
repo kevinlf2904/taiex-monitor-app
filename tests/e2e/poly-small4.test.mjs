@@ -215,20 +215,30 @@ for (const width of [1280, 390]) test(`預測市場小四項 ${width}px`, async 
   assert.ok(laterGrp.ids.includes("c:ev-noend"), "無結算日事件歸入更晚結算組");
 
   // 2. 多選項橫條：390 與 1280 皆可見、寬度照 yes 比例、最高者 highlight
-  const bars = await p.$$eval('#lx .mk.pm[data-pmk="c:ev-today-hi"] .pmrows .pmopt', L => L.map(btn => {
-    const track = btn.querySelector(".pmbar").getBoundingClientRect();
-    const fill = btn.querySelector(".pmbar-fill").getBoundingClientRect();
-    return {
-      top: btn.classList.contains("pmopt-top"),
-      dataTop: btn.dataset.top || "",
-      trackW: track.width,
-      fillW: fill.width,
-      fillH: fill.height,
-      bg: getComputedStyle(btn.querySelector(".pmbar-fill")).backgroundColor,
-    };
-  }));
+  // 取元素與量測放同一個 evaluate：$$eval 是「先取 handle、再量」兩次往返，中間若 #lx 重畫，量到的是已移出 DOM 的舊節點（rect 全 0）
+  const bars = await p.evaluate(() => {
+    const card = document.querySelector('#lx .mk.pm[data-pmk="c:ev-today-hi"]');
+    if (!card) return null;
+    return [...card.querySelectorAll(".pmrows .pmopt")].map(btn => {
+      const track = btn.querySelector(".pmbar").getBoundingClientRect();
+      const fill = btn.querySelector(".pmbar-fill").getBoundingClientRect();
+      return {
+        top: btn.classList.contains("pmopt-top"),
+        dataTop: btn.dataset.top || "",
+        trackW: track.width,
+        fillW: fill.width,
+        fillH: fill.height,
+        bg: getComputedStyle(btn.querySelector(".pmbar-fill")).backgroundColor,
+        conn: btn.isConnected && !!btn.querySelector(".pmbar-fill")?.isConnected,
+        sized: track.width > 0 && track.height > 0 && fill.width > 0 && fill.height > 0,
+      };
+    });
+  });
+  assert.ok(bars, `${width}px 找得到 today-hi 卡片（量測沒有撲空）`);
   assert.equal(bars.length, 3);
   for (const b of bars) {
+    assert.ok(b.conn, `${width}px 量的是畫面上的橫條節點`);
+    assert.ok(b.sized, `${width}px 橫條量到非 0 尺寸`);
     assert.ok(b.trackW > 40, `${width}px 橫條軌道可見 (${b.trackW})`);
     assert.ok(b.fillH >= 4, `${width}px 橫條高度可見 (${b.fillH})`);
   }
