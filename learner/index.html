@@ -1220,7 +1220,7 @@ dialog.gs-dlg::backdrop { background: rgba(0, 0, 0, .52); backdrop-filter: blur(
     <ul class="gs-dlg-list" id="gsDlgList" role="listbox"></ul>
   </div>
 </dialog>
-<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.20-329</span></footer>
+<footer><div class="ft-brand"><b>KLineLab</b> K線情報局・<a href="watch.html">看盤終端</a>・<a href="pro.html">公開測試版 (Beta)</a></div><p class="disc">本平台提供之所有數據、K線型態辨識、機構與內部人申報彙整及歷史回測模擬，均基於政府公開資訊與客觀統計模型自動計算，僅供投資研究與數據視覺化參考，不構成任何證券投資顧問或個股買賣建議。</p>課程與練習預設用程式模擬的走勢，也可以切換成真實個股；真實日 K 來自證交所、櫃買中心或 Yahoo Finance。<span class="data-note"></span><span class="ver">版本 2026.12.20-330</span></footer>
 
 <script src="datasrc.js"></script><!-- 排程資料從 GitHub 讀最新版，要在其他程式之前 -->
 <script src="core.js"></script>
@@ -5772,7 +5772,9 @@ function markReturn(opts = false) {
   const stockLabel = stock?.code ? (stock.code === "T00" ? "加權" : stock.code) : "";
   const short = stockLabel || (CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : it ? it.short || it.label : z?.label || "");
   const curRes = resolveRoute(CUR_ROUTE);
-  const route = CUR_ZONE === "school" ? CUR_SUB : (curRes && curRes.zone === CUR_ZONE && curRes.sub === CUR_SUB ? CUR_ROUTE : `${CUR_ZONE}/${CUR_SUB}`);
+  // 返回鍵（popstate）用目前這筆 history 的 tab 比對 NAV_RET.route：看盤 iframe 回報的別名／子路由（例如首頁 market/today 回報 daily）只改 CUR_ROUTE、不改 history，同一區同一子頁時以 history 的 tab 為準，返回才帶得回個股
+  const hTab = typeof history.state?.tab === "string" ? history.state.tab : "", hRes = hTab ? resolveRoute(hTab) : null;
+  const route = CUR_ZONE === "school" ? CUR_SUB : hRes && hRes.zone === CUR_ZONE && hRes.sub === CUR_SUB ? hTab : (curRes && curRes.zone === CUR_ZONE && curRes.sub === CUR_SUB ? CUR_ROUTE : `${CUR_ZONE}/${CUR_SUB}`);
   NAV_RET = { route, zone: CUR_ZONE, sub: CUR_SUB, label: short, y: Math.round(scrollY), ...(stock ? { stock } : {}) };
 }
 function navRetActive() {
@@ -5938,10 +5940,11 @@ $("#practicePaperBtn")?.addEventListener("click", () => { markReturn(); goTab("a
 
 // 看盤分頁（watch.html?embed=1&ia=b）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
 let WATCH_PENDING = null;
-function goLesson(id) {
+// ret：從看盤個股（例如財報分析的課程連結）過來時，先記住原個股再切學堂，返回鍵（popstate）才能直接重開原個股與子分頁
+function goLesson(id, ret = null) {
   const i = lessonIndex(String(id || ""));
   if (i < 0) return false;
-  NAV_RET = null;
+  NAV_RET = null; if (ret) markReturn(ret);
   goTab("learn");
   showLesson(i);
   window.scrollTo({ top: 0 });
@@ -6122,13 +6125,11 @@ addEventListener("message", e => {
   else if (e.data.type === "watch-nav") { PNAV.wd = +e.data.d || 0; pnavBackUi(); }
   else if (e.data.type === "gs-open") { gsDlgOpen(typeof e.data.q === "string" ? e.data.q : ""); }
   else if (e.data.type === "watch-go") { // 搜尋面板點了「功能」或「課程」，或 iframe 跨區導覽（#457 B-05、#471 P2-1）
-    if (e.data.lesson) { goLesson(e.data.lesson); }
+    const rawSt = e.data.ret && e.data.stock && typeof e.data.stock === "object" && typeof e.data.stock.code === "string" ? e.data.stock : null;
+    const st = rawSt ? { code: rawSt.code.trim().toUpperCase() === "加權" ? "T00" : rawSt.code.trim().toUpperCase(), ...(typeof rawSt.dtab === "string" ? { dtab: rawSt.dtab } : {}), ...(typeof rawSt.dsub === "string" ? { dsub: rawSt.dsub } : {}) } : null;
+    if (e.data.lesson) { goLesson(e.data.lesson, e.data.ret ? { force: true, ...(st ? { stock: st } : {}) } : null); } // 財報分析課程連結帶 ret＋個股：返回鍵回原個股（計畫 2a）
     else if (typeof e.data.route === "string" && resolveRoute(e.data.route)) {
-      if (e.data.ret) {
-        const rawSt = e.data.stock && typeof e.data.stock === "object" && typeof e.data.stock.code === "string" ? e.data.stock : null;
-        const st = rawSt ? { code: rawSt.code.trim().toUpperCase() === "加權" ? "T00" : rawSt.code.trim().toUpperCase(), ...(typeof rawSt.dtab === "string" ? { dtab: rawSt.dtab } : {}), ...(typeof rawSt.dsub === "string" ? { dsub: rawSt.dsub } : {}) } : null;
-        markReturn({ force: true, ...(st ? { stock: st } : {}) });
-      }
+      if (e.data.ret) markReturn({ force: true, ...(st ? { stock: st } : {}) });
       goTab(e.data.route, e.data.replace ? { replace: true } : {});
     }
   }

@@ -543,6 +543,26 @@ function frMultiLineSvg(pts, series) {
     return `<b>${esc(p.label)}</b>` + series.map(s => (p[s.k] == null ? "" : `<span><i style="background:${s.c}"></i>${esc(s.n)} ${p[s.k].toFixed(1)}%</span>`)).join("");
   });
 }
+// 財報指標 → 學堂課程（計畫 2a）：只連現有課（tests/unit 核對 LESSONS）；不在表上的指標不出連結。連結文字一律中性，只說明「怎麼看」，不對個股下結論
+const FR_LESSON = { "營收成長": "fund-rev", "月營收動能": "fund-rev", "EPS 成長": "fund-rev", "毛利率": "fund-rev", "營業利益率": "fund-rev", "三率趨勢": "fund-rev",
+  "配息率": "fund-val", "股利歷史": "fund-val", "估值河流圖": "fund-val", "歷史分位帶": "fund-val" };
+// 嵌在主站時外層會送來搜尋索引（含課程 id）；有索引就再核對一次課程存在，沒有索引（獨立頁或尚未送達）只靠上面的靜態表
+function frLessonId(name) {
+  const id = Object.prototype.hasOwnProperty.call(FR_LESSON, name) ? FR_LESSON[name] : null; if (!id) return null;
+  const ls = Array.isArray(W?.iaIdx) ? W.iaIdx.filter(x => x && x.l) : [];
+  return !ls.length || ls.some(x => x.l === id) ? id : null;
+}
+const frLessonLink = name => { const id = frLessonId(name); return id ? `<button type="button" class="frles" data-frles="${esc(id)}">了解「${esc(name)}」怎麼看 ›</button>` : ""; };
+// 點連結：主站沿用搜尋面板 gsNav 的做法（先記返回點，再請外層 goLesson），另帶 ret＋目前個股／子分頁，外層按返回鍵一次就重開原個股財報分析；
+// 獨立 watch.html 沒有外層，記下要看的課再前往學堂課程頁（返回鍵由瀏覽器回到原本的 watch.html#代號）
+function frGoLesson(id) {
+  if (typeof EMBED !== "undefined" && EMBED && parent !== window) {
+    if (typeof navPush === "function") navPush("replace");
+    const c = W.sel && document.getElementById("main")?.classList.contains("show-detail") ? W.sel : null;
+    post({ type: "watch-go", lesson: id, ret: true, ...(c ? { stock: { code: c, ...(W.dtab ? { dtab: W.dtab } : {}), ...(W.dtab && typeof dSub === "function" ? { dsub: dSub(W.dtab) } : {}) } } : {}) }); return;
+  }
+  store.set("lessonId", id); location.href = "index.html#school/learn";
+}
 function frTrendHtml(T, us) {
   if (!T) return "";
   const parts = [];
@@ -556,7 +576,7 @@ function frTrendHtml(T, us) {
   if (T.roe?.length && typeof barLineSvg === "function") {
     parts.push(`<div class="frbox"><h5>逐季 ROE（近四季滾動）<span class="note">單位：%</span></h5>${barLineSvg(T.roe, { bar: "var(--s3)", fmtV: v => (+v).toFixed(1) + "%" })}</div>`);
   }
-  return parts.length ? `<div class="frsec"><h4>財報趨勢圖</h4>${parts.join("")}</div>` : "";
+  return parts.length ? `<div class="frsec"><h4>財報趨勢圖${frLessonLink("三率趨勢")}</h4>${parts.join("")}</div>` : "";
 }
 function frDupontHtml(D) {
   if (!D) return "";
@@ -629,7 +649,7 @@ function frAnomalyHtml(An) {
 }
 function frPercentilesHtml(P) {
   if (!P || !P.length) return "";
-  return `<div class="frsec"><h4>歷史分位帶<span class="note">對照自身近 5 年（最多 20 季）</span></h4>
+  return `<div class="frsec"><h4>歷史分位帶<span class="note">對照自身近 5 年（最多 20 季）</span>${frLessonLink("歷史分位帶")}</h4>
     <div class="frpct">${P.map(r => `<div class="frpct-row">
       <div class="frpct-hd"><b>${esc(r.name)}</b><span class="frv">${esc(r.fmt(r.cur))}</span><small class="note">第 ${r.pct} 百分位（${r.from && r.to ? `${esc(r.from)}～${esc(r.to)}，` : ""}${r.n >= 20 ? "近 5 年 20 季" : `近 ${r.n} 季樣本`}）</small></div>
       <div class="frpct-bar"><span class="frpct-track"><i style="left:${Math.max(0, Math.min(100, r.pct))}%"></i></span><div class="frpct-mm note"><span>低 ${esc(r.fmt(r.min))}</span><span>高 ${esc(r.fmt(r.max))}</span></div></div>
@@ -655,7 +675,7 @@ function frDividendHtml(D) {
   const tbl = D.rows.length ? `<table class="tbl frdiv-tbl"><thead><tr><th>年度</th><th>現金股利（元）</th><th>股票股利（元）</th><th>合計（元）</th></tr></thead><tbody>${D.rows.map(r => `<tr><td>${r.y}</td><td>${r.cash.toFixed(2)}</td><td>${r.stock.toFixed(2)}</td><td>${(r.cash + r.stock).toFixed(2)}</td></tr>`).join("")}</tbody></table>` : "";
   const chart = D.dySeries.length >= 2 && typeof barLineSvg === "function"
     ? `<div class="frbox"><h5>歷年殖利率走勢<span class="note">單位：%</span></h5>${barLineSvg(D.dySeries, { bar: "var(--s1)", fmtV: v => (+v).toFixed(2) + "%" })}</div>` : "";
-  return `<div class="frsec"><h4>股利歷史與 FCF 覆蓋</h4>${cards.length ? `<div class="frdp${cards.length <= 2 ? " frdp2" : ""}">${cards.join("")}</div>` : ""}${tbl}${chart}</div>`;
+  return `<div class="frsec"><h4>股利歷史與 FCF 覆蓋${frLessonLink("股利歷史")}</h4>${cards.length ? `<div class="frdp${cards.length <= 2 ? " frdp2" : ""}">${cards.join("")}</div>` : ""}${tbl}${chart}</div>`;
 }
 function frDilutionHtml(D, us) {
   if (!D) return "";
@@ -696,7 +716,7 @@ function frValuationRiverSvg(V) {
 function frValuationHtml(V) {
   if (!V) return "";
   const note = V.switched ? `（${V.switchReason || "近四季虧損或無正本益比，已切換為股價淨值比 PB"}）` : "";
-  return `<div class="frsec"><h4>歷史估值河流圖（${esc(V.mode)}）<span class="note">${esc(V.from)}～${esc(V.to)}</span></h4>
+  return `<div class="frsec"><h4>歷史估值河流圖（${esc(V.mode)}）<span class="note">${esc(V.from)}～${esc(V.to)}</span>${frLessonLink("估值河流圖")}</h4>
     <p class="frval-txt">目前 ${esc(V.mode)} <b>${V.cur.toFixed(2)} 倍</b>，位於${esc(V.spanLabel || "歷史區間")}第 <b>${V.pct}</b> 百分位。${esc(note)}</p>
     ${frValuationRiverSvg(V)}
     <p class="note">分位帶參考：P10 ${V.bands.p10.toFixed(1)} ／ P25 ${V.bands.p25.toFixed(1)} ／ 中位數 ${V.bands.p50.toFixed(1)} ／ P75 ${V.bands.p75.toFixed(1)} ／ P90 ${V.bands.p90.toFixed(1)} 倍（共 ${V.n} 筆歷史資料，僅呈現歷史區間分布）。</p></div>`;
@@ -813,7 +833,7 @@ function frView(A, c, us) {
     + frCorePurityHtml(A.purity, us) + frFScoreHtml(A.fscore) + frAnomalyHtml(A.anomaly)
     + frPercentilesHtml(A.percentiles) + frCredibilityHtml(A, c, us);
   return `${A.items.length ? `<p class="frsum ${A.tone.includes("強") ? "up" : A.tone.includes("弱") ? "down" : ""}">${esc(A.sum)}</p>
-    ${finNote}<ul class="frlist">${A.items.map(([k, v, g, t]) => `<li><span class="frg ${g === "優" ? "up" : g === "弱" ? "down" : "muted"}">${g}</span><b>${esc(k)}</b><span class="frv">${esc(v)}</span><small class="note">${esc(t)}</small></li>`).join("")}</ul>` : finNote}${extra}${dl}
+    ${finNote}<ul class="frlist">${A.items.map(([k, v, g, t]) => `<li><span class="frg ${g === "優" ? "up" : g === "弱" ? "down" : "muted"}">${g}</span><b>${esc(k)}</b><span class="frv">${esc(v)}</span><small class="note">${esc(t)}</small>${frLessonLink(k)}</li>`).join("")}</ul>` : finNote}${extra}${dl}
     <p class="note">依${A.q ? ` ${esc(A.q)} 為止的` : ""}財報數字照公式計算，「優／中／弱」是一般經驗值，不同產業標準不同；只是整理，不是投資建議。</p>`;
 }
 function frLinks(c, us) {
@@ -867,15 +887,20 @@ Object.assign(SX, {
     return `<div class="tw-p">${sxH("財報分析", "損益、資產負債、現金流、月營收")}${frView(frTW(C, I), W.sel, false)}</div>`;
   },
 });
+// 本檔是分頁用到才載入（LAZY.earn）：重新整理、從學堂按返回或在載入前切到「財報分析」時，sxRender 可能先跑而 SX.fana 還沒定義（直接 return、不清掉舊內容），載入後補畫一次
+if (typeof sxRender === "function" && typeof isSxSub === "function" && typeof dSub === "function" && W.sel && isSxSub() && dSub() === "fana") sxRender(); // #sxBox 可能還留著上一個子頁的內容，一律補畫
 document.addEventListener("click", e => {
   const d = e.target.closest("[data-frdl]"); if (d) { e.stopPropagation(); return frDownload(d.dataset.frdl, !isTW(d.dataset.frdl)); }
   const b = e.target.closest("[data-frco]"); if (b) { e.stopPropagation(); frLoadCo(b.dataset.frco); }
+  const l = e.target.closest("[data-frles]"); if (l) { e.stopPropagation(); frGoLesson(l.dataset.frles); }
 }, true);
 { const css = document.createElement("style"); css.textContent = `.frsum { margin: 6px 0 8px; font-weight: 500; line-height: 1.5; }
 .frlist { list-style: none; margin: 0; padding: 0; } .frlist li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); }
 .frlist li:first-child { border-top: 0; } .frlist b { font-weight: 500; font-size: 14px; } .frlist .frv { font: 500 14px var(--font-num); text-align: right; white-space: nowrap; }
 .frlist small { grid-column: 2 / -1; font-size: 12px; line-height: 1.45; } .frg { font-size: 12px; text-align: center; border-radius: 4px; padding: 1px 0; background: var(--surface-2); }
 .frdl { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; } .frdl .btn { text-decoration: none; }
+.frles { grid-column: 2 / -1; justify-self: start; display: inline-flex; align-items: center; min-height: 32px; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 400; text-align: left; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; }
+.frles:hover, .frles:focus-visible { color: var(--ink); } .frsec h4 .frles { margin-left: auto; min-height: 28px; padding: 2px 0; }
 .frsec { margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .frsec h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 8px; font-size: 14px; }
 .frbox { margin: 0 0 10px; } .frbox h5 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: 0 0 4px; font-size: 13px; font-weight: 500; }
