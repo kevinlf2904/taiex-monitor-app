@@ -125,3 +125,80 @@ test("今日市場決策中心：五工作區定義穩定，無效工作區回�
   assert.equal(api.ensureState(W).workspace, "overview");
   assert.equal(W.store, undefined, "整合狀態不得自行寫入既有使用者儲存層");
 });
+
+// GitHub Pages 備援站（learner/datasrc.js、docs/backup-pages.md）：子路徑改寫、isBackupHost、/api 短路、載入 backup.js
+// opt.top：iframe 時最上層視窗的網址；opt.doc：要不要給假 document（記下插入的 script）
+function loadB(href, fetchImpl = () => res(true, {}), { top = null, doc = true } = {}) {
+  const calls = [], scripts = [], ev = {}, loc = new URL(href);
+  const ctx = { URL, URLSearchParams, Response, Request, location: loc, calls, scripts, ev, fetch: async (u, init) => { calls.push(String(u?.url ?? u)); return fetchImpl(String(u?.url ?? u), init); },
+    addEventListener: (t, f) => { ev[t] = f; } };
+  if (doc) ctx.document = { currentScript: { src: new URL("datasrc.js", loc).href }, createElement: () => ({}), head: { appendChild: s => scripts.push(s) } };
+  ctx.self = ctx; ctx.top = top ? { location: new URL(top) } : ctx; vm.createContext(ctx); vm.runInContext(SRC, ctx);
+  return ctx;
+}
+const GH = "https://kevinlf2904.github.io/taiex-monitor-app/learner/";
+
+test("datasrc 備援站：Pages 子路徑的 learner/data/ 也改寫到 GitHub main；不像資料路徑的不改", () => {
+  const c = loadB(GH + "watch.html");
+  assert.equal(c.dataSrc("https://kevinlf2904.github.io/taiex-monitor-app/learner/data/market/after.json?x=1"), RAW + "market/after.json?x=1");
+  assert.equal(c.dataSrc("data/f13.json"), RAW + "f13.json", "相對路徑");
+  const v = loadB("https://kline-school.vercel.app/learner/");
+  assert.equal(v.dataSrc("https://kline-school.vercel.app/learner/data/a.json"), RAW + "a.json", "正式站不變");
+  for (const u of ["/learner/datax/a.json", "/learner/data", "https://example.com/taiex-monitor-app/learner/data/a.json"]) assert.equal(c.dataSrc(u), null, u);
+  assert.equal(loadB("http://localhost:8080/learner/?backup=1").dataSrc("http://localhost:8080/learner/data/a.json"), null, "本機（含 backup=1）照舊讀本機");
+});
+
+test("datasrc 備援站：isBackupHost 只認 *.github.io 與本機 ?backup=1", () => {
+  const { isBackupHost } = loadB(GH);
+  const t = h => isBackupHost(new URL(h));
+  assert.equal(t("https://kevinlf2904.github.io/taiex-monitor-app/learner/"), true);
+  for (const h of ["https://kline-school.vercel.app/learner/", "https://klinelab-minj3.vercel.app/learner/", "https://kline-school.vercel.app/learner/?backup=1", "https://github.io.evil.example/learner/", "http://localhost:8080/learner/", "http://localhost:8080/learner/?backup=0"]) assert.equal(t(h), false, h);
+  for (const h of ["http://localhost:8080/learner/?backup=1", "http://127.0.0.1:3000/learner/watch.html?x=1&backup=1", "http://[::1]:8080/learner/?backup=1"]) assert.equal(t(h), true, h);
+  assert.equal(isBackupHost(null), false, "壞掉的輸入回 false");
+});
+
+test("datasrc 備援站：/api/*（GET、POST、子路徑、Request 物件）回本機 404 text/plain，假 fetch 一次都沒被呼叫", async () => {
+  for (const href of [GH + "watch.html", "http://localhost:8080/learner/watch.html?backup=1"]) {
+    const c = loadB(href);
+    const rs = [await c.fetch("/api/quote?codes=2330"), await c.fetch("/api/sync", { method: "POST", body: "{}" }), await c.fetch("/taiex-monitor-app/api/chat"), await c.fetch(new Request(new URL("/api/kline?code=2330", href)))];
+    for (const r of rs) {
+      assert.equal(r.status, 404); assert.match(r.headers.get("content-type"), /^text\/plain/); assert.equal(r.headers.get("cache-control"), "no-store");
+      const t = await r.text(); assert.throws(() => JSON.parse(t), "要是非 JSON，既有程式才會進入「沒有資料服務」");
+    }
+    assert.deepEqual(c.calls, [], href);
+  }
+});
+
+test("datasrc 備援站：資料仍讀 GitHub，GitHub 失敗退回同源那份；Request 物件也改寫", async () => {
+  const ok = loadB(GH + "watch.html", u => res(true, { from: u.startsWith(RAW) ? "github" : "site" }));
+  assert.equal((await (await ok.fetch("data/f13.json")).json()).from, "github");
+  await ok.fetch(new Request(GH + "data/macro.json"));
+  assert.deepEqual(ok.calls, [RAW + "f13.json", RAW + "macro.json"]);
+  const miss = loadB(GH, u => res(!u.startsWith(RAW), { from: "site" }));
+  assert.equal((await (await miss.fetch("data/new.json")).json()).from, "site");
+  assert.deepEqual(miss.calls, [RAW + "new.json", "data/new.json"]);
+});
+
+test("datasrc 備援站：正式站與本機（沒帶 backup=1）的 /api/* 照常交給原本的 fetch", async () => {
+  for (const href of ["https://kline-school.vercel.app/learner/watch.html", "https://kline-school.vercel.app/learner/watch.html?backup=1", "http://localhost:8080/learner/watch.html"]) {
+    const c = loadB(href);
+    await c.fetch("/api/quote?codes=2330"); await c.fetch("/api/sync", { method: "POST" });
+    assert.deepEqual(c.calls, ["/api/quote?codes=2330", "/api/sync"], href);
+    assert.equal(c.ev.DOMContentLoaded, undefined, "不載 backup.js");
+  }
+});
+
+test("datasrc 備援站：最上層視窗插入一支 backup.js；iframe 不插入但照樣短路 /api；非備援站不插入", async () => {
+  const c = loadB(GH + "index.html");
+  c.ev.DOMContentLoaded();
+  assert.equal(c.scripts.length, 1); assert.equal(c.scripts[0].src, GH + "backup.js"); assert.equal(c.scripts[0].defer, true);
+  const f = loadB(GH + "watch.html?embed=1", undefined, { top: GH + "index.html" });
+  assert.equal(f.ev.DOMContentLoaded, undefined, "iframe 不顯示提示條");
+  // 本機測試：iframe 網址沒帶 backup=1，最上層帶了就跟著算備援站
+  const lf = loadB("http://localhost:8080/learner/watch.html?embed=1", undefined, { top: "http://localhost:8080/learner/index.html?backup=1" });
+  await lf.fetch("/api/quote"); assert.deepEqual(lf.calls, []);
+  const ln = loadB("http://localhost:8080/learner/watch.html?embed=1", undefined, { top: "http://localhost:8080/learner/index.html" });
+  await ln.fetch("/api/quote"); assert.deepEqual(ln.calls, ["/api/quote"], "最上層不是備援站就照常");
+  assert.equal(loadB("https://kline-school.vercel.app/learner/").ev.DOMContentLoaded, undefined);
+  assert.doesNotThrow(() => loadB(GH, undefined, { doc: false }), "沒有 document（例如 worker）也不會壞");
+});
