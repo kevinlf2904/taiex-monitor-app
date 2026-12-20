@@ -36,9 +36,9 @@ function checkLinks(L, rows, tag) {
 }
 
 // 返回鍵只按一次（不補按第 2 下）：外層回到看盤，內層就是原個股的財報分析
-async function backOnce(p, f, code, re) {
+async function backOnce(p, f, code, re, zone = "watch") {
   await p.evaluate(() => history.back());
-  await p.waitForFunction(() => CUR_ZONE === "watch", null, { timeout: 10000 });
+  await p.waitForFunction(z => CUR_ZONE === z, zone, { timeout: 10000 });
   await f.waitForFunction(([c, src]) => W.sel === c && W.dtab === "fin" && W.dsub.fin === "fana" && $("#main").classList.contains("show-detail") && new RegExp(src).test($("#sxBox")?.innerText || ""), [code, re.source], { timeout: 10000 });
   await p.waitForTimeout(800);
   assert.equal(await f.evaluate(() => W.sel), code, "停在原個股，沒有被後續導覽蓋掉");
@@ -47,6 +47,11 @@ async function backOnce(p, f, code, re) {
 const noRefetch = (reqs, tag) => {
   assert.deepEqual(reqs.filter(u => /\/api\/(company|stockinfo|usinfo)/.test(u)), [], `${tag}：返回後不重抓財報資料`);
   assert.deepEqual(reqs.filter(u => !/\/api\/(quote|intraday|stocks)\b/.test(u)), [], `${tag}：返回後沒有報價輪詢以外的 /api 請求`);
+};
+// 獨立 watch.html 點連結：瀏覽器整頁換到 index.html（學堂），只允許 index.html 開頁本來就會發的報價／行事曆請求，不能有財報資料或其他新 /api
+const standaloneApi = (reqs, tag) => {
+  assert.deepEqual(reqs.filter(u => /\/api\/(company|stockinfo|usinfo)/.test(u)), [], `${tag}：點連結不抓財報資料`);
+  assert.deepEqual(reqs.filter(u => !/\/api\/(quote|calendar)\b/.test(u)), [], `${tag}：點連結後只有 index.html 開頁本來就有的請求`);
 };
 // console error：測試環境擋掉外部網站（Google Fonts）造成的載入失敗不算，本站自己的錯誤一律要 0
 const consoleErrs = p => { const a = []; p.on("console", m => { const u = m.location()?.url || ""; if (m.type() === "error" && !(/^Failed to load resource/.test(m.text()) && /^https?:\/\/(?!localhost|127\.0\.0\.1)/.test(u))) a.push(`${m.text()} @${u}`); }); return a; };
@@ -102,11 +107,70 @@ for (const width of [390, 1280]) test(`獨立 watch.html：連結記下課程後
   await p.waitForFunction(() => /ROE/.test($("#sxBox").innerText) && $("#sxBox [data-frles]"), null, { timeout: 15000 });
   checkLinks(await linksOf(p), TW_ROWS, `獨立 ${width}`);
   assert.ok(await noHOverflow(p));
+  await p.waitForTimeout(300); const n0 = api.length;
   await Promise.all([p.waitForURL(/index\.html#school\/learn/), p.click('#sxBox li:has(b:text-is("配息率")) [data-frles]')]);
   await p.waitForFunction(() => typeof LESSONS !== "undefined" && CUR_SUB === "learn" && LESSONS[lessonIdx].id === "fund-val" && !$("#view-learn").hidden, null, { timeout: 10000 });
   assert.equal(await p.evaluate(() => $("#lessonTitle").textContent), "基本面（二）：本益比、淨值比與殖利率");
+  // 點連結到學堂：整頁換到 index.html，只有 index.html 開頁本來就有的請求，連結本身不新增任何 /api（不抓財報）
+  standaloneApi(api.slice(n0), "獨立台股");
   // 返回鍵按一次：瀏覽器回到 watch.html，重開原個股財報分析
   await p.goBack();
   await p.waitForFunction(() => typeof W !== "undefined" && W.sel === "2454" && W.dtab === "fin" && W.dsub.fin === "fana" && /ROE/.test(document.querySelector("#sxBox")?.innerText || ""), null, { timeout: 15000 });
+  await ctx.close(); assert.deepEqual(errs, []); assert.deepEqual(cerr, [], "0 個 console error");
+});
+
+// 審查 P1：首頁 market/today（看盤 iframe 回報別名 daily）與研究區子路由開個股，進學堂後返回一次也要回原個股財報分析
+for (const [start, zone] of [["market/today", "market"], ["research/earnings", "research"]]) for (const width of [390, 1280]) test(`財報分析 → 學堂（主站嵌入，從 ${start}）返回一次回原個股財報分析 ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, `index.html#${start}`, { width, touch: width < 500 });
+  await p.setViewportSize({ width, height: width < 500 ? 844 : 800 }); const cerr = consoleErrs(p);
+  await p.route("**/api/company**", r => J(r, CO)); await p.route("**/api/stockinfo**", r => J(r, INFO));
+  const f = await watchFrame(p);
+  const api = []; p.on("request", q => { if (/\/api\//.test(q.url())) api.push(q.url()); });
+  await f.evaluate(() => { select("2454"); setDtab("fin"); setDsub("fana"); });
+  await f.waitForFunction(() => /ROE/.test($("#sxBox").innerText) && $("#sxBox [data-frles]"), null, { timeout: 15000 });
+  assert.equal(await p.evaluate(() => CUR_ZONE), zone);
+  await p.waitForTimeout(300); const n0 = api.length;
+  await f.click('#sxBox li:has(b:text-is("營收成長")) [data-frles]');
+  await p.waitForFunction(() => CUR_SUB === "learn" && LESSONS[lessonIdx].id === "fund-rev", null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => $("#lessonTitle").textContent), "基本面（一）：營收、三率與 EPS");
+  await p.waitForTimeout(500);
+  assert.deepEqual(api.slice(n0), [], "點連結前後新增 /api 請求數為 0");
+  const n1 = api.length; await backOnce(p, f, "2454", /ROE/, zone);
+  noRefetch(api.slice(n1), start);
+  await ctx.close(); assert.deepEqual(errs, []); assert.deepEqual(cerr, [], "0 個 console error");
+});
+
+// 審查 P2(a)：獨立 watch.html 的美股，返回後重新載入 watch.html#AAPL 不能被重設回「走勢」
+for (const width of [390, 1280]) test(`獨立 watch.html 美股：返回一次回原個股財報分析 ${width}`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  await p.setViewportSize({ width, height: width < 500 ? 844 : 800 }); const cerr = consoleErrs(p);
+  const api = []; p.on("request", q => { if (/\/api\//.test(q.url())) api.push(q.url()); });
+  await p.evaluate(() => { select("AAPL"); setDtab("fin"); setDsub("fana"); });
+  await p.waitForFunction(() => /財報優於預期/.test($("#sxBox").innerText) && $("#sxBox [data-frles]"), null, { timeout: 15000 });
+  checkLinks(await linksOf(p), US_ROWS, `獨立美股 ${width}`);
+  await p.waitForTimeout(300); const n0 = api.length;
+  await Promise.all([p.waitForURL(/index\.html#school\/learn/), p.click('#sxBox li:has(b:text-is("毛利率")) [data-frles]')]);
+  await p.waitForFunction(() => typeof LESSONS !== "undefined" && CUR_SUB === "learn" && LESSONS[lessonIdx].id === "fund-rev", null, { timeout: 10000 });
+  standaloneApi(api.slice(n0), "獨立美股");
+  await p.goBack();
+  await p.waitForFunction(() => typeof W !== "undefined" && W.sel === "AAPL" && W.dtab === "fin" && W.dsub.fin === "fana" && /財報優於預期/.test(document.querySelector("#sxBox")?.innerText || ""), null, { timeout: 15000 });
+  await ctx.close(); assert.deepEqual(errs, []); assert.deepEqual(cerr, [], "0 個 console error");
+});
+
+// 審查 P2(b)：finrep.js 延後載入前先看過別的子頁（#sxBox 有舊內容）再切到財報分析，載入完成後要補畫成財報分析
+test("finrep.js 延後載入：先看指標與狀態再切財報分析，載入後補畫（不卡在舊子頁）", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280, lazy: false });
+  const cerr = consoleErrs(p);
+  await p.route("**/api/company**", r => J(r, CO)); await p.route("**/api/stockinfo**", r => J(r, INFO));
+  let release; const gate = new Promise(r => (release = r));
+  await p.route("**/learner/finrep.js*", async r => { await gate; await r.continue(); });
+  assert.equal(await p.evaluate(() => typeof SX.fana), "undefined", "finrep.js 還沒載入");
+  await p.evaluate(() => { select("2454"); setDtab("ovw"); setDsub("state"); });
+  await p.waitForFunction(() => $("#sxBox").childElementCount > 0, null, { timeout: 15000 });
+  await p.evaluate(() => { setDtab("fin"); setDsub("fana"); lazy("earn"); });
+  await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => typeof SX.fana), "undefined", "finrep.js 仍被擋住");
+  release();
+  await p.waitForFunction(() => typeof SX.fana === "function" && /ROE/.test($("#sxBox").innerText) && $("#sxBox [data-frles]"), null, { timeout: 15000 });
   await ctx.close(); assert.deepEqual(errs, []); assert.deepEqual(cerr, [], "0 個 console error");
 });

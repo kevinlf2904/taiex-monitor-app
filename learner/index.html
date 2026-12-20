@@ -5772,7 +5772,9 @@ function markReturn(opts = false) {
   const stockLabel = stock?.code ? (stock.code === "T00" ? "加權" : stock.code) : "";
   const short = stockLabel || (CUR_ZONE === "school" ? "學堂" : CUR_SUB === "savings" ? "存股" : it ? it.short || it.label : z?.label || "");
   const curRes = resolveRoute(CUR_ROUTE);
-  const route = CUR_ZONE === "school" ? CUR_SUB : (curRes && curRes.zone === CUR_ZONE && curRes.sub === CUR_SUB ? CUR_ROUTE : `${CUR_ZONE}/${CUR_SUB}`);
+  // 返回鍵（popstate）用目前這筆 history 的 tab 比對 NAV_RET.route：看盤 iframe 回報的別名／子路由（例如首頁 market/today 回報 daily）只改 CUR_ROUTE、不改 history，同一區同一子頁時以 history 的 tab 為準，返回才帶得回個股
+  const hTab = typeof history.state?.tab === "string" ? history.state.tab : "", hRes = hTab ? resolveRoute(hTab) : null;
+  const route = CUR_ZONE === "school" ? CUR_SUB : hRes && hRes.zone === CUR_ZONE && hRes.sub === CUR_SUB ? hTab : (curRes && curRes.zone === CUR_ZONE && curRes.sub === CUR_SUB ? CUR_ROUTE : `${CUR_ZONE}/${CUR_SUB}`);
   NAV_RET = { route, zone: CUR_ZONE, sub: CUR_SUB, label: short, y: Math.round(scrollY), ...(stock ? { stock } : {}) };
 }
 function navRetActive() {

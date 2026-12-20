@@ -6968,7 +6968,7 @@ function select(code, how = "push") {
   const tw = isTW(code), etf = isEtf(code); document.querySelectorAll('#dTabs [data-t="chips"], #qbar [data-q="chips"]').forEach(b => (b.hidden = !tw));
   // ETF：「財務」分頁改成「ETF」（基本資料、成分股、成分股變動、配息），美股 ETF 也有
   { const f = $('#dTabs [data-t="fin"]'); f.hidden = !tw && !etf && !isUSStk(code); f.textContent = etf ? "ETF" : "財務"; }
-  if ((!tw && W.dtab === "chips") || (!tw && !etf && W.dtab === "fin")) W.dtab = "trend";
+  if ((!tw && W.dtab === "chips") || (!tw && !etf && !isUSStk(code) && W.dtab === "fin")) W.dtab = "trend"; // 美股個股也有「財務」分頁（和上一行 f.hidden 一致），不重設
   $("#learnLink").hidden = isUS(code) || isFut(code);
   const fut = isFut(code); document.querySelectorAll('#kSeg [data-k="D"], #kSeg [data-k="W"], #kSeg [data-k="M"]').forEach(b => (b.hidden = false)); $("#cdpBtn").hidden = fut; tsSegFill(fut);
   renderList(); renderDetailHead(); renderFlow(); setDtab(W.dtab, false); drawTs();

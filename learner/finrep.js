@@ -887,8 +887,8 @@ Object.assign(SX, {
     return `<div class="tw-p">${sxH("財報分析", "損益、資產負債、現金流、月營收")}${frView(frTW(C, I), W.sel, false)}</div>`;
   },
 });
-// 本檔是分頁用到才載入（LAZY.earn）：重新整理或從學堂按返回回到「財報分析」時，sxRender 可能先跑而 SX.fana 還沒定義，載入後補畫一次
-if (typeof sxRender === "function" && typeof isSxSub === "function" && W.sel && isSxSub() && W.sx === "fana" && !document.querySelector("#sxBox")?.childElementCount) sxRender();
+// 本檔是分頁用到才載入（LAZY.earn）：重新整理、從學堂按返回或在載入前切到「財報分析」時，sxRender 可能先跑而 SX.fana 還沒定義（直接 return、不清掉舊內容），載入後補畫一次
+if (typeof sxRender === "function" && typeof isSxSub === "function" && typeof dSub === "function" && W.sel && isSxSub() && dSub() === "fana") sxRender(); // #sxBox 可能還留著上一個子頁的內容，一律補畫
 document.addEventListener("click", e => {
   const d = e.target.closest("[data-frdl]"); if (d) { e.stopPropagation(); return frDownload(d.dataset.frdl, !isTW(d.dataset.frdl)); }
   const b = e.target.closest("[data-frco]"); if (b) { e.stopPropagation(); frLoadCo(b.dataset.frco); }
