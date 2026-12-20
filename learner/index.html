@@ -5938,10 +5938,11 @@ $("#practicePaperBtn")?.addEventListener("click", () => { markReturn(); goTab("a
 
 // 看盤分頁（watch.html?embed=1&ia=b）：回報高度、從看盤跳到個股判讀、從判讀跳回看盤
 let WATCH_PENDING = null;
-function goLesson(id) {
+// ret：從看盤個股（例如財報分析的課程連結）過來時，先記住原個股再切學堂，返回鍵（popstate）才能直接重開原個股與子分頁
+function goLesson(id, ret = null) {
   const i = lessonIndex(String(id || ""));
   if (i < 0) return false;
-  NAV_RET = null;
+  NAV_RET = null; if (ret) markReturn(ret);
   goTab("learn");
   showLesson(i);
   window.scrollTo({ top: 0 });
@@ -6122,13 +6123,11 @@ addEventListener("message", e => {
   else if (e.data.type === "watch-nav") { PNAV.wd = +e.data.d || 0; pnavBackUi(); }
   else if (e.data.type === "gs-open") { gsDlgOpen(typeof e.data.q === "string" ? e.data.q : ""); }
   else if (e.data.type === "watch-go") { // 搜尋面板點了「功能」或「課程」，或 iframe 跨區導覽（#457 B-05、#471 P2-1）
-    if (e.data.lesson) { goLesson(e.data.lesson); }
+    const rawSt = e.data.ret && e.data.stock && typeof e.data.stock === "object" && typeof e.data.stock.code === "string" ? e.data.stock : null;
+    const st = rawSt ? { code: rawSt.code.trim().toUpperCase() === "加權" ? "T00" : rawSt.code.trim().toUpperCase(), ...(typeof rawSt.dtab === "string" ? { dtab: rawSt.dtab } : {}), ...(typeof rawSt.dsub === "string" ? { dsub: rawSt.dsub } : {}) } : null;
+    if (e.data.lesson) { goLesson(e.data.lesson, e.data.ret ? { force: true, ...(st ? { stock: st } : {}) } : null); } // 財報分析課程連結帶 ret＋個股：返回鍵回原個股（計畫 2a）
     else if (typeof e.data.route === "string" && resolveRoute(e.data.route)) {
-      if (e.data.ret) {
-        const rawSt = e.data.stock && typeof e.data.stock === "object" && typeof e.data.stock.code === "string" ? e.data.stock : null;
-        const st = rawSt ? { code: rawSt.code.trim().toUpperCase() === "加權" ? "T00" : rawSt.code.trim().toUpperCase(), ...(typeof rawSt.dtab === "string" ? { dtab: rawSt.dtab } : {}), ...(typeof rawSt.dsub === "string" ? { dsub: rawSt.dsub } : {}) } : null;
-        markReturn({ force: true, ...(st ? { stock: st } : {}) });
-      }
+      if (e.data.ret) markReturn({ force: true, ...(st ? { stock: st } : {}) });
       goTab(e.data.route, e.data.replace ? { replace: true } : {});
     }
   }

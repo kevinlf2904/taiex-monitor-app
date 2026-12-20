@@ -553,9 +553,14 @@ function frLessonId(name) {
   return !ls.length || ls.some(x => x.l === id) ? id : null;
 }
 const frLessonLink = name => { const id = frLessonId(name); return id ? `<button type="button" class="frles" data-frles="${esc(id)}">了解「${esc(name)}」怎麼看 ›</button>` : ""; };
-// 點連結：主站沿用搜尋面板 gsNav 的做法（先記返回點，再請外層 goLesson）；獨立 watch.html 沒有外層，記下要看的課再前往學堂課程頁
+// 點連結：主站沿用搜尋面板 gsNav 的做法（先記返回點，再請外層 goLesson），另帶 ret＋目前個股／子分頁，外層按返回鍵一次就重開原個股財報分析；
+// 獨立 watch.html 沒有外層，記下要看的課再前往學堂課程頁（返回鍵由瀏覽器回到原本的 watch.html#代號）
 function frGoLesson(id) {
-  if (typeof EMBED !== "undefined" && EMBED && parent !== window) { if (typeof navPush === "function") navPush("replace"); post({ type: "watch-go", lesson: id }); return; }
+  if (typeof EMBED !== "undefined" && EMBED && parent !== window) {
+    if (typeof navPush === "function") navPush("replace");
+    const c = W.sel && document.getElementById("main")?.classList.contains("show-detail") ? W.sel : null;
+    post({ type: "watch-go", lesson: id, ret: true, ...(c ? { stock: { code: c, ...(W.dtab ? { dtab: W.dtab } : {}), ...(W.dtab && typeof dSub === "function" ? { dsub: dSub(W.dtab) } : {}) } } : {}) }); return;
+  }
   store.set("lessonId", id); location.href = "index.html#school/learn";
 }
 function frTrendHtml(T, us) {
@@ -882,6 +887,8 @@ Object.assign(SX, {
     return `<div class="tw-p">${sxH("財報分析", "損益、資產負債、現金流、月營收")}${frView(frTW(C, I), W.sel, false)}</div>`;
   },
 });
+// 本檔是分頁用到才載入（LAZY.earn）：重新整理或從學堂按返回回到「財報分析」時，sxRender 可能先跑而 SX.fana 還沒定義，載入後補畫一次
+if (typeof sxRender === "function" && typeof isSxSub === "function" && W.sel && isSxSub() && W.sx === "fana" && !document.querySelector("#sxBox")?.childElementCount) sxRender();
 document.addEventListener("click", e => {
   const d = e.target.closest("[data-frdl]"); if (d) { e.stopPropagation(); return frDownload(d.dataset.frdl, !isTW(d.dataset.frdl)); }
   const b = e.target.closest("[data-frco]"); if (b) { e.stopPropagation(); frLoadCo(b.dataset.frco); }
