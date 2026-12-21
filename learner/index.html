@@ -4466,8 +4466,12 @@ function liveSnapshot(j = LIVE.last) {
   return { ...j, polledCodes: [...demand], quotes: j.quotes.filter(q => q && demand.has(q.code)) };
 }
 const liveUncoveredCodes = () => (LIVE.leaderPolledCodes ? liveWantedCodes().filter(c => !LIVE.leaderPolledCodes.has(c)) : []);
+// follower 自己補抓未覆蓋代號的最小間隔：閘門回 null 就不抓（P0-C，#552 P2-1）
+function liveFollowGap() { return typeof liveGuard !== "undefined" && liveGuard ? liveGuard.delay(10000) : 10000; }
 async function liveFollowerMissing() {
   if (!liveElector || liveElector.getRole() !== "follower" || LIVE.off || document.visibilityState === "hidden" || !liveInTwWin()) return;
+  const gap = liveFollowGap();
+  if (gap == null) return;
   const missing = liveUncoveredCodes().slice(0, 40);
   if (!missing.length || LIVE.followMissingBusy) return;
   LIVE.followMissingBusy = true;
@@ -4484,11 +4488,14 @@ async function liveFollowerMissing() {
 function scheduleLiveFollowerMissing() {
   clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
   if (!liveElector || liveElector.getRole() !== "follower" || LIVE.off || document.visibilityState === "hidden" || !liveInTwWin() || !liveUncoveredCodes().length) return;
+  const gap = liveFollowGap();
+  if (gap == null) return;
   LIVE.followTimer = setTimeout(async () => {
     LIVE.followTimer = null;
+    if (liveFollowGap() == null) return; // 排程後才轉閒置／政策暫停：這一輪也不抓
     await liveFollowerMissing();
     scheduleLiveFollowerMissing();
-  }, liveApplyJitter(10000));
+  }, liveApplyJitter(gap));
 }
 function liveApplyPayload(j, opts = {}) {
   if (!j || typeof j !== "object") return;
@@ -4508,7 +4515,8 @@ function liveApplyPayload(j, opts = {}) {
   renderLiveBar();
   if (!opts.selfFetch && liveElector && liveElector.getRole() === "follower") {
     if (liveUncoveredCodes().length > 0) {
-      if (Date.now() - (LIVE.followMissingAt || 0) >= 10000) liveFollowerMissing();
+      const gap = liveFollowGap();
+      if (gap != null && Date.now() - (LIVE.followMissingAt || 0) >= gap) liveFollowerMissing();
       if (!LIVE.followTimer) scheduleLiveFollowerMissing();
     } else {
       clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
@@ -4525,6 +4533,7 @@ const liveElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
       LIVE.leaderPolledCodes = null;
       clearTimeout(LIVE.followTimer); LIVE.followTimer = null;
       if (!LIVE.off && document.visibilityState !== "hidden" && liveInTwWin()) {
+        if (liveGuard && liveGuard.delay(10000) == null) { setTimeout(liveHoldStop, 0); return; } // 剛當上 leader 也不偷打一輪（#552 P2-3）
         liveTick().then(liveSchedule);
       }
     } else if (role === "follower" || role === "idle") {
@@ -4559,7 +4568,7 @@ const liveGuard = typeof KL_POLL !== "undefined" && KL_POLL.createLiveGuard ? KL
   host: location.host,
   lastAct: () => window.klPollAct,
   keepAlive: () => false,
-  onIdle: () => liveHoldStop(),
+  onIdle: () => { LIVE.guardMode = liveGuard.state().mode; liveHoldStop(); },
   onWake: () => { liveHoldBar(); liveKick(); },
 }) : null;
 const liveMark = liveGuard && KL_POLL.bindActivity ? KL_POLL.bindActivity(window, () => liveGuard.gate.activity()) : () => {};
@@ -4578,21 +4587,40 @@ function liveHoldStop() {
 function liveResume() {
   if (!liveGuard) return;
   if (liveGuard.gate.isIdle()) liveMark();
-  else if (liveGuard.state().mode !== "live" && !LIVE.off && document.visibilityState !== "hidden") liveTick().then(liveHoldBar);
+  else if (liveGuard.state().mode !== "live") liveKick({ force: true });
 }
 // 停詢政策：靜態檔，10 分鐘最多讀一次；讀不到（404、離線）就用預設
+// 只有 200 或 404（沒有政策檔）才改政策；5xx 等暫時錯誤比照斷線，保留生效中的政策（#552 小修）
 async function livePolicyLoad() {
   if (!liveGuard || LIVE.off || Date.now() - (LIVE.policyAt || 0) < 10 * 60e3) return;
   LIVE.policyAt = Date.now();
-  const before = liveGuard.state().mode;
-  try { const r = await fetch("data/poll-policy.json", { cache: "no-store" }); liveGuard.setPolicy(r.ok ? await r.text() : null); } catch { return; }
-  const after = liveGuard.state().mode;
-  if (before === "policy" && after !== "policy") liveKick();
-  else if (after === "policy" && before !== "policy") liveHoldStop();
+  try {
+    const r = await fetch("data/poll-policy.json", { cache: "no-store" });
+    if (r.ok) liveGuard.setPolicy(await r.text());
+    else if (r.status === 404) liveGuard.setPolicy(null);
+    else return;
+  } catch { return; }
+  liveModeSync();
+}
+// 政策狀態切換：進入暫停就停；離開暫停（政策撤掉或 until 到期）就自動恢復輪詢（#552 P2-2）
+function liveModeSync() {
+  if (!liveGuard) return;
+  const prev = LIVE.guardMode, m = liveGuard.state().mode;
+  LIVE.guardMode = m;
+  if (prev === "policy" && m !== "policy") { liveHoldBar(); liveKick(); }
+  else if (m === "policy" && prev !== "policy") liveHoldStop();
   else liveHoldBar();
 }
+// 每 30 秒：閒置判斷、政策 until 到期判斷、10 分鐘重讀一次政策（背景分頁不做）
+function liveGuardTick() {
+  if (!liveGuard || document.visibilityState === "hidden") return;
+  liveGuard.gate.check();
+  liveModeSync();
+  livePolicyLoad();
+}
 if (liveGuard) {
-  setInterval(() => { if (document.visibilityState === "hidden") return; liveGuard.gate.check(); livePolicyLoad(); liveHoldBar(); }, KL_POLL.IDLE_CHECK_MS);
+  LIVE.guardMode = liveGuard.state().mode;
+  setInterval(liveGuardTick, KL_POLL.IDLE_CHECK_MS);
   setTimeout(livePolicyLoad, 0);
 }
 async function liveTick() {
@@ -4649,8 +4677,11 @@ function liveSchedule() {
   const delay = liveApplyJitter(gated);
   LIVE.timer = setTimeout(async () => { await liveTick(); liveSchedule(); }, delay);
 }
-function liveKick() {
+function liveKick(opts = {}) {
   if (LIVE.off || document.visibilityState === "hidden") { livePause(LIVE.off ? "off" : "hidden"); return; }
+  // P0-C（#552 P2-3）：閒置／預覽網址／政策暫停時，非強制的 liveKick 一輪都不抓；手動「更新一次」與預覽開頁用 force
+  if (!opts.force && typeof liveGuard !== "undefined" && liveGuard && liveGuard.delay(10000) == null) { liveHoldStop(); return; }
+  if (opts.force) { liveTick().then(liveSchedule); return; }
   const inTw = liveInTwWin();
   if (!inTw) { liveTick().then(liveSchedule); return; }
   if (liveElector) {
@@ -6383,7 +6414,7 @@ if (document.fonts) document.fonts.ready.then(redrawAll);
 
 updateProgress();
 showLesson(lessonIdx);
-liveKick(); // 頂部加權指數
+liveKick(liveGuard && liveGuard.state().mode === "preview" ? { force: true } : {}); // 頂部加權指數（預覽網址：開頁抓一次、不輪詢）
 // 從看盤頁帶過來：?code=2330#shot → 直接在個股判讀載入真實 K 線
 { const qc = new URLSearchParams(location.search).get("code"); if (qc && /^(\d{4,6}[A-Z]?|加權)$/i.test(qc)) setTimeout(() => { switchTab("shot"); $("#realCode").value = qc; loadRealCode(qc, +$("#realMonths").value); }, 0); }
 const rawH0 = location.hash.slice(1);

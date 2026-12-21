@@ -1087,3 +1087,13 @@ test("P0-C bindActivity：提示條上的操作不算（交給按鈕 click），
   assert.equal(n, 1);
   assert.equal(warn.length, 1);
 });
+
+test("P0-C learner/data/poll-policy.json：預設檔存在、是空設定，readPolicy 回預設（不限制輪詢）", () => {
+  const raw = readFileSync(new URL("../learner/data/poll-policy.json", import.meta.url), "utf8");
+  assert.deepEqual(JSON.parse(raw), {});
+  assert.deepEqual(plain(KL_POLL.readPolicy(raw, Date.parse("2026-12-21T02:00:00Z"))), { minLiveMs: 5000, stop: false, until: null });
+  const g = KL_POLL.createLiveGuard({ host: "kline-school.vercel.app", now: () => 1_000_000, lastAct: () => 1_000_000 });
+  g.setPolicy(raw);
+  assert.equal(g.delay(5000), 5000);
+  assert.equal(g.state().mode, "live");
+});

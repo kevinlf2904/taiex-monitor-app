@@ -2298,11 +2298,15 @@ function pollUncoveredCodes() {
   if (!W.leaderPolledCodes) return [];
   return pollWantedCodes().filter(c => !W.leaderPolledCodes.has(c));
 }
+// follower 自己補抓未覆蓋代號的最小間隔：閘門回 null 就不抓（P0-C，#552 P2-1）
+function pollFollowGap() { return typeof pollGuard !== "undefined" && pollGuard ? pollGuard.delay(LIVE_MS) : LIVE_MS; }
 async function pollFollowerMissing(force = false) {
   if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
+  const gap = pollFollowGap(); // P0-C：閒置無提醒／預覽／政策暫停不自抓；60 秒降頻或政策放慢時，節流間隔跟著閘門
+  if (gap == null) return;
   const missing = pollUncoveredCodes().filter(c => !isFut(c)).slice(0, 40);
   if (!missing.length || W.followMissingBusy) return;
-  if (!force && W.followMissingAt && Date.now() - W.followMissingAt < LIVE_MS) return;
+  if (!force && W.followMissingAt && Date.now() - W.followMissingAt < gap) return;
   W.followMissingBusy = true;
   W.followMissingAt = Date.now();
   try {
@@ -2330,7 +2334,8 @@ function applyPollBroadcast(snap) {
   if (nm) store.set("watch:names", W.names);
   checkAlerts();
   renderPollViews("applyPollBroadcast");
-  if (pollElector && pollElector.getRole() === "follower" && pollUncoveredCodes().length > 0 && Date.now() - (W.followMissingAt || 0) >= LIVE_MS) {
+  const followGap = pollFollowGap();
+  if (pollElector && pollElector.getRole() === "follower" && followGap != null && pollUncoveredCodes().length > 0 && Date.now() - (W.followMissingAt || 0) >= followGap) {
     pollFollowerMissing();
   }
 }
@@ -2344,9 +2349,10 @@ function scheduleFollowerRefresh() {
   W.followTimer = setTimeout(async () => {
     W.followTimer = null;
     if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
+    if (pollGuard && pollGuard.delay(30000) == null) { pollHoldBar(); return; } // 排程後才轉閒置／政策暫停：這一輪也不抓（#552 P2-1）
     try {
       liveRefresh();
-      if (pollUncoveredCodes().length > 0) await pollFollowerMissing();
+      if (pollUncoveredCodes().length > 0) await pollFollowerMissing(true); // 計時器本身就是節流（間隔來自閘門），不再被 5 秒節流擋掉
       if (W.lt === "us" && (!W.hot["us:" + W.usType] || Date.now() - W.hot["us:" + W.usType].at > 30000)) loadHot("us");
       if (W.sel) {
         loadIntra();
@@ -2371,6 +2377,7 @@ const pollElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
       clearTimeout(W.followTimer); W.followTimer = null;
       if (!W.off && document.visibilityState !== "hidden" && !frameOff() && pollWindowOpen()) {
         if (W.pollMode === "offhours") W.pollMode = "init";
+        if (pollGuard && pollGuard.delay(LIVE_MS) == null) { setTimeout(pollHoldStop, 0); return; } // 剛當上 leader 也不偷打一輪（#552 P2-3）；離開選舉回呼再讓出
         monLoop();
         tick().then(schedule);
       }
@@ -2401,7 +2408,7 @@ const pollGuard = typeof KL_POLL !== "undefined" && KL_POLL.createLiveGuard ? KL
   host: location.host,
   lastAct: () => window.klPollAct,
   keepAlive: pollKeepAlive,
-  onIdle: () => { if (pollGuard.state().mode === "idle") pollHoldStop(); else pollHoldBar(); },
+  onIdle: () => { W.guardMode = pollGuard.state().mode; if (W.guardMode === "idle") pollHoldStop(); else pollHoldBar(); },
   onWake: () => { pollHoldBar(); kick(); if (pollElector && pollElector.getRole() === "follower" && !W.followTimer) scheduleFollowerRefresh(); },
 }) : null;
 const pollMark = pollGuard && KL_POLL.bindActivity ? KL_POLL.bindActivity(window, () => pollGuard.gate.activity()) : () => {};
@@ -2424,18 +2431,37 @@ function pollResume() {
   else if (pollGuard.state().mode !== "live") kick({ force: true });
 }
 // 停詢政策：靜態檔，10 分鐘最多讀一次；讀不到（404、離線）就用預設（不影響輪詢）
+// 只有 200 或 404（沒有政策檔）才改政策；5xx 等暫時錯誤比照斷線，保留生效中的政策（#552 小修）
 async function pollPolicyLoad() {
   if (!pollGuard || W.off || Date.now() - (W.policyAt || 0) < 10 * 60e3) return;
   W.policyAt = Date.now();
-  const before = pollGuard.state().mode;
-  try { const r = await fetch("data/poll-policy.json", { cache: "no-store" }); pollGuard.setPolicy(r.ok ? await r.text() : null); } catch { return; }
-  const after = pollGuard.state().mode;
-  if (before === "policy" && after !== "policy") kick();
-  else if (after === "policy" && before !== "policy") pollHoldStop();
+  try {
+    const r = await fetch("data/poll-policy.json", { cache: "no-store" });
+    if (r.ok) pollGuard.setPolicy(await r.text());
+    else if (r.status === 404) pollGuard.setPolicy(null);
+    else return;
+  } catch { return; }
+  pollModeSync();
+}
+// 政策狀態切換：進入暫停就停；離開暫停（政策撤掉或 until 到期）就自動恢復輪詢（#552 P2-2）
+function pollModeSync() {
+  if (!pollGuard) return;
+  const prev = W.guardMode, m = pollGuard.state().mode;
+  W.guardMode = m;
+  if (prev === "policy" && m !== "policy") { pollHoldBar(); kick(); }
+  else if (m === "policy" && prev !== "policy") pollHoldStop();
   else pollHoldBar();
 }
+// 每 30 秒：閒置判斷、政策 until 到期判斷、10 分鐘重讀一次政策（背景分頁不做）
+function pollGuardTick() {
+  if (!pollGuard || document.visibilityState === "hidden") return;
+  pollGuard.gate.check();
+  pollModeSync();
+  pollPolicyLoad();
+}
 if (pollGuard) {
-  setInterval(() => { if (document.visibilityState === "hidden") return; pollGuard.gate.check(); pollPolicyLoad(); pollHoldBar(); }, KL_POLL.IDLE_CHECK_MS);
+  W.guardMode = pollGuard.state().mode;
+  setInterval(pollGuardTick, KL_POLL.IDLE_CHECK_MS);
   setTimeout(pollPolicyLoad, 0);
 }
 async function fastTick() {
@@ -2512,6 +2538,8 @@ function schedule() {
 }
 const kick = (opts = {}) => {
   if (W.off || document.visibilityState === "hidden" || frameOff()) { pausePolling(W.off ? "off" : frameOff() ? "frame-off" : "hidden"); return Promise.resolve(); }
+  // P0-C（#552 P2-3）：閒置無提醒／預覽網址／政策暫停時，非強制的 kick（切回前景、上線、開盤喚醒…）一輪都不抓；手動「更新一次」用 force
+  if (!opts.force && typeof pollGuard !== "undefined" && pollGuard && pollGuard.delay(LIVE_MS) == null) { pollHoldStop(); return Promise.resolve(); }
   const inWin = pollWindowOpen();
   if (!inWin) return tick().then(schedule); // 非盤中：抓一次即停（由 schedule 設開盤喚醒計時器）
   if (pollElector && !opts.force) {
@@ -8746,7 +8774,7 @@ if (wideMode() && !isInitStock) showList(false); // 一打開就在全寬分頁�
 renderAll();
 { const st = history.state; try { history.replaceState({ nav: navSnap(), d: st?.d || 0, y: st?.y || 0 }, "", location.href); } catch {} NAV.ready = true; NAV.y = curY(); navBackUi(); }
 if (Date.now() - (+store.get("watch:goK", 0) || 0) < 15000 && W.sel) { setDtab("tech", false); setTimeout(goKChart, 400); } // 從K線學堂「在 K 線圖打開」第一次打開看盤
-if (!W.off) { kick(); loadStocks(); }
+if (!W.off) { kick(pollGuard && pollGuard.state().mode === "preview" ? { force: true } : {}); loadStocks(); } // 預覽網址：開頁抓一次（不輪詢）
 if (new URLSearchParams(location.search).get("gs")) setTimeout(() => gsOpen(), 0); // 從最上層的「搜尋台美股」打開
 /* ---------- 前 20 大公司分類快速檢索 ---------- */
 (() => {
