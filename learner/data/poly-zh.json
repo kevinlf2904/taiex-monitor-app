@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-20T01:59:58.850Z",
+  "updated": "2026-12-21T02:20:32.818Z",
   "items": {
     "25413": {
       "id": "25413",
@@ -153,6 +153,22 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "83804": {
+      "id": "83804",
+      "hash": "4319e1639c1a98b9",
+      "source_title": "Who will Trump pardon before 2027?",
+      "zh": "川普會在 2027 年前特赦誰？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "84590": {
+      "id": "84590",
+      "hash": "5a4123eb5110d547",
+      "source_title": "Miguel Díaz-Canel out as President of Cuba by...?",
+      "zh": "米格爾·迪亞斯-卡內爾會在何時卸任古巴總統？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "85704": {
       "id": "85704",
       "hash": "5ea957f8cba22ecc",
@@ -185,6 +201,14 @@
       "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "118172": {
+      "id": "118172",
+      "hash": "bd030e82b23a420f",
+      "source_title": "Will Trump acquire Greenland before 2027?",
+      "zh": "川普會在 2027 年前收購格陵蘭嗎？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "143443": {
       "id": "143443",
       "hash": "a9858d6cb76c2f80",
@@ -215,6 +239,14 @@
       "source_title": "What will S&P 500 (SPX) hit by end of December?",
       "zh": "標普 500 (SPX) 在 12 月底前會達到什麼價位？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "148292": {
+      "id": "148292",
+      "hash": "808db94784976034",
+      "source_title": "Will the US acquire part of Greenland in 2026?",
+      "zh": "美國會在 2026 年收購格陵蘭的一部分嗎？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
     "153719": {
@@ -263,6 +295,14 @@
       "source_title": "OpenAI IPO Closing Market Cap",
       "zh": "OpenAI IPO 收盤市值",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "227701": {
+      "id": "227701",
+      "hash": "606e0f99b7907047",
+      "source_title": "Which bills will become law in 2026?",
+      "zh": "哪些法案會在 2026 年成為法律？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
     "233098": {
@@ -351,6 +391,14 @@
       "source_title": "Bitcoin quantum-resistant upgrade implemented by...?",
       "zh": "比特幣在何時實施抗量子攻擊升級？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "407284": {
+      "id": "407284",
+      "hash": "fa69f2d471b21f04",
+      "source_title": "2027 French Presidential Election: who will be on the ballot?",
+      "zh": "2027 年法國總統大選：誰將列入選票？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
     "435099": {
@@ -473,6 +521,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "798125": {
+      "id": "798125",
+      "hash": "1867ae6952367785",
+      "source_title": "Who will announce Presidential run before 2028?",
+      "zh": "誰會在 2028 年前宣布參選總統？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "800884": {
       "id": "800884",
       "hash": "669e2a5e6564a5b8",
@@ -519,6 +575,14 @@
       "source_title": "Russia military action against EU country by...?",
       "zh": "俄羅斯對歐盟國家採取軍事行動的時間在...？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1116383": {
+      "id": "1116383",
+      "hash": "6ff3e9b2c2c179b5",
+      "source_title": "Will the Iranian regime fall by June 30, 2027?",
+      "zh": "伊朗政權會在 2027 年 6 月 30 日前垮台嗎？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1116384": {
@@ -641,6 +705,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1383700": {
+      "id": "1383700",
+      "hash": "1951ae8a3822b787",
+      "source_title": "Strait of Hormuz traffic returns to normal by...?",
+      "zh": "荷姆茲海峽通航會在何時恢復正常？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1405176": {
       "id": "1405176",
       "hash": "c652ccbc422a97af",
@@ -703,6 +775,14 @@
       "source_title": "B300 average rental price in February 2027?",
       "zh": "2027 年 2 月 B300 平均租賃價格是多少？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1445723": {
+      "id": "1445723",
+      "hash": "4fa4f0c504c8afed",
+      "source_title": "B300 average rental price in March 2027?",
+      "zh": "2027 年 3 月 B300 平均租賃價格為何？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1445749": {
@@ -889,6 +969,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1493129": {
+      "id": "1493129",
+      "hash": "255f750e67dd44ce",
+      "source_title": "US-Iran Nuclear Deal by…?",
+      "zh": "美伊核協議將在何時達成？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1498293": {
       "id": "1498293",
       "hash": "de52a87aa842b3ec",
@@ -977,6 +1065,14 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1535491": {
+      "id": "1535491",
+      "hash": "00a7502991ec62a7",
+      "source_title": "Fed Decision in June?",
+      "zh": "6 月的聯準會決策為何？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1540366": {
       "id": "1540366",
       "hash": "84246f783be5dd4a",
@@ -1008,6 +1104,14 @@
       "zh": "2027 年聯準會將降息幾次？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1544028": {
+      "id": "1544028",
+      "hash": "919d32dbcbae9b9e",
+      "source_title": "Ship traffic through the Strait of Hormuz week of December 14?",
+      "zh": "12 月 14 日當週透過荷姆茲海峽的船隻通行量為何？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1545440": {
       "id": "1545440",
@@ -1113,6 +1217,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1561069": {
+      "id": "1561069",
+      "hash": "06a5c67ec6c6f2f4",
+      "source_title": "Bitcoin price on December 21?",
+      "zh": "12 月 21 日的比特幣價格為何？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1561070": {
       "id": "1561070",
       "hash": "692d3519fb948720",
@@ -1199,6 +1311,22 @@
       "source_title": "What price will Ethereum hit on December 19?",
       "zh": "以太幣在 12 月 19 日將觸及什麼價格？",
       "translated_at": "2026-12-20T01:59:58.850Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1590010": {
+      "id": "1590010",
+      "hash": "0832dc04e7875aea",
+      "source_title": "What price will Bitcoin hit on December 20?",
+      "zh": "比特幣在 12 月 20 日將達到什麼價格？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1590011": {
+      "id": "1590011",
+      "hash": "9987e182d6cb6d2b",
+      "source_title": "What price will Ethereum hit on December 20?",
+      "zh": "以太幣在 12 月 20 日將達到什麼價格？",
+      "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
