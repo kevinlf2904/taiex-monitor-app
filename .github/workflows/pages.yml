@@ -2,7 +2,8 @@
 # 把 learner/ 打包成 artifact 部署到 https://kevinlf2904.github.io/taiex-monitor-app/learner/（不用 gh-pages 分支，不把產物提交回 repo）。
 # 觸發：main 的 ci 成功後（workflow_run），或手動執行。不用 on: push：tests/data-push-token.test.mjs 規定除了 ci.yml 沒有 workflow 會被推到 main 觸發；
 # ci 在 main 只有改到程式（learner/**.js|html|css 等）才跑，排程資料提交帶 [skip ci]，所以資料更新不會觸發部署（資料本來就從 raw.githubusercontent.com 讀）。
-# Owner 還沒到 Settings → Pages 把 Source 選「GitHub Actions」之前，configure-pages／deploy-pages 會失敗，這是預期的，不影響正式站。
+# Owner 還沒到 Settings → Pages 把 Source 選「GitHub Actions」之前，deploy-pages 會失敗，這是預期的，不影響正式站。
+# build 不呼叫 actions/configure-pages：它的輸出（base_url 等）沒有用到，且 build 只有 contents: read，呼叫可能因缺 pages: read 而 403；deploy-pages 也不依賴它。
 name: pages
 on:
   workflow_run:
@@ -29,7 +30,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: 組站
         run: |
           set -euo pipefail

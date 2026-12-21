@@ -24,7 +24,7 @@ Vercel 暫停或故障時，存股族仍能打開 KLineLab，看學習內容與�
 
 ## Owner 步驟（只有 Owner 能做）
 
-1. 合併實作 PR。**在下一步之前，合併後第一次自動執行的 `pages` workflow 會失敗（`configure-pages`／`deploy-pages` 找不到 Pages 設定），這是預期的，不影響正式站**；可能順帶開一則「排程失敗：pages」Issue，下一次成功時會自動關閉。
+1. 合併實作 PR。**在下一步之前，合併後第一次自動執行的 `pages` workflow 會失敗（`deploy-pages` 找不到 Pages 設定），這是預期的，不影響正式站**；可能順帶開一則「排程失敗：pages」Issue，下一次成功時會自動關閉。
 2. 到 repo 的 Settings → Pages → Build and deployment → Source，選「**GitHub Actions**」。
 3. 到 Actions 頁選「pages」workflow，按「Run workflow」手動執行一次（`workflow_dispatch`），確認 build 與 deploy 都成功。
 4. 打開 `https://kevinlf2904.github.io/taiex-monitor-app/learner/`，確認頂部有「備援站」提示條、「了解更多」面板的建置時間正確，看盤頁沒有對 `/api/` 的請求（開發者工具 Network）。
