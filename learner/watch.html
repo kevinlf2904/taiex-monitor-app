@@ -2338,6 +2338,9 @@ function applyPollBroadcast(snap) {
 function scheduleFollowerRefresh() {
   clearTimeout(W.followTimer); W.followTimer = null;
   if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
+  const followMs = pollGuard ? pollGuard.delay(30000) : 30000; // P0-C：閒置無提醒的 follower 不自抓（leader 廣播照收，不打伺服器）
+  pollHoldBar();
+  if (followMs == null) return;
   W.followTimer = setTimeout(async () => {
     W.followTimer = null;
     if (!pollElector || pollElector.getRole() !== "follower" || W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen()) return;
@@ -2355,7 +2358,7 @@ function scheduleFollowerRefresh() {
     } finally {
       scheduleFollowerRefresh();
     }
-  }, pollApplyJitter(30000));
+  }, pollApplyJitter(followMs));
 }
 const pollElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector({
   channelName: "klinelab-watch-poll-v1",
@@ -2390,6 +2393,51 @@ const pollElector = typeof KL_POLL !== "undefined" ? KL_POLL.createLeaderElector
   },
   getSnapshot() { return W.lastOk || W.err ? pollSnapshot() : null; },
 }) : null;
+/* CPU 止血 P0-C：閒置 15 分鐘停止自動更新報價；有到價提醒、指標提醒或正在看「盤中監控」時改成每 60 秒一次（不完全停）。
+   預覽網址（不在 KL_POLL.LIVE_HOSTS）不自動輪詢；遠端停詢政策 data/poll-policy.json 只能讓輪詢變慢或暫停。
+   嵌在首頁時與首頁共用操作時間（KL_POLL.bindActivity）與最上層的提示條（KL_POLL.holdBar）。切回前景也算一次操作。 */
+const pollKeepAlive = () => Object.values(W.alerts || {}).some(a => a && (a.up || a.dn)) || (W.irules || store.get("watch:irules", []) || []).some(r => r && r.on) || W.lt === "mon";
+const pollGuard = typeof KL_POLL !== "undefined" && KL_POLL.createLiveGuard ? KL_POLL.createLiveGuard({
+  host: location.host,
+  lastAct: () => window.klPollAct,
+  keepAlive: pollKeepAlive,
+  onIdle: () => { if (pollGuard.state().mode === "idle") pollHoldStop(); else pollHoldBar(); },
+  onWake: () => { pollHoldBar(); kick(); if (pollElector && pollElector.getRole() === "follower" && !W.followTimer) scheduleFollowerRefresh(); },
+}) : null;
+const pollMark = pollGuard && KL_POLL.bindActivity ? KL_POLL.bindActivity(window, () => pollGuard.gate.activity()) : () => {};
+// 提示條：只有前景、看得到、在輪詢時段內才需要；其他情況（背景、首頁切到別的分頁、非盤中）本來就不輪詢
+function pollHoldBar() {
+  if (!pollGuard || typeof KL_POLL.holdBar !== "function") return;
+  const st = W.off || document.visibilityState === "hidden" || frameOff() || !pollWindowOpen() ? null : pollGuard.state();
+  try { KL_POLL.holdBar(window, "watch", st, pollResume); } catch {}
+}
+function pollHoldStop() {
+  const m = pollGuard ? pollGuard.state().mode : "live";
+  if (m === "live" || m === "slow") return;
+  pausePolling(m);
+  pollHoldBar();
+}
+// 提示條按鈕：閒置就喚醒（onWake 會 kick 一次）；預覽網址／政策暫停時手動更新一次
+function pollResume() {
+  if (!pollGuard) return;
+  if (pollGuard.gate.isIdle()) pollMark();
+  else if (pollGuard.state().mode !== "live") kick({ force: true });
+}
+// 停詢政策：靜態檔，10 分鐘最多讀一次；讀不到（404、離線）就用預設（不影響輪詢）
+async function pollPolicyLoad() {
+  if (!pollGuard || W.off || Date.now() - (W.policyAt || 0) < 10 * 60e3) return;
+  W.policyAt = Date.now();
+  const before = pollGuard.state().mode;
+  try { const r = await fetch("data/poll-policy.json", { cache: "no-store" }); pollGuard.setPolicy(r.ok ? await r.text() : null); } catch { return; }
+  const after = pollGuard.state().mode;
+  if (before === "policy" && after !== "policy") kick();
+  else if (after === "policy" && before !== "policy") pollHoldStop();
+  else pollHoldBar();
+}
+if (pollGuard) {
+  setInterval(() => { if (document.visibilityState === "hidden") return; pollGuard.gate.check(); pollPolicyLoad(); pollHoldBar(); }, KL_POLL.IDLE_CHECK_MS);
+  setTimeout(pollPolicyLoad, 0);
+}
 async function fastTick() {
   if (W.off || document.visibilityState === "hidden" || frameOff()) { pausePolling(W.off ? "off" : frameOff() ? "frame-off" : "hidden"); return; }
   if ((W.busy && Date.now() - W.busy < 30000) || (W.fbusy && Date.now() - W.fbusy < 30000)) return;
@@ -2443,14 +2491,18 @@ function schedule() {
     }, wakeMs);
     return;
   }
+  if (pollGuard && pollGuard.delay(LIVE_MS) == null) { pollHoldStop(); return; } // P0-C：閒置無提醒／預覽網址／政策暫停：不參加 leader 選舉、不排計時器
   if (pollElector) {
     if (!pollElector.isActive()) pollElector.start(pollWantedCodes());
     if (!pollElector.isLeader()) { W.pollMode = pollElector.getRole(); if (pollElector.getRole() === "follower") scheduleFollowerRefresh(); return; }
   }
   const open = anyOpen();
   const baseMs = W.pollFails > 0 ? pollBackoffBase(W.pollFails) : open ? LIVE_MS : 30000;
-  W.pollMode = W.pollFails > 0 ? "backoff" : open ? "live" : "unsure";
-  const delay = pollApplyJitter(baseMs);
+  const gated = pollGuard ? pollGuard.delay(baseMs) : baseMs; // P0-C：閒置／預覽網址／停詢政策
+  if (gated == null) { pollHoldStop(); return; }
+  W.pollMode = W.pollFails > 0 ? "backoff" : pollGuard && pollGuard.gate.isIdle() ? "slow" : open ? "live" : "unsure";
+  pollHoldBar();
+  const delay = pollApplyJitter(gated);
   W.timer = setTimeout(async () => {
     W.tn = (W.tn || 0) + 1;
     if (open && !(W.pollFails > 0) && W.tn % FULL_EVERY) await fastTick();
@@ -2471,7 +2523,7 @@ const kick = (opts = {}) => {
 };
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") pausePolling("hidden");
-  else if (document.visibilityState === "visible") kick();
+  else if (document.visibilityState === "visible") { const woke = !!pollGuard && pollGuard.gate.isIdle(); pollMark(); if (!woke) kick(); } // 切回前景算一次操作；閒置中喚醒時 onWake 已經 kick
 });
 addEventListener("pagehide", () => pausePolling("pagehide"));
 addEventListener("beforeunload", () => pausePolling("beforeunload"));
