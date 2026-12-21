@@ -672,7 +672,7 @@ function frDividendHtml(D) {
   if (D.streak > 0) cards.push(`<div><span>連續配發年數</span><b>${D.streak} 年</b><small class="note">依近 8 年公開股利紀錄</small></div>`);
   if (D.latest) cards.push(`<div><span>最新年度股利（${D.latest.y}）</span><b>現金 ${D.latest.cash.toFixed(2)} 元</b><small class="note">${D.latest.stock > 0 ? `股票 ${D.latest.stock.toFixed(2)} 元` : "無股票股利"}</small></div>`);
   if (D.fcfCover != null) cards.push(`<div><span>配息對 FCF 覆蓋倍數（估算）</span><b>${D.fcfCover.toFixed(2)} 倍</b><small class="note">近四季 FCF ${frYi(D.fcf4)} ÷ 估算現金股利總額 ${frYi(D.totalCashDiv)}（${esc(D.sharesNote || "估算")}）</small></div>`);
-  const tbl = D.rows.length ? `<table class="tbl frdiv-tbl"><thead><tr><th>年度</th><th>現金股利（元）</th><th>股票股利（元）</th><th>合計（元）</th></tr></thead><tbody>${D.rows.map(r => `<tr><td>${r.y}</td><td>${r.cash.toFixed(2)}</td><td>${r.stock.toFixed(2)}</td><td>${(r.cash + r.stock).toFixed(2)}</td></tr>`).join("")}</tbody></table>` : "";
+  const tbl = D.rows.length ? `<div class="cotbl-wrap"><table class="tbl frdiv-tbl"><thead><tr><th>年度</th><th>現金股利（元）</th><th>股票股利（元）</th><th>合計（元）</th></tr></thead><tbody>${D.rows.map(r => `<tr><td>${r.y}</td><td>${r.cash.toFixed(2)}</td><td>${r.stock.toFixed(2)}</td><td>${(r.cash + r.stock).toFixed(2)}</td></tr>`).join("")}</tbody></table></div>` : "";
   const chart = D.dySeries.length >= 2 && typeof barLineSvg === "function"
     ? `<div class="frbox"><h5>歷年殖利率走勢<span class="note">單位：%</span></h5>${barLineSvg(D.dySeries, { bar: "var(--s1)", fmtV: v => (+v).toFixed(2) + "%" })}</div>` : "";
   return `<div class="frsec"><h4>股利歷史與 FCF 覆蓋${frLessonLink("股利歷史")}</h4>${cards.length ? `<div class="frdp${cards.length <= 2 ? " frdp2" : ""}">${cards.join("")}</div>` : ""}${tbl}${chart}</div>`;
