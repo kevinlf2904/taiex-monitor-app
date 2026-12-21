@@ -18,16 +18,16 @@
 |---|---|---|---|---|
 | L1 主導覽 | `index.html` 五區 `.tabs` | 無框、透明底 | 390：11px＋22px 圖示；1280：14px；選中 600 `--ink`、未選 400 `--muted` | **只有一條 2px 線**（`::after`）：390 在頂緣、1280 在底緣；不得再疊 `box-shadow` 第二條線 |
 | L2 二級導覽 | `#zoneNav`、`#schoolNav`、`#lTabs` | 無框；容器底邊 1px `--line` | 14px | 全寬 2px 底線（`::after`） |
-| L3 頁內視圖切換 | `.mkreg .mkseg`、`.mc-tab`、`#hvSeg`、`.scrseg`、`#dTabs`、`#practiceNav` | 無框；容器底邊淡分隔線 | 13px（**暫定**） | 短置中 1.5px 底線（約 20px 寬） |
+| L3 頁內視圖切換 | `.mkreg .mkseg`、`.mc-tab`、`#hvSeg`、`.scrseg`、`#dTabs`、`#practiceNav` | 無框、透明底；容器底邊淡分隔線（緊接在 L2 下方時省略，避免疊線） | 13px（**暫定**） | 短置中 1.5px 底線（約 20px 寬） |
 | L4 次級篩選 | `#holdSeg`、`#wcolSeg`、`#sxNav`、`.afchips`、`#rankSeg` | 4px 小方角、無框 | 12px（**暫定**） | **不畫底線**；4px 微淡底 `--tier4-active-bg`＋左側 `--tier4-indicator` 小豎條或點（方案 21-B） |
 | 一般按鈕／捷徑 | `.btn`、`#pinBar`、`.gs-dlg-pill`、`.td-jump`、`.ptchip`、`#navBackFab` | `--radius-btn`（4px）、無框、淡底 `--surface-2` | 12.5–14px、500（主 CTA 600） | hover 換 `--surface-3`；`:focus-visible` 一律 2px 外框 |
 | 唯讀狀態標籤 | `.mkt-tag`、`.pa-badge`、`.mon-v`、`.td-tmr-w span`、`.pbadge` | `--radius-badge`（4px）、無框 | 11–12px、500–600 | 不可點：`cursor: default`、**不帶箭頭** |
 | 頁內警語 | `.dh-stale`、`.hdq`、`.lgrecon-*`、`.offabn` | `--radius-banner`（6px）、**只留左側 3px 語意色條**＋淡底 | 12.5–13.5px | 錯誤用 `--danger`（`.lgrecon-halted` 可用 4px） |
 | 收合條 | `#heroBar`（`.hero-bar`）、`.onb-bar`、`#todayCard` 摘要 | `--radius-banner`（6px）、無框淡底 | 13px | 高度 32–36px |
-| 特例：備援站 | `#klBackup`（`learner/backup.js`） | 固定色（不吃頁面變數，因為 `savings.html` 不載入 `core.css`）；收合標籤無框、左 3px `#b45309` 色條、4px 圓角 | `#1f1a0a` on `#fde68a`（13.5:1） | 展開箭頭 `▾` 用 CSS `::after`，按鈕文字維持「備援站」（`tests/backup.test.mjs` 精確比對）；`aria-expanded="false"` |
+| 特例：備援站 | `#klBackup`（`learner/backup.js`） | 固定色（不吃頁面變數，因為 `savings.html` 不載入 `core.css`）；收合標籤無框、左 3px `#b45309` 色條、4px 圓角；手機外觀 32px 高，用透明 `::before` 上下各延伸 6px 把熱區做到 44px | `#1f1a0a` on `#fde68a`（13.5:1） | 展開箭頭 `▾` 用 CSS `::after`，按鈕文字維持「備援站」（`tests/backup.test.mjs` 精確比對）；`aria-expanded="false"` |
 
 - **L3 13px 與 L4 12px 只差 1px，屬暫定值**：等第二批 390 截圖出來，由 Owner 決定是否拉開字級、顏色或間距（待辦 #3）。
-- **可點 vs 唯讀**（待辦 #6）：可點的捷徑在文字後加方向箭頭（`›` 換頁、`↓` 跳到本頁區塊、`▾` 展開、`‹` 返回）；唯讀標籤不加箭頭、游標不變手指。箭頭用 `::after { content: " ›" / ""; }`，斜線後的空字串讓螢幕閱讀器不唸箭頭。
+- **可點 vs 唯讀**（待辦 #6）：可點的捷徑在文字後加方向箭頭（`›` 換頁、`↓` 跳到本頁區塊、`▾` 展開、`‹` 返回）；唯讀標籤不加箭頭、游標不變手指。箭頭用 `::after { content: " ›" / ""; }`，斜線後的空字串讓螢幕閱讀器不唸箭頭。名稱本身已含「›」的（例如釘選列「市場 › 排行」）不再疊箭頭，改由列首圖示（★）表示可點。
 
 ## 3. 判斷規則（待辦 #33）
 
@@ -79,7 +79,7 @@
 
 - 文字（含數字、標籤字）對其實際底色 **≥ 4.5:1**；半透明底要先疊到下面的底色再算。
 - 選中指示器、焦點外框等非文字 UI **≥ 3:1**。
-- 不可對 `--muted` 再疊 `opacity < 1`（簡約淺色 `--muted` 已接近下限）。
+- 不可對 `--muted` 再疊 `opacity < 1`。**已知問題（待後續 PR）**：簡約（`minimal`）淺色的 `--muted: #7c7c7a` 本身就不到 4.5:1（對 `--bg` 3.50、`--surface-3` 3.63、`--surface-2` 2.90），影響 `.mon-v`、`.td-tmr-w span` 等全站 500 多處 `--muted` 文字；要調深 token 需整站截圖驗收，另開 PR 處理。
 - 7 套風格（`lab`、`layout`、`minimal`、`pro`、`blue`、`paper`、`chalk`）× 深淺色共 14 組，由 `tests/e2e/a1-borderless-guard.test.mjs` 自動驗算；設 `A1_REPORT=1` 可印出完整對比表。
 
 ## 6. 觸控熱區

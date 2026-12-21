@@ -34,6 +34,7 @@
 #klBackup .kb-row{max-width:1480px;margin:0 auto;text-align:center}
 #klBackup button{min-height:32px;margin:0 0 0 6px;padding:0 10px;font:inherit;color:inherit;background:rgba(31,26,10,.09);border:0;border-radius:4px;cursor:pointer;vertical-align:middle}
 #klBackup button:focus-visible{outline:2px solid #1f1a0a;outline-offset:2px}
+#klBackup button{position:relative}
 #klBackup .kb-panel{max-width:760px;margin:6px auto 2px;text-align:left}
 #klBackup .kb-panel h2{margin:4px 0;font-size:14px}
 #klBackup .kb-panel ul{margin:0;padding-left:20px}
@@ -41,7 +42,8 @@
 #klBackup.kb-min .kb-row{text-align:left}
 #klBackup.kb-min button{margin:0;font-weight:600;color:#1f1a0a;background:#fde68a;border:0;border-left:3px solid #b45309;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 #klBackup.kb-min button::after{content:" ▾";content:" ▾"/"";opacity:.78;font-size:.9em}
-@media (max-width:600px){#klBackup{font-size:12px;padding:4px 8px}#klBackup button{margin-left:4px;padding:0 8px}}`;
+@media (max-width:600px){#klBackup{font-size:12px;padding:4px 8px}#klBackup button{margin-left:4px;padding:0 8px}}
+@media (max-width:600px),(pointer:coarse){#klBackup button::before{content:"";position:absolute;inset:-6px 0}}`;
   const mount = () => {
     if (!document.body || document.getElementById("klBackup")) return;
     document.head.append(el("style", { textContent: css }));

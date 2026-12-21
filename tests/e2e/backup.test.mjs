@@ -102,7 +102,16 @@ for (const width of [390, 1280]) {
       assert.match(m.after, /▾/, `${tag} ::after 應有展開箭頭`);
       assert.ok(m.cr >= 4.5, `${tag} 對比 ${m.cr.toFixed(2)}`);
       assert.ok(m.h < 48, `${tag} 小標籤一行，高 ${m.h}`);
+      // 手機觸控熱區 ≥ 44px（驗收 P3-2）：外觀維持 32px，用透明 ::before 往上下各延伸，點標籤上緣外 5px 仍命中這顆按鈕
+      if (width < 500) {
+        const hit = await mini.evaluate(b => { const r = b.getBoundingClientRect(), s = getComputedStyle(b, "::before"), t = parseFloat(s.top), bo = parseFloat(s.bottom);
+          return { h: r.height - t - bo, up: document.elementFromPoint(r.left + r.width / 2, Math.max(0.5, r.top - 5)) === b, down: document.elementFromPoint(r.left + r.width / 2, r.bottom + 5) === b }; });
+        assert.ok(hit.h >= 44 && hit.up && hit.down, `${tag} 觸控熱區 ${hit.h}px（上 ${hit.up}／下 ${hit.down}）`);
+      }
       assert.equal(await p.getByRole("button", { name: "備援站", exact: true }).count(), 1, `${tag} 箭頭不應讀進按鈕名稱`);
+      // 用 Chromium 自己的無障礙樹（CDP）再確認一次：名稱是「備援站」、不含 ::after 的 ▾，且 expanded=false
+      const cdp = await ctx.newCDPSession(p), ax = (await cdp.send("Accessibility.getFullAXTree")).nodes.filter(n => n.role?.value === "button" && /備援站/.test(n.name?.value || ""));
+      assert.deepEqual(ax.map(n => [n.name.value, (n.properties || []).find(x => x.name === "expanded")?.value.value]), [["備援站", false]], `${tag} Chromium 無障礙樹名稱`);
       assert.deepEqual(errs, []);
       await ctx.close();
     }

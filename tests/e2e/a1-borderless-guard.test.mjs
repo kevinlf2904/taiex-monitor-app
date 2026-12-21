@@ -121,7 +121,10 @@ test("A1 主站捷徑與標籤（390／1280）：無框 4px 小方角，可點�
         if (sides(ds) !== 1 || parseFloat(ds.borderLeftWidth) !== 3) out.push(`${st}/${th} .dh-stale 應只有左側 3px 色條`);
       }
       h.setAttribute("data-style", "lab"); h.setAttribute("data-theme", "dark");
-      for (const e of [...bar.querySelectorAll("button"), ...box.querySelectorAll(".gs-dlg-pill, .ptchip, .td-jump")]) if (!/[›↓▾‹]/.test(getComputedStyle(e, "::after").content)) out.push(`可點捷徑沒有箭頭：${e.textContent}`);
+      // 釘選鈕名稱本身常含「›」（市場 › 排行），不可再疊 ::after 箭頭（驗收 P3-1）；可點提示由列首 ★ 圖示負責
+      if (!bar.querySelector(".pin-ico")) out.push("釘選列缺少 ★ 圖示");
+      for (const e of bar.querySelectorAll("button")) if (/[›↓▾‹]/.test(getComputedStyle(e, "::after").content)) out.push(`釘選鈕疊了 ::after 箭頭（會出現雙 ›）：${e.textContent}`);
+      for (const e of box.querySelectorAll(".gs-dlg-pill, .ptchip, .td-jump")) if (!/[›↓▾‹]/.test(getComputedStyle(e, "::after").content)) out.push(`可點捷徑沒有箭頭：${e.textContent}`);
       for (const e of box.querySelectorAll(".pa-badge, .td-tmr-w span, .mkt-tag")) { const s = getComputedStyle(e); if (s.cursor === "pointer" || /[›↓▾]/.test(getComputedStyle(e, "::after").content)) out.push(`唯讀標籤像可點：${e.textContent}`); }
       const cur = bar.querySelector('[aria-current="page"]'), cs = getComputedStyle(cur);
       if (!/inset/.test(cs.boxShadow) || cs.fontWeight < 600) out.push(`釘選列目前頁沒有左側指示條：${cs.boxShadow} ${cs.fontWeight}`);
@@ -135,6 +138,37 @@ test("A1 主站捷徑與標籤（390／1280）：無框 4px 小方角，可點�
     await ctx.close();
   }
 });
+
+// 學堂實戰練習子模式 #practiceNav 是 L3（驗收 P2-1）：13px、透明底無框、選中只有短置中 1.5px 線（不是全寬 2px），線對底色非文字對比 ≥ 3
+for (const width of [390, 1280]) {
+  test(`A1 #practiceNav（${width}）：L3 規格，7 套風格 × 深淺色`, async () => {
+    const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500 });
+    await p.evaluate(() => goTab("school/practice"));
+    await p.waitForSelector("#practiceNav:not([hidden]) [aria-selected=true]");
+    await p.evaluate(PAGE_FN);
+    const bad = await p.evaluate(([styles, width]) => {
+      const out = [], h = document.documentElement, { parse, over, ratio } = window.__a1;
+      const sel = document.querySelector("#practiceNav [aria-selected=true]"), un = document.querySelector("#practiceNav [aria-selected=false]");
+      for (const st of styles) for (const th of ["light", "dark"]) {
+        h.setAttribute("data-style", st); h.setAttribute("data-theme", th);
+        const tag = `${st}/${th}`, s = getComputedStyle(sel), u = getComputedStyle(un), a = getComputedStyle(sel, "::after");
+        if (s.fontSize !== "13px" || u.fontSize !== "13px") out.push(`${tag} 字級 ${s.fontSize}`);
+        if (+s.fontWeight < 600 || +u.fontWeight >= 600) out.push(`${tag} 字重 選中 ${s.fontWeight}／未選 ${u.fontWeight}`);
+        for (const [n, x] of [["選中", s], ["未選", u]]) { if (parse(x.backgroundColor)[3] > 0) out.push(`${tag} ${n}有底色 ${x.backgroundColor}`); if (parseFloat(x.borderTopLeftRadius) > 0 || ["Top", "Right", "Bottom", "Left"].some(k => parseFloat(x[`border${k}Width`]) > 0)) out.push(`${tag} ${n}有框或圓角`); }
+        const w = parseFloat(a.width), hh = parseFloat(a.height);
+        if (!(w >= 14 && w <= 28 && hh >= 1 && hh <= 2.5) || parseFloat(a.borderBottomWidth) > 0) out.push(`${tag} 選中線應為短置中 1.5px（實測 ${a.width}×${a.height}，底框 ${a.borderBottomWidth}）`);
+        const bg = parse(getComputedStyle(document.body).backgroundColor), lr = ratio(over(parse(a.backgroundColor), bg), bg);
+        if (lr < 3) out.push(`${tag} 選中線對比 ${lr.toFixed(2)} < 3`);
+        if (getComputedStyle(un, "::after").content !== "none") out.push(`${tag} 未選也有線`);
+        if (width < 500 && sel.getBoundingClientRect().height < 44) out.push(`${tag} 手機高度 ${sel.getBoundingClientRect().height} < 44`);
+      }
+      return out;
+    }, [STYLES, width]);
+    assert.deepEqual(bad, [], bad.join("\n"));
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+}
 
 test("A1 橫滑表格（390）：容器有左右陰影提示、捲動後左側出現，core.css 數字簡寫保留 tabular-nums", async () => {
   const { ctx, p, errs } = await open(B, S.url, "index.html", { width: 390, touch: true });
