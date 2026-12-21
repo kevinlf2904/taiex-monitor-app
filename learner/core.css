@@ -32,19 +32,36 @@
   --level: var(--muted); /* 壓力、分水嶺、支撐等推估價位：中性色，不用漲跌的紅綠（推估不是行情） */
   --warn: var(--s1); /* 資料延遲、部分缺漏、待確認：琥珀色（跟著主題的短均線色），紅綠只留給漲跌 */
   --on-strong: var(--surface); --strong-line: var(--ink); --up-pill: var(--up); --down-pill: var(--down);
+  /* A1 全無框語意 token（規範見 docs/design-system.md）。圓角另取新名字：--radius-sm 已被 minimal.css 各風格用成 3–12px 的按鈕圓角 */
+  --radius-btn: 4px;     /* 按鈕、捷徑、篩選鈕：4px 無框小方角，不用 999px 膠囊 */
+  --radius-badge: 4px;   /* 唯讀狀態標籤 */
+  --radius-banner: 6px;  /* 頁內提示條、收合條 */
+  /* 語意色：警告（延遲、過期、待確認）、錯誤、成功、資訊；-ink 是放在 -soft 淡底或頁面底色上的文字色，紅綠漲跌仍只用 --up／--down */
+  --warn-ink: #8a5300; --warn-soft: rgba(217, 138, 11, 0.12);
+  --danger: #b91c1c; --danger-ink: #991b1b; --danger-soft: rgba(185, 28, 28, 0.10);
+  --ok: #15803d; --ok-ink: #166534; --ok-soft: rgba(21, 128, 61, 0.10);
+  --info: #1d4ed8; --info-ink: #1e40af; --info-soft: rgba(29, 78, 216, 0.10);
+  /* L4 篩選選中（#21 方案 21-B）：淡底本身對比不到 3:1，一定要搭配左側 --tier4-indicator 小豎條／點（對比 ≥ 7.7:1）；元件在 A1 第二批落地 */
+  --tier4-active-bg: color-mix(in srgb, var(--ink) 10%, transparent); --tier4-indicator: var(--ink);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #000000; --surface: #0c0c0c; --surface-2: #161616; --surface-3: #212121; --ink: #f2f2f2; --muted: #a8a8a8;
-    --line: #262626; --accent: #e4e4e4; --accent-soft: rgba(255, 255, 255, 0.08); --up: #f2444d; --down: #19b97a;
+    --line: #262626; --accent: #e4e4e4; --accent-soft: rgba(255, 255, 255, 0.08); --up: #ff6b72; --down: #19b97a;
     --s1: #f2a93b; --s2: #ab8cff; --s3: #3cc6d8; --ma10: #5b9bff; --vwap: #f472b6; --band: rgba(255, 255, 255, 0.06); --shade: rgba(229, 234, 241, 0.05);
+    --warn-ink: #fbbf24; --warn-soft: rgba(245, 158, 11, 0.15); --danger: #f87171; --danger-ink: #fca5a5; --danger-soft: rgba(248, 113, 113, 0.15);
+    --ok: #4ade80; --ok-ink: #86efac; --ok-soft: rgba(74, 222, 128, 0.14); --info: #60a5fa; --info-ink: #93c5fd; --info-soft: rgba(96, 165, 250, 0.14);
+    --tier4-active-bg: color-mix(in srgb, var(--ink) 13%, transparent);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #000000; --surface: #0c0c0c; --surface-2: #161616; --surface-3: #212121; --ink: #f2f2f2; --muted: #a8a8a8;
-  --line: #262626; --accent: #e4e4e4; --accent-soft: rgba(255, 255, 255, 0.08); --up: #f2444d; --down: #19b97a;
+  --line: #262626; --accent: #e4e4e4; --accent-soft: rgba(255, 255, 255, 0.08); --up: #ff6b72; --down: #19b97a;
   --s1: #f2a93b; --s2: #ab8cff; --s3: #3cc6d8; --ma10: #5b9bff; --vwap: #f472b6; --band: rgba(255, 255, 255, 0.06); --shade: rgba(229, 234, 241, 0.05);
+  --warn-ink: #fbbf24; --warn-soft: rgba(245, 158, 11, 0.15); --danger: #f87171; --danger-ink: #fca5a5; --danger-soft: rgba(248, 113, 113, 0.15);
+  --ok: #4ade80; --ok-ink: #86efac; --ok-soft: rgba(74, 222, 128, 0.14); --info: #60a5fa; --info-ink: #93c5fd; --info-soft: rgba(96, 165, 250, 0.14);
+  --tier4-active-bg: color-mix(in srgb, var(--ink) 13%, transparent);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -157,8 +174,8 @@ body { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grad-panel: linear-gradient(180deg, #1c1c1c 0%, #101010 38%, #0a0a0a 100%); --grad-btn: linear-gradient(180deg, #2a2a2a, #151515); --grad-strong: linear-gradient(180deg, #f5f5f5, #bdbdbd); } }
 
 /* 降低刺眼：深色主題裡選中的按鈕、主要按鈕改成中灰底＋淺字（不再是整塊白色），漲跌色塊改成較深的紅綠；淺色主題的白改成米白 */
-:root[data-theme="dark"] { --ink: #e8e8e8; --accent: #d6d6d6; --grad-strong: linear-gradient(180deg, #4a4a4a, #363636); --on-strong: #f2f2f2; --strong-line: #5e5e5e; --up-pill: #c2383f; --down-pill: #138a5c; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #e8e8e8; --accent: #d6d6d6; --grad-strong: linear-gradient(180deg, #4a4a4a, #363636); --on-strong: #f2f2f2; --strong-line: #5e5e5e; --up-pill: #c2383f; --down-pill: #138a5c; } }
+:root[data-theme="dark"] { --ink: #e8e8e8; --accent: #d6d6d6; --grad-strong: linear-gradient(180deg, #4a4a4a, #363636); --on-strong: #f2f2f2; --strong-line: #5e5e5e; --up-pill: #c2383f; --down-pill: #118256; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #e8e8e8; --accent: #d6d6d6; --grad-strong: linear-gradient(180deg, #4a4a4a, #363636); --on-strong: #f2f2f2; --strong-line: #5e5e5e; --up-pill: #c2383f; --down-pill: #118256; } }
 
 /* 線型自訂面板（看盤 K 線「指標」區塊、圖表實驗室） */
 .icfgbox > summary { cursor: pointer; font-size: 13px; color: var(--accent); padding: 6px 0; }
@@ -206,7 +223,7 @@ body { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .jrules { padding: 8px 12px; border-radius: 10px; background: var(--surface-3); margin: 8px 0; font-size: 13.5px; } .jrules > b { font-weight: 500; } .jrules ol { margin: 4px 0; padding-left: 1.3em; line-height: 1.7; }
 /* 模擬交易「練習（不計入真實庫存）」標示與持續可見狀態橫幅（#457 D-01／#467 全風格深淺色優化，對齊全站無框設計） */
 .pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.pa-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 0; font-size: 12px; font-weight: 600; line-height: 1.4; color: #fde68a; background: rgba(245, 158, 11, 0.18); white-space: nowrap; }
+.pa-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--radius-badge); border: 0; font-size: 12px; font-weight: 600; line-height: 1.4; color: #fde68a; background: rgba(245, 158, 11, 0.18); white-space: nowrap; }
 .pa-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 9px 12px; margin: 8px 0 10px; border-radius: 6px; border: 0; border-inline-start: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.09); font-size: 13px; line-height: 1.55; color: var(--ink); }
 .pa-banner b { font-weight: 600; }
 .pa-pill { flex: none; padding: 1px 7px; border-radius: 4px; border: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; background: rgba(245, 158, 11, 0.24); color: #fde68a; }
@@ -254,12 +271,12 @@ a.bl-pro:hover { border-color: var(--ink); }
 
 /* 時間序列圖與查價線（learner/tschart.js，看盤頁與首頁共用） */
 .tsbox { position: relative; margin: 6px 0 8px; max-width: 760px; } /* 寬螢幕不要整張放大（字會跟著變大） */ .tschart { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.tsax { stroke: var(--line); } .tsyl { font: 10px var(--font-num); fill: var(--muted); } .tslg { font: 10.5px var(--font-body); fill: var(--ink); } .tscur { stroke: var(--muted); stroke-dasharray: 2 2; }
-.tstip { position: absolute; top: 4px; z-index: 5; pointer-events: none; padding: 6px 9px; border-radius: 6px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); font: 11.5px var(--font-num); line-height: 1.6; white-space: nowrap; }
+.tsax { stroke: var(--line); } .tsyl { font: 10px var(--font-num); font-variant-numeric: tabular-nums; fill: var(--muted); } .tslg { font: 10.5px var(--font-body); fill: var(--ink); } .tscur { stroke: var(--muted); stroke-dasharray: 2 2; }
+.tstip { position: absolute; top: 4px; z-index: 5; pointer-events: none; padding: 6px 9px; border-radius: 6px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); font: 11.5px var(--font-num); font-variant-numeric: tabular-nums; line-height: 1.6; white-space: nowrap; }
 .tstip b { display: block; font-weight: 500; } .tstip span { display: block; } .tstip i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
 .costwrap { position: relative; display: inline-block; } .costwrap canvas { touch-action: pan-y; }
 .costx { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
-.costtag { position: absolute; right: 16px; transform: translateY(-120%); padding: 2px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); font: 11px var(--font-num); white-space: nowrap; pointer-events: none; }
+.costtag { position: absolute; right: 16px; transform: translateY(-120%); padding: 2px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); font: 11px var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .tsbox.xh { margin: 0; max-width: none; } .tsbox.xh svg { touch-action: pan-y; }
 /* SVG 縮寫徽章（core.js badgeSvg）：單色，跟著主題的底色與文字色 */
 .badge .bg { fill: var(--surface-3, #27272a); stroke: var(--line); } .badge text { fill: var(--muted); }
@@ -295,7 +312,7 @@ html[data-big] .linkbtn { padding-top: 4px; padding-bottom: 4px; }
 .dh-tag.status-official, .dh-tag.status-verified, .dh-tag.status-live { border-color: var(--ink); color: var(--ink); }
 .dh-tag.status-delayed, .dh-tag.status-partial { border-color: var(--warn); color: var(--warn); }
 .dh-tag.status-missing, .dh-tag.missing { background: var(--surface-2); color: var(--muted); }
-.dh-stale { padding: 6px 12px; border: 1px solid var(--warn); border-left-width: 4px; color: var(--warn); border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
+.dh-stale { padding: 6px 12px; border: 0; border-inline-start: 3px solid var(--warn); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-banner); font-size: 13px; margin-bottom: 12px; }
 .dh-note-bar { padding: 6px 12px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; margin-bottom: 12px; }
 
 .dh-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 14px; }
@@ -381,8 +398,9 @@ button.dh-sec-pill:hover { border-color: var(--accent); }
 .td-ms-item { display: flex; align-items: center; min-width: 0; min-height: 40px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; overflow-wrap: anywhere; }
 .td-ms-meta { grid-column: 1 / -1; color: var(--muted); font-size: 10.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .td-quicknav { display: flex; gap: 7px; min-width: 0; margin: 2px 0 8px; padding: 2px 0 5px; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
-.td-jump { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; text-align: center; }
-.td-jump:hover, .td-jump:focus-visible { border-color: var(--accent); background: var(--surface-2); outline-offset: 2px; }
+.td-jump { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; text-align: center; }
+.td-jump:hover, .td-jump:focus-visible { background: var(--surface-3); outline-offset: 2px; }
+.td-jump::after { content: " ↓"; content: " ↓" / ""; color: var(--muted); } /* 可點捷徑帶方向箭頭（#6：跳到本頁下方區塊） */
 .td-page .dh-sec { min-width: 0; scroll-margin-top: 14px; }
 .td-page .dh-sec > summary { min-height: 56px; padding: 10px 13px; row-gap: 4px; }
 .td-page .dh-sec-s { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-overflow: ellipsis; line-height: 1.4; }
@@ -418,7 +436,7 @@ button.dh-sec-pill:hover { border-color: var(--accent); }
 .dh-mac > div { display: flex; flex-direction: column; padding: 6px 8px; border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; } .dh-mac b { font-weight: 500; font-size: 14px; }
 .td-tmr-l { margin: 6px 0; padding-left: 22px; display: grid; gap: 6px; }
 .td-tmr-l li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
-.td-tmr-w { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; } .td-tmr-w span { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); overflow-wrap: anywhere; }
+.td-tmr-w { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; } .td-tmr-w span { font-size: 11.5px; padding: 1px 7px; border-radius: var(--radius-badge); background: var(--surface-3); color: var(--muted); overflow-wrap: anywhere; }
 .td-adr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 8px 0; padding: 6px 8px; border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; min-width: 0; } .td-adr b { font-weight: 500; font-size: 14px; } .td-adr > span { overflow-wrap: anywhere; }
 .dh-mac-go { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
 .tdlist { list-style: none; margin: 6px 0 0; padding: 0; } .tdlist li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.5; } .tdlist li:first-child { border-top: 0; }
@@ -448,7 +466,7 @@ button.dh-sec-pill:hover { border-color: var(--accent); }
 .mon-ev { width: 100%; text-align: left; display: grid; gap: 2px; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
 .mon-ev b { font-size: 14px; } .mon-ev .note { font-size: 12px; } .mon-ev.done { opacity: .65; }
 .mon-vsel { margin: 6px 0; }
-.mon-v { justify-self: start; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); }
+.mon-v { justify-self: start; font-size: 11.5px; padding: 1px 7px; border-radius: var(--radius-badge); background: var(--surface-3); color: var(--muted); }
 .mon-v.cont, .mon-v.hold { color: var(--ink); } .mon-v.rev, .mon-v.fail { color: var(--warn); }
 .mon-days { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
 .mon-dh { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; padding: 8px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); cursor: pointer; text-align: left; }
@@ -480,7 +498,7 @@ button.dh-sec-pill:hover { border-color: var(--accent); }
 .td-ix-plot { grid-column: 2; }
 .td-sc-plot { height: 96px; margin-bottom: 22px; } /* 下方「昨收／開盤／現在」約 17px 高，原本 16px 會被切掉一點（#333 A9） */
 .td-ix-y { position: relative; grid-column: 1; height: 128px; }
-.td-ix-y span { position: absolute; right: 3px; transform: translateY(-50%); color: var(--muted); font: 10px/1 var(--font-num); white-space: nowrap; }
+.td-ix-y span { position: absolute; right: 3px; transform: translateY(-50%); color: var(--muted); font: 10px/1 var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .td-ix .td-ix-lv { grid-column: 3; height: 128px; }
 .td-ix .td-ix-t { grid-column: 2; }
 .td-ix svg, .td-sc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -604,7 +622,9 @@ u.conf { background: var(--up); } u.div { background: var(--down); } u.etf { bac
 .mk-dinfo-grid > div > span { font-size: 10.5px; color: var(--muted); }
 .mk-dinfo-grid > div > b { font-size: 11.5px; font-weight: 400; color: var(--ink); overflow-wrap: anywhere; }
 .mk-dinfo-note { grid-column: 1 / -1; }
-.mkt-tag.stale { color: var(--down); background: color-mix(in srgb, var(--down) 14%, transparent); }
+/* 唯讀狀態標籤不帶箭頭、游標不變手指（#6），和可點的捷徑分得開 */
+:is(.mkt-tag, .pa-badge, .td-tmr-w span) { cursor: default; }
+.mkt-tag.stale { color: var(--warn-ink); background: var(--warn-soft); } /* 過期是警告、不是下跌：不用 --down 綠色 */
 .mkt-tag.holiday { color: var(--muted); background: var(--surface-3); }
 /* ⓘ 統計口徑說明（core.js infoTip）：觸控也點得到（44px 太大會撐開標題列，用 padding 放大可點範圍） */
 .itip { display: inline-block; margin-left: 3px; padding: 2px 4px; font-size: 12px; line-height: 1; color: var(--muted); cursor: help; font-weight: 400; vertical-align: baseline; }
@@ -628,4 +648,19 @@ u.conf { background: var(--up); } u.div { background: var(--down); } u.etf { bac
   .zoombar button::after { content: ""; position: absolute; inset: -4px -2px; }          /* 38 → 46（下緣 2px 讓給訊號列） */
   .sigbar { margin-top: 12px; row-gap: 10px; }
   [data-sk]::after, [data-strongk]::after { inset: -12px -3px; }                          /* 高 19 → 43（原本 -9px 只到 37） */
+}
+
+/* ---------- 橫滑表格的左右陰影提示（#29，純 CSS，不用 JS） ----------
+   還能往右滑時右緣出現淡陰影、滑過之後左緣出現；滑到底陰影就被跟著內容走的遮罩（local）蓋掉。
+   遮罩色要和底下的底色一樣：頁面上是 --bg（minimal.css 讓面板都透明），浮動面板裡改用 --surface。只畫 background-image，不加底色（維持無框無實心底）。 */
+:root { --kl-sc-cover: var(--bg); --kl-sc-shadow: color-mix(in srgb, var(--ink) 22%, transparent); }
+:is(.sheet, .scalepop, .chat-panel, .sc-modal, dialog) { --kl-sc-cover: var(--surface); }
+:is(.cotbl-wrap, .ctbl, .rptwrap, .mgscroll, .lghist, .hg-wrap, .tablewrap, .qx-tbl, .oatbl) {
+  background-image:
+    linear-gradient(to right, var(--kl-sc-cover) 40%, transparent), linear-gradient(to left, var(--kl-sc-cover) 40%, transparent),
+    radial-gradient(farthest-side at 0 50%, var(--kl-sc-shadow), transparent), radial-gradient(farthest-side at 100% 50%, var(--kl-sc-shadow), transparent);
+  background-position: left center, right center, left center, right center;
+  background-size: 32px 100%, 32px 100%, 12px 100%, 12px 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }

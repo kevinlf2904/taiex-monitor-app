@@ -15,12 +15,13 @@
   --radius: 16px; --radius-md: 12px; --radius-sm: 10px;
   --font-sans: "Noto Sans TC", "PingFang TC", "Heiti TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-body: var(--font-sans); --font-display: var(--font-sans); --font-num: var(--font-sans);
+  --warn-ink: #7c4a00; /* 簡約淺灰底（#ebebe9／#d7d7d5）用更深的琥珀字，淡底上仍 ≥ 4.5:1 */
 }
 :root[data-theme="dark"] {
   --bg: #171717; --surface: #222221; --surface-2: #2a2a29; --surface-3: #2f2f2e;
   --ink: #e2e2e0; --muted: #afafab; --line: #3b3b3a;
   --accent: #d3ae48; --accent-soft: rgba(211, 174, 72, 0.15); --gold: #c9a23a; --gold-hi: #e8c862;
-  --up: #e0605a; --down: #4fae7d; --up-pill: #a8443e; --down-pill: #2f7d55;
+  --up: #f5857e; --down: #4fae7d; --up-pill: #a8443e; --down-pill: #2f7d55;
   --s1: #d3ae48; --band: rgba(255, 255, 255, 0.05); --shade: rgba(255, 255, 255, 0.035);
   --grad-strong: #c9a23a; --on-strong: #1e1804; --strong-line: #c9a23a;
 }
@@ -28,7 +29,7 @@
   --bg: #171717; --surface: #222221; --surface-2: #2a2a29; --surface-3: #2f2f2e;
   --ink: #e2e2e0; --muted: #afafab; --line: #3b3b3a;
   --accent: #d3ae48; --accent-soft: rgba(211, 174, 72, 0.15); --gold: #c9a23a; --gold-hi: #e8c862;
-  --up: #e0605a; --down: #4fae7d; --up-pill: #a8443e; --down-pill: #2f7d55;
+  --up: #f5857e; --down: #4fae7d; --up-pill: #a8443e; --down-pill: #2f7d55;
   --s1: #d3ae48; --band: rgba(255, 255, 255, 0.05); --shade: rgba(255, 255, 255, 0.035);
   --grad-strong: #c9a23a; --on-strong: #1e1804; --strong-line: #c9a23a;
 } }
@@ -56,13 +57,14 @@ input.code:focus, select.sel:focus, input:focus-visible, select:focus-visible { 
 /* ---------- 分頁、分段：選中的是赭黃短底線 ---------- */
 .seg button[aria-pressed="true"]::after { background: var(--gold); height: 2px; border-radius: 2px; }
 .seg button[aria-pressed="true"] { color: var(--ink); }
-.tabs { border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
-.tabs button { border-radius: 999px; }
-.tabs button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--gold); }
+.tabs { border-radius: var(--radius-btn, 4px); background: var(--surface-2); border: 1px solid var(--line); }
+.tabs button { border-radius: var(--radius-btn, 4px); }
+.tabs button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); box-shadow: none; }
 .scalepop .pseg button[aria-pressed="true"], .sigbar button[aria-pressed="true"] { background: var(--grad-strong); color: var(--on-strong); border-color: var(--strong-line); }
 
 /* 小膠囊（群組、篩選、指數）：圓的；選中的填赭黃 */
-.ichip, .groups button, .ixc, .cochips button, .mkseg button, .pod .pbadge, .pcard .pbadge { border-radius: 999px; }
+.ichip, .groups button, .ixc, .cochips button, .mkseg button { border-radius: 999px; } /* 看盤頁的篩選膠囊留給 A1 第二批（watch.html）一起改 */
+.pod .pbadge, .pcard .pbadge { border-radius: var(--radius-badge, 4px); }
 .ichip, .groups button, .ixc { background: var(--surface-3); border: 1px solid var(--line); box-shadow: none; }
 .ichip[aria-pressed="true"], .groups button[aria-pressed="true"], .cochips button[aria-pressed="true"], .mkseg button[aria-pressed="true"] { background: var(--grad-strong); color: var(--on-strong); border-color: var(--strong-line); }
 
@@ -101,7 +103,7 @@ input.code:focus, select.sel:focus, input:focus-visible, select:focus-visible { 
 /* ---------- 其他細節 ---------- */
 .seal { background: var(--grad-strong); color: var(--on-strong); border-radius: 10px; }
 .mk h3::before { background: var(--gold) !important; border-radius: 2px; }
-#lessonToc a, #lessonToc button, .icon-btn, .theme-btn, .chip { border-radius: 999px; }
+#lessonToc a, #lessonToc button, .icon-btn, .theme-btn, .chip { border-radius: var(--radius-btn, 4px); }
 .groups button[aria-pressed="true"] .note, .ichip[aria-pressed="true"] .note { color: inherit; opacity: .7; }
 .mkbox > *, .mkbox button { border-radius: var(--radius-sm); }
 .pod .part { border-color: var(--line); }
@@ -118,27 +120,31 @@ img.logo { display: block; width: 34px; height: 34px; border-radius: 8px; object
   --up: #e5413a; --down: #12a36b; --up-pill: #e5413a; --down-pill: #12a36b; --radius: 8px; --radius-md: 6px; --radius-sm: 6px; }
 :root[data-style="pro"][data-theme="dark"] { --bg: #0b0e14; --surface: #121821; --surface-2: #19212d; --surface-3: #1e2734; --ink: #e6ebf2; --muted: #9da9bb; --line: #253041;
   --accent: #5b9dff; --accent-soft: rgba(61, 139, 255, .16); --gold: #3d8bff; --grad-strong: #3d8bff; --on-strong: #fff; --strong-line: #3d8bff; --s1: #3d8bff;
-  --up: #ff5a52; --down: #1fc283; --up-pill: #d9443d; --down-pill: #14a06b; }
+  --up: #ff5a52; --down: #1fc283; --up-pill: #c9342d; --down-pill: #0d8557; }
 /* 清爽藍白：白卡片、海軍藍重點、大圓角 */
 :root[data-style="blue"] { --bg: #eaf0f6; --surface: #f8fafd; --surface-2: #e9eff6; --surface-3: #ffffff; --ink: #142339; --muted: #66768d; --line: #cdd8e5;
   --accent: #1b55b5; --accent-soft: rgba(31, 95, 196, .12); --gold: #1f5fc4; --grad-strong: #1f5fc4; --on-strong: #fff; --strong-line: #1f5fc4; --s1: #1f5fc4;
   --up: #d8433c; --down: #1b9160; --up-pill: #d8433c; --down-pill: #1b9160; --radius: 18px; --radius-md: 14px; --radius-sm: 12px; }
 :root[data-style="blue"][data-theme="dark"] { --bg: #0e1626; --surface: #152038; --surface-2: #1b2945; --surface-3: #20304f; --ink: #e5ecf7; --muted: #a5b4cc; --line: #2a3b5d;
-  --accent: #6ea2f5; --accent-soft: rgba(79, 141, 240, .16); --gold: #4f8df0; --grad-strong: #4f8df0; --on-strong: #fff; --strong-line: #4f8df0; --s1: #4f8df0;
-  --up: #ef6159; --down: #3fbf86; --up-pill: #c8463f; --down-pill: #23966a; }
+  --accent: #6ea2f5; --accent-soft: rgba(79, 141, 240, .16); --gold: #4f8df0; --grad-strong: #4f8df0; --on-strong: #fff; --strong-line: #4f8df0; --s1: #6ca3f7;
+  --up: #ff8078; --down: #3fbf86; --up-pill: #c8463f; --down-pill: #168058; }
 /* 宋體紙本：黑白灰、宋體、小圓角（之前的版本） */
 :root[data-style="paper"] { --bg: #e3e3e1; --surface: #f4f4f2; --surface-2: #ebebe9; --surface-3: #f9f9f7; --ink: #151515; --muted: #666; --line: #cfcfcd;
   --accent: #1c1c1c; --accent-soft: rgba(0, 0, 0, .06); --gold: #1c1c1c; --grad-strong: #2b2b2b; --on-strong: #f2f2f2; --strong-line: #2b2b2b; --s1: #d98a0b;
   --up: #e8343e; --down: #0e9f63; --up-pill: #e8343e; --down-pill: #0e9f63; --radius: 4px; --radius-md: 4px; --radius-sm: 3px;
-  --font-body: var(--font-song); --font-display: var(--font-song); --font-num: var(--font-song); }
+  --font-body: var(--font-song); --font-display: var(--font-song); --font-num: var(--font-song); --warn-ink: #784600; }
 :root[data-style="paper"][data-theme="dark"] { --bg: #000; --surface: #0c0c0c; --surface-2: #161616; --surface-3: #212121; --ink: #e8e8e8; --muted: #a8a8a8; --line: #262626;
   --accent: #d6d6d6; --accent-soft: rgba(255, 255, 255, .08); --gold: #d6d6d6; --grad-strong: #3e3e3e; --on-strong: #f2f2f2; --strong-line: #5e5e5e; --s1: #f2a93b;
-  --up: #f2444d; --down: #19b97a; --up-pill: #c2383f; --down-pill: #138a5c; }
+  --up: #ff6b72; --down: #19b97a; --up-pill: #c2383f; --down-pill: #118256; --warn-ink: #fbbf24; /* 蓋掉上面紙本淺色的深棕字 */ }
 /* 黑板：綠色黑板、粉筆白字、黃色粉筆重點（配合 logo；深色、淺色都是黑板） */
 :root[data-style="chalk"], :root[data-style="chalk"][data-theme="dark"], :root[data-style="chalk"][data-theme="light"] {
   --bg: #19281f; --surface: #213529; --surface-2: #273f31; --surface-3: #2c4637; --ink: #eef2e9; --muted: #a8b9ac; --line: #3e5a49;
   --accent: #f3d46a; --accent-soft: rgba(243, 212, 106, .14); --gold: #f3d46a; --grad-strong: #f3d46a; --on-strong: #1c2b22; --strong-line: #f3d46a; --s1: #f3d46a; --ma10: #9cc4f2;
-  --up: #f4938a; --down: #9fdcb0; --up-pill: #c9675f; --down-pill: #4e9a6d; --band: rgba(255, 255, 255, .05); --shade: rgba(255, 255, 255, .04);
+  --up: #f4938a; --down: #9fdcb0; --up-pill: #b5453d; --down-pill: #2a7e4f; --band: rgba(255, 255, 255, .05); --shade: rgba(255, 255, 255, .04);
+  /* 黑板深淺都是深綠底：語意色一律用亮字（不吃 core.css 淺色的深棕／深紅字） */
+  --warn-ink: #f3d46a; --warn-soft: rgba(243, 212, 106, .16); --danger: #f4938a; --danger-ink: #fca5a5; --danger-soft: rgba(244, 147, 138, .16);
+  --ok: #9fdcb0; --ok-ink: #b7e8c4; --ok-soft: rgba(159, 220, 176, .14); --info: #9cc4f2; --info-ink: #bcd8f7; --info-soft: rgba(156, 196, 242, .14);
+  --tier4-active-bg: rgba(243, 212, 106, .16);
   --radius: 16px; --radius-md: 12px; --radius-sm: 10px; color-scheme: dark; }
 :root[data-style="chalk"] body { background: radial-gradient(120% 80% at 50% 0%, #22382b 0, var(--bg) 70%) fixed var(--bg); }
 
@@ -278,7 +284,9 @@ img.logo { display: block; width: 34px; height: 34px; border-radius: 8px; object
 :root .d-kv { gap: 0; }
 :root :is(.btn, .btn.sm, .ichip, .groups button, .ixc, .cochips button, .mkseg button, .sxnav button, .sxco, .chip, .theme-btn, .icon-btn, .tabs, .tabs button, #lessonToc a, #lessonToc button, .afchips button, .pod .pbadge) { background: transparent; border-color: transparent; box-shadow: none; }
 :root :is(.ichip, .groups button, .cochips button, .mkseg button, .sxnav button, .tabs button, #lessonToc a, #lessonToc button, .afchips button)[aria-pressed="true"],
-:root .tabs button[aria-selected="true"], :root #lessonToc [aria-current] { background: transparent; color: var(--ink); border-color: transparent; box-shadow: inset 0 -1.5px 0 var(--gold); font-weight: 500; }
+:root #lessonToc [aria-current] { background: transparent; color: var(--ink); border-color: transparent; box-shadow: inset 0 -1.5px 0 var(--gold); font-weight: 500; }
+/* 主選單 .tabs 的選中線由 index.html 的 ::after 單獨畫（手機頂緣、桌機底緣各一條，#2），這裡不再加 box-shadow，避免頂底雙線 */
+:root .tabs button[aria-selected="true"] { background: transparent; color: var(--ink); border-color: transparent; box-shadow: none; font-weight: 500; }
 /* 要蓋過 :is(:root[data-style="layout"], :root[data-style="lab"]) .btn.primary 的字色（那條是實心底配底色字，底被上一行拿掉後字會看不見） */
 :root:root .btn.primary { background: transparent; color: var(--accent); border-color: transparent; box-shadow: inset 0 -1.5px 0 var(--gold); }
 :root .btn:hover, :root .chip:hover, :root .theme-btn:hover { color: var(--ink); border-color: transparent; }
@@ -326,7 +334,10 @@ img.logo { display: block; width: 34px; height: 34px; border-radius: 8px; object
 :root button.dh-sec-pill:hover:not(:disabled) { background: var(--surface-3); }
 /* 庫存區、投資組合、匯入（#308 項目二）：卡片、統計格、說明區塊沒有底色和框線，靠留白分段；
    各元件的原始樣式在 ledger-ui.js（#pfcss）、pf-stress.js（#stcss）、core.css、watch.html，這裡集中覆蓋（前面加 :root 才蓋得過執行時插入的 <style>） */
-:root :is(.pfcard, .pftile, .lgintro, .lgprev, .lgform, .lgcur, .hdemo, .hdq, .howto, .attrs, .qx-aitxt, .jrules, .yh-det) { background: transparent; border-color: transparent; box-shadow: none; }
+:root :is(.pfcard, .pftile, .lgintro, .lgprev, .lgform, .lgcur, .hdemo, .howto, .attrs, .qx-aitxt, .jrules, .yh-det) { background: transparent; border-color: transparent; box-shadow: none; }
+/* 頁內警語（#10）：不畫四邊框，只留左 3px 語意色條＋淡底 */
+:root .hdq { border: 0; border-inline-start: 3px solid var(--warn); border-radius: var(--radius-banner, 6px); background: var(--warn-soft); box-shadow: none; }
+:root .hdq summary { color: var(--warn-ink, var(--warn)); }
 :root .pfcard { padding-left: 0; padding-right: 0; } :root .pftile { padding: 4px 0; }
 /* 健檢清單：拿掉底色，左邊的狀態色條（紅／綠／黃）保留 */
 :root .stlist li { background: transparent; padding-left: 10px; }
@@ -374,14 +385,14 @@ svg circle[stroke-width] { stroke-width: 1.2px; }
   --radius: 6px; --radius-md: 5px; --radius-sm: 4px;
   --font-lab-d: "Space Grotesk", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-lab-b: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --font-lab-m: "JetBrains Mono", "Noto Sans TC", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-lab-m: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans TC", monospace; /* 等寬字在前：JetBrains Mono 載不到時先退系統等寬字，中文缺字再由 Noto Sans TC 補 */
   --font-display: var(--font-lab-d); --font-body: var(--font-lab-b); --font-num: var(--font-lab-m); --font-mono: var(--font-lab-m);
 }
 :root[data-style="lab"][data-theme="dark"] {
   --bg: #09090b; --surface: #121215; --surface-2: #18181b; --surface-3: #1c1c20;
   --ink: #ffffff; --muted: #b6b6be; --line: #27272a;
   --accent: #ffffff; --accent-soft: rgba(255, 255, 255, .08); --gold: #a1a1aa; --gold-hi: #d4d4d8;
-  --up: #f04848; --down: #22c55e; --up-pill: #c93434; --down-pill: #15803d;
+  --up: #f87171; --down: #22c55e; --up-pill: #c93434; --down-pill: #15803d;
   --s1: #f59e0b; --band: rgba(255, 255, 255, .04); --shade: rgba(255, 255, 255, .03);
   --grad-strong: #ffffff; --on-strong: #09090b; --strong-line: #ffffff;
 }
@@ -389,7 +400,7 @@ svg circle[stroke-width] { stroke-width: 1.2px; }
   --bg: #09090b; --surface: #121215; --surface-2: #18181b; --surface-3: #1c1c20;
   --ink: #ffffff; --muted: #b6b6be; --line: #27272a;
   --accent: #ffffff; --accent-soft: rgba(255, 255, 255, .08); --gold: #a1a1aa; --gold-hi: #d4d4d8;
-  --up: #f04848; --down: #22c55e; --up-pill: #c93434; --down-pill: #15803d;
+  --up: #f87171; --down: #22c55e; --up-pill: #c93434; --down-pill: #15803d;
   --s1: #f59e0b; --band: rgba(255, 255, 255, .04); --shade: rgba(255, 255, 255, .03);
   --grad-strong: #ffffff; --on-strong: #09090b; --strong-line: #ffffff;
 } }
