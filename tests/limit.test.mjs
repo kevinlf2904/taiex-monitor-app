@@ -1,7 +1,7 @@
 // AI 限流機制深度測試 (Phase 2 P1: 記憶體限流、容量飽和 fail-closed、過期重置、防洪水攻擊繞過、併發與 KV 異常降級)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aiLimit, aiKilled, resetAiKillCache, AI_KILL_KEY, AI_KILL_CACHE_MS, limitsOf, memIncr, mem, MAX_MEM, ipOf } from "../api/_lib/_limit.js";
+import { aiLimit, aiKilled, resetAiKillCache, AI_KILL_KEY, AI_KILL_CACHE_MS, AI_KILL_ERR_CACHE_MS, limitsOf, memIncr, mem, MAX_MEM, ipOf } from "../api/_lib/_limit.js";
 import { dispatch } from "../api/[route].js";
 
 const req = (ip, headers = {}) => ({ headers: { "x-forwarded-for": `${ip}, 10.0.0.1`, ...headers } });
@@ -350,22 +350,95 @@ test("aiKilled：30 秒快取有效（30s 內只讀一次 kvGet，滿 30s 重讀
   });
 });
 
-test("aiKilled：KV 拋錯或逾時採 fail-open（回 false、記錄警示、不丟未捕獲例外，且不污染快取）", async () => {
+test("aiKilled：KV 拋錯或逾時採 fail-open + 5 秒短快取（5s 內不重打 kvGet，滿 5s 自動重試恢復不鎖 30s）", async () => {
   await withCleanKillEnv({}, async () => {
     const t = 1700000000000;
     const warns = [];
     const origWarn = console.warn;
     console.warn = (...args) => { warns.push(args.join(" ")); };
     try {
+      assert.equal(AI_KILL_ERR_CACHE_MS, 5_000);
+      let calls = 0;
+      let shouldFail = true;
       const timeoutErr = Object.assign(new Error("KV read timeout"), { name: "TimeoutError" });
-      const res = await aiKilled({}, t, async () => { throw timeoutErr; });
-      assert.equal(res, false, "KV 異常應 fail-open 放行");
+      const kvGet = async () => {
+        calls++;
+        if (shouldFail) throw timeoutErr;
+        return "1";
+      };
+
+      // 無先前快取時遇錯：fail-open 回 false 並記錄警示
+      assert.equal(await aiKilled({}, t, kvGet), false, "無先前快取且 KV 異常應 fail-open 放行");
+      assert.equal(calls, 1);
       assert.equal(warns.length, 1, "必須記錄一次錯誤警示日誌，不可靜默吞錯");
       assert.match(warns[0], /aiKilled/);
       assert.match(warns[0], /KV read timeout/);
 
-      // 失敗不應鎖死 30 秒快取：KV 恢復後立即反映 ai:off="1"
-      assert.equal(await aiKilled({}, t + 1000, async () => "1"), true);
+      // 5 秒短快取內不重打 kvGet（避免故障期間每次請求連卡逾時）
+      shouldFail = false;
+      assert.equal(await aiKilled({}, t + 1, kvGet), false);
+      assert.equal(await aiKilled({}, t + 4_999, kvGet), false);
+      assert.equal(calls, 1, "錯誤 5 秒內不應重複呼叫 kvGet");
+
+      // 滿 5 秒即重試（不鎖 30 秒），成功恢復並反映最新 ai:off="1"
+      assert.equal(await aiKilled({}, t + 5_000, kvGet), true);
+      assert.equal(calls, 2, "滿 5 秒應重新嘗試 kvGet 並恢復偵測");
+
+      // 恢復成功後重新套用正常 30 秒快取
+      assert.equal(await aiKilled({}, t + 34_999, kvGet), true);
+      assert.equal(calls, 2);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+});
+
+test("aiKilled：stale-on-error（ai:off='1' 生效後滿 30s 遇 KV 拋錯維持回 true，5s 後重試並於恢復後可解除）", async () => {
+  await withCleanKillEnv({}, async () => {
+    const t0 = 1700000000000;
+    const warns = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => { warns.push(args.join(" ")); };
+    try {
+      let calls = 0;
+      let state = "on"; // "on" | "err" | "off"
+      const kvGet = async () => {
+        calls++;
+        if (state === "err") throw new Error("Upstash transient failure");
+        return state === "on" ? "1" : null;
+      };
+
+      // 1. 正常讀到 ai:off="1"，開關生效（快取 30 秒）
+      assert.equal(await aiKilled({}, t0, kvGet), true);
+      assert.equal(calls, 1);
+
+      // 2. 滿 30 秒重讀時 KV 瞬斷：沿用先前 true（stale-on-error），不可解除已啟動的停用開關
+      state = "err";
+      assert.equal(await aiKilled({}, t0 + 30_000, kvGet), true, "已啟動停用遇 KV 異常應沿用 true");
+      assert.equal(calls, 2);
+      assert.equal(warns.length, 1);
+      assert.match(warns[0], /aiKilled/);
+      assert.match(warns[0], /Upstash transient failure/);
+
+      // 3. 錯誤 5 秒內命中短快取（仍回 true、不重打 kvGet）
+      assert.equal(await aiKilled({}, t0 + 34_999, kvGet), true);
+      assert.equal(calls, 2);
+
+      // 4. 滿 5 秒再次嘗試，若 KV 仍失敗則繼續沿用 true 並再記一次警示
+      assert.equal(await aiKilled({}, t0 + 35_000, kvGet), true);
+      assert.equal(calls, 3);
+      assert.equal(warns.length, 2);
+
+      // 5. 再過 5 秒 KV 恢復且已 DEL ai:off（回 null）→ 解除停用回 false
+      state = "off";
+      assert.equal(await aiKilled({}, t0 + 40_000, kvGet), false);
+      assert.equal(calls, 4);
+
+      // 6. 原值為 false 後再過 30 秒遇 KV 失敗 → fail-open 回 false（不誤鎖）
+      state = "err";
+      assert.equal(await aiKilled({}, t0 + 70_000, kvGet), false);
+      assert.equal(calls, 5);
+      assert.equal(warns.length, 3);
     } finally {
       console.warn = origWarn;
     }
