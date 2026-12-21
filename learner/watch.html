@@ -2424,11 +2424,12 @@ function pollHoldStop() {
   pausePolling(m);
   pollHoldBar();
 }
-// 提示條按鈕：閒置就喚醒（onWake 會 kick 一次）；預覽網址／政策暫停時手動更新一次
+// 提示條按鈕：閒置就喚醒（一般情況 onWake 會 kick 一次）；喚醒後仍是預覽網址／政策暫停時，onWake 的 kick 會被擋，改成手動更新一次（#552 P2-1）
 function pollResume() {
   if (!pollGuard) return;
   if (pollGuard.gate.isIdle()) pollMark();
-  else if (pollGuard.state().mode !== "live") kick({ force: true });
+  const m = pollGuard.state().mode;
+  if (m === "policy" || m === "preview") kick({ force: true });
 }
 // 停詢政策：靜態檔，10 分鐘最多讀一次；讀不到（404、離線）就用預設（不影響輪詢）
 // 只有 200 或 404（沒有政策檔）才改政策；5xx 等暫時錯誤比照斷線，保留生效中的政策（#552 小修）

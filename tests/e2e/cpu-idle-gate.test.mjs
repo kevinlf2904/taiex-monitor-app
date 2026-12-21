@@ -337,3 +337,124 @@ for (const width of [390, 1280]) test(`P2-3 預覽網址：開頁只抓一次、
     assert.deepEqual(errs, []);
   } finally { await PB.close(); }
 });
+// ===== #552 P2-1：政策暫停／預覽網址＋已閒置時，點一次「更新一次」要恰好抓 1 輪，之後仍不自動輪詢；一般閒置喚醒也只抓 1 輪 =====
+// 點一次提示條按鈕，回傳這段時間打出的 /api/quote 網址（top：最上層頁面；sub：嵌入的 iframe）
+async function clickOnce(p, { settle = 1500 } = {}) {
+  await p.waitForTimeout(500);
+  const got = { top: [], sub: [] }, on = r => { if (/\/api\/quote(\?|$)/.test(r.url())) got[r.frame() === p.mainFrame() ? "top" : "sub"].push(r.url()); };
+  p.on("request", on);
+  await p.click("#pollHoldBar .poll-hold-b");
+  await p.waitForTimeout(settle);
+  p.off("request", on);
+  return got;
+}
+// 看盤頁一輪更新＝清單 1 次（pollList，含 T00）＋有開個股明細時再加明細 1 次（1280 桌面版有）；同一網址不可重複打
+function assertOneWatchRound(urls, msg) {
+  assert.equal(urls.filter(u => /codes=T00(,|%2C)O00/.test(u)).length, 1, `${msg}：清單要恰好抓 1 次：${urls.join(" ")}`);
+  assert.equal(new Set(urls).size, urls.length, `${msg}：不可重複抓：${urls.join(" ")}`);
+}
+async function assertStillHeld(p, q, expr, mode) {
+  const after = q.hits;
+  await p.waitForTimeout(6000);
+  assert.equal(q.hits, after, `${mode} 中點過「更新一次」後不可恢復自動輪詢`);
+  assert.deepEqual(await p.evaluate(expr), { mode, timer: null });
+}
+const watchHeld = () => ({ mode: W.pollMode, timer: W.timer });
+const indexHeld = () => ({ mode: LIVE.mode, timer: LIVE.timer });
+
+for (const width of [390, 1280]) {
+  test(`P2-1 看盤頁政策暫停＋閒置：「更新一次」恰好抓 1 輪，之後仍暫停 (${width}px)`, async () => {
+    const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500, time: T0, tick: true, lazy: false });
+    const q = await countQuotes(ctx);
+    await watchLive(p);
+    await policyRoute(ctx, { stop: true });
+    await p.evaluate(() => { W.policyAt = 0; return pollPolicyLoad(); });
+    await p.waitForFunction(() => W.pollMode === "policy" && W.timer == null, null, { timeout: 5000 });
+    await p.clock.setSystemTime(new Date(T0.getTime() + IDLE_JUMP));
+    assert.equal(await p.evaluate(() => pollGuard.gate.check()), true);
+    assert.deepEqual(await p.evaluate(() => ({ idle: pollGuard.gate.isIdle(), mode: pollGuard.state().mode })), { idle: true, mode: "policy" });
+    assert.equal((await barState(p))?.mode, "policy");
+    assertOneWatchRound((await clickOnce(p)).top, "政策暫停＋閒置：第一次點「更新一次」");
+    await assertStillHeld(p, q, watchHeld, "policy");
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  });
+
+  test(`P2-1 看盤頁一般閒置：「恢復輪詢」只補抓 1 輪（不重複抓） (${width}px)`, async () => {
+    const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500, time: T0, tick: true, lazy: false });
+    await countQuotes(ctx);
+    await watchLive(p);
+    await p.clock.setSystemTime(new Date(T0.getTime() + IDLE_JUMP));
+    assert.equal(await p.evaluate(() => pollGuard.gate.check()), true);
+    assert.equal((await barState(p))?.mode, "idle");
+    assertOneWatchRound((await clickOnce(p, { settle: 1000 })).top, "一般閒置按「恢復輪詢」"); // 正常輪詢間隔遠大於 1 秒，這段時間只會有喚醒那一輪
+    await p.waitForFunction(() => W.pollMode === "live" && W.timer != null, null, { timeout: 5000 });
+    await p.evaluate(() => pausePolling("test-end"));
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  });
+
+  test(`P2-1 首頁政策暫停＋閒置：「更新一次」恰好抓 1 次，之後仍暫停 (${width}px)`, async () => {
+    const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500, time: T0, tick: true });
+    const q = await countQuotes(ctx);
+    await p.evaluate(() => { LIVE.off = false; LIVE.fails = 0; liveKick(); });
+    await p.waitForFunction(() => liveElector.isLeader() && LIVE.timer != null, null, { timeout: 8000 });
+    await policyRoute(ctx, { stop: true });
+    await p.evaluate(() => { LIVE.policyAt = 0; return livePolicyLoad(); });
+    await p.waitForFunction(() => LIVE.mode === "policy" && LIVE.timer == null, null, { timeout: 5000 });
+    const f = await watchFrame(p); // 嵌入的看盤頁實際上也讀同一份政策檔；它與首頁共用提示條，按鈕會各叫一次自己的 onResume
+    await f.evaluate(() => { W.policyAt = 0; return pollPolicyLoad(); });
+    await f.waitForFunction(() => W.pollMode === "policy" && W.timer == null, null, { timeout: 5000 });
+    await p.clock.setSystemTime(new Date(T0.getTime() + IDLE_JUMP));
+    assert.equal(await p.evaluate(() => liveGuard.gate.check()), true);
+    assert.equal(await f.evaluate(() => pollGuard.gate.check()), true);
+    assert.deepEqual(await p.evaluate(() => ({ idle: liveGuard.gate.isIdle(), mode: liveGuard.state().mode })), { idle: true, mode: "policy" });
+    assert.equal((await barState(p))?.mode, "policy");
+    const got = await clickOnce(p);
+    assert.equal(got.top.length, 1, `首頁政策暫停＋閒置：第一次點「更新一次」首頁要恰好抓 1 次：${got.top.join(" ")}`);
+    assertOneWatchRound(got.sub, "同一次點擊，嵌入的看盤頁（也在政策暫停）");
+    await assertStillHeld(p, q, indexHeld, "policy");
+    assert.deepEqual(await f.evaluate(watchHeld), { mode: "policy", timer: null });
+    await p.evaluate(() => { livePause("test-end"); LIVE.off = true; });
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  });
+
+  test(`P2-1 預覽網址＋閒置：看盤頁與首頁「更新一次」各恰好抓 1 輪，之後仍不輪詢 (${width}px)`, async () => {
+    const PB = await (await chromium()).launch({ args: [`--host-resolver-rules=MAP ${PREVIEW_HOST} 127.0.0.1`] });
+    try {
+      const base = S.url.replace("localhost", PREVIEW_HOST);
+      { // 看盤頁
+        const { ctx, p, errs } = await open(PB, base, "watch.html", { width, touch: width < 500, time: T0, tick: true, lazy: false });
+        const q = await countQuotes(ctx);
+        await p.waitForFunction(() => W.pollMode === "preview" && W.timer == null, null, { timeout: 8000 });
+        await p.clock.setSystemTime(new Date(T0.getTime() + IDLE_JUMP));
+        assert.equal(await p.evaluate(() => pollGuard.gate.check()), true);
+        assert.deepEqual(await p.evaluate(() => ({ idle: pollGuard.gate.isIdle(), mode: pollGuard.state().mode })), { idle: true, mode: "preview" });
+        assert.equal((await barState(p))?.mode, "preview");
+        assertOneWatchRound((await clickOnce(p)).top, "預覽網址＋閒置（看盤頁）：第一次點「更新一次」");
+        await assertStillHeld(p, q, watchHeld, "preview");
+        await ctx.close();
+        assert.deepEqual(errs, []);
+      }
+      { // 首頁（嵌入的看盤頁同為預覽網址）
+        const { ctx, p, errs } = await open(PB, base, "index.html", { width, touch: width < 500, time: T0, tick: true });
+        const q = await countQuotes(ctx);
+        await p.evaluate(() => { LIVE.off = false; LIVE.fails = 0; });
+        await p.waitForFunction(() => liveGuard.liveOk === false && liveGuard.state().mode === "preview", null, { timeout: 8000 });
+        await p.clock.setSystemTime(new Date(T0.getTime() + IDLE_JUMP));
+        assert.equal(await p.evaluate(() => liveGuard.gate.check()), true);
+        assert.equal(await p.evaluate(() => liveGuard.gate.isIdle()), true);
+        await p.waitForFunction(() => LIVE.mode === "preview" && LIVE.timer == null, null, { timeout: 5000 });
+        assert.equal((await barState(p))?.mode, "preview");
+        const got = await clickOnce(p);
+        assert.equal(got.top.length, 1, `預覽網址＋閒置（首頁）：第一次點「更新一次」首頁要恰好抓 1 次：${got.top.join(" ")}`);
+        if (got.sub.length) assertOneWatchRound(got.sub, "同一次點擊，嵌入的看盤頁（預覽網址）");
+        await assertStillHeld(p, q, indexHeld, "preview");
+        await p.evaluate(() => { livePause("test-end"); LIVE.off = true; });
+        await ctx.close();
+        assert.deepEqual(errs, []);
+      }
+    } finally { await PB.close(); }
+  });
+}
