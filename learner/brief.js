@@ -1836,7 +1836,24 @@ function tdLiveViz(evs, hold, pm, period = "盤中監控") {
   const ev = (evs || []).filter(e => tdOk(e.first)).map(e => [tdMinOf(e.first) - 540, e]).filter(([x]) => x >= 0 && x <= 270);
   const H = new Set(hold), L = [...new Set([...hold, ...myCodes()])].filter(c => !isIdx(c)).map(c => [c, W.quotes.get(c)?.chgPct]).filter(([, v]) => tdOk(v)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 12);
   const tl = `<div class="td-tl" role="img" aria-label="${esc(period)} ${ev.length} 件"><div class="td-tl-bar"><i style="width:${X(now)}%"></i>${ev.map(([x, e]) => `<b class="${esc(e.sev)}" style="left:${X(x)}%" title="${esc(e.title)}"></b>`).join("")}</div><div class="td-ix-t note"><span>09:00</span><span>${ev.length ? `${period}・${ev.length} 件` : period}</span><span>13:30</span></div></div>`;
-  const heat = L.length ? `<div class="td-heat">${L.map(([c, v]) => `<span class="${v >= 0 ? "up" : "down"}${H.has(c) ? " own" : ""}" style="--a:${(Math.min(Math.abs(v) / 5, 1) * 0.75 + 0.12).toFixed(2)}"><em>${esc(nameOf(c) || c)}</em><b class="num">${tdPctTxt(v)}</b></span>`).join("")}</div>` : "";
+  // #19（PR-B2-2）：熱圖格對比自適應——文字色在 --ink 與反轉 --bg 之間擇優，濃度不到 4.5:1 就往能過的方向夾限；
+  // 底色以 --up-pill/--down-pill 為基底帶 fallback（PR-B1-1 校準後自動跟進），inline 覆寫 core.css 的透明混色（不動 core.css）
+  const heat = L.length ? (() => {
+    const cs = getComputedStyle(document.documentElement), hex = s => { const m = (s || "").trim().match(/^#([0-9a-f]{6}|[0-9a-f]{3})$/i); if (m) { const h = m[1].length === 3 ? [...m[1]].map(x => x + x).join("") : m[1]; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); } const r = (s || "").match(/^rgba?\(([^)]+)\)/i); return r ? r[1].split(",").slice(0, 3).map(parseFloat) : null; }, v = n => hex(cs.getPropertyValue(n));
+    const P = { ink: v("--ink") || [17, 17, 17], bg: v("--bg") || [255, 255, 255], up: v("--up-pill") || v("--up") || [176, 58, 54], down: v("--down-pill") || v("--down") || [19, 138, 92] };
+    const lum = c => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    const cmp = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const col = c => "#" + c.map(x => Math.round(x).toString(16).padStart(2, "0")).join("");
+    const cell = ([c, v]) => {
+      const A0 = Math.min(Math.abs(v) / 5, 1) * 0.75 + 0.12, base = v >= 0 ? P.up : P.down, mix = t => base.map((x, i) => x * t + P.bg[i] * (1 - t));
+      const cand = t => { const m = mix(t), ci = cmp(m, P.ink), cb = cmp(m, P.bg); return { t, c: ci >= cb ? P.ink : P.bg, ok: Math.max(ci, cb) >= 4.5, best: Math.max(ci, cb) }; };
+      const ts = []; for (let t = 0.12; t <= 0.871; t += 0.05) ts.push(Math.round(t * 100) / 100); ts.push(Math.round(A0 * 100) / 100);
+      ts.sort((x, y) => Math.abs(x - A0) - Math.abs(y - A0));
+      const s = ts.map(cand).find(x => x.ok) || ts.map(cand).sort((x, y) => y.best - x.best)[0];
+      return `<span class="${v >= 0 ? "up" : "down"}${H.has(c) ? " own" : ""}" style="--a:${s.t.toFixed(2)};background:color-mix(in srgb, ${v >= 0 ? "var(--up-pill, var(--up))" : "var(--down-pill, var(--down))"} ${Math.round(s.t * 100)}%, ${col(P.bg)});color:${col(s.c)}"><em>${esc(nameOf(c) || c)}</em><b class="num">${tdPctTxt(v)}</b></span>`;
+    };
+    return `<div class="td-heat">${L.map(cell).join("")}</div>`;
+  })() : "";
   return tl + heat;
 }
 // 資金區收合摘要：只呈現近 5 日累積輪動；當日流向、法人情緒與異常個股留在展開內容
