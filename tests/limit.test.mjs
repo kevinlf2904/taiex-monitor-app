@@ -1,7 +1,8 @@
 // AI 限流機制深度測試 (Phase 2 P1: 記憶體限流、容量飽和 fail-closed、過期重置、防洪水攻擊繞過、併發與 KV 異常降級)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aiLimit, limitsOf, memIncr, mem, MAX_MEM, ipOf } from "../api/_lib/_limit.js";
+import { aiLimit, aiKilled, resetAiKillCache, AI_KILL_KEY, AI_KILL_CACHE_MS, limitsOf, memIncr, mem, MAX_MEM, ipOf } from "../api/_lib/_limit.js";
+import { dispatch } from "../api/[route].js";
 
 const req = (ip, headers = {}) => ({ headers: { "x-forwarded-for": `${ip}, 10.0.0.1`, ...headers } });
 
@@ -235,5 +236,250 @@ test("嚴格模式（AI_LIMIT_STRICT=1）且沒有設定 KV：一律拒絕，不
   } finally {
     console.warn = warn; mem.clear();
     for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
+
+// ---------- P0-D-2：後端 AI 秒級緊急停用開關（aiKilled + api/[route].js） ----------
+const KILL_ENV_KEYS = ["AI_DISABLED", "KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"];
+
+async function withCleanKillEnv(overrides, fn) {
+  const saved = Object.fromEntries(KILL_ENV_KEYS.map(k => [k, process.env[k]]));
+  for (const k of KILL_ENV_KEYS) delete process.env[k];
+  for (const [k, v] of Object.entries(overrides || {})) {
+    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  resetAiKillCache();
+  try {
+    return await fn();
+  } finally {
+    resetAiKillCache();
+    for (const k of KILL_ENV_KEYS) {
+      if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+    }
+  }
+}
+
+function mockRes() {
+  const headers = {};
+  return {
+    statusCode: 200, headers, body: undefined, kind: null,
+    setHeader(k, v) { headers[String(k).toLowerCase()] = v; return this; },
+    getHeader(k) { return headers[String(k).toLowerCase()]; },
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.kind = "json"; this.body = b; return this; },
+    send(b) { this.kind = "send"; this.body = b; return this; },
+    end(b) { this.kind = "end"; this.body = b; return this; },
+  };
+}
+
+test("aiKilled：AI_DISABLED=1 立即擋（不打 KV、不受快取影響）；其他值不由此條件擋", async () => {
+  await withCleanKillEnv({}, async () => {
+    const t = 1700000000000;
+    let kvCalls = 0;
+    const kvGet = async () => { kvCalls++; return null; };
+
+    // 先讓快取記住 false
+    assert.equal(await aiKilled({}, t, kvGet), false);
+    assert.equal(kvCalls, 1);
+
+    // AI_DISABLED=1 立即回 true，且不打 KV、不受既有 false 快取影響
+    assert.equal(await aiKilled({ AI_DISABLED: "1" }, t + 1000, kvGet), true);
+    assert.equal(kvCalls, 1);
+
+    // 非 "1" 值不觸發環境變數停用
+    for (const v of [undefined, "", "0", "true", " 1 "]) {
+      resetAiKillCache();
+      assert.equal(await aiKilled(v === undefined ? {} : { AI_DISABLED: v }, t), false, `AI_DISABLED=${JSON.stringify(v)}`);
+    }
+  });
+});
+
+test("aiKilled：KV ai:off 嚴格值判斷（僅 '1' / 1 / true 擋，其餘放行）與未設 KV 放行", async () => {
+  await withCleanKillEnv({}, async () => {
+    const t = 1700000000000;
+    // 未設旗標且無 KV：直接放行
+    assert.equal(await aiKilled({}, t), false);
+
+    // 會觸發停用的嚴格值
+    for (const val of ["1", 1, true]) {
+      resetAiKillCache();
+      let seenKey = null;
+      const got = await aiKilled({}, t, async k => { seenKey = k; return val; });
+      assert.equal(seenKey, AI_KILL_KEY, "必須讀取 ai:off 鍵");
+      assert.equal(got, true, `值 ${JSON.stringify(val)} 應停用 AI`);
+    }
+
+    // 不應觸發停用的值
+    for (const val of ["0", 0, false, null, undefined, "", "true", "yes", "2", " 1 "]) {
+      resetAiKillCache();
+      const got = await aiKilled({}, t, async () => val);
+      assert.equal(got, false, `值 ${JSON.stringify(val)} 不應停用 AI`);
+    }
+  });
+});
+
+test("aiKilled：30 秒快取有效（30s 內只讀一次 kvGet，滿 30s 重讀並反映最新值）", async () => {
+  await withCleanKillEnv({}, async () => {
+    const t0 = 1700000000000;
+    let calls = 0;
+    let current = "1";
+    const kvGet = async () => { calls++; return current; };
+
+    assert.equal(AI_KILL_CACHE_MS, 30_000);
+    assert.equal(await aiKilled({}, t0, kvGet), true);
+    assert.equal(calls, 1);
+
+    // 30 秒內即使遠端值變了仍命中快取，不重呼叫 kvGet
+    current = null;
+    assert.equal(await aiKilled({}, t0 + 1, kvGet), true);
+    assert.equal(await aiKilled({}, t0 + 29_999, kvGet), true);
+    assert.equal(calls, 1, "30 秒內只應呼叫一次 kvGet");
+
+    // 滿 30 秒重讀，反映最新值 false
+    assert.equal(await aiKilled({}, t0 + 30_000, kvGet), false);
+    assert.equal(calls, 2, "過 30 秒應重讀 kvGet");
+
+    // 再 29,999ms 內快取維持 false
+    current = "1";
+    assert.equal(await aiKilled({}, t0 + 59_999, kvGet), false);
+    assert.equal(calls, 2);
+
+    // 再過 30 秒重讀，重新開啟停用
+    assert.equal(await aiKilled({}, t0 + 60_000, kvGet), true);
+    assert.equal(calls, 3);
+  });
+});
+
+test("aiKilled：KV 拋錯或逾時採 fail-open（回 false、記錄警示、不丟未捕獲例外，且不污染快取）", async () => {
+  await withCleanKillEnv({}, async () => {
+    const t = 1700000000000;
+    const warns = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => { warns.push(args.join(" ")); };
+    try {
+      const timeoutErr = Object.assign(new Error("KV read timeout"), { name: "TimeoutError" });
+      const res = await aiKilled({}, t, async () => { throw timeoutErr; });
+      assert.equal(res, false, "KV 異常應 fail-open 放行");
+      assert.equal(warns.length, 1, "必須記錄一次錯誤警示日誌，不可靜默吞錯");
+      assert.match(warns[0], /aiKilled/);
+      assert.match(warns[0], /KV read timeout/);
+
+      // 失敗不應鎖死 30 秒快取：KV 恢復後立即反映 ai:off="1"
+      assert.equal(await aiKilled({}, t + 1000, async () => "1"), true);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+});
+
+test("aiKilled：真實 kv('GET', 'ai:off') 路徑（以 mock fetch 模擬 Upstash REST，不連外網）", async () => {
+  const origFetch = globalThis.fetch;
+  const origWarn = console.warn;
+  const seen = [];
+  const warns = [];
+  let mode = "on";
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url: String(url), body: JSON.parse(init.body) });
+    if (mode === "err") return new Response(JSON.stringify({ error: "boom" }), { status: 500 });
+    return new Response(JSON.stringify({ result: mode === "on" ? "1" : null }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  console.warn = (...a) => { warns.push(a.join(" ")); };
+  try {
+    await withCleanKillEnv({ KV_REST_API_URL: "https://kv.example.invalid", KV_REST_API_TOKEN: "tok" }, async () => {
+      const t = 1700000000000;
+      assert.equal(await aiKilled(process.env, t), true);
+      assert.deepEqual(seen[0].body, ["GET", "ai:off"]);
+      // 30 秒內不重打 fetch
+      assert.equal(await aiKilled(process.env, t + 10_000), true);
+      assert.equal(seen.length, 1);
+
+      // 過期後回 null -> false
+      mode = "off";
+      assert.equal(await aiKilled(process.env, t + 30_000), false);
+      assert.equal(seen.length, 2);
+
+      // HTTP 500 -> fail-open + 記警示
+      mode = "err";
+      assert.equal(await aiKilled(process.env, t + 60_000), false);
+      assert.equal(warns.length, 1);
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+    console.warn = origWarn;
+  }
+});
+
+test("api/[route].js dispatch：AI 停用時 POST AI 路由回 503 + no-store 且不扣 aiLimit；GET 與非 AI 路由不受影響", async () => {
+  const AI_NAMES = ["chat", "chart-read", "import", "podcast", "confai"];
+  const calls = {};
+  const routes = Object.fromEntries([...AI_NAMES, "sync"].map(n => [
+    n,
+    async () => ({
+      default: async (_req, res) => {
+        calls[n] = (calls[n] || 0) + 1;
+        return res.status(200).json({ ok: true, route: n });
+      },
+    }),
+  ]));
+
+  // 1. AI_DISABLED=1：所有 POST AI 路由回 503 + Cache-Control: no-store，不進 handler、不扣 aiLimit
+  await withCleanKillEnv({ AI_DISABLED: "1" }, async () => {
+    mem.clear();
+    for (const n of AI_NAMES) {
+      const r = mockRes();
+      await dispatch({ method: "POST", query: { route: n }, headers: { "x-real-ip": "203.0.113.10" } }, r, { routes });
+      assert.equal(r.statusCode, 503, `POST /api/${n} 應回 503`);
+      assert.equal(r.headers["cache-control"], "no-store", `POST /api/${n} 必須設 Cache-Control: no-store`);
+      assert.deepEqual(r.body, { ok: false, error: "AI 功能暫時關閉，請稍後再試" });
+      assert.equal(calls[n], undefined, `POST /api/${n} 不應執行 handler`);
+    }
+    assert.equal(mem.size, 0, "被停用開關擋下時不得扣減 aiLimit 計數");
+
+    // GET 請求（例如 confai 清單、podcast 搜尋）不受影響
+    for (const q of [{ route: "confai", code: "2330" }, { route: "podcast", q: "台積電" }]) {
+      const r = mockRes();
+      await dispatch({ method: "GET", query: q, headers: {} }, r, { routes });
+      assert.equal(r.statusCode, 200, `GET /api/${q.route} 不受 AI 停用影響`);
+      assert.equal(r.body?.ok, true);
+    }
+    assert.equal(calls.confai, 1);
+    assert.equal(calls.podcast, 1);
+
+    // 非 AI 路由的 POST（例如 sync）不受影響
+    const rSync = mockRes();
+    await dispatch({ method: "POST", query: { route: "sync" }, headers: {} }, rSync, { routes });
+    assert.equal(rSync.statusCode, 200);
+    assert.equal(calls.sync, 1);
+  });
+
+  // 2. KV ai:off="1" 經 dispatch 生效：POST /api/chat 回 503 + no-store 且不扣 aiLimit，GET /api/confai 仍回 200
+  const origFetch = globalThis.fetch;
+  let kvHits = 0;
+  globalThis.fetch = async (_url, init) => {
+    const cmd = JSON.parse(init.body);
+    assert.deepEqual(cmd, ["GET", "ai:off"], "只應讀 ai:off，不應呼叫 aiLimit 的 INCR");
+    kvHits++;
+    return new Response(JSON.stringify({ result: "1" }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    await withCleanKillEnv({ KV_REST_API_URL: "https://kv.example.invalid", KV_REST_API_TOKEN: "tok" }, async () => {
+      mem.clear();
+      const rPost = mockRes();
+      await dispatch({ method: "POST", query: { route: "chat" }, headers: { "x-real-ip": "203.0.113.11" } }, rPost, { routes });
+      assert.equal(rPost.statusCode, 503);
+      assert.equal(rPost.headers["cache-control"], "no-store");
+      assert.deepEqual(rPost.body, { ok: false, error: "AI 功能暫時關閉，請稍後再試" });
+      assert.equal(calls.chat, undefined);
+      assert.equal(kvHits, 1);
+      assert.equal(mem.size, 0);
+
+      const rGet = mockRes();
+      await dispatch({ method: "GET", query: { route: "confai", code: "2330" }, headers: {} }, rGet, { routes });
+      assert.equal(rGet.statusCode, 200);
+      assert.equal(calls.confai, 2);
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+    mem.clear();
   }
 });

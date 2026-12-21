@@ -74,6 +74,34 @@ export const memIncr = async (k, ttl = 3600, now = Date.now(), max = MAX_MEM) =>
 
 const kvIncr = incrTtl;
 
+// 後端 AI 秒級緊急停用開關（P0-D-2）：
+// 1. 環境變數 AI_DISABLED=1 立即生效（保底，不依賴 KV、不走快取）
+// 2. 否則若有 KV，讀鍵 ai:off 並快取 30 秒（結果嚴格為 "1" / 1 / true 才停用）
+// 3. KV 讀取發生例外或逾時時 fail-open 回傳 false 並記錄警示，避免 KV 瞬斷誤殺全站 AI（既有每日上限仍在）
+export const AI_KILL_KEY = "ai:off";
+export const AI_KILL_CACHE_MS = 30_000;
+let aiKillCache = null;
+export function resetAiKillCache() { aiKillCache = null; }
+
+export async function aiKilled(env = process.env, now = Date.now(), kvGet = null) {
+  if (env?.AI_DISABLED === "1") return true;
+  const reader = kvGet || (kvOn() ? k => kv("GET", k) : null);
+  if (!reader) return false;
+  if (aiKillCache && now >= aiKillCache.at && now - aiKillCache.at < AI_KILL_CACHE_MS) {
+    return aiKillCache.value;
+  }
+  try {
+    const raw = await reader(AI_KILL_KEY);
+    const killed = raw === "1" || raw === 1 || raw === true;
+    aiKillCache = { value: killed, at: now };
+    return killed;
+  } catch (e) {
+    aiKillCache = null;
+    console.warn("[aiKilled] KV 讀取 ai:off 失敗，採 fail-open 放行:", e?.message || e);
+    return false;
+  }
+}
+
 // 回傳 null＝可以通過；字串＝要擋下來的原因
 export async function aiLimit(req, name, now = Date.now(), store = null) {
   if (!AI_LIMITS[name]) return null;
