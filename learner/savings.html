@@ -195,8 +195,8 @@ main{display:grid;gap:22px;min-width:0}
 .badge{font-size:11px;font-weight:500;padding:1px 8px;border-radius:3px;background:var(--accent);color:var(--panel)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
-/* 字型跟著全站設定：預設黑體，設定裡改成宋體時（html[data-font="song"]，存在 kline:font）才用宋體；小圓角、黑白灰漸層 */
-:root{--f-display:"Noto Sans TC","PingFang TC","Heiti TC","Microsoft JhengHei",system-ui,sans-serif;--f-body:var(--f-display);--f-num:var(--f-display)}
+/* 字型跟著全站設定：預設黑體，設定裡改成宋體時（html[data-font="song"]，存在 kline:font）才用宋體；數字維持上方 --f-num 的等寬字（IBM Plex Mono），不跟著覆蓋；小圓角、黑白灰漸層 */
+:root{--f-display:"Noto Sans TC","PingFang TC","Heiti TC","Microsoft JhengHei",system-ui,sans-serif;--f-body:var(--f-display)}
 :root[data-font="song"]{--f-display:"SimSun","宋体","Songti TC","STSong","PMingLiU","新細明體","Noto Serif TC",serif}
 body{font-variant-numeric:tabular-nums;letter-spacing:.02em}
 </style>
