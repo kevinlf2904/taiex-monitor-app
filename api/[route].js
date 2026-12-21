@@ -221,8 +221,19 @@ export async function dispatch(req, res, { routes = ROUTES } = {}) {
   // 舊分頁門檻要在 canonUrl 之前：否則舊分頁帶多餘參數時先拿到 308，跟過去後才被擋，多叫醒一次
   if (clientGate(name, req, res)) return;
   if (req.method === "GET" || req.method === "HEAD") { const to = canonUrl(name, req.query); if (to) { res.setHeader("Location", to); return res.status(308).end(); } }
-  // 會花錢的 AI 服務（POST）先檢查次數上限
-  if (req.method === "POST" && AI_ROUTES.has(name)) { const { aiLimit } = await import("./_lib/_limit.js"), why = await aiLimit(req, name); if (why) { res.setHeader("Cache-Control", CDN_NO_STORE); return res.status(429).json({ ok: false, error: why }); } }
+  // 會花錢的 AI 服務（POST）：先檢查緊急停用開關（不扣限流計數），再檢查次數上限
+  if (req.method === "POST" && AI_ROUTES.has(name)) {
+    const { aiKilled, aiLimit } = await import("./_lib/_limit.js");
+    if (await aiKilled()) {
+      res.setHeader("Cache-Control", CDN_NO_STORE);
+      return res.status(503).json({ ok: false, error: "AI 功能暫時關閉，請稍後再試" });
+    }
+    const why = await aiLimit(req, name);
+    if (why) {
+      res.setHeader("Cache-Control", CDN_NO_STORE);
+      return res.status(429).json({ ok: false, error: why });
+    }
+  }
   const mod = await load();
   if (canSingleFlight(name, req)) {
     const snap = await runInFlight(flightKey(name, req.query, req.headers), mod, req);
