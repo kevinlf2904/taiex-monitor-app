@@ -12,11 +12,14 @@ test("savings.html：--f-num 維持 IBM Plex Mono，不被 :root 覆蓋成內文
   assert.ok(!/--f-num:\s*var\(--f-(display|body)\)/.test(s), "--f-num 不得被覆蓋成 --f-display/--f-body");
 });
 
-test("after.js：盤後籌碼榜股票欄有限寬 112px、省略號，⋯ 按鈕不撐寬", () => {
+test("after.js：盤後籌碼榜股票欄限寬 112px 只在小螢幕、省略號，⋯ 按鈕不撐寬", () => {
   const s = rd("after.js");
-  assert.match(s, /\.afrank td:nth-child\(2\)\s*\{[^}]*max-width:\s*112px/, "股票欄限寬規則");
+  assert.match(s, /@media \(max-width:\s*600px\)\s*\{\s*\.afrank td:nth-child\(2\)\s*\{[^}]*max-width:\s*112px/, "股票欄限寬要包在 max-width:600px 內");
   assert.match(s, /\.afnm b\s*\{[^}]*text-overflow:\s*ellipsis/, "名稱省略號規則");
   assert.match(s, /\.afnm \.sact-more\s*\{[^}]*width:\s*auto/, "⋯ 按鈕不得被泛用規則撐寬");
+  const desktop = s.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, ""); // 拿掉一層巢狀的 media 區塊後檢查桌機規則
+  assert.ok(!/\.afrank td:nth-child\(2\)\s*\{[^}]*max-width/.test(desktop), "桌機不得限寬（PR #561 驗收 P2：1280 長名稱不截斷）");
+  assert.ok(!/\.afnm b\s*\{[^}]*max-width/.test(desktop), "桌機名稱不得限寬");
 });
 
 test("#31：tpex 主題指數、搬移預覽、ETF 穿透、股利歷史、再平衡目標五張表都有 .cotbl-wrap", () => {

@@ -32,30 +32,38 @@ test("savings.html：--f-num 解析首字型為 IBM Plex Mono（不被全站字�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("盤後籌碼榜 390px：股票欄 ≤116px、名稱省略號、⋯ 按鈕不撐寬", async () => {
-  const ctx = await B.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
-  const { mock } = await import("./_harness.mjs");
-  await mock(ctx);
-  await ctx.route("**/data/market/after.json**", r => J(r, AFTER_FIX));
-  const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
-  await p.goto(`${S.url}/learner/index.html#market/flow`, { waitUntil: "domcontentloaded" });
-  const f = await watchFrame(p);
-  await f.waitForFunction(() => document.querySelectorAll("#lx .scrseg [data-mv]").length === 5, null, { timeout: 15000 });
-  await f.click('#lx .scrseg [data-mv="afchips"]');
-  await f.waitForSelector("#lx .flow-afchips .afrank tbody tr", { timeout: 15000 });
-  const m = await f.evaluate(() => {
-    const td = document.querySelector("#lx .afrank td:nth-child(2)");
-    const b = td.querySelector(".afnm b"), btn = td.querySelector(".sact-more");
-    const r = td.getBoundingClientRect(), br = b.getBoundingClientRect(), kr = btn?.getBoundingClientRect();
-    return { tdW: r.width, bW: br.width, bScrollW: b.scrollWidth, bClientW: b.clientWidth, btnRightInside: kr ? kr.right <= r.right + 1 : null, ellipsis: getComputedStyle(b).textOverflow };
-  });
-  assert.ok(m.tdW <= 116, `股票欄 390px 實測 ${m.tdW}px，要 ≤116px（112px 限寬）`);
-  assert.ok(m.bW <= 112, `名稱列實測 ${m.bW}px，要 ≤112px`);
-  assert.ok(m.bScrollW > m.bClientW, "長名稱要被省略號截斷");
-  assert.equal(m.ellipsis, "ellipsis");
-  assert.equal(m.btnRightInside, true, "⋯ 按鈕要完整在欄內，不撐寬");
-  assert.ok(await noHOverflow(p), "頁面沒有水平溢出");
-  await ctx.close(); assert.deepEqual(errs, []);
+test("盤後籌碼榜：390px 股票欄 ≤116px 省略號、1280px 長名稱不截斷、⋯ 按鈕不撐寬", async () => {
+  for (const width of [390, 1280]) {
+    const ctx = await B.newContext({ viewport: { width, height: 844 }, hasTouch: width < 500, isMobile: width < 500, serviceWorkers: "block" });
+    const { mock } = await import("./_harness.mjs");
+    await mock(ctx);
+    await ctx.route("**/data/market/after.json**", r => J(r, AFTER_FIX));
+    const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+    await p.goto(`${S.url}/learner/index.html#market/flow`, { waitUntil: "domcontentloaded" });
+    const f = await watchFrame(p);
+    await f.waitForFunction(() => document.querySelectorAll("#lx .scrseg [data-mv]").length === 5, null, { timeout: 15000 });
+    await f.click('#lx .scrseg [data-mv="afchips"]');
+    await f.waitForSelector("#lx .flow-afchips .afrank tbody tr", { timeout: 15000 });
+    const m = await f.evaluate(() => {
+      const td = document.querySelector("#lx .afrank td:nth-child(2)");
+      const b = td.querySelector(".afnm b"), btn = td.querySelector(".sact-more");
+      const r = td.getBoundingClientRect(), br = b.getBoundingClientRect(), kr = btn?.getBoundingClientRect();
+      return { tdW: r.width, bW: br.width, bScrollW: b.scrollWidth, bClientW: b.clientWidth, btnRightInside: kr ? kr.right <= r.right + 1 : null, ellipsis: getComputedStyle(b).textOverflow, maxWidth: getComputedStyle(b).maxWidth };
+    });
+    if (width === 390) {
+      assert.ok(m.tdW <= 116, `股票欄 390px 實測 ${m.tdW}px，要 ≤116px（112px 限寬）`);
+      assert.ok(m.bW <= 112, `名稱列實測 ${m.bW}px，要 ≤112px`);
+      assert.ok(m.bScrollW > m.bClientW, "390px 長名稱要被省略號截斷");
+      assert.equal(m.ellipsis, "ellipsis");
+    } else {
+      assert.equal(m.maxWidth, "none", "1280px 桌機不限寬（PR #561 驗收 P2）");
+      assert.ok(m.bScrollW <= m.bClientW + 1, `1280px 長名稱不得被截斷（scrollWidth ${m.bScrollW} vs clientWidth ${m.bClientW}）`);
+      assert.ok(m.tdW > 116, `桌機股票欄 ${m.tdW}px 應比手機限寬寬`);
+    }
+    assert.equal(m.btnRightInside, true, "⋯ 按鈕要完整在欄內，不撐寬");
+    assert.ok(await noHOverflow(p), "頁面沒有水平溢出");
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
 });
 
 test("櫃買主題指數表：外層 .cotbl-wrap overflow-x auto，390px 不溢出", async () => {
