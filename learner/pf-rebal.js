@@ -28,9 +28,9 @@ function rbSectionHtml(open, X, cashB, meta = {}) {
     const inp = (k, v) => `<input type="number" inputmode="decimal" min="0" max="100" step="0.1" name="t_${esc(k)}" value="${v ?? ""}" aria-label="${esc(k === "CASH" ? "現金" : nameOf(k))} 目標百分比" placeholder="不設">`;
     const basisWarn = P.basisMismatch ? `<strong class="lgwarn">注意：原本的目標基準是「${esc(BASIS_LABEL[P.targetBasis] || P.targetBasis)}」，這次儲存後會改依目前的「${esc(BASIS_LABEL[P.basis] || P.basis)}」重新計算。</strong><br>` : "";
     body = `<form id="rbForm" class="rbform"><p class="note">${basisWarn}${P.cashKnown ? "每檔填目標占總資產的百分比；空白＝不設目標（這檔維持原樣，不買不賣）。現金可以不填，會是調整後剩下的。" : "目前現金未知（未納入試算），每檔填目標占「目前納入持股合計」的百分比（非完整總資產）；空白＝這檔維持原樣。"}</p>
-      <table class="altable rbtable"><thead><tr><th>持股</th><th>目前</th><th>目標 %</th></tr></thead><tbody>
+      <div class="cotbl-wrap"><table class="altable rbtable"><thead><tr><th>持股</th><th>目前</th><th>目標 %</th></tr></thead><tbody>
       ${P.rows.map(r => `<tr><td>${esc(nameOf(r.symbol))} <small class="note">${esc(r.symbol)}</small></td><td>${pct(r.weight)}</td><td>${inp(r.symbol, st.targets[r.symbol])}</td></tr>`).join("")}
-      <tr><td>現金</td><td>${P.cashKnown && P.total ? pct(P.cash / P.total) : "未知（未納入）"}</td><td>${P.cashKnown ? inp("CASH", st.targets.CASH) : `<input type="number" disabled placeholder="現金未知" aria-label="現金 目標百分比（現金未知時無法設定）">`}</td></tr></tbody></table>
+      <tr><td>現金</td><td>${P.cashKnown && P.total ? pct(P.cash / P.total) : "未知（未納入）"}</td><td>${P.cashKnown ? inp("CASH", st.targets.CASH) : `<input type="number" disabled placeholder="現金未知" aria-label="現金 目標百分比（現金未知時無法設定）">`}</td></tr></tbody></table></div>
       <label class="rbband">偏離多少才調整（百分點）<input type="number" inputmode="decimal" min="0" max="50" step="0.5" name="band" value="${st.band ?? 5}"></label>
       <div class="lgbar"><button type="submit" class="btn primary">儲存目標</button><button type="button" class="btn" data-rb="close">取消</button>${has ? `<button type="button" class="btn" data-rb="clear">清除全部目標</button>` : ""}</div></form>`;
   } else if (!has) body = `<p class="note">還沒設目標配置。設好每檔的目標比重後，這裡會算出偏離多少、要買賣多少股才回到目標。</p>${issHtml}<div class="lgbar"><button type="button" class="btn sm primary" data-rb="edit">設定目標配置</button></div>`;
