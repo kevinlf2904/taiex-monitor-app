@@ -791,10 +791,13 @@ test("P0-B createIdleGate：有到價提醒／盤中監控規則（keepAlive）�
   assert.equal(gate.pollMs(undefined), 60000);
   rules = false; // 規則關掉後即時改為停止
   assert.equal(gate.pollMs(5000), null);
-  // keepAlive 丟例外或回非 true 值都視為沒有規則
-  const g2 = makeIdleGate({ keepAlive: () => { throw new Error("x"); } });
+  // P0-C（#543 P3-2）：keepAlive 丟例外改視為有規則（維持 60 秒低頻、不靜默停詢）；回非 true 值仍視為沒有規則
+  const errs2 = [];
+  const g2 = makeIdleGate({ keepAlive: () => { throw new Error("x"); }, onError: (where) => errs2.push(where) });
   g2.st.now = g2.st.last + 15 * 60e3; g2.gate.check();
-  assert.equal(g2.gate.pollMs(5000), null);
+  assert.equal(g2.gate.pollMs(5000), 60000);
+  assert.deepEqual(g2.st.idle, [{ keepAlive: true }]);
+  assert.ok(errs2.length >= 1 && errs2.every(w => w === "keepAlive"), "keepAlive 例外要經 onError 記錄");
   const g3 = makeIdleGate({ keepAlive: () => 1 });
   g3.st.now = g3.st.last + 15 * 60e3; g3.gate.check();
   assert.equal(g3.gate.pollMs(5000), null);
@@ -804,11 +807,177 @@ test("P0-B createIdleGate：有到價提醒／盤中監控規則（keepAlive）�
   assert.equal(g4.gate.pollMs(5000), 90000);
 });
 
-test("P0-B createIdleGate：lastAct 回非數字時不判定閒置", () => {
+test("P0-B createIdleGate：lastAct 回非數字時不會因此提早判定閒置", () => {
   const { st, gate } = makeIdleGate({ lastAct: () => undefined });
-  st.now += 60 * 60e3;
+  st.now += 15 * 60e3 - 1;
   assert.equal(gate.check(), false);
   assert.equal(gate.isIdle(), false);
+});
+
+// ===== CPU 止血 P0-C：#543 審查 3 項 P3 =====
+test("P0-C P3-1 createIdleGate：activity() 記下喚醒時間，外部 lastAct 沒更新也不會醒來馬上又閒置", () => {
+  const { st, gate } = makeIdleGate(); // st.last 停在 1_000_000 不更新
+  st.now = st.last + 15 * 60e3;
+  assert.equal(gate.check(), true);
+  assert.equal(gate.activity(), true);
+  assert.equal(st.wake, 1);
+  assert.equal(gate.lastActAt(), st.now, "喚醒時間應記在閘門內");
+  st.now += 30e3; // 下一次 30 秒檢查
+  assert.equal(gate.check(), false, "剛喚醒 30 秒內不可再判閒置");
+  assert.equal(gate.isIdle(), false);
+  assert.equal(gate.pollMs(5000), 5000, "醒來後恢復原間隔");
+  // 從喚醒時間起算 15 分鐘才再閒置；非閒置時的 activity() 也會延後
+  st.now = st.now - 30e3 + 10 * 60e3;
+  assert.equal(gate.activity(), false);
+  st.now += 15 * 60e3 - 1;
+  assert.equal(gate.check(), false);
+  st.now += 1;
+  assert.equal(gate.check(), true);
+  assert.equal(st.wake, 1);
+  assert.equal(st.idle.length, 2);
+});
+
+test("P0-C P3-1 createIdleGate：外部 lastAct 比喚醒時間新時以外部為準（取較新的）", () => {
+  const { st, gate } = makeIdleGate();
+  st.now = st.last + 15 * 60e3; gate.check(); gate.activity();
+  const woke = st.now;
+  st.last = woke + 5 * 60e3; // iframe 之後又有操作
+  st.now = woke + 15 * 60e3;
+  assert.equal(gate.check(), false);
+  st.now = st.last + 15 * 60e3;
+  assert.equal(gate.check(), true);
+});
+
+test("P0-C P3-2 createIdleGate：keepAlive 丟例外視為保活並記錄錯誤，不可被吞成停止", () => {
+  const errs = [];
+  let boom = true;
+  const { st, gate } = makeIdleGate({ keepAlive: () => { if (boom) throw new Error("rules broken"); return false; }, onError: (where, e) => errs.push([where, e && e.message]) });
+  st.now = st.last + 15 * 60e3;
+  assert.equal(gate.check(), true);
+  assert.deepEqual(st.idle, [{ keepAlive: true }], "onIdle 快照應為保活");
+  assert.equal(gate.keepAlive(), true);
+  assert.equal(gate.pollMs(5000), 60000, "例外時維持 60 秒低頻");
+  assert.notEqual(gate.pollMs(5000), null);
+  assert.ok(errs.length >= 2 && errs.every(([w, m]) => w === "keepAlive" && m === "rules broken"), "每次例外都要經 onError 記錄");
+  boom = false; // 規則判斷恢復正常且沒有規則 → 停止
+  assert.equal(gate.pollMs(5000), null);
+  // onError 本身丟例外也不會中斷
+  const g2 = makeIdleGate({ keepAlive: () => { throw new Error("x"); }, onError: () => { throw new Error("y"); } });
+  g2.st.now = g2.st.last + 15 * 60e3;
+  assert.equal(g2.gate.check(), true);
+  assert.equal(g2.gate.pollMs(5000), 60000);
+});
+
+test("P0-C P3-2 createIdleGate：未給 onError 時預設 console.warn 且同一處只警告一次", () => {
+  const warns = [];
+  const orig = sandbox.console; // vm 沙盒裡的 console
+  sandbox.console = { warn: (...a) => warns.push(a.map(String).join(" ")) };
+  try {
+    const { st, gate } = makeIdleGate({ keepAlive: () => { throw new Error("x"); }, onError: undefined });
+    st.now = st.last + 15 * 60e3; gate.check();
+    gate.pollMs(5000); gate.pollMs(5000);
+    assert.equal(warns.filter(w => w.includes("keepAlive")).length, 1);
+  } finally { sandbox.console = orig; }
+});
+
+test("P0-C P3-3 createIdleGate：lastAct 非有限數字（undefined／null／NaN／Infinity／字串）仍會在 15 分鐘後閒置", () => {
+  for (const bad of [undefined, null, NaN, Infinity, -Infinity, "abc", {}]) {
+    const { st, gate } = makeIdleGate({ lastAct: () => bad });
+    st.now += 15 * 60e3 - 1;
+    assert.equal(gate.check(), false, `lastAct=${String(bad)} 14:59`);
+    st.now += 1;
+    assert.equal(gate.check(), true, `lastAct=${String(bad)} 不可永遠不閒置`);
+    assert.equal(gate.pollMs(5000), null);
+    // 以閘門自己記的操作時間繼續運作
+    assert.equal(gate.activity(), true);
+    st.now += 15 * 60e3 - 1;
+    assert.equal(gate.check(), false);
+    st.now += 1;
+    assert.equal(gate.check(), true);
+  }
+});
+
+test("P0-C P3-3 createIdleGate：lastAct 丟例外不中斷 check()、記錄錯誤且仍會閒置；沒給 lastAct 也會閒置", () => {
+  const errs = [];
+  const { st, gate } = makeIdleGate({ lastAct: () => { throw new Error("no klPollAct"); }, onError: (w) => errs.push(w) });
+  st.now += 15 * 60e3 - 1;
+  assert.doesNotThrow(() => gate.check());
+  assert.equal(gate.isIdle(), false);
+  st.now += 1;
+  assert.equal(gate.check(), true);
+  assert.ok(errs.length >= 1 && errs.every(w => w === "lastAct"));
+  const g2 = makeIdleGate({ lastAct: undefined });
+  g2.st.now += 15 * 60e3;
+  assert.equal(g2.gate.check(), true, "沒給 lastAct 時以建立時間起算");
+});
+
+test("P0-C createLiveGuard：正式網域盤中回原間隔；預覽網址一律不自動輪詢", () => {
+  const st = { now: 1_000_000, last: 1_000_000 };
+  const g = KL_POLL.createLiveGuard({ host: "kline-school.vercel.app", now: () => st.now, lastAct: () => st.last });
+  assert.equal(g.liveOk, true);
+  assert.equal(g.delay(5000), 5000);
+  assert.equal(g.delay(10000), 10000);
+  assert.deepEqual(plain(g.state()), { mode: "live", until: null });
+  for (const host of ["kline-school-abc.vercel.app", "klinelab-git-main-minj3.vercel.app", "", undefined]) {
+    const p = KL_POLL.createLiveGuard({ host, now: () => st.now, lastAct: () => st.last, keepAlive: () => true });
+    assert.equal(p.liveOk, false, String(host));
+    assert.equal(p.delay(5000), null, String(host));
+    assert.equal(p.state().mode, "preview", String(host));
+  }
+});
+
+test("P0-C createLiveGuard：閒置無提醒停止、有提醒 60 秒、喚醒恢復；holdBarText 對應文字", () => {
+  const st = { now: 1_000_000, last: 1_000_000 };
+  let rules = false, woke = 0;
+  const g = KL_POLL.createLiveGuard({ host: "localhost:8080", now: () => st.now, lastAct: () => st.last, keepAlive: () => rules, onWake: () => woke++ });
+  st.now += 15 * 60e3;
+  assert.equal(g.gate.check(), true);
+  assert.equal(g.delay(5000), null);
+  assert.equal(g.state().mode, "idle");
+  assert.equal(KL_POLL.holdBarText(g.state()).btn, "恢復輪詢");
+  rules = true;
+  assert.equal(g.delay(5000), 60000);
+  assert.equal(g.delay(10000), 60000);
+  assert.equal(g.state().mode, "slow");
+  assert.match(KL_POLL.holdBarText(g.state()).text, /60 秒/);
+  assert.equal(g.gate.activity(), true);
+  assert.equal(woke, 1);
+  assert.equal(g.delay(5000), 5000);
+  assert.equal(KL_POLL.holdBarText(g.state()), null, "live 不顯示提示條");
+  assert.equal(KL_POLL.holdBarText(null), null);
+  assert.equal(KL_POLL.holdBarText({ mode: "x" }), null);
+  assert.equal(KL_POLL.holdBarText({ mode: "preview" }).btn, "更新一次");
+});
+
+test("P0-C createLiveGuard：遠端政策只能變慢；stop 停止且 until 到期自動恢復；壞政策回預設", () => {
+  const st = { now: Date.parse("2026-12-21T02:00:00Z"), last: Date.parse("2026-12-21T02:00:00Z") };
+  const g = KL_POLL.createLiveGuard({ host: "localhost", now: () => st.now, lastAct: () => st.last });
+  g.setPolicy({ minLiveMs: 30000 });
+  assert.equal(g.delay(5000), 30000);
+  assert.equal(g.delay(60000), 60000);
+  g.setPolicy({ minLiveMs: 1 });
+  assert.equal(g.delay(5000), 5000, "政策不能讓輪詢變快");
+  g.setPolicy({ minLiveMs: 1e12 });
+  assert.equal(g.delay(5000), 2147483647, "不可超過 setTimeout 上限");
+  g.setPolicy("{bad json");
+  assert.equal(g.delay(5000), 5000);
+  g.setPolicy({ stop: true, until: "2026-12-21T03:00:00Z" });
+  assert.equal(g.delay(5000), null);
+  assert.deepEqual(plain(g.state()), { mode: "policy", until: "2026-12-21T03:00:00Z" });
+  assert.equal(KL_POLL.holdBarText(g.state()).text, "網站暫停自動更新報價（到 12-21 11:00）。");
+  st.now = Date.parse("2026-12-21T03:00:00Z"); st.last = st.now;
+  assert.equal(g.delay(5000), 5000, "until 到期後自動恢復");
+  assert.equal(g.state().mode, "live");
+  g.setPolicy({ stop: "true" });
+  assert.equal(g.delay(5000), 5000, "stop 只有嚴格 true 才算");
+  g.setPolicy(null);
+  assert.equal(g.delay(5000), 5000);
+  // 閒置有提醒時政策 minLiveMs 與 60 秒取較慢者
+  let rules = true;
+  const g2 = KL_POLL.createLiveGuard({ host: "localhost", now: () => st.now, lastAct: () => st.last, keepAlive: () => rules });
+  g2.setPolicy({ minLiveMs: 90000 });
+  st.now += 15 * 60e3; g2.gate.check();
+  assert.equal(g2.delay(5000), 90000);
 });
 
 test("P0-B liveAllowed：正式網域與本機回 true（含埠號）", () => {
@@ -869,4 +1038,62 @@ test("P0-B readPolicy：until 未到期生效、已過期或解析不了整份�
     assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, stop: true, until: bad }, now)), DEF, JSON.stringify(bad));
   }
   assert.deepEqual(plain(KL_POLL.readPolicy({ minLiveMs: 20000, until: null }, now)), { minLiveMs: 20000, stop: false, until: null });
+});
+
+function fakeWin(extra = {}) {
+  const ls = {};
+  const w = { addEventListener: (t, fn) => { (ls[t] ||= []).push(fn); }, fire: (t, target) => (ls[t] || []).forEach(fn => fn({ type: t, target })), ls, document: { querySelectorAll: () => [] }, ...extra };
+  return w;
+}
+
+test("P0-C bindActivity：操作更新 klPollAct、呼叫 onAct 並通知同源上層頁；對方只在本頁更新不再往外傳", () => {
+  const acts = [];
+  const parent = fakeWin();
+  parent.parent = parent;
+  parent.document = { querySelectorAll: () => [] };
+  let parentHits = 0;
+  KL_POLL.bindActivity(parent, () => { parentHits++; });
+  const child = fakeWin({ parent });
+  const mark = KL_POLL.bindActivity(child, () => acts.push("child"));
+  assert.deepEqual(Object.keys(child.ls).sort(), ["keydown", "pointerdown", "touchstart", "wheel"]);
+  const before = child.klPollAct;
+  assert.ok(Number.isFinite(before));
+  child.fire("keydown", { closest: () => null });
+  assert.equal(acts.length, 1);
+  assert.equal(parentHits, 1, "iframe 的操作要通知上層頁");
+  child.fire("wheel", { closest: () => null }); // 1 秒內再操作：自己更新、不重複通知
+  assert.equal(acts.length, 2);
+  assert.equal(parentHits, 1);
+  // 對方呼叫 klPollPeerAct 只更新本頁，不再往外傳
+  child.klPollPeerAct();
+  assert.equal(acts.length, 3);
+  assert.equal(parentHits, 1);
+  // 手動標記（切回前景）
+  mark();
+  assert.equal(acts.length, 4);
+});
+
+test("P0-C bindActivity：提示條上的操作不算（交給按鈕 click），onAct 丟例外不中斷", () => {
+  let n = 0;
+  const w = fakeWin();
+  w.parent = w;
+  KL_POLL.bindActivity(w, () => { n++; throw new Error("x"); });
+  w.fire("pointerdown", { closest: (sel) => (sel === "#pollHoldBar" ? {} : null) });
+  assert.equal(n, 0, "按下提示條按鈕不可先喚醒（會讓提示條收起、點擊穿透）");
+  const warn = [];
+  const orig = sandbox.console;
+  sandbox.console = { warn: (...a) => warn.push(a.map(String).join(" ")) };
+  try { assert.doesNotThrow(() => w.fire("pointerdown", { closest: () => null })); } finally { sandbox.console = orig; }
+  assert.equal(n, 1);
+  assert.equal(warn.length, 1);
+});
+
+test("P0-C learner/data/poll-policy.json：預設檔存在、是空設定，readPolicy 回預設（不限制輪詢）", () => {
+  const raw = readFileSync(new URL("../learner/data/poll-policy.json", import.meta.url), "utf8");
+  assert.deepEqual(JSON.parse(raw), {});
+  assert.deepEqual(plain(KL_POLL.readPolicy(raw, Date.parse("2026-12-21T02:00:00Z"))), { minLiveMs: 5000, stop: false, until: null });
+  const g = KL_POLL.createLiveGuard({ host: "kline-school.vercel.app", now: () => 1_000_000, lastAct: () => 1_000_000 });
+  g.setPolicy(raw);
+  assert.equal(g.delay(5000), 5000);
+  assert.equal(g.state().mode, "live");
 });

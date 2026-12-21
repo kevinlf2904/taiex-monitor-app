@@ -6,6 +6,7 @@
    4. 輪詢間隔加入 ±0.5–1 秒 jitter，避免多分頁或裝置同時打伺服器。
    5. 失敗採指數退避 5 / 10 / 20 / 40 秒，失敗期間保留舊資料顯示。
    6. CPU 止血 P0-B 純函式：createIdleGate（閒置 15 分鐘停止；有提醒規則時降為 60 秒）、liveAllowed（正式網域白名單）、readPolicy（遠端停詢政策，只能變慢）。
+   7. CPU 止血 P0-C：createLiveGuard 把以上三者合成「下一次輪詢間隔」，holdBarText 給閒置／停詢提示條文字；接線在 watch.html、index.html。
    learner/watch.html、learner/index.html 共用；一般 <script> 載入，同時支援 Node 單元測試。 */
 (function (root) {
   const BACKOFF_STEPS = [5000, 10000, 20000, 40000];
@@ -603,7 +604,7 @@
     };
   }
 
-  /* ===== CPU 止血 P0-B：閒置判斷／正式網域白名單／遠端停詢政策（純函式，接線在 P0-C） ===== */
+  /* ===== CPU 止血 P0-B／P0-C：閒置判斷／正式網域白名單／遠端停詢政策（純函式；接線在 watch.html、index.html） ===== */
 
   const IDLE_TIMEOUT_MS = 15 * 60e3;   // 閒置 15 分鐘停止輪詢
   const IDLE_CHECK_MS = 30e3;          // 呼叫端每 30 秒呼叫一次 check()
@@ -614,43 +615,66 @@
   /**
    * 閒置閘門（純邏輯，不開 timer）。
    * @param {object} opts
-   * @param {number} [opts.timeoutMs=900000] 閒置門檻；now() - lastAct() >= timeoutMs 即判定閒置。
+   * @param {number} [opts.timeoutMs=900000] 閒置門檻；now() - 最後操作時間 >= timeoutMs 即判定閒置。
    * @param {() => number} [opts.now] 時間來源（毫秒），預設 Date.now，測試可注入。
-   * @param {() => number} opts.lastAct 最後操作時間（P0-C 接 core.js 的 klLastAct()）。
+   * @param {() => number} [opts.lastAct] 外部最後操作時間（P0-C 接頁面的 window.klPollAct，含同源 iframe／上層頁的操作）。
    * @param {(info: {keepAlive: boolean}) => void} [opts.onIdle] 轉為閒置時呼叫一次。
    * @param {() => void} [opts.onWake] 由閒置轉回非閒置時呼叫一次（P0-C 在這裡 kick() 一次）。
    * @param {() => boolean} [opts.keepAlive] 閒置時是否保持低頻輪詢（有啟用到價提醒或盤中監控規則時回 true）。
    * @param {number} [opts.idleIntervalMs=60000] keepAlive 為 true 時，閒置期間的輪詢間隔下限。
-   * @returns {{check: () => boolean, activity: () => boolean, isIdle: () => boolean, pollMs: (baseMs: number) => (number|null)}}
+   * @param {(where: string, err: unknown) => void} [opts.onError] lastAct／keepAlive 丟例外時呼叫；預設 console.warn（同一處只警告一次）。
+   * @returns {{check: () => boolean, activity: () => boolean, isIdle: () => boolean, pollMs: (baseMs: number) => (number|null), keepAlive: () => boolean, lastActAt: () => number}}
    *   check()：呼叫端每 30 秒呼叫；剛轉閒置時回 true。
-   *   activity()：使用者操作時呼叫；剛從閒置喚醒時回 true（連續多次操作只喚醒一次）。
+   *   activity()：使用者操作時呼叫；每次都記下操作時間，剛從閒置喚醒時回 true（連續多次操作只喚醒一次）。
    *   pollMs(baseMs)：非閒置回 baseMs；閒置且 keepAlive() 為 true 回 max(baseMs, idleIntervalMs)；閒置且無提醒回 null（停止輪詢）。
+   *   lastActAt()：判斷用的最後操作時間＝max(外部 lastAct(), 閘門建立時間, 最後一次 activity())。
+   * P0-C 修 #543 審查的 3 項 P3：
+   *   P3-1 activity() 自己記下操作時間，醒來後下一次 check() 不會因外部 lastAct 還沒更新而立刻又判閒置。
+   *   P3-2 keepAlive 丟例外視為 true（維持 60 秒低頻，有提醒的分頁不靜默停詢），並經 onError 記錄。
+   *   P3-3 外部 lastAct 丟例外或回非有限數字時，改用閘門自己記的時間（建立時間／activity()），不會因此永遠不進閒置；丟例外同樣經 onError 記錄。
    */
   function createIdleGate(opts = {}) {
     const timeoutMs = (typeof opts.timeoutMs === "number" && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : IDLE_TIMEOUT_MS;
     const idleIntervalMs = (typeof opts.idleIntervalMs === "number" && Number.isFinite(opts.idleIntervalMs) && opts.idleIntervalMs > 0) ? opts.idleIntervalMs : IDLE_KEEPALIVE_MS;
     const nowFn = typeof opts.now === "function" ? opts.now : () => Date.now();
-    const lastActFn = typeof opts.lastAct === "function" ? opts.lastAct : () => nowFn();
+    const lastActFn = typeof opts.lastAct === "function" ? opts.lastAct : null;
     const onIdle = typeof opts.onIdle === "function" ? opts.onIdle : () => {};
     const onWake = typeof opts.onWake === "function" ? opts.onWake : () => {};
     const keepAliveFn = typeof opts.keepAlive === "function" ? opts.keepAlive : () => false;
+    const warned = new Set();
+    const onError = typeof opts.onError === "function" ? opts.onError : (where, err) => {
+      if (warned.has(where)) return;
+      warned.add(where);
+      try { if (typeof console !== "undefined") console.warn(`[KL_POLL] 閒置閘門 ${where} 失敗`, err); } catch {}
+    };
+    const report = (where, err) => { try { onError(where, err); } catch {} };
+    const t0 = Number(nowFn());
+    let actAt = Number.isFinite(t0) ? t0 : 0; // 閘門自己記的最後操作（建立時間或 activity()）
     let idle = false;
 
     function keepAlive() {
-      try { return keepAliveFn() === true; } catch { return false; }
+      try { return keepAliveFn() === true; } catch (e) { report("keepAlive", e); return true; }
+    }
+
+    function lastActAt() {
+      let ext = NaN;
+      if (lastActFn) {
+        try { ext = Number(lastActFn()); } catch (e) { report("lastAct", e); }
+      }
+      return Number.isFinite(ext) ? Math.max(ext, actAt) : actAt;
     }
 
     function check() {
       if (idle) return false;
-      const last = Number(lastActFn());
-      if (!Number.isFinite(last)) return false;
-      if (nowFn() - last < timeoutMs) return false;
+      if (nowFn() - lastActAt() < timeoutMs) return false;
       idle = true;
       onIdle({ keepAlive: keepAlive() });
       return true;
     }
 
     function activity() {
+      const t = Number(nowFn());
+      if (Number.isFinite(t) && t > actAt) actAt = t;
       if (!idle) return false;
       idle = false;
       onWake();
@@ -664,7 +688,60 @@
       return Math.max(b, idleIntervalMs);
     }
 
-    return { check, activity, isIdle: () => idle, pollMs };
+    return { check, activity, isIdle: () => idle, pollMs, keepAlive, lastActAt };
+  }
+
+  /**
+   * P0-C 接線用的即時輪詢守門：把閒置閘門、正式網域白名單、遠端停詢政策合成一個判斷（純邏輯，不開 timer、不碰 DOM）。
+   * @param {object} opts 同 createIdleGate，另加 opts.host（location.host）。
+   * @returns {{gate: object, liveOk: boolean, setPolicy: (raw: unknown) => void, policy: () => object, delay: (baseMs: number) => (number|null), state: () => {mode: string, until: (string|null)}}}
+   *   delay(baseMs)：盤中 leader 的下一次輪詢間隔；null 代表這個分頁現在不自動輪詢。
+   *     預覽網址（不在白名單）或政策 stop → null；閒置且無提醒 → null；閒置有提醒 → 至少 60 秒；其餘至少政策 minLiveMs（只能變慢）。
+   *   state().mode："live"｜"slow"（閒置、為提醒以 60 秒更新）｜"idle"（閒置停止）｜"preview"｜"policy"。
+   *   政策每次都用 readPolicy(raw, now()) 重算，until 到期後自動恢復。
+   */
+  function createLiveGuard(opts = {}) {
+    const nowFn = typeof opts.now === "function" ? opts.now : () => Date.now();
+    const gate = createIdleGate({ ...opts, now: nowFn });
+    const liveOk = liveAllowed(opts.host);
+    let rawPolicy = null;
+    const policy = () => readPolicy(rawPolicy, nowFn());
+    function state() {
+      if (!liveOk) return { mode: "preview", until: null };
+      const p = policy();
+      if (p.stop) return { mode: "policy", until: p.until };
+      if (gate.isIdle()) return { mode: gate.keepAlive() ? "slow" : "idle", until: null };
+      return { mode: "live", until: null };
+    }
+    function delay(baseMs) {
+      if (!liveOk) return null;
+      const p = policy();
+      if (p.stop) return null;
+      const ms = gate.pollMs(baseMs);
+      if (ms == null) return null;
+      const b = (typeof ms === "number" && Number.isFinite(ms)) ? ms : p.minLiveMs;
+      return Math.min(MAX_TIMEOUT_MS, Math.max(b, p.minLiveMs));
+    }
+    return { gate, liveOk, setPolicy: (raw) => { rawPolicy = raw == null ? null : raw; }, policy, delay, state };
+  }
+
+  /**
+   * 閒置／停詢提示條的文字（純函式，頁面只負責畫）；mode 為 "live" 或不認得時回 null（不顯示）。
+   * @param {{mode: string, until?: (string|null)}} st createLiveGuard().state() 的結果
+   * @returns {null | {text: string, btn: string}}
+   */
+  function holdBarText(st) {
+    const mode = st && st.mode;
+    if (mode === "idle") return { text: "閒置超過 15 分鐘，已暫停自動更新報價。", btn: "恢復輪詢" };
+    if (mode === "slow") return { text: "閒置中：為了到價提醒／監控，改成每 60 秒更新一次。", btn: "恢復即時" };
+    if (mode === "preview") return { text: "這是預覽網址，不自動更新即時報價。", btn: "更新一次" };
+    if (mode === "policy") {
+      let until = "";
+      const t = st.until ? Date.parse(st.until) : NaN;
+      if (Number.isFinite(t)) until = `（到 ${new Date(t + TW_OFFSET_MS).toISOString().slice(5, 16).replace("T", " ")}）`;
+      return { text: `網站暫停自動更新報價${until}。`, btn: "更新一次" };
+    }
+    return null;
   }
 
   /**
@@ -722,6 +799,85 @@
     return { minLiveMs, stop: p.stop === true, until };
   }
 
+  /* ===== CPU 止血 P0-C：頁面接線用的兩個小工具（瀏覽器才呼叫；Node 單元測試用假 window） ===== */
+
+  const ACT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"];
+  const sameOriginWin = (w) => { try { return w && w.document ? w : null; } catch { return null; } };
+
+  /**
+   * 記錄使用者操作：win.klPollAct＝最後操作時間；操作時呼叫 onAct，並通知同源的上層頁與 iframe（首頁＋看盤 iframe 視為同一個人在用）。
+   * 通知對方只更新對方的 klPollAct 並呼叫對方的 onAct，不再往外傳（不會來回打轉）；往外通知 1 秒最多一次。
+   * 提示條（#pollHoldBar）上的操作不算：由按鈕的 click 呼叫各自的 onResume，避免按下就收起、點擊穿透到下面。
+   * @param {Window} win
+   * @param {() => void} onAct
+   * @returns {() => void} 手動標記一次操作（例如分頁切回前景）
+   */
+  function bindActivity(win, onAct) {
+    const now = () => Date.now();
+    win.klPollAct = now();
+    const local = () => { win.klPollAct = now(); try { onAct(); } catch (e) { try { console.warn("[KL_POLL] onAct 失敗", e); } catch {} } };
+    win.klPollPeerAct = local;
+    let fanAt = 0;
+    const peers = () => {
+      const out = [];
+      if (win.parent && win.parent !== win) { const p = sameOriginWin(win.parent); if (p) out.push(p); }
+      try { for (const f of win.document.querySelectorAll("iframe")) { const w = sameOriginWin(f.contentWindow); if (w) out.push(w); } } catch {}
+      return out;
+    };
+    const fan = (ev) => {
+      // 提示條上的操作交給按鈕自己處理：按下時就喚醒會讓提示條在 click 前收起，點擊落到下面的元素
+      try { const t = ev && ev.target; if (t && typeof t.closest === "function" && t.closest("#pollHoldBar")) return; } catch {}
+      local();
+      const t = now();
+      if (t - fanAt < 1000) return;
+      fanAt = t;
+      for (const w of peers()) { try { if (typeof w.klPollPeerAct === "function") w.klPollPeerAct(); } catch {} }
+    };
+    for (const t of ACT_EVENTS) win.addEventListener(t, fan, { passive: true, capture: true });
+    return local;
+  }
+
+  /**
+   * 閒置／停詢提示條：同源的首頁＋看盤 iframe 共用最上層頁面的一條（iframe 依內容撐高，自己的 fixed 會跑到看不到的地方）。
+   * 每個呼叫端用自己的 key 登記狀態；顯示優先序 policy > preview > idle > slow；按鈕會呼叫所有登記中（有提示）的 onResume。
+   * @param {Window} win 呼叫端的 window
+   * @param {string} key 呼叫端代號（"index"、"watch"）
+   * @param {null | {mode: string, until?: (string|null)}} st 目前狀態；null 或 live 代表這個呼叫端不需要提示
+   * @param {() => void} onResume 按「恢復輪詢／更新一次」時呼叫
+   */
+  const HOLD_ORDER = ["policy", "preview", "idle", "slow"];
+  function holdBar(win, key, st, onResume) {
+    let top = win;
+    try { if (win.top && win.top !== win && sameOriginWin(win.top)) top = win.top; } catch {}
+    const reg = top.__klHold || (top.__klHold = new Map());
+    if (st && holdBarText(st)) reg.set(key, { st, onResume }); else reg.delete(key);
+    const doc = top.document;
+    let bar = doc.getElementById("pollHoldBar");
+    const items = [...reg.values()];
+    const pick = HOLD_ORDER.map(m => items.find(x => x.st.mode === m)).find(Boolean);
+    if (!pick) { if (bar) { bar.hidden = true; bar.style.display = "none"; } return null; }
+    if (!bar) {
+      // 垂直位置放在樣式表：手機（≤640px）抬高到「回到最上面」#toTop（底部 116px、高 44px）與 AI 助手上方，捲長頁時不重疊
+      if (!doc.getElementById("pollHoldCss")) { const css = doc.createElement("style"); css.id = "pollHoldCss"; css.textContent = "#pollHoldBar{bottom:calc(124px + env(safe-area-inset-bottom,0px))}@media (max-width:640px){#pollHoldBar{bottom:calc(172px + env(safe-area-inset-bottom,0px))}}"; (doc.head || doc.documentElement).appendChild(css); }
+      bar = doc.createElement("div"); bar.id = "pollHoldBar"; bar.className = "poll-hold"; bar.setAttribute("role", "status"); bar.setAttribute("aria-live", "polite");
+      bar.style.cssText = "position:fixed;left:12px;right:12px;margin:0 auto;width:fit-content;z-index:9998;display:flex;align-items:center;gap:10px;max-width:560px;box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:12px;border:1px solid var(--line,#444);background:var(--surface,#1d1d1f);color:var(--ink,#eee);font:inherit;font-size:13.5px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.35)";
+      const span = doc.createElement("span"); span.className = "poll-hold-t"; span.style.cssText = "flex:1 1 auto;min-width:0";
+      const btn = doc.createElement("button"); btn.type = "button"; btn.className = "poll-hold-b"; btn.style.cssText = "flex:0 0 auto;min-height:36px;padding:6px 14px;border-radius:99px;border:1px solid var(--line,#444);background:var(--ink,#eee);color:var(--surface,#1d1d1f);font:inherit;font-size:13.5px;cursor:pointer;white-space:nowrap";
+      btn.addEventListener("click", () => {
+        for (const x of [...(top.__klHold || new Map()).values()]) { try { x.onResume(); } catch (e) { try { console.warn("[KL_POLL] onResume 失敗", e); } catch {} } }
+      });
+      bar.append(span, btn);
+      (doc.body || doc.documentElement).appendChild(bar);
+    }
+    const t = holdBarText(pick.st);
+    bar.dataset.mode = pick.st.mode;
+    bar.querySelector(".poll-hold-t").textContent = t.text;
+    bar.querySelector(".poll-hold-b").textContent = t.btn;
+    bar.hidden = false;
+    bar.style.display = "flex";
+    return pick.st.mode;
+  }
+
   const KL_POLL = {
     IDLE_TIMEOUT_MS,
     IDLE_CHECK_MS,
@@ -729,6 +885,10 @@
     POLICY_MIN_LIVE_MS,
     LIVE_HOSTS,
     createIdleGate,
+    createLiveGuard,
+    holdBarText,
+    bindActivity,
+    holdBar,
     liveAllowed,
     readPolicy,
     BACKOFF_STEPS,
