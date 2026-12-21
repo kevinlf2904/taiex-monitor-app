@@ -177,6 +177,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
   function refreshOverviewGlobal(W, state) {
     if (!W || !state || W.lt !== "today" || W.off || state.workspace !== "overview" || W.glLoading || typeof loadGlobal !== "function") return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (!globalPollAllowed()) return; // frameOff／pollGuard（idle／policy／preview／slow）時不抓；恢復後下次渲染自動補抓
     const now = Date.now(), at = Number(W.gl?.at) || 0;
     if ((W.gl?.ok && now - at < OVERVIEW_GLOBAL_MS) || now - (state.overviewGlobalAt || 0) < LIVE_BREADTH_MS) return;
     state.overviewGlobalAt = now;

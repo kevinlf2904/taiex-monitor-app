@@ -73,7 +73,7 @@ test("情境 2：獨立看盤頁停在國際盤勢且前景活躍時，60 秒節
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-for (const mode of ["idle", "policy", "slow"]) test(`情境 3：pollGuard=${mode} 時不打 /api/global，恢復 live 後補抓`, async () => {
+for (const mode of ["idle", "policy", "preview", "slow"]) test(`情境 3：pollGuard=${mode} 時不打 /api/global，恢復 live 後補抓`, async () => {
   const { ctx, p, errs, state } = await boot("watch.html");
   await toGlobal(p, state);
   await setGuard(p, mode);
@@ -83,5 +83,25 @@ for (const mode of ["idle", "policy", "slow"]) test(`情境 3：pollGuard=${mode
   await setGuard(p, "live");
   await advance(p, 20_000);
   assert.ok(state.hits > base, "恢復 live 後 15 秒節拍內自動補抓");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+// 總覽（預設工作區）的 refreshOverviewGlobal 也要過閘門：沒有 W.gl 時每次渲染都會想抓
+for (const mode of ["idle", "policy", "preview", "slow"]) test(`情境 4：總覽工作區 pollGuard=${mode} 時 refreshOverviewGlobal 不打 /api/global，恢復 live 後補抓`, async () => {
+  const { ctx, p, errs, state } = await boot("watch.html");
+  await real(1500); // 讓開頁時的初次載入先落地，再設閘門與清空資料
+  await setGuard(p, mode);
+  await p.evaluate(() => { W.gl = null; W.tdPh = null; W.marketCenter = { workspace: "overview", auto: false }; setLt("today"); });
+  const base = state.hits;
+  await p.evaluate(() => renderList());
+  await real(500);
+  await advance(p, 120_000);
+  await p.evaluate(() => renderList());
+  await real(500);
+  assert.equal(state.hits, base, `pollGuard.mode=${mode} 時總覽不應打 /api/global`);
+  await setGuard(p, "live");
+  await p.evaluate(() => renderList());
+  for (let i = 0; i < 50 && state.hits <= base; i++) await real(100);
+  assert.ok(state.hits > base, "恢復 live 後總覽補抓");
   await ctx.close(); assert.deepEqual(errs, []);
 });
