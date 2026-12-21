@@ -1,0 +1,67 @@
+# GitHub Pages 靜態降級備援站（docs/backup-pages.md）：Vercel 暫停或故障時，存股族仍能看學習內容與每天收盤後整理的資料。
+# 把 learner/ 打包成 artifact 部署到 https://kevinlf2904.github.io/taiex-monitor-app/learner/（不用 gh-pages 分支，不把產物提交回 repo）。
+# 觸發：main 的 ci 成功後（workflow_run），或手動執行。不用 on: push：tests/data-push-token.test.mjs 規定除了 ci.yml 沒有 workflow 會被推到 main 觸發；
+# ci 在 main 只有改到程式（learner/**.js|html|css 等）才跑，排程資料提交帶 [skip ci]，所以資料更新不會觸發部署（資料本來就從 raw.githubusercontent.com 讀）。
+# Owner 還沒到 Settings → Pages 把 Source 選「GitHub Actions」之前，deploy-pages 會失敗，這是預期的，不影響正式站。
+# build 不呼叫 actions/configure-pages：它的輸出（base_url 等）沒有用到，且 build 只有 contents: read，呼叫可能因缺 pages: read 而 403；deploy-pages 也不依賴它。
+name: pages
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: 組站
+        run: |
+          set -euo pipefail
+          mkdir _site
+          cp -r learner _site/learner
+          rm -f _site/learner/pro.html _site/learner/demo-matrix.html _site/learner/README.md
+          built="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          sed -i "s/__KL_BACKUP_BUILT__/${built}/" _site/learner/backup.js
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>KLineLab 備援站</title>' \
+            '<meta http-equiv="refresh" content="0; url=learner/">' \
+            '<p><a href="learner/">前往 KLineLab 備援站</a></p>' > _site/index.html
+      - name: 檢查產物
+        run: |
+          set -euo pipefail
+          test -f _site/index.html && grep -q 'url=learner/' _site/index.html
+          test -f _site/learner/index.html && test -f _site/learner/watch.html && test -f _site/learner/savings.html
+          test -f _site/learner/sw.js && test -f _site/learner/version.json && test -f _site/learner/backup.js && test -f _site/learner/datasrc.js
+          test ! -e _site/learner/pro.html && test ! -e _site/learner/demo-matrix.html && test ! -e _site/learner/README.md
+          ! grep -q "__KL_BACKUP_BUILT__" _site/learner/backup.js
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
