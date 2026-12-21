@@ -1935,7 +1935,7 @@ async function getJ(url, optional = false) {
   const fail = m => { const p = String(url).split("?")[0]; if (!(W.off && /資料服務|正式站的服務/.test(m))) noteErr(p, m); return new Error(m); }; // 本機、備援站沒有資料服務的不記
   let r; try { r = await fetch(url, { signal: tmo(requestTimeoutMs(url)) }); } catch (e) { throw fail(e?.name === "TimeoutError" || e?.name === "AbortError" ? "伺服器太久沒回應" : "連不到伺服器（網路中斷？）"); }
   const t = await r.text().catch(() => ""); let j = null; try { j = JSON.parse(t); } catch {}
-  if (!j) { if (r.status === 404 && !optional) { W.off = true; if (typeof pausePolling === "function") pausePolling("off"); } throw fail(r.status === 404 ? (self.__klIsBackup === true ? "這項資料需要正式站的服務，備援站暫時無法提供。" : "這個環境沒有資料服務，部署到網站後才能用") : `服務回應 ${r.status}`); }
+  if (!j) { if (r.status === 404 && !optional) { W.off = true; if (typeof pausePolling === "function") pausePolling("off"); } throw fail(r.status === 404 ? (typeof self !== "undefined" && self.__klIsBackup === true ? "這項資料需要正式站的服務，備援站暫時無法提供。" : "這個環境沒有資料服務，部署到網站後才能用") : `服務回應 ${r.status}`); }
   if (!j.ok) throw fail(j.error || "拿不到資料");
   if (ttl && !j.empty) apiCachePut(url, t, ttl); // 空的（假日、資料還沒出來）不留，下次再問
   return j;
