@@ -32,6 +32,9 @@
   let top = true; try { top = self.top === self; } catch {}
   let BACKUP = isBackupHost();
   if (!BACKUP && !top) try { BACKUP = isBackupHost(self.top.location); } catch {}
+  // 給各 loader 判斷「W.off 是備援站造成的，靜態檔（learner/data/*.json）照樣可以讀」；正式站、本機一律 false。
+  // 不能叫 klBackup：backup.js 插入的 <div id="klBackup"> 會讓 window.klBackup 指向那個元素（named access）
+  self.__klIsBackup = BACKUP === true;
   const isApi = u => u.origin === location.origin && /^\/(?:[^/]+\/)?api\//.test(u.pathname); // /api/x 或 /taiex-monitor-app/api/x
   const fake404 = () => Promise.resolve(new Response("備援站沒有資料服務", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }));
   const orig = fetch.bind(self);

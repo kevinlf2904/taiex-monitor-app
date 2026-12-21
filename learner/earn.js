@@ -24,6 +24,9 @@ const ER_IA_GROUPS = {
   ],
 };
 const erIsIa = () => typeof IA_B !== "undefined" && IA_B;
+// 備援站（datasrc.js 設 __klIsBackup）：W.off 是假 404 造成的，只讀靜態檔的檢視照常畫（美股 us-earn.json、盤後排行 after.json、事件回測 event-study.json）；
+// 要 /api/oapi 的台股檢視仍顯示「需要部署」。正式站一律 false，退回原本的 W.off
+const erBk = () => self.__klIsBackup === true;
 const erLabelMap = reg => ({ ...Object.fromEntries(ER_VIEWS[reg].filter(([k]) => k !== "|")), ...(reg === "tw" ? Object.fromEntries(Object.entries(ER_AF_MAP).map(([k, [, t]]) => [k, t])) : {}) });
 const erGrpOf = (reg, v) => (ER_IA_GROUPS[reg] || ER_IA_GROUPS.tw).find(([, , L]) => L.includes(v)) || (ER_IA_GROUPS[reg] || ER_IA_GROUPS.tw)[0];
 const ER_K = { c: 0, n: 1, i: 2, m: 3, rev: 4, mom: 5, yoy: 6, cum: 7, eps: 8, qrev: 9, ni: 10, gm: 11, om: 12, nm: 13 };
@@ -49,7 +52,7 @@ async function erLoad(force = false) {
 }
 // 美股：先讀排程檔（一天半內的），太舊或沒有才即時問 API
 async function erUsLoad(force = false) {
-  const E = ER(); if (W.off || E.usLoading || (!force && E.us && Date.now() - E.us.got < 30 * 60e3)) return;
+  const E = ER(); if ((W.off && !erBk()) || E.usLoading || (!force && E.us && Date.now() - E.us.got < 30 * 60e3)) return;
   E.usLoading = true;
   try { let j = null; try { const r = await fetch("data/us-earn.json", { cache: "no-cache", signal: tmo(15000) }); j = r.ok ? await r.json() : null; } catch {}
     if (!j?.ok || Date.now() - Date.parse(j.at) > 36 * 3600e3) j = await getJ("/api/usearn").catch(e => (j?.ok ? j : Promise.reject(e)));
@@ -132,12 +135,17 @@ function renderEarnBody() {
       <div class="seg" role="group" aria-label="財報">${ER_VIEWS[E.reg].map(([k, t]) => (k === "|" ? `<span class="tgrp">${t}</span>` : `<button type="button" data-erv="${k}" aria-pressed="${curV === k}">${t}</button>`)).join("")}</div>${mineBtn()}`;
   }
   const box = $("#lx"), foot = us ? "美股財報行事曆來自 Nasdaq（每天整理兩次），走勢來自 SEC 財報與 Finnhub；只整理公開數字，不構成投資建議。" : "月營收、EPS、營益分析來自證交所與櫃買中心開放資料（公開資訊觀測站彙整），每天更新；點公司看營收、EPS 走勢。只整理公開數字，不構成投資建議。";
-  if (W.off) { box.innerHTML = `${subBar}<p class="note gnote">需要部署到網站才有財報資料。</p>`; return ""; }
+  const offMsg = `${subBar}<p class="note gnote">需要部署到網站才有財報資料。</p>`;
+  if (W.off && !erBk()) { box.innerHTML = offMsg; return ""; }
   if (us) { box.innerHTML = `<div class="earn us">${subBar}${renderEarnUs(E)}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`; return ""; }
   if (ER_AF_MAP[E.view]) {
     const [rankId, , extraNote] = ER_AF_MAP[E.view];
     const body = typeof afRankPanelHtml === "function" ? afRankPanelHtml(rankId, { extraNote }) : `<p class="note gnote">載入盤後排行…</p>`;
     box.innerHTML = `<div class="earn tw earn-af">${subBar}${body}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>`;
+    return "";
+  }
+  if (W.off) { // 只剩備援站會走到這裡：事件回測只用 E（fundx.js fxEvt），不等 /api/oapi 的 D；其他檢視維持原本說明
+    box.innerHTML = E.view === "evt" && EX_TW_VIEWS.evt ? `<div class="earn tw">${subBar}${EX_TW_VIEWS.evt(E)}<p class="note" style="padding:4px 12px 12px">${foot}</p></div>` : offMsg;
     return "";
   }
   const D = E.data; if (!D || (!D.loading && Date.now() - D.at > 30 * 60e3)) setTimeout(erLoad, 0);

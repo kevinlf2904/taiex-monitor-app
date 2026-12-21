@@ -5,6 +5,7 @@ Vercel 暫停或故障時，存股族仍能打開 KLineLab，看學習內容與�
 - 網址：`https://kevinlf2904.github.io/taiex-monitor-app/learner/`（根目錄 `…/taiex-monitor-app/` 會轉址到 `learner/`）
 - 提供：學堂課程與練習、存股試算、以排程資料（`learner/data/`）呈現的區塊。資料照正式站的方式從 `raw.githubusercontent.com` 讀，讀不到才退回部署當時那份。
 - 不提供：即時報價、K 線查詢、AI 助理、雲端同步、推播等所有 `/api/*` 功能。備援站上 `learner/datasrc.js` 會把 `/api/*` 請求在瀏覽器內直接回「非 JSON 的 404」，**不送出任何網路請求**；既有程式碰到這種 404 會顯示「沒有資料服務」並停止輪詢。
+  - 例外：只讀靜態檔的區塊在備援站照樣看得到。`datasrc.js` 另設 `self.__klIsBackup`（只在備援站為 `true`；不能叫 `klBackup`，會被提示條元素 `#klBackup` 的 named access 占用），各 loader 以 `W.off && self.__klIsBackup !== true` 判斷，所以「選股 › 訊號回測」（`signal-study.json`）、「財報 › 事件回測」（`event-study.json`）、「美股財報」（`us-earn.json`）照常讀檔並顯示各檔的資料日期。需要 `/api/oapi` 的台股財報檢視仍顯示「需要部署到網站才有財報資料。」。正式站與本機的旗標一律是 `false`，行為不變（`tests/e2e/backup-static.test.mjs`）。
 - 不放上備援站：`pro.html`、`demo-matrix.html`、`learner/README.md`。
 - 頁面頂部顯示「備援站」提示條（`learner/backup.js`，只在備援站最上層視窗載入）：說明暫時無法使用的功能、資料可能延遲一天以上、以官方公告為準、建置時間（台北時間）、自選股與帳本不互通（可用「匯出 JSON 備份」搬移）、不構成投資建議。可以收合，但不能永久關閉。不寫恢復日期。
 - 帳本與自選股在備援站維持可寫；localStorage 依網域分開，和正式站互不相通。

@@ -128,10 +128,10 @@ test("今日市場決策中心：五工作區定義穩定，無效工作區回�
 
 // GitHub Pages 備援站（learner/datasrc.js、docs/backup-pages.md）：子路徑改寫、isBackupHost、/api 短路、載入 backup.js
 // opt.top：iframe 時最上層視窗的網址；opt.doc：要不要給假 document（記下插入的 script）
-function loadB(href, fetchImpl = () => res(true, {}), { top = null, doc = true } = {}) {
+function loadB(href, fetchImpl = () => res(true, {}), { top = null, doc = true, extra = {} } = {}) {
   const calls = [], scripts = [], ev = {}, loc = new URL(href);
   const ctx = { URL, URLSearchParams, Response, Request, location: loc, calls, scripts, ev, fetch: async (u, init) => { calls.push(String(u?.url ?? u)); return fetchImpl(String(u?.url ?? u), init); },
-    addEventListener: (t, f) => { ev[t] = f; } };
+    addEventListener: (t, f) => { ev[t] = f; }, ...extra };
   if (doc) ctx.document = { currentScript: { src: new URL("datasrc.js", loc).href }, createElement: () => ({}), head: { appendChild: s => scripts.push(s) } };
   ctx.self = ctx; ctx.top = top ? { location: new URL(top) } : ctx; vm.createContext(ctx); vm.runInContext(SRC, ctx);
   return ctx;
@@ -201,4 +201,23 @@ test("datasrc 備援站：最上層視窗插入一支 backup.js；iframe 不插�
   await ln.fetch("/api/quote"); assert.deepEqual(ln.calls, ["/api/quote"], "最上層不是備援站就照常");
   assert.equal(loadB("https://kline-school.vercel.app/learner/").ev.DOMContentLoaded, undefined);
   assert.doesNotThrow(() => loadB(GH, undefined, { doc: false }), "沒有 document（例如 worker）也不會壞");
+});
+
+// 備援站旗標 self.__klIsBackup：各 loader（sigstudy.js、fundx.js、earn.js）只讀這個布林值判斷「W.off 是假 404 造成的、靜態檔照讀」
+test("datasrc 備援站旗標：__klIsBackup 只在 github.io 與本機 ?backup=1 為 true，iframe 跟著最上層，正式站一律 false", () => {
+  for (const h of [GH + "watch.html", GH + "index.html", "http://localhost:8080/learner/watch.html?backup=1", "http://127.0.0.1:3000/learner/watch.html?backup=1"]) assert.equal(loadB(h).__klIsBackup, true, h);
+  for (const h of ["https://taiex-monitor-app.vercel.app/learner/watch.html?backup=1", "https://taiex-monitor-app-git-x-kevinlf2904.vercel.app/learner/watch.html", "https://kline-school.vercel.app/learner/watch.html", "http://localhost:8080/learner/watch.html", "http://localhost:8080/learner/watch.html?backup=0"]) assert.equal(loadB(h).__klIsBackup, false, h);
+  assert.equal(loadB("http://localhost:8080/learner/watch.html?embed=1", undefined, { top: "http://localhost:8080/learner/index.html?backup=1" }).__klIsBackup, true, "iframe：最上層帶 backup=1");
+  assert.equal(loadB("http://localhost:8080/learner/watch.html?embed=1", undefined, { top: "http://localhost:8080/learner/index.html" }).__klIsBackup, false, "iframe：最上層沒帶");
+  assert.equal(loadB(GH + "watch.html?embed=1", undefined, { top: GH + "index.html" }).__klIsBackup, true, "github.io 的 iframe");
+  for (const v of [true, false]) assert.equal(typeof loadB(v ? GH : "https://kline-school.vercel.app/learner/").__klIsBackup, "boolean", "一定是布林值，loader 用 === true 判斷");
+});
+
+test("datasrc 備援站旗標：不支援 fetch 的環境不設旗標；頁面上有 #klBackup 元素（named access）也不會被誤判", () => {
+  const nf = { URL, URLSearchParams, location: new URL(GH) }; nf.self = nf; vm.createContext(nf); vm.runInContext(SRC, nf);
+  assert.equal(nf.__klIsBackup, undefined, "沒有 fetch：不 patch，也不設旗標（=== true 判斷為 false）");
+  const el = { id: "klBackup", tagName: "DIV" }; // 模擬 window.klBackup 指向 backup.js 插入的提示條元素
+  const v = loadB("https://kline-school.vercel.app/learner/watch.html", undefined, { extra: { klBackup: el } });
+  assert.equal(v.__klIsBackup, false, "旗標名稱不能和元素 id 撞名");
+  assert.doesNotMatch(SRC, /self\.klBackup\b/, "不得用 self.klBackup 當旗標");
 });

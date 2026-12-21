@@ -139,8 +139,9 @@ $("#lx").addEventListener("click", e => {
 });
 
 /* ---------- 財報 → 事件回測 ---------- */
+// 備援站（datasrc.js 設 __klIsBackup）的 W.off 是假 404 造成的，事件回測的靜態檔照讀；正式站退回原本的 W.off
 async function evsLoad() {
-  if (W.evsBusy || W.off) return; W.evsBusy = true;
+  if (W.evsBusy || (W.off && self.__klIsBackup !== true)) return; W.evsBusy = true;
   try { const r = await fetch("data/event-study.json", { cache: "no-cache", signal: tmo(20000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); W.evs = await r.json(); } catch (e) { W.evs = { err: e.message }; }
   W.evsBusy = false; if (W.lt === "earn") renderList();
 }

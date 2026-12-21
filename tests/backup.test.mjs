@@ -89,3 +89,9 @@ test("backup.js：sessionStorage 丟例外時照樣顯示、收合也不會壞",
   assert.doesNotThrow(() => t.btn("收合").onclick());
   assert.equal(t.box().classList.contains("kb-min"), true);
 });
+
+test("backup.js：不讀寫備援站旗標 __klIsBackup（只由 datasrc.js 設定），也不自己判斷網域或送請求", () => {
+  const t = load();
+  assert.equal(t.ctx.__klIsBackup, undefined);
+  assert.doesNotMatch(SRC, /__klIsBackup|\bfetch\s*\(|XMLHttpRequest|github\.io/);
+});

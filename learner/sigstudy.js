@@ -143,21 +143,23 @@ function sigStudy(stocks, defs, ind, { ns = SIG_NS, cost = SIG_COST, warm = SIG_
 }
 
 /* ---------- 看盤「選股 → 訊號回測」與 K 線格子上的勝率標記（只定義函式；畫面由 watch.html 的 renderList 呼叫） ---------- */
+// 沒有資料服務（W.off）時不讀；備援站（datasrc.js 設 __klIsBackup）的 W.off 是假 404 造成的，靜態檔照讀。正式站退回原本的 W.off
+const sgOff = () => W.off && self.__klIsBackup !== true;
 async function sgLoad() {
-  if (W.sigBusy || W.off) return; W.sigBusy = true;
+  if (W.sigBusy || sgOff()) return; W.sigBusy = true;
   try { const r = await fetch("data/signal-study.json", { cache: "no-cache", signal: tmo(20000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const j = await r.json(); W.sig = Array.isArray(j?.defs) ? j : { err: "格式不對" }; } catch (e) { W.sig = { err: e.message }; }
   W.sigBusy = false; if (W.lt === "screen" && (W.scrG === "sig" || W.scrG === "kline")) renderList();
 }
 const sgWin = v => (v == null ? "—" : `${Math.round(v * 100)}%`), sgEnough = (J, s) => !!s && s.n >= (J.minN || SIG_MIN_N);
 // K 線格子下面的一行小字：資料檔有這個條件、20 天樣本夠才顯示。數字都是「買進持有」的結果，所以不寫「勝率」（看空型態會被看反）
 function sgBadge(id) {
-  const J = W.sig; if (!J) { if (!W.sigBusy && !W.off) setTimeout(sgLoad, 0); return ""; }
+  const J = W.sig; if (!J) { if (!W.sigBusy && !sgOff()) setTimeout(sgLoad, 0); return ""; }
   const N = J.ns || SIG_NS, last = N[N.length - 1], F = (J.defs || []).find(x => x.id === id), s = F?.stats?.[last], prefix = F?.side === "bear" ? "看空型態（反向解讀）・" : "";
   return sgEnough(J, s) ? `<small class="sgbadge">${prefix}之後 ${last} 日：上漲機率 ${sgWin(s.win)}・超額（同池）${qP(s.ex)}・${s.n} 筆</small>` : "";
 }
 function sgHtml() {
   const J = W.sig; if (!J && !W.sigBusy) setTimeout(sgLoad, 0);
-  if (!J?.defs) return `<p class="note gnote">${W.off ? "需要部署到網站才有回測資料。" : J?.err ? "還沒有回測資料：每個交易日收盤後由排程用全市場日 K 計算，第一次跑完後就會出現。" : "載入中…"}</p>`;
+  if (!J?.defs) return `<p class="note gnote">${sgOff() ? "需要部署到網站才有回測資料。" : J?.err ? "還沒有回測資料：每個交易日收盤後由排程用全市場日 K 計算，第一次跑完後就會出現。" : "載入中…"}</p>`;
   const N = J.ns || SIG_NS, n = N.includes(+store.get("watch:sign", 0)) ? +store.get("watch:sign", 0) : N[N.length - 1], last = N[N.length - 1], id = store.get("watch:sigid", ""), T = J.defs.find(x => x.id === id);
   // 排序看「型態準不準」：看多依超額（同池）由高到低；看空的超額越低越前面，所以反過來（獨立審查 R1）
   const key = x => { const s = x.stats?.[n]; return sgEnough(J, s) ? [1, s.ex == null ? -9 : x.side === "bear" ? -s.ex : s.ex] : [0, s?.n || 0]; };
