@@ -858,7 +858,7 @@
     if (!pick) { if (bar) { bar.hidden = true; bar.style.display = "none"; } return null; }
     if (!bar) {
       // 有 core.js 的 #klFloatStack（底部浮動提示條共用堆疊槽，#9）就放進去，和「有新版本」「離線中」由下往上排、不重疊；
-      // 沒有（只載 poll.js 的頁面）才自己 position:fixed，垂直位置放在樣式表：手機（≤640px）抬高到「回到最上面」#toTop（底部 116px、高 44px）與 AI 助手上方
+      // 沒有（只載 poll.js 的頁面，或 klFloatStack() 回 null）才自己 position:fixed（z-index 9998，和改版前相同），垂直位置放在樣式表：手機（≤640px）抬高到「回到最上面」#toTop（底部 116px、高 44px）與 AI 助手上方
       let slot = null;
       try { if (typeof top.klFloatStack === "function") slot = top.klFloatStack(); } catch {}
       if (!slot && !doc.getElementById("pollHoldCss")) { const css = doc.createElement("style"); css.id = "pollHoldCss"; css.textContent = "#pollHoldBar{bottom:calc(124px + env(safe-area-inset-bottom,0px))}@media (max-width:640px){#pollHoldBar{bottom:calc(172px + env(safe-area-inset-bottom,0px))}}"; (doc.head || doc.documentElement).appendChild(css); }
