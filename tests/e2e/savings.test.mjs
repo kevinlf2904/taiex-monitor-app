@@ -89,7 +89,13 @@ for (const width of [390, 1280]) test(`存股延伸功能 ${width}`, async () =>
   const hr = Math.min(...mb.map(b => b.h)) / Math.max(...mb.map(b => b.h));
   assert.ok(Math.abs(hr - 20000 / 28571) < 0.05, `長條高度比 ${hr.toFixed(2)} 應約 0.70`);
   // 通膨換算
-  await p.click('[data-sxg="sim"]'); assert.ok(await p.isVisible("#console") || (await p.evaluate(() => innerWidth)) > 0, "模擬三種做法有控制台"); await p.check("#if-on"); assert.ok(await p.locator("#kpis .if-note").count() >= 1); assert.match(await p.textContent("#kpis"), /約等於今天的/);
+  // 切到「模擬三種做法」群組時左邊控制台要真的顯示（savings-x.js 的 CONSOLE 只有 sim/ms/risk/etf 顯示，#553）：
+  // 移除恆真的 || innerWidth > 0（innerWidth 在正常瀏覽器永遠 > 0，斷言變空洞），取而代之量測節點：在 DOM、非 0 尺寸、非 display:none／visibility:hidden
+  await p.click('[data-sxg="sim"]');
+  const con = await p.evaluate(() => { const c = document.getElementById("console"); if (!c) return null; const r = c.getBoundingClientRect(), s = getComputedStyle(c);
+    return { on: c.isConnected && r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden" }; });
+  assert.ok(con, "找得到控制台節點（量測沒有撲空）"); assert.ok(con.on, "模擬三種做法有控制台（在 DOM、非 0 尺寸、非 display:none／visibility:hidden）");
+  await p.check("#if-on"); assert.ok(await p.locator("#kpis .if-note").count() >= 1); assert.match(await p.textContent("#kpis"), /約等於今天的/);
   assert.ok(await noHOverflow(p), "沒有橫向溢出");
   await ctx.close(); assert.deepEqual(errs, []);
 });
