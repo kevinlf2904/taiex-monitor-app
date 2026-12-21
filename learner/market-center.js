@@ -321,10 +321,19 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       '<div class="mc-global-group-body">' + cards + '</div></details>';
   }
 
+  // 全球行情 60 秒輪詢的共用閘門：嵌入首頁的 iframe 被隱藏（frameOff）、或 pollGuard 判定閒置／預覽／遠端停詢／slow 時不抓。
+  // frameOff／pollGuard 都是 watch.html 的頂層宣告，用 try/catch 避免載入順序（TDZ）或尚未存在時出錯；沒有就視為允許，行為不變。
+  function globalPollAllowed() {
+    try { if (typeof frameOff === "function" && frameOff()) return false; } catch {}
+    try { if (typeof pollGuard !== "undefined" && pollGuard && pollGuard.state().mode !== "live") return false; } catch {}
+    return true;
+  }
+
   function refreshGlobalIfNeeded(W) {
     const state = ensureState(W);
     if (!state || !W || W.lt !== "today" || state.workspace !== "global" || W.off ||
-        document.visibilityState === "hidden" || W.glLoading || typeof loadGlobal !== "function") return false;
+        document.visibilityState === "hidden" || W.glLoading || typeof loadGlobal !== "function" ||
+        !globalPollAllowed()) return false;
     const now = Date.now();
     const sourceAt = Date.parse(W.gl?.sourceFetchedAt || "");
     const localAt = Number(W.gl?.at);
@@ -353,6 +362,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
           syncGlobalRefreshTimer(current, false);
           return;
         }
+        if (!globalPollAllowed()) return; // 保留 15 秒檢查節拍（不打網路），喚醒或切回後下一拍自動補抓
         refreshGlobalIfNeeded(current);
       }, GLOBAL_REFRESH_POLL_MS);
       state.globalRefreshVisibilityHandler = () => {
