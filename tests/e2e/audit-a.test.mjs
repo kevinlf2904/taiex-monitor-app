@@ -89,3 +89,54 @@ test("存股：A 和 B 的假設年化都一樣時，畫面說明為什麼結果
   assert.equal(await p.$("#sav-same"), null);
   await ctx.close(); assert.deepEqual(errs.filter(e => !/Failed to load resource/.test(e)), []);
 });
+
+// #9 PR-B3-1：「有新版本」#updBar、「離線中」#netBar、輪詢暫停 #pollHoldBar、分享圖卡提示 .sc-toast 同時出現時，
+// 都在共用堆疊槽 #klFloatStack 裡由下往上排：彼此 0 重疊、不蓋底部分頁列 .tabs／AI 助手／回到最上面，也不超出畫面
+const FS_T0 = new Date("2026-10-05T02:30:00Z");
+for (const width of [390, 1280]) test(`浮動提示條共用堆疊槽：新版本＋離線＋輪詢暫停＋圖卡提示同時出現不重疊 (${width}px)`, async () => {
+  const { ctx, p, errs } = await open(B, S.url, "index.html", { width, touch: width < 500, time: FS_T0, tick: true });
+  await p.setViewportSize({ width, height: width < 500 ? 844 : 800 });
+  await ctx.route("**/learner/version.json*", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: "9999.01.01-1" }) }));
+  await p.clock.fastForward(16000); // 開頁 15 秒後第一次檢查版本；1 分鐘內有操作過，不直接重新載入，改顯示 #updBar
+  await p.waitForSelector("#updBar", { timeout: 6000 });
+  await ctx.setOffline(true); await p.evaluate(() => dispatchEvent(new Event("offline")));
+  await p.clock.fastForward(3500); await p.waitForSelector("#netBar", { timeout: 6000 });
+  await p.evaluate(() => { KL_POLL.holdBar(window, "klFloatStackTest", { mode: "idle" }, () => {}); scToast("已下載圖卡", 0); });
+  const r = await p.evaluate(() => {
+    const box = e => { if (!e) return null; const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; };
+    const bars = ["#updBar", "#netBar", "#pollHoldBar", ".sc-toast"].map(s => { const e = document.querySelector(s); return { s, in: !!e?.closest("#klFloatStack"), shown: !!e && getComputedStyle(e).display !== "none", box: box(e) }; });
+    const tabs = document.querySelector(".tabs"), fixedTabs = tabs && getComputedStyle(tabs).position === "fixed";
+    return { bars, avoid: { tabs: fixedTabs ? box(tabs) : null, chat: box(document.getElementById("chatFab")), top: box(document.getElementById("toTop")) }, vw: innerWidth, vh: innerHeight };
+  });
+  const hit = (a, b) => !!(a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b), J = JSON.stringify(r);
+  for (const x of r.bars) { assert.ok(x.in && x.shown, `${x.s} 在 #klFloatStack 裡且看得到：${J}`); assert.ok(x.box.l >= 0 && x.box.r <= r.vw && x.box.t >= 0 && x.box.b <= r.vh, `${x.s} 在畫面內：${J}`); }
+  for (let i = 0; i < r.bars.length; i++) for (let j = i + 1; j < r.bars.length; j++) assert.equal(hit(r.bars[i].box, r.bars[j].box), false, `${r.bars[i].s} 與 ${r.bars[j].s} 重疊：${J}`);
+  for (const x of r.bars) for (const [k, b] of Object.entries(r.avoid)) assert.equal(hit(x.box, b), false, `${x.s} 蓋到 ${k}：${J}`);
+  if (width < 500) assert.ok(r.avoid.tabs, "手機底部分頁列是固定在下方的 .tabs");
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, true, "沒有水平溢出");
+  // 容器不吃點擊：提示條以外的地方點得到下面的內容；提示條本身可以點（離線提示的 ×）
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("klFloatStack")).pointerEvents), "none");
+  if (process.env.KL_SHOT_DIR) await p.screenshot({ path: `${process.env.KL_SHOT_DIR}/float-stack-${width}.png` }).catch(() => {});
+  await p.click('#netBar button[aria-label="關閉離線提示"]'); assert.equal(await p.$("#netBar"), null);
+  await ctx.setOffline(false); await ctx.close();
+  assert.deepEqual(errs, []);
+});
+
+// #13 PR-B3-1：分享圖卡提示 .sc-toast 跟著主題換色（--ink 底、--bg 字），淺色與深色主題文字對比都 ≥ 4.5:1
+test("分享圖卡提示 .sc-toast：淺色、深色主題都跟著主題換色且對比 ≥ 4.5:1", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "index.html", { width: 390, touch: true });
+  const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const seen = {};
+  for (const theme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme: theme });
+    const c = await p.evaluate(th => { document.documentElement.dataset.theme = th; document.querySelectorAll(".sc-toast").forEach(e => e.remove()); const d = scToast("已下載圖卡", 0), s = getComputedStyle(d), cs = getComputedStyle(document.documentElement);
+      return { bg: s.backgroundColor, fg: s.color, radius: s.borderTopLeftRadius, ink: cs.getPropertyValue("--ink").trim(), pageBg: cs.getPropertyValue("--bg").trim() }; }, theme);
+    assert.ok(ratio(c.bg, c.fg) >= 4.5, `${theme} 對比不足：${JSON.stringify(c)}`);
+    seen[theme] = c;
+    if (process.env.KL_SHOT_DIR) await p.screenshot({ path: `${process.env.KL_SHOT_DIR}/sc-toast-${theme}.png` }).catch(() => {});
+  }
+  assert.notEqual(seen.light.bg, seen.dark.bg, `.sc-toast 背景跟著主題換：${JSON.stringify(seen)}`);
+  assert.notEqual(seen.light.bg, "rgb(39, 39, 42)", "淺色主題不再寫死 #27272A");
+  await ctx.close(); assert.deepEqual(errs, []);
+});

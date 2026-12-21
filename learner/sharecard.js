@@ -94,7 +94,10 @@ async function shareCardOpen(key) {
     D.addEventListener("keydown", k); D.body.append(m); m.querySelector('[data-sca="dl"]').focus({ preventScroll: true });
   } finally { wait.remove(); scBusy = false; }
 }
-function scToast(t, ms = 1800) { const D = scHost().document, d = D.createElement("div"); d.className = "sc-toast"; d.setAttribute("role", "status"); d.textContent = t; D.body.append(d); if (ms) setTimeout(() => d.remove(), ms); return d; }
+// 放進 core.js 的底部浮動提示條共用堆疊槽 #klFloatStack（#9），和「有新版本」「離線中」、輪詢暫停提示由下往上排、不重疊；沒有 core.js 的頁面（例如單獨開存股頁）才自己固定在下方
+function scToast(t, ms = 1800) { const H = scHost(), D = H.document, d = D.createElement("div"); d.className = "sc-toast"; d.setAttribute("role", "status"); d.textContent = t;
+  let slot = null; try { if (typeof H.klFloatStack === "function") slot = H.klFloatStack(); } catch {}
+  (slot || D.body).append(d); if (ms) setTimeout(() => d.remove(), ms); return d; }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sharecard]"); if (!b) return; e.preventDefault(); e.stopPropagation(); shareCardOpen(b.dataset.sharecard); }, true);
 // 把排行清單（tools.js 的 rkList）讀成圖卡的列
 const scRankRows = (ol, n = 8) => [...(ol?.querySelectorAll(":scope > li") || [])].slice(0, n).map(li => { const v = li.querySelector(".tw-v b"), cl = v?.className || "";
@@ -110,4 +113,5 @@ const scBtn = (key, extra = "") => `<button type="button" class="sharebtn${extra
 .sc-img { min-height: 0; flex: 1; overflow: auto; border-radius: 6px; background: #09090B; } .sc-img img { width: 100%; display: block; }
 .sc-tip { margin: 0; color: #A1A1AA; font-size: 12.5px; }
 .sc-acts { display: flex; flex-wrap: wrap; gap: 8px; } .sc-acts button { flex: 1 1 auto; border: 0; border-radius: 6px; padding: 10px 12px; background: #27272A; color: #fff; font: 500 14px sans-serif; cursor: pointer; } .sc-acts .pri { background: #fff; color: #09090B; }
-.sc-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 10000; background: #27272A; color: #fff; padding: 8px 14px; border-radius: 6px; font: 14px sans-serif; }`; document.head.append(s); })();
+.sc-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 10000; background: var(--ink, #27272A); color: var(--bg, #fff); padding: 8px 14px; border-radius: var(--radius-banner, 6px); font: 14px sans-serif; }
+#klFloatStack > .sc-toast { position: static; transform: none; }`; document.head.append(s); })();
