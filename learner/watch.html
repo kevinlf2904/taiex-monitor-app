@@ -2880,6 +2880,14 @@ function renderEtfAnnual() {
 // ETF 排行：全部台股 ETF（/api/hot?type=etf），依成交量、成交值、漲跌幅排序
 const ETF_RANKS = [["vol", "成交量"], ["value", "成交值"], ["gain", "漲幅"], ["loss", "跌幅"], ["yield", "殖利率"]];
 // ETF 殖利率：先讀排程算好的 data/etf-yield.json（每個交易日收盤後更新全部台股 ETF），沒有時向 /api/yield 補目前排行裡的 ETF；殖利率用即時股價重算
+// 備援站（W.off）上讀靜態檔的四個分頁目前的資料狀態："data" 有資料、"loading" 載入中、"none" 空或載入失敗；其他分頁回 undefined（清單下方說明照舊）
+function bkStaticState() {
+  const st = (busy, X, ok) => (busy || !X ? "loading" : ok ? "data" : "none");
+  if (W.lt === "etf" && W.etfCat === "rank" && W.etfRk === "yield") return st(W.etfY?.busy, W.etfY, W.etfY?.rows.size > 0);
+  if (W.lt === "cong" && (W.cv || "home") === "home") return st(W.congBusy, W.cong, !W.cong?.err && W.cong?.trades?.length > 0);
+  if (W.lt === "mkt" && W.mkReg === "macro") return st(W.mcLoading, W.mc, W.mc?.ok && !W.mc.err);
+  if (W.lt === "mkt" && W.mkReg === "news") return st(W.mnLoading, W.mn, !W.mn?.err && W.mn?.days?.length > 0);
+}
 async function loadEtfYield() {
   if (W.etfY || (W.off && self.__klIsBackup !== true)) return; W.etfY = { rows: new Map(), busy: true }; // 備援站（datasrc.js 設 __klIsBackup）：W.off 時仍讀靜態檔；下面 /api/yield 補抓維持 !W.off，不會送出
   try { const r = await fetch("data/etf-yield.json", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); (j.rows || []).forEach(x => W.etfY.rows.set(x.code, x)); W.etfY.updated = j.updated; } } catch {}
@@ -3423,7 +3431,8 @@ function renderList0() {
   }
   W.prevPx.clear();
   const ago = W.lastOk ? Math.round((Date.now() - W.lastOk) / 1000) : null;
-  if (W.off) note = self.__klIsBackup === true ? "這項資料需要正式站的服務，備援站暫時無法提供。" : "這個環境沒有資料服務；部署到網站（Vercel）後才會有即時資料。";
+  const bk = self.__klIsBackup === true ? bkStaticState() : undefined; // 備援站讀靜態檔的分頁：有資料沿用該頁原本的說明，載入中不顯示，沒讀到才顯示備援站說明
+  if (W.off) note = bk === "data" ? note : bk === "loading" ? "" : self.__klIsBackup === true ? "這項資料需要正式站的服務，備援站暫時無法提供。" : "這個環境沒有資料服務；部署到網站（Vercel）後才會有即時資料。";
   else if (W.err) { n.className = "note w-note err"; note = `⚠︎ ${W.lt === "cong" ? esc(W.err) : W.err}${ago != null ? `（上次成功更新是 ${ago} 秒前）` : ""}`; }
   if (W.lt === "cong") n.innerHTML = note; else n.textContent = note;
   const lh = document.querySelector(".l-head");

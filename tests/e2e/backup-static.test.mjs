@@ -154,16 +154,16 @@ for (const width of [390, 1280]) for (const ia of [false, true]) {
     await goEtfY(p); await p.waitForFunction(() => W.etfY && !W.etfY.busy && document.querySelector("#wl")?.innerText.includes("殖利率 10.00%"), null, { timeout: 15000 });
     assert.ok(hits(reqs, F2.etfy) >= 1, "要讀 data/etf-yield.json");
     let t = await wl(p); assert.ok(t.indexOf("00919") < t.indexOf("0056"), "依殖利率排序"); assert.doesNotMatch(t, /需要部署到網站/);
-    assert.ok(await noHOverflow(p), "ETF 殖利率沒有橫向溢出");
+    assert.ok(await noHOverflow(p), "ETF 殖利率沒有橫向溢出"); assert.ok(!(await note(p)).includes(BK.svc), "有資料時不顯示備援站缺資料說明");
     // 總經數據：讀 macro.json
     await goMkt(p, "macro"); await p.waitForFunction(() => /總經儀表/.test(document.querySelector("#lx")?.innerText || ""), null, { timeout: 15000 });
     assert.ok(hits(reqs, F2.macro) >= 1, "要讀 data/macro.json"); assert.doesNotMatch(await lx(p), /需要部署到網站/);
-    assert.ok(await noHOverflow(p), "總經沒有橫向溢出");
+    assert.ok(await noHOverflow(p), "總經沒有橫向溢出"); assert.ok(!(await note(p)).includes(BK.svc), "有資料時不顯示備援站缺資料說明");
     // 總經消息：讀 macro-news.json
     await goMkt(p, "news"); await p.waitForSelector("#lx .mn-sum", { timeout: 15000 });
     assert.ok(hits(reqs, F2.mnews) >= 1, "要讀 data/macro-news.json");
     t = await lx(p); assert.match(t, /備援測試：央行按兵不動/); assert.doesNotMatch(t, /需要部署到網站/);
-    assert.ok(await noHOverflow(p), "總經消息沒有橫向溢出");
+    assert.ok(await noHOverflow(p), "總經消息沒有橫向溢出"); assert.ok(!(await note(p)).includes(BK.svc), "有資料時不顯示備援站缺資料說明");
     // 預測市場：主資料是 /api/poly，維持原本說明
     await goMkt(p, "poly"); await p.waitForTimeout(500);
     assert.match(await lx(p), /需要部署到網站才有預測市場資料。/);
@@ -171,7 +171,7 @@ for (const width of [390, 1280]) for (const ia of [false, true]) {
     await goCong(p); await p.waitForFunction(() => /AAPL/.test(document.querySelector("#lx")?.innerText || ""), null, { timeout: 15000 });
     assert.ok(hits(reqs, F2.cong) >= 1, "要讀 data/congress.json");
     t = await lx(p); assert.doesNotMatch(t, /載入中…|需要部署到網站/);
-    assert.ok(await noHOverflow(p), "國會山沒有橫向溢出");
+    assert.ok(await noHOverflow(p), "國會山沒有橫向溢出"); assert.ok(!(await note(p)).includes(BK.svc), "有資料時不顯示備援站缺資料說明");
     // 三句文案：美股大盤、getJ 錯誤（美股清單顯示的就是它）與清單下方說明、持股損益
     await goMkt(p, "us"); await p.waitForTimeout(300);
     t = await lx(p); assert.ok(t.includes(BK.us), "美股大盤用備援站文案"); assert.ok(!t.includes(OLD.us));
@@ -192,12 +192,12 @@ for (const width of [390, 1280]) for (const ia of [false, true]) test(`正式站
   const { ctx, p, reqs, errs } = await openW({ width, backup: false, ia, api: "404" });
   await p.waitForFunction(() => W.off === true, null, { timeout: 15000 });
   assert.notEqual(await p.evaluate(() => self.__klIsBackup), true);
-  await goEtfY(p); await p.waitForTimeout(500);
+  await goEtfY(p); await p.waitForTimeout(500); assert.equal(await note(p), OLD.svc);
   assert.match(await wl(p), /需要部署到網站才有 ETF 排行。/);
-  await goMkt(p, "macro"); await p.waitForTimeout(500); assert.match(await lx(p), /需要部署到網站才有總經數據。/);
-  await goMkt(p, "news"); await p.waitForTimeout(500); assert.match(await lx(p), /需要部署到網站才有總經消息。/);
+  await goMkt(p, "macro"); await p.waitForTimeout(500); assert.match(await lx(p), /需要部署到網站才有總經數據。/); assert.equal(await note(p), OLD.svc);
+  await goMkt(p, "news"); await p.waitForTimeout(500); assert.match(await lx(p), /需要部署到網站才有總經消息。/); assert.equal(await note(p), OLD.svc);
   await goMkt(p, "poly"); await p.waitForTimeout(300); assert.match(await lx(p), /需要部署到網站才有預測市場資料。/);
-  await goCong(p); await p.waitForTimeout(500); assert.match(await lx(p), /載入中…/); // 改之前就是這樣（W.off 早退），正式站不變
+  await goCong(p); await p.waitForTimeout(500); assert.match(await lx(p), /載入中…/); assert.equal(await note(p), OLD.svc); // 改之前就是這樣（W.off 早退），正式站不變
   await goMkt(p, "us"); await p.waitForTimeout(300); assert.ok((await lx(p)).includes(OLD.us));
   await goUs(p); await p.waitForTimeout(500); assert.ok((await wl(p)).includes(OLD.getj));
   assert.equal(await note(p), OLD.svc);
@@ -223,5 +223,23 @@ for (const ia of [false, true]) test(`正式站不變 watch.html${ia ? " IA" : "
   const body = await p.evaluate(() => document.body.innerText);
   for (const s of Object.values(BK)) assert.ok(!body.includes(s), `正式站不應出現備援站文案：${s}`);
   assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// 備援站沒讀到靜態檔（404）：四個分頁的清單下方說明顯示備援站文案，不出現開發環境舊句
+for (const width of [390, 1280]) test(`備援站 watch.html ${width}：靜態檔讀不到時，ETF 殖利率、總經、總經消息、國會山的清單下方說明是備援站文案`, async () => {
+  const { ctx, p, reqs, errs } = await openW({ width, backup: true });
+  for (const re of ["etf-yield", "macro", "macro-news", "congress"]) await ctx.route(`**/data/${re}.json*`, r => r.fulfill({ status: 404, contentType: "text/plain", body: "nf" }));
+  await p.waitForFunction(() => W.off === true && self.__klIsBackup === true, null, { timeout: 15000 });
+  await goEtfY(p); await p.waitForFunction(() => W.etfY && !W.etfY.busy, null, { timeout: 15000 }); await p.evaluate(() => renderList());
+  assert.equal(await note(p), BK.svc, "ETF 殖利率");
+  await goMkt(p, "macro"); await p.waitForFunction(() => W.mc && !W.mcLoading, null, { timeout: 15000 }); await p.evaluate(() => renderList());
+  assert.equal(await note(p), BK.svc, "總經");
+  await goMkt(p, "news"); await p.waitForFunction(() => W.mn && !W.mnLoading, null, { timeout: 15000 }); await p.evaluate(() => renderList());
+  assert.equal(await note(p), BK.svc, "總經消息");
+  await goCong(p); await p.waitForFunction(() => W.cong && !W.congBusy, null, { timeout: 15000 }); await p.evaluate(() => renderList());
+  assert.equal(await note(p), BK.svc, "國會山");
+  assert.ok(!(await p.evaluate(() => document.body.innerText)).includes(OLD.svc));
+  assert.deepEqual(apiReqs(reqs), []); assert.deepEqual(errs, []);
   await ctx.close();
 });
