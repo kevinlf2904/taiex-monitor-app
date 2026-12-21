@@ -254,3 +254,15 @@ for (const width of [390, 1280]) test(`四條提示都在時開分享圖卡：�
   assert.ok(Math.abs(ratios.state - ratios.matrix) > 0.2, `短卡與高卡高度確實不同：${JSON.stringify(ratios)}`);
   await ctx.setOffline(false); await ctx.close(); assert.deepEqual(errs, []);
 });
+
+// Gemini 驗收 P3：離線提示的 × 和文字一樣用 --ink；每種版面風格的淺色／深色主題對比都 ≥ 4.5:1（原本 --muted 在淺色 minimal 只有 2.9:1）
+test("離線提示的 × 在每種版面風格、淺色／深色主題對比都 ≥ 4.5:1", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "index.html", { width: 390, touch: true });
+  await ctx.setOffline(true); await p.waitForSelector("#netBar", { timeout: 6000 });
+  const xc = await p.evaluate(() => { const b = document.querySelector("#netBar button"), d = document.documentElement, lum = c => { const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+    const prev = [d.dataset.style, d.dataset.theme], out = {};
+    for (const [id] of KL_STYLES) for (const th of ["light", "dark"]) { applyStyle(id, false); d.dataset.theme = th; const [x, y] = [lum(getComputedStyle(b).color), lum(getComputedStyle(document.getElementById("netBar")).backgroundColor)].sort((m, n) => n - m); out[id + "-" + th] = +((x + 0.05) / (y + 0.05)).toFixed(2); }
+    applyStyle(prev[0] || "minimal", false); if (prev[1]) d.dataset.theme = prev[1]; else delete d.dataset.theme; return out; });
+  for (const [k, v] of Object.entries(xc)) assert.ok(v >= 4.5, `離線提示 × 對比 ${k} ${v} ≥ 4.5：${JSON.stringify(xc)}`);
+  await ctx.setOffline(false); await ctx.close(); assert.deepEqual(errs, []);
+});

@@ -2302,7 +2302,7 @@ if (typeof window !== "undefined" && window.top === window && /^https?:$/.test(l
   let netHid = false;
   const netBar = () => { let b = document.getElementById("netBar"); if (navigator.onLine) { netHid = false; return b?.remove(); } if (b || netHid || !document.body) return;
     b = document.createElement("div"); b.id = "netBar"; b.setAttribute("role", "status");
-    b.innerHTML = `<span>離線中：顯示上次載入的資料，連上網路後會自動更新</span><button type="button" aria-label="關閉離線提示" style="margin-left:8px;border:0;background:none;color:var(--muted);font-size:16px;line-height:1;padding:4px 6px;min-width:32px;min-height:32px;cursor:pointer">×</button>`;
+    b.innerHTML = `<span>離線中：顯示上次載入的資料，連上網路後會自動更新</span><button type="button" aria-label="關閉離線提示" style="margin-left:8px;border:0;background:none;color:var(--ink);font-size:16px;line-height:1;padding:4px 6px;min-width:32px;min-height:32px;cursor:pointer">×</button>`;
     b.querySelector("button").addEventListener("click", () => { netHid = true; b.remove(); });
     b.style.cssText = "padding:3px 6px 3px 14px;border-radius:99px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);font-size:13px;max-width:calc(100vw - 32px);text-align:center;display:flex;align-items:center";
     klFloatPut(b, "position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9990"); };
