@@ -217,6 +217,10 @@ test("債券 ETF 證交稅停徵依交易日期判斷（稽核 AUD-04）：期�
     assert.ok(!/賣出另[收計] ?0\.3% ?證交稅|證交稅 0\.3%（ETF 0\.1%）/.test(t), `${f} 回測說明沒有寫死 0.3%`);
     assert.ok(t.includes(`債券 ETF 停徵到 ${F.until.slice(0, 4)} 年底`), `${f} 回測說明寫出債券 ETF 停徵到期年`);
   }
+  // 持股頁損益說明（watch.html）也寫停徵到期年與之後的稅率，不能只寫「債券 ETF 免」（#565 審查 P2）
+  const W = readFileSync(new URL("../learner/watch.html", import.meta.url), "utf8");
+  assert.ok(!W.includes("債券 ETF 免"), "watch.html 沒有不帶期限的「債券 ETF 免」");
+  assert.ok(W.includes(`債券 ETF 停徵到 ${F.until.slice(0, 4)} 年底，之後照 ETF 0.1%，依交易日期`), "watch.html 持股損益說明寫出停徵到期年與之後稅率");
 });
 
 test("CSV 匯出：中文欄名、依日期排序、有 BOM；含逗號、引號的備註正確跳脫；開頭是 = + - @ 的文字前面加 ' 防止被當成公式", () => {
