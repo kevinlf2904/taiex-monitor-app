@@ -91,7 +91,7 @@ function otcIxHtml(D) {
   const suf = O.tr === "r" ? "R" : "", S = X.IX.map(([k, n, c]) => { const vs = v(k + suf), b = first(vs); return { k, n, c, vs, b, chg: chg(vs) }; }).filter(s => s.b);
   h += otcSec("主題指數比較", "同一天起算 = 100", `<div class="mksegrow">${mkSeg("otcTr", O.tr, [["p", "價格指數"], ["r", "報酬指數"]])}</div>`
     + tsChart({ dates, panels: [{ h: 190, series: S.map(s => ({ name: s.n, color: s.c, vals: s.vs.map(x => (x == null ? null : Math.round(x / s.b * 1e4) / 100)), fmt: x => (x == null ? "—" : x.toFixed(1)) })) }] })
-    + `<table class="tbl otc-t"><thead><tr><th>指數</th><th>最新</th><th>區間漲跌</th></tr></thead><tbody>${S.sort((a, b) => (b.chg ?? -1e9) - (a.chg ?? -1e9)).map(s => `<tr><td><i class="otc-dot" style="background:${s.c}"></i>${s.n}</td><td>${last(s.vs).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td><td class="${cls(s.chg)}">${otcPct(s.chg)}</td></tr>`).join("")}</tbody></table>
+    + `<div class="cotbl-wrap"><table class="tbl otc-t"><thead><tr><th>指數</th><th>最新</th><th>區間漲跌</th></tr></thead><tbody>${S.sort((a, b) => (b.chg ?? -1e9) - (a.chg ?? -1e9)).map(s => `<tr><td><i class="otc-dot" style="background:${s.c}"></i>${s.n}</td><td>${last(s.vs).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td><td class="${cls(s.chg)}">${otcPct(s.chg)}</td></tr>`).join("")}</tbody></table></div>
     <p class="note">${X.ixNote}</p>`);
   return h;
 }

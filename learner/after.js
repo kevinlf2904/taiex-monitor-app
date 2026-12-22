@@ -201,7 +201,9 @@ function afterInit() {
 .aftbl { width: 100%; font-size: 13px; } .aftbl td, .aftbl th { white-space: nowrap; text-align: right; } .aftbl td:first-child, .aftbl th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { text-align: left; }
 .aftbl:not(.afrank) td:first-child, .aftbl:not(.afrank) th:first-child, .afrank td:nth-child(2), .afrank th:nth-child(2) { position: sticky; left: 0; background: var(--surface, var(--bg)); z-index: 1; }
 .afrank tr[data-sel] { cursor: pointer; } .afrank td small { display: block; font-size: 11px; color: var(--muted); } .afrank td small.up { color: var(--up); } .afrank td small.down { color: var(--down); }
-.afnm b { font-weight: 500; } .afnm .sact-more { font-size: 15px; padding: 0 8px; min-width: 36px; min-height: 32px; margin-left: 4px; vertical-align: middle; }
+.afnm b { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .afnm small { overflow: hidden; } .afnm .sact-more { width: auto; flex: none; font-size: 15px; padding: 0 8px; min-width: 36px; min-height: 32px; margin-left: 4px; vertical-align: middle; }
+/* #28 限寬只在小螢幕：390px 壓在 ≤29%（112px）；桌機不設限，長名稱不截斷（PR #561 驗收 P2） */
+@media (max-width: 600px) { .afrank td:nth-child(2) { max-width: 112px; overflow: hidden; } .afnm b, .afnm small { max-width: 112px; } }
 .afbars { list-style: none; margin: 0 12px; padding: 0; } .afbars li { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 4.6em; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .afbars li > span, .afbars li > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; } .afbars small { margin-left: 5px; font-size: 11px; color: var(--muted); }
 .afbars i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--s3) var(--w), var(--surface-2) var(--w)); } .afbars i.neg { background: linear-gradient(90deg, var(--down) var(--w), var(--surface-2) var(--w)); }
