@@ -202,7 +202,7 @@ test("D-01（#467）：7 種風格 × 深淺色對比 ≥ 4.5:1、輸入框採�
       const bdMask = ["Top", "Right", "Bottom", "Left"].map(k => sideOn(k) ? "1" : "0").join("");
       const bdSides = [...bdMask].filter(c => c === "1").length;
       const diffBg = Math.abs(bg[0] - pageRgb[0]) + Math.abs(bg[1] - pageRgb[1]) + Math.abs(bg[2] - pageRgb[2]) >= 8;
-      return { cr: cr(fg, bg), bdSides, bdMask, diffBg };
+      return { cr: cr(fg, bg), bdSides, bdMask, diffBg, radius: parseFloat(cs.borderTopLeftRadius) };
     };
     const buyR = document.querySelector('#paForm [data-paside="buy"]')?.getBoundingClientRect();
     const sellR = document.querySelector('#paForm [data-paside="sell"]')?.getBoundingClientRect();
@@ -256,6 +256,7 @@ test("D-01（#467）：7 種風格 × 深淺色對比 ≥ 4.5:1、輸入框採�
         assert.equal(m.codeIn.bdMask, "0010", `${tag} 代號輸入框應只留底線（符合全站無框設計），實測 ${m.codeIn.bdMask}`);
         assert.equal(m.typeSel.bdMask, "0010", `${tag} 委託別下拉選單應只留底線（符合全站無框設計），實測 ${m.typeSel.bdMask}`);
         assert.ok(m.badge.diffBg && m.banner.diffBg && m.banner.bdSides === 1 && m.pill.diffBg, `${tag} 練習標示與橫幅應採無四邊框＋高對比色底／單邊強調條`);
+        assert.ok(m.badge.radius <= 6 && m.badge.bdSides === 0, `${tag} 練習標籤應為 4px 無框小方角，不可為 999px 膠囊（A1，docs/design-system.md），實測圓角 ${m.badge.radius}px、框 ${m.badge.bdSides} 邊`);
         assert.ok(m.buyBtn.diffBg && m.sellBtn.diffBg && m.buyBtn.bdSides === 0 && m.sellBtn.bdSides === 1, `${tag} 模擬買進／賣出按鈕應有清晰色底且符合無四邊框設計`);
         assert.equal(m.sameRowActs, true, `${tag} 模擬買進與模擬賣出按鈕應維持同一列不拆行`);
         assert.equal(m.dupJournalCopy, 1, `${tag} 交易日記自動寫入說明應只保留一處（不重複）`);

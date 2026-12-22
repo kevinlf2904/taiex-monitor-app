@@ -30,16 +30,20 @@
   };
   window.KLBackup = { TEXT, built };
   const el = (tag, props = {}, kids = []) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) e.append(k); return e; };
-  const css = `#klBackup{box-sizing:border-box;width:100%;padding:6px 12px;font-size:13px;line-height:1.5;color:#1f1a0a;background:#fde68a;border-bottom:1px solid #b45309;position:relative;z-index:40}
+  const css = `#klBackup{box-sizing:border-box;width:100%;padding:6px 12px;font-size:13px;line-height:1.5;color:#1f1a0a;background:#fde68a;border-bottom:1px solid rgba(180,83,9,.35);position:relative;z-index:40}
 #klBackup .kb-row{max-width:1480px;margin:0 auto;text-align:center}
-#klBackup button{min-height:32px;margin:0 0 0 6px;padding:0 10px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;cursor:pointer;vertical-align:middle}
+#klBackup button{min-height:32px;margin:0 0 0 6px;padding:0 10px;font:inherit;color:inherit;background:rgba(31,26,10,.09);border:0;border-radius:4px;cursor:pointer;vertical-align:middle}
+#klBackup button:focus-visible{outline:2px solid #1f1a0a;outline-offset:2px}
+#klBackup button{position:relative}
 #klBackup .kb-panel{max-width:760px;margin:6px auto 2px;text-align:left}
 #klBackup .kb-panel h2{margin:4px 0;font-size:14px}
 #klBackup .kb-panel ul{margin:0;padding-left:20px}
 #klBackup.kb-min{padding:2px 12px;background:transparent;border:0}
 #klBackup.kb-min .kb-row{text-align:left}
-#klBackup.kb-min button{margin:0;font-weight:600;color:#1f1a0a;background:#fde68a;border-color:#b45309}
-@media (max-width:600px){#klBackup{font-size:12px;padding:4px 8px}#klBackup button{margin-left:4px;padding:0 8px}}`;
+#klBackup.kb-min button{margin:0;font-weight:600;color:#1f1a0a;background:#fde68a;border:0;border-left:3px solid #b45309;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#klBackup.kb-min button::after{content:" ▾";content:" ▾"/"";opacity:.78;font-size:.9em}
+@media (max-width:600px){#klBackup{font-size:12px;padding:4px 8px}#klBackup button{margin-left:4px;padding:0 8px}}
+@media (max-width:600px),(pointer:coarse){#klBackup button::before{content:"";position:absolute;inset:-6px 0}}`;
   const mount = () => {
     if (!document.body || document.getElementById("klBackup")) return;
     document.head.append(el("style", { textContent: css }));
@@ -49,7 +53,9 @@
     const panel = el("div", { className: "kb-panel", hidden: true, id: "klBackupPanel" }, [el("h2", { textContent: TEXT.title }), el("ul", {}, TEXT.items.map(t => el("li", { textContent: t })))]);
     more.setAttribute("aria-controls", panel.id);
     const full = el("div", { className: "kb-row" }, [el("strong", { textContent: TEXT.tag }), TEXT.bar, more, fold]);
+    // 展開箭頭用 CSS ::after 畫，textContent 維持「備援站」（tests/backup.test.mjs 精確比對）；收合時才看得到，所以固定 aria-expanded=false
     const mini = el("button", { type: "button", textContent: TEXT.tag, title: "展開備援站說明" });
+    mini.setAttribute("aria-expanded", "false");
     const miniRow = el("div", { className: "kb-row" }, [mini]);
     const render = min => {
       box.classList.toggle("kb-min", min); full.hidden = min; miniRow.hidden = !min; if (min) panel.hidden = true;
