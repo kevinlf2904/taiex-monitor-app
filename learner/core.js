@@ -2243,6 +2243,30 @@ class Chart {
 }
 function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
 
+/* ---------- 底部浮動提示條共用堆疊槽 #klFloatStack（#9）----------
+   「有新版本」#updBar、「離線中」#netBar、輪詢暫停 #pollHoldBar（poll.js）、分享圖卡提示 .sc-toast（sharecard.js）
+   以前各自 position:fixed 在同一個高度，同時出現會疊在一起；現在都放進同一個由下往上排的容器，彼此不重疊。
+   高度沿用 #pollHoldBar 原本的位置：桌面 124px（「回到最上面」#toTop 上緣）、手機 ≤640px 抬到 172px（#toTop、AI 助手與底部分頁列上方）。
+   容器本身不吃點擊（pointer-events:none），只有提示條本身可以點；用在最上層頁面（嵌入的 iframe 用 top.klFloatStack()）。
+   層級 z-index:9990：高於頁面內容、底部分頁列、AI 助手面板（≤40），低於所有彈窗層——風格選擇 .stylepick（9998）、
+   分享圖卡對話框 .sc-modal（9999）、全螢幕圖表 .chart-fullscreen 與放大中的看盤 iframe（9999 !important）；彈窗開著時提示條在彈窗下面，不擋操作。
+   回傳 null（還沒有 <body>，或呼叫端在拿不到 klFloatStack 的頁面）時，沒有共用槽：呼叫端要自己 position:fixed（core.js 用 klFloatPut 的 fallback 樣式，
+   poll.js 用 #pollHoldCss，sharecard.js 用 .sc-toast 原本的 fixed），不能把沒定位的提示條直接塞進 body。 */
+function klFloatStack() {
+  if (typeof document === "undefined" || !document.body) return null;
+  let s = document.getElementById("klFloatStack"); if (s) return s;
+  if (!document.getElementById("klFloatStackCss")) { const css = document.createElement("style"); css.id = "klFloatStackCss";
+    css.textContent = "#klFloatStack{position:fixed;left:12px;right:12px;bottom:calc(124px + env(safe-area-inset-bottom,0px));z-index:9990;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}#klFloatStack:empty{display:none}#klFloatStack>*{pointer-events:auto;max-width:100%;box-sizing:border-box}@media (max-width:640px){#klFloatStack{bottom:calc(172px + env(safe-area-inset-bottom,0px))}}";
+    (document.head || document.documentElement).appendChild(css); }
+  s = document.createElement("div"); s.id = "klFloatStack"; document.body.appendChild(s); return s;
+}
+if (typeof window !== "undefined") window.klFloatStack = klFloatStack;
+// 把提示條放進共用槽；拿不到槽（klFloatStack() 回 null）時改用 fallback 的 position:fixed 樣式（各提示條原本的位置），回傳是否進了槽
+function klFloatPut(el, fallback) {
+  const s = klFloatStack(); if (s) { s.appendChild(el); return true; }
+  el.style.cssText = fallback + ";" + el.style.cssText; (document.body || document.documentElement).appendChild(el); return false;
+}
+
 /* ---------- 自動更新到新版本 ----------
    每 5 分鐘（以及切回這個分頁時）看一下 version.json；網站部署了新版本時：
    畫面在背景、或 1 分鐘沒操作就直接重新載入；正在操作、輸入或播音檔時，先在下方顯示「有新版本」，點一下或切回來時再更新。
@@ -2260,8 +2284,8 @@ function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw)), f = raw / 
   const busy = () => docs().some(d => [...d.querySelectorAll("audio,video")].some(a => !a.paused) || /^(INPUT|TEXTAREA|SELECT)$/.test(d.activeElement?.tagName || ""));
   const go = () => { try { sessionStorage.setItem("kline:updatedFrom", cur); } catch {} location.reload(); };
   const banner = v => { if (document.getElementById("updBar")) return; const b = document.createElement("button"); b.id = "updBar"; b.type = "button";
-    b.textContent = `有新版本（${v}），點一下更新`; b.style.cssText = "position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:var(--ink);color:var(--surface);font:inherit;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
-    b.onclick = go; document.body.appendChild(b); };
+    b.textContent = `有新版本（${v}），點一下更新`; b.style.cssText = "padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:var(--ink);color:var(--surface);font:inherit;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
+    b.onclick = go; klFloatPut(b, "position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9990"); };
   const decide = () => { if (!next) return; if (document.visibilityState === "hidden" || (Date.now() - lastAct() > 60000 && !busy())) go(); else banner(next); };
   const check = async () => {
     try { const r = await fetch("version.json", { cache: "no-store" }); if (!r.ok) return; const j = await r.json(); if (j?.v && newer(j.v, cur)) { next = j.v; decide(); } } catch {}
@@ -2278,10 +2302,10 @@ if (typeof window !== "undefined" && window.top === window && /^https?:$/.test(l
   let netHid = false;
   const netBar = () => { let b = document.getElementById("netBar"); if (navigator.onLine) { netHid = false; return b?.remove(); } if (b || netHid || !document.body) return;
     b = document.createElement("div"); b.id = "netBar"; b.setAttribute("role", "status");
-    b.innerHTML = `<span>離線中：顯示上次載入的資料，連上網路後會自動更新</span><button type="button" aria-label="關閉離線提示" style="margin-left:8px;border:0;background:none;color:var(--muted);font-size:16px;line-height:1;padding:4px 6px;min-width:32px;min-height:32px;cursor:pointer">×</button>`;
+    b.innerHTML = `<span>離線中：顯示上次載入的資料，連上網路後會自動更新</span><button type="button" aria-label="關閉離線提示" style="margin-left:8px;border:0;background:none;color:var(--ink);font-size:16px;line-height:1;padding:4px 6px;min-width:32px;min-height:32px;cursor:pointer">×</button>`;
     b.querySelector("button").addEventListener("click", () => { netHid = true; b.remove(); });
-    b.style.cssText = "position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9998;padding:3px 6px 3px 14px;border-radius:99px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);font-size:13px;max-width:calc(100vw - 32px);text-align:center;display:flex;align-items:center";
-    document.body.appendChild(b); };
+    b.style.cssText = "padding:3px 6px 3px 14px;border-radius:99px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);font-size:13px;max-width:calc(100vw - 32px);text-align:center;display:flex;align-items:center";
+    klFloatPut(b, "position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9990"); };
   // 只有持續離線 3 秒還是離線才顯示：切換分頁、網路短暫抖動時 navigator.onLine 會一下 false 一下 true，不要一直跳
   // 只看 navigator.onLine（讀快取、靜態 JSON 備援都不算離線）；online 立刻收起；回到頁面（切回 App、從背景回來、bfcache 還原）時重新判斷，不會留著舊的提示
   let netT = 0; const netLater = () => { clearTimeout(netT); if (navigator.onLine) return netBar(); netT = setTimeout(netBar, 3000); };

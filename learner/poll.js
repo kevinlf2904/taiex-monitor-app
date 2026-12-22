@@ -857,17 +857,20 @@
     const pick = HOLD_ORDER.map(m => items.find(x => x.st.mode === m)).find(Boolean);
     if (!pick) { if (bar) { bar.hidden = true; bar.style.display = "none"; } return null; }
     if (!bar) {
-      // 垂直位置放在樣式表：手機（≤640px）抬高到「回到最上面」#toTop（底部 116px、高 44px）與 AI 助手上方，捲長頁時不重疊
-      if (!doc.getElementById("pollHoldCss")) { const css = doc.createElement("style"); css.id = "pollHoldCss"; css.textContent = "#pollHoldBar{bottom:calc(124px + env(safe-area-inset-bottom,0px))}@media (max-width:640px){#pollHoldBar{bottom:calc(172px + env(safe-area-inset-bottom,0px))}}"; (doc.head || doc.documentElement).appendChild(css); }
+      // 有 core.js 的 #klFloatStack（底部浮動提示條共用堆疊槽，#9）就放進去，和「有新版本」「離線中」由下往上排、不重疊；
+      // 沒有（只載 poll.js 的頁面，或 klFloatStack() 回 null）才自己 position:fixed（z-index 9998，和改版前相同），垂直位置放在樣式表：手機（≤640px）抬高到「回到最上面」#toTop（底部 116px、高 44px）與 AI 助手上方
+      let slot = null;
+      try { if (typeof top.klFloatStack === "function") slot = top.klFloatStack(); } catch {}
+      if (!slot && !doc.getElementById("pollHoldCss")) { const css = doc.createElement("style"); css.id = "pollHoldCss"; css.textContent = "#pollHoldBar{bottom:calc(124px + env(safe-area-inset-bottom,0px))}@media (max-width:640px){#pollHoldBar{bottom:calc(172px + env(safe-area-inset-bottom,0px))}}"; (doc.head || doc.documentElement).appendChild(css); }
       bar = doc.createElement("div"); bar.id = "pollHoldBar"; bar.className = "poll-hold"; bar.setAttribute("role", "status"); bar.setAttribute("aria-live", "polite");
-      bar.style.cssText = "position:fixed;left:12px;right:12px;margin:0 auto;width:fit-content;z-index:9998;display:flex;align-items:center;gap:10px;max-width:560px;box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:12px;border:1px solid var(--line,#444);background:var(--surface,#1d1d1f);color:var(--ink,#eee);font:inherit;font-size:13.5px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.35)";
+      bar.style.cssText = (slot ? "" : "position:fixed;left:12px;right:12px;margin:0 auto;z-index:9998;") + "width:fit-content;display:flex;align-items:center;gap:10px;max-width:560px;box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:12px;border:1px solid var(--line,#444);background:var(--surface,#1d1d1f);color:var(--ink,#eee);font:inherit;font-size:13.5px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.35)";
       const span = doc.createElement("span"); span.className = "poll-hold-t"; span.style.cssText = "flex:1 1 auto;min-width:0";
       const btn = doc.createElement("button"); btn.type = "button"; btn.className = "poll-hold-b"; btn.style.cssText = "flex:0 0 auto;min-height:36px;padding:6px 14px;border-radius:99px;border:1px solid var(--line,#444);background:var(--ink,#eee);color:var(--surface,#1d1d1f);font:inherit;font-size:13.5px;cursor:pointer;white-space:nowrap";
       btn.addEventListener("click", () => {
         for (const x of [...(top.__klHold || new Map()).values()]) { try { x.onResume(); } catch (e) { try { console.warn("[KL_POLL] onResume 失敗", e); } catch {} } }
       });
       bar.append(span, btn);
-      (doc.body || doc.documentElement).appendChild(bar);
+      (slot || doc.body || doc.documentElement).appendChild(bar);
     }
     const t = holdBarText(pick.st);
     bar.dataset.mode = pick.st.mode;
