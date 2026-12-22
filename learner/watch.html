@@ -1932,10 +1932,10 @@ function requestTimeoutMs(url) {
 }
 async function getJ(url, optional = false) {
   const ttl = apiTtl(url); if (ttl && !(W.fresh > Date.now())) { const hit = await apiCacheGet(url); if (hit) return hit; }
-  const fail = m => { const p = String(url).split("?")[0]; if (!(W.off && /資料服務/.test(m))) noteErr(p, m); return new Error(m); }; // 本機沒有資料服務的不記
+  const fail = m => { const p = String(url).split("?")[0]; if (!(W.off && /資料服務|正式站的服務/.test(m))) noteErr(p, m); return new Error(m); }; // 本機、備援站沒有資料服務的不記
   let r; try { r = await fetch(url, { signal: tmo(requestTimeoutMs(url)) }); } catch (e) { throw fail(e?.name === "TimeoutError" || e?.name === "AbortError" ? "伺服器太久沒回應" : "連不到伺服器（網路中斷？）"); }
   const t = await r.text().catch(() => ""); let j = null; try { j = JSON.parse(t); } catch {}
-  if (!j) { if (r.status === 404 && !optional) { W.off = true; if (typeof pausePolling === "function") pausePolling("off"); } throw fail(r.status === 404 ? "這個環境沒有資料服務，部署到網站後才能用" : `服務回應 ${r.status}`); }
+  if (!j) { if (r.status === 404 && !optional) { W.off = true; if (typeof pausePolling === "function") pausePolling("off"); } throw fail(r.status === 404 ? (typeof self !== "undefined" && self.__klIsBackup === true ? "這項資料需要正式站的服務，備援站暫時無法提供。" : "這個環境沒有資料服務，部署到網站後才能用") : `服務回應 ${r.status}`); }
   if (!j.ok) throw fail(j.error || "拿不到資料");
   if (ttl && !j.empty) apiCachePut(url, t, ttl); // 空的（假日、資料還沒出來）不留，下次再問
   return j;
@@ -2880,8 +2880,16 @@ function renderEtfAnnual() {
 // ETF 排行：全部台股 ETF（/api/hot?type=etf），依成交量、成交值、漲跌幅排序
 const ETF_RANKS = [["vol", "成交量"], ["value", "成交值"], ["gain", "漲幅"], ["loss", "跌幅"], ["yield", "殖利率"]];
 // ETF 殖利率：先讀排程算好的 data/etf-yield.json（每個交易日收盤後更新全部台股 ETF），沒有時向 /api/yield 補目前排行裡的 ETF；殖利率用即時股價重算
+// 備援站（W.off）上讀靜態檔的四個分頁目前的資料狀態："data" 有資料、"loading" 載入中、"none" 空或載入失敗；其他分頁回 undefined（清單下方說明照舊）
+function bkStaticState() {
+  const st = (busy, X, ok) => (busy || !X ? "loading" : ok ? "data" : "none");
+  if (W.lt === "etf" && W.etfCat === "rank" && W.etfRk === "yield") return st(W.etfY?.busy, W.etfY, W.etfY?.rows.size > 0);
+  if (W.lt === "cong" && (W.cv || "home") === "home") return st(W.congBusy, W.cong, !W.cong?.err && W.cong?.trades?.length > 0);
+  if (W.lt === "mkt" && W.mkReg === "macro") return st(W.mcLoading, W.mc, W.mc?.ok && !W.mc.err);
+  if (W.lt === "mkt" && W.mkReg === "news") return st(W.mnLoading, W.mn, !W.mn?.err && W.mn?.days?.length > 0);
+}
 async function loadEtfYield() {
-  if (W.etfY || W.off) return; W.etfY = { rows: new Map(), busy: true };
+  if (W.etfY || (W.off && self.__klIsBackup !== true)) return; W.etfY = { rows: new Map(), busy: true }; // 備援站（datasrc.js 設 __klIsBackup）：W.off 時仍讀靜態檔；下面 /api/yield 補抓維持 !W.off，不會送出
   try { const r = await fetch("data/etf-yield.json", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); (j.rows || []).forEach(x => W.etfY.rows.set(x.code, x)); W.etfY.updated = j.updated; } } catch {}
   if (!W.etfY.rows.size) {
     if (!W.etfRank) await loadEtfRank();
@@ -3411,7 +3419,7 @@ function renderList0() {
   } else if (W.lt === "us") {
     const H = W.hot["us:" + W.usType];
     $("#lTools").innerHTML = rankHub() + `<div class="seg" role="group" aria-label="美股" id="usSeg">${[["active", "最活躍"], ["gain", "漲幅"], ["loss", "跌幅"]].map(([k, t]) => `<button type="button" data-us="${k}" aria-pressed="${W.usType === k}">${t}</button>`).join("")}</div><span class="note">依即時報價排名・30 秒重抓名單</span>`;
-    $("#wl").innerHTML = H?.rows?.length ? liveRank(H.rows, W.usType).map((r, i) => rowHtml(r.code, { ...r, ...(W.quotes.get(r.code) || {}) }, { rank: i + 1, star: true })).join("") : `<li class="empty note">${H?.err ? "⚠︎ " + esc(H.err) : W.off ? "需要部署到網站才有美股資料。" : "載入中…"}</li>`;
+    $("#wl").innerHTML = H?.rows?.length ? liveRank(H.rows, W.usType).map((r, i) => rowHtml(r.code, { ...r, ...(W.quotes.get(r.code) || {}) }, { rank: i + 1, star: true })).join("") : `<li class="empty note">${H?.err ? "⚠︎ " + esc(H.err) : W.off ? (self.__klIsBackup === true ? "備援站目前沒有美股資料，請等正式站恢復。" : "需要部署到網站才有美股資料。") : "載入中…"}</li>`;
     note = H?.source ? `資料：${H.source}；美股報價可能延遲 15 分鐘，時間為美東時間` : "";
   } else {
     const H = W.hot["rank:" + W.rankType], chipRank = W.rankType === "foreign" || W.rankType === "trust";
@@ -3423,7 +3431,8 @@ function renderList0() {
   }
   W.prevPx.clear();
   const ago = W.lastOk ? Math.round((Date.now() - W.lastOk) / 1000) : null;
-  if (W.off) note = "這個環境沒有資料服務；部署到網站（Vercel）後才會有即時資料。";
+  const bk = self.__klIsBackup === true ? bkStaticState() : undefined; // 備援站讀靜態檔的分頁：有資料沿用該頁原本的說明，載入中不顯示，沒讀到才顯示備援站說明
+  if (W.off) note = bk === "data" ? note : bk === "loading" ? "" : self.__klIsBackup === true ? "這項資料需要正式站的服務，備援站暫時無法提供。" : "這個環境沒有資料服務；部署到網站（Vercel）後才會有即時資料。";
   else if (W.err) { n.className = "note w-note err"; note = `⚠︎ ${W.lt === "cong" ? esc(W.err) : W.err}${ago != null ? `（上次成功更新是 ${ago} 秒前）` : ""}`; }
   if (W.lt === "cong") n.innerHTML = note; else n.textContent = note;
   const lh = document.querySelector(".l-head");
@@ -3641,7 +3650,7 @@ function renderHold() {
     ${none && !W.holdLg ? `<button type="button" class="btn primary" data-hdemo="load">✨ 載入範例投資組合體驗</button><p class="note">放入台股、美股各幾檔範例部位，可以先看看損益、配息、風險分析長什麼樣子；之後一鍵清除。</p>` : ""}</div>`; $("#wl").innerHTML = ""; return; }
   const demo = W.hold[Object.keys(W.hold)[0]]?.demo ? `<div class="hdemo"><span>✨ 目前是範例投資組合（不是你的真實持股）</span><button type="button" class="btn sm" data-hdemo="clear">清除範例</button></div>` : "";
   const ok = R.filter(r => r.mv != null);
-  if (!ok.length) { $("#lx").innerHTML = demo + holdDataCheck(m) + (W.off ? `<p class="note" style="padding:12px">需要部署到網站才有報價。</p>` : skel("等待報價…")); }
+  if (!ok.length) { $("#lx").innerHTML = demo + holdDataCheck(m) + (W.off ? `<p class="note" style="padding:12px">${self.__klIsBackup === true ? "備援站不提供報價，持股損益暫時無法計算。" : "需要部署到網站才有報價。"}</p>` : skel("等待報價…")); }
   const P = new Map(ok.map(r => [r.c, holdPnL(r.c, r.q)])), sum = k => ok.reduce((s, r) => s + (P.get(r.c)?.[k] || 0), 0);
   const mv = sum("mv"), hc = sum("hc"), pnl = sum("pnl"), day = sum("day"), pct = hc > 0 ? pnl / hc : 0, divGot = ok.reduce((s, r) => s + (P.get(r.c)?.divGot || 0), 0);
   // 環：藍色是成本，綠（跌）或紅（漲）是報酬佔成本的比例
@@ -6147,7 +6156,7 @@ async function loadUsMkt(force = false) {
 }
 function renderUsMkt(top) {
   const J = W.usm, sec = (t, body, extra = "", seg = "") => `<section class="mk"><h3>${t}${extra ? `<span class="note">${extra}</span>` : ""}</h3>${seg ? `<div class="mksegrow">${seg}</div>` : ""}${body}</section>`;
-  if (!J) { $("#lx").innerHTML = top + (W.off ? `<p class="note" style="padding:12px">需要部署到網站才有美股資料。</p>` : skel("載入美股大盤…")); loadUsMkt(); return; }
+  if (!J) { $("#lx").innerHTML = top + (W.off ? `<p class="note" style="padding:12px">${self.__klIsBackup === true ? "備援站目前沒有美股資料，請等正式站恢復。" : "需要部署到網站才有美股資料。"}</p>` : skel("載入美股大盤…")); loadUsMkt(); return; }
   if (J.err || !J.ok) { $("#lx").innerHTML = top + `<p class="note err" style="padding:12px">⚠︎ ${esc(J.err || J.error || "暫時拿不到美股資料")}</p>`; return; }
   const sel = x => (okCode(String(x.code).toUpperCase()) ? `data-sel="${esc(String(x.code).toUpperCase())}"` : "");
   const usSessLabel = { open: "盤中", pre: "盤前", post: "盤後", holiday: "休市", closed: "已收盤" };
@@ -6302,7 +6311,7 @@ function renderGlobal(top) {
 }
 /* ---------- 總經（FRED）與預測市場（Polymarket） ---------- */
 async function loadMacro(force = false) {
-  if (W.off || W.mcLoading || (!force && W.mc && Date.now() - W.mc.at < 3600e3)) return;
+  if ((W.off && self.__klIsBackup !== true) || W.mcLoading || (!force && W.mc && Date.now() - W.mc.at < 3600e3)) return; // 備援站 W.off 時仍讀 data/macro.json
   W.mcLoading = true; // 先讀每天排程存好的檔案（FRED 擋雲端主機，網站即時抓常逾時），沒有才問 /api/macro
   try { let j = null; try { const r = await fetch("data/macro.json", { cache: "no-cache", signal: tmo(15000) }); j = r.ok ? await r.json() : null; } catch {}
     if (!j?.ok) j = await getJ("/api/macro", true); W.mc = { ...j, ts: j.at, at: Date.now() }; } catch (e) { W.mc = { err: e.message, at: Date.now() }; } finally { W.mcLoading = false; }
@@ -6310,7 +6319,7 @@ async function loadMacro(force = false) {
 }
 // 每日總經消息：排程（scripts/macro-news.mjs）每天整理兩次存成 data/macro-news.json；檔案還沒有時，改抓即時頭條（沒有 AI 摘要）
 async function loadMnews(force = false) {
-  if (W.off || W.mnLoading || (!force && W.mn && Date.now() - W.mn.at < 600e3)) return;
+  if ((W.off && self.__klIsBackup !== true) || W.mnLoading || (!force && W.mn && Date.now() - W.mn.at < 600e3)) return; // 備援站 W.off 時仍讀 data/macro-news.json
   W.mnLoading = true; if (W.lt === "mkt" && W.mkReg === "news") renderList();
   try { let j = null; try { const r = await fetch("data/macro-news.json", { cache: "no-cache", signal: tmo(15000) }); j = r.ok ? await r.json() : null; } catch {}
     if (!j?.days?.length) { const [tw, us, world] = await Promise.all(["台灣 央行 景氣 出口", "聯準會 美國 CPI 就業", "歐洲央行 日本央行 中國經濟"].map(q => getJ(`/api/news?q=${encodeURIComponent(q)}`, true).then(x => x.items || []).catch(() => [])));
@@ -6331,7 +6340,7 @@ const MN_IMPACT = { 利率: "降息（或預期降息）通常推升股市評價
   市場: "國際經濟、央行與政策消息會改變市場對景氣與利率的預期，進而影響外資動向與台股。" };
 function renderMnews(top) {
   const J = W.mn;
-  if (!J || (W.mnLoading && !J.days)) { $("#lx").innerHTML = top + (W.off ? `<p class="note" style="padding:12px">需要部署到網站才有總經消息。</p>` : skel("載入今天的總經消息…")); loadMnews(); return; }
+  if (!J || (W.mnLoading && !J.days)) { $("#lx").innerHTML = top + (W.off && self.__klIsBackup !== true ? `<p class="note" style="padding:12px">需要部署到網站才有總經消息。</p>` : skel("載入今天的總經消息…")); loadMnews(); return; }
   if (J.err) { $("#lx").innerHTML = top + `<p class="note err" style="padding:12px">⚠︎ ${esc(J.err)}</p>`; return; }
   const D = J.days.find(d => d.date === W.mnDay) || J.days[0], hm = t => (t ? new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "");
   const side = (m, name) => { const X = D[m] || {}, S = X.sum, L = X.items || [];
@@ -6373,7 +6382,7 @@ function macroChart(data, unit) {
 }
 function renderMacro(top) {
   const J = W.mc;
-  if (!J) { $("#lx").innerHTML = top + (W.off ? `<p class="note" style="padding:12px">需要部署到網站才有總經數據。</p>` : skel("載入總經數據…")); loadMacro(); return; }
+  if (!J) { $("#lx").innerHTML = top + (W.off && self.__klIsBackup !== true ? `<p class="note" style="padding:12px">需要部署到網站才有總經數據。</p>` : skel("載入總經數據…")); loadMacro(); return; }
   if (J.err || !J.ok) { $("#lx").innerHTML = top + `<p class="note err" style="padding:12px">⚠︎ ${esc(J.err || J.error || "暫時拿不到總經數據")}</p>`; return; }
   const fv = (s, v) => (v == null ? "—" : `${s.id === "ICSA" ? Math.round(v).toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`);
   const lvC = ["up", "warn", "down"]; // 0 正常、1 留意、2 警訊（漲跌顏色以外另外標示）
@@ -6860,7 +6869,7 @@ $("#lx").addEventListener("toggle", e => { const d = e.target; if (d.matches?.("
    交易日期（實際成交）和申報日期（公開）分開：首頁「交易動態」看最近 30 天新揭露（申報日），30／90 天統計看交易日。 */
 W.cv = "home"; W.cw = +store.get("watch:cw", 30); W.csort = { cons: "people", hot: "people" }; W.congK = {};
 async function loadCong(force = false) {
-  if (W.off || (W.cong && !force) || W.congBusy) return; W.congBusy = true;
+  if ((W.off && self.__klIsBackup !== true) || (W.cong && !force) || W.congBusy) return; W.congBusy = true; // 備援站 W.off 時仍讀 data/congress.json，不會一直「載入中…」
   try { const r = await fetch("data/congress.json", { cache: "no-cache" }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const j = await r.json(); W.cong = { ...j, at: Date.now() }; }
   catch (e) { W.cong = { err: e.message, trades: [], people: {} }; } finally { W.congBusy = false; }
   if (W.lt === "cong") renderList();
