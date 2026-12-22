@@ -168,13 +168,15 @@ test("費用規則：買賣不同折扣、現股當沖、債券 ETF、實際費�
   const R = { tw: { ...L.DEFAULT_RULES.tw, discountBuy: 0.6, discountSell: 0.28 } };
   assert.equal(L.estimateCosts({ type: "buy", market: "tw", shares: 1000, price: 100 }, R).fee, 85); assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100 }, R).fee, 39);
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, dayTrade: true }).tax, 150);
-  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, assetType: "bond_etf" }).tax, 0);
+  // 債券 ETF 停徵依交易日期判斷：固定一個停徵期間內的日期，不吃系統時鐘（2027 年起才不會變紅，#356）
+  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, assetType: "bond_etf", date: "2026-06-01" }).tax, 0);
   assert.deepEqual(J(L.feeDiff({ type: "sell", market: "tw", shares: 1000, price: 100, fee: 40, tax: 300 })), { estFee: 142, estTax: 300, fee: 40, tax: 300, diffFee: -102, diffTax: 0 });
   assert.equal(L.feeDiff({ type: "dividend" }), null);
 });
 
 test("證交稅：現股當沖減半只適用股票；ETF、債券 ETF 當沖照各自稅率，不會比不當沖高（稽核 AUD-03）", () => {
-  const tax = (assetType, dayTrade) => L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, assetType, dayTrade }).tax;
+  // 固定停徵期間內的交易日期（股票、ETF 不看日期；債券 ETF 不吃系統時鐘，#356）
+  const tax = (assetType, dayTrade) => L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, assetType, dayTrade, date: "2026-06-01" }).tax;
   // 賣出 10 萬元：股票 0.3%／當沖 0.15%；ETF 0.1%（當沖也是）；債券 ETF 停徵 0（當沖也是）；沒標類型時當股票
   assert.deepEqual([tax("stock", false), tax("stock", true)], [300, 150], "股票");
   assert.deepEqual([tax("etf", false), tax("etf", true)], [100, 100], "ETF 當沖不是 0.15%");
@@ -265,6 +267,11 @@ test("沒填稅時依代號推斷：債券 ETF（尾碼 B）0%、一般 ETF 0.1%
   assert.equal(t1.tx.feeEstimated, true);
   assert.equal(sell("00679B", { tax: 50 }).tx.tax, 50, "使用者填了稅：不被估算覆蓋");
   assert.equal(sell("00679B", { assetType: "etf" }).tx.tax, 100, "使用者指定資產類型：照指定");
+  // 外幣計價的債券 ETF（尾碼 C，例如 00687C）也是債券 ETF（#356）；槓桿 L、反向 R、平衡 T、主動式債券 D、期貨 U 照一般 ETF
+  const t7 = sell("00687C");
+  assert.deepEqual([t7.tx.assetType, t7.tx.tax], ["bond_etf", 0], "00687C 停徵期間 0");
+  assert.deepEqual([sell("00687C", { date: "2027-01-04" }).tx.tax, sell("00679B", { date: "2027-01-04" }).tx.tax], [100, 100], "停徵期間後照 ETF 0.1%");
+  for (const c of ["00680L", "00681R", "00980T", "00980D", "00635U"]) { const t = sell(c); assert.deepEqual([t.tx.assetType, t.tx.tax], ["etf", 100], `${c} 不是停徵的債券 ETF`); }
   assert.equal(L.checkTx({ id: "t-bnd", type: "sell", market: "us", currency: "USD", date: "2026-03-02", symbol: "BND", shares: 10, price: 70, fee: 0 }).tx.assetType, "stock", "美股不套用台股代號規則");
 });
 
@@ -280,7 +287,8 @@ test("Issue #303：手續費折扣（1／0.6／0.28）、最低 20 元、部分�
   assert.deepEqual(J(L.estimateCosts({ type: "buy", market: "us", shares: 10, price: 200 }, rulesOf(0.28))), { fee: 0, tax: 0 });
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "stock" }, rulesOf(0.28)).tax, 1500);
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "etf" }, rulesOf(0.28)).tax, 500);
-  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf" }, rulesOf(0.28)).tax, 0);
+  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf", date: "2026-06-01" }, rulesOf(0.28)).tax, 0, "停徵期間內（固定日期，不吃系統時鐘，#356）");
+  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf", date: "2027-01-04" }, rulesOf(0.28)).tax, 500, "停徵期間後照 ETF 0.1%，也不受手續費折扣影響");
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, dayTrade: true }, rulesOf(0.28)).tax, 750);
 
   // 部分手填：賣出手填 fee、未填 tax → 僅估算 tax（feeEst=false, taxEst=true）；未填 fee、手填 tax → 僅依折扣估算 fee（feeEst=true, taxEst=false）；明確填 0 不覆蓋
