@@ -38,6 +38,7 @@
 3. 一個 PR 只處理一件事；有 Issue 才寫 `Closes #N`，不得虛構編號；無關問題另開 Issue。
 4. 在分支上改完、本機相關測試通過後再一次推送，不要每改一點就推：Git 推送可能觸發 Vercel 預覽部署及建置用量，實際規則與額度以 Vercel 官方文件及目前方案為準。修 CI 或審查意見也盡量一次推完。不得為了節省額度自行關閉 Preview 或修改部署設定。
 5. 大檔鎖定規則見「核心限制」。
+6. 改介面樣式（按鈕、分頁、標籤、提示條、顏色、數字字型、表格）前先讀 `docs/design-system.md`（方案 A1 全無框）：不新增 999px 膠囊或四邊實線框、只用其中的語意 token；導覽層級與分段控制項目數依該文件判斷。
 
 ## 測試與品質
 - 本機只跑涵蓋修改的單元測試與直接相關的 `tests/e2e/*.test.mjs`（`node --test --test-concurrency=1 <檔案…>`）；改到共用檔（`learner/watch.html`、`learner/ledger-ui.js`、`learner/core.js`、`learner/tools.js`、`learner/sw.js`、`learner/core.css`）時，另跑 `tests/e2e/pf-mobile.test.mjs`、`tests/e2e/pf-tablet-kbd.test.mjs`。不得為繞過失敗而自行升級 Playwright／套件。

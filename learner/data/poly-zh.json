@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21T02:20:32.818Z",
+  "updated": "2026-12-22T03:58:43.867Z",
   "items": {
     "25413": {
       "id": "25413",
@@ -65,6 +65,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "34349": {
+      "id": "34349",
+      "hash": "86b35ca25accc589",
+      "source_title": "Will Trump resign by December 31, 2026?",
+      "zh": "川普會在 2026 年 12 月 31 日前辭職嗎？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "48978": {
       "id": "48978",
       "hash": "f9587703cf0098b2",
@@ -79,6 +87,14 @@
       "source_title": "How many Fed rate cuts in 2026?",
       "zh": "2026 年聯準會將降息幾次？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "69171": {
+      "id": "69171",
+      "hash": "37dff17246f5f322",
+      "source_title": "Consensys IPO by ___ ?",
+      "zh": "Consensys 在 ___ 進行 IPO？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
     "72347": {
@@ -393,12 +409,28 @@
       "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "360860": {
+      "id": "360860",
+      "hash": "1abb6d7026402fd9",
+      "source_title": "Satoshi's identity be proven by...?",
+      "zh": "中本聰的身分會在何時被證實？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "407284": {
       "id": "407284",
       "hash": "fa69f2d471b21f04",
       "source_title": "2027 French Presidential Election: who will be on the ballot?",
       "zh": "2027 年法國總統大選：誰將列入選票？",
       "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "431465": {
+      "id": "431465",
+      "hash": "b7a3a8293a110620",
+      "source_title": "Next Prime Minister of New Zealand?",
+      "zh": "紐西蘭下一任總理是誰？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
     "435099": {
@@ -857,12 +889,28 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1455775": {
+      "id": "1455775",
+      "hash": "09963e9d95381e36",
+      "source_title": "Fear & Greed Index on December 18?",
+      "zh": "12 月 18 日恐懼與貪婪指數為多少？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1455776": {
       "id": "1455776",
       "hash": "3428a499505a97f2",
       "source_title": "Fear & Greed Index on December 24?",
       "zh": "12 月 24 日恐懼與貪婪指數為多少？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1456669": {
+      "id": "1456669",
+      "hash": "936b0f5e7fbd87f9",
+      "source_title": "What will NVIDIA (NVDA) hit in December 2026?",
+      "zh": "輝達（NVDA）在 2026 年 12 月會達到多少？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1456699": {
@@ -1025,6 +1073,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1530465": {
+      "id": "1530465",
+      "hash": "331265cee3b4f31e",
+      "source_title": "NVIDIA announces bankruptcy by...?",
+      "zh": "輝達宣布破產的時間在...？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1534916": {
       "id": "1534916",
       "hash": "f21f031ae7f3d7cf",
@@ -1145,6 +1201,14 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1547841": {
+      "id": "1547841",
+      "hash": "1bbe57cd9e49bfbe",
+      "source_title": "Donald Trump # Truth Social posts December 15 - December 22, 2026?",
+      "zh": "川普在 2026 年 12 月 15 日至 12 月 22 日發布 Truth Social 貼文數量？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1550312": {
       "id": "1550312",
       "hash": "821c6696dedf085b",
@@ -1176,6 +1240,14 @@
       "zh": "12 月 19 日比特幣價格高於 ___？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1551442": {
+      "id": "1551442",
+      "hash": "1e98ff2a073b3e11",
+      "source_title": "What will WTI Crude Oil (WTI) hit in December 2026?",
+      "zh": "西德州中級原油（WTI）在 2026 年 12 月會達到多少？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1555644": {
       "id": "1555644",
@@ -1241,6 +1313,22 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1566734": {
+      "id": "1566734",
+      "hash": "e5966c8f468edb9f",
+      "source_title": "Ethereum above ___ on December 22?",
+      "zh": "12 月 22 日以太幣高於 ___？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1566735": {
+      "id": "1566735",
+      "hash": "45d940ad0ea95077",
+      "source_title": "Bitcoin price on December 22?",
+      "zh": "12 月 22 日比特幣價格為何？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1566737": {
       "id": "1566737",
       "hash": "4a8b688d46501aac",
@@ -1265,6 +1353,14 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1572329": {
+      "id": "1572329",
+      "hash": "c5dc06611c667dbb",
+      "source_title": "Bitcoin above ___ on December 23?",
+      "zh": "12 月 23 日比特幣高於 ___？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1575266": {
       "id": "1575266",
       "hash": "486bc557200dca19",
@@ -1279,6 +1375,14 @@
       "source_title": "What price will Ethereum hit on December 17?",
       "zh": "以太幣在 12 月 17 日將達到什麼價格？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1577845": {
+      "id": "1577845",
+      "hash": "f34b7426ff0d98fe",
+      "source_title": "Bitcoin above ___ on December 24?",
+      "zh": "12 月 24 日比特幣高於 ___？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1580650": {
@@ -1327,6 +1431,30 @@
       "source_title": "What price will Ethereum hit on December 20?",
       "zh": "以太幣在 12 月 20 日將達到什麼價格？",
       "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1595168": {
+      "id": "1595168",
+      "hash": "db579f1f78c984de",
+      "source_title": "What price will Bitcoin hit on December 21?",
+      "zh": "比特幣在 12 月 21 日會達到什麼價格？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1595169": {
+      "id": "1595169",
+      "hash": "7840a201811f19a6",
+      "source_title": "What price will Bitcoin hit December 21-27?",
+      "zh": "比特幣在 12 月 21 日至 27 日會達到什麼價格？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1595172": {
+      "id": "1595172",
+      "hash": "f07d8a21c6d75b99",
+      "source_title": "What price will Ethereum hit on December 21?",
+      "zh": "以太幣在 12 月 21 日會達到什麼價格？",
+      "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     }
   }

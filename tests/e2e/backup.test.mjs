@@ -76,6 +76,48 @@ test("備援站：「了解更多」展開面板，收合後只剩小標籤，�
   await ctx.close();
 });
 
+// A1 全無框（docs/design-system.md #12）：收合後的「備援站」小標籤沒有四邊框、只留左側 3px 色條，展開箭頭用 CSS ::after（文字仍是「備援站」），
+// 有 aria-expanded="false"，三頁（含不吃 core.css 的 savings.html）文字對比 ≥ 4.5:1，390 與 1280 都不換行
+for (const width of [390, 1280]) {
+  test(`備援站收合標籤（${width}）：三頁無四邊框、左 3px 色條、▾ 箭頭、aria-expanded、對比 ≥ 4.5`, async () => {
+    for (const file of ["index.html", "watch.html", "savings.html"]) {
+      const { ctx, p, errs } = await openB(file, { width, height: width < 500 ? 844 : 800 });
+      await p.locator("#klBackup").getByRole("button", { name: "收合" }).click();
+      const mini = p.locator("#klBackup.kb-min .kb-row:not([hidden]) button");
+      await mini.waitFor();
+      const m = await mini.evaluate(b => {
+        const s = getComputedStyle(b), a = getComputedStyle(b, "::after");
+        const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+        const lum = c => { const [r, g, x] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * x; };
+        const [hi, lo] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x);
+        const on = k => parseFloat(s[`border${k}Width`]) > 0 && s[`border${k}Style`] !== "none";
+        return { text: b.textContent, exp: b.getAttribute("aria-expanded"), sides: ["Top", "Right", "Bottom", "Left"].filter(on), left: s.borderLeftWidth, radius: parseFloat(s.borderTopLeftRadius), after: a.content, cr: (hi + 0.05) / (lo + 0.05), h: b.getBoundingClientRect().height };
+      });
+      const tag = `${file} ${width}`;
+      assert.equal(m.text, "備援站", `${tag} 文字不可加箭頭（箭頭用 ::after）`);
+      assert.equal(m.exp, "false", `${tag} 收合時 aria-expanded 應為 false`);
+      assert.deepEqual(m.sides, ["Left"], `${tag} 只留左側色條，實測 ${m.sides}`);
+      assert.equal(m.left, "3px");
+      assert.ok(m.radius <= 6, `${tag} 圓角 ${m.radius}`);
+      assert.match(m.after, /▾/, `${tag} ::after 應有展開箭頭`);
+      assert.ok(m.cr >= 4.5, `${tag} 對比 ${m.cr.toFixed(2)}`);
+      assert.ok(m.h < 48, `${tag} 小標籤一行，高 ${m.h}`);
+      // 手機觸控熱區 ≥ 44px（驗收 P3-2）：外觀維持 32px，用透明 ::before 往上下各延伸，點標籤上緣外 5px 仍命中這顆按鈕
+      if (width < 500) {
+        const hit = await mini.evaluate(b => { const r = b.getBoundingClientRect(), s = getComputedStyle(b, "::before"), t = parseFloat(s.top), bo = parseFloat(s.bottom);
+          return { h: r.height - t - bo, up: document.elementFromPoint(r.left + r.width / 2, Math.max(0.5, r.top - 5)) === b, down: document.elementFromPoint(r.left + r.width / 2, r.bottom + 5) === b }; });
+        assert.ok(hit.h >= 44 && hit.up && hit.down, `${tag} 觸控熱區 ${hit.h}px（上 ${hit.up}／下 ${hit.down}）`);
+      }
+      assert.equal(await p.getByRole("button", { name: "備援站", exact: true }).count(), 1, `${tag} 箭頭不應讀進按鈕名稱`);
+      // 用 Chromium 自己的無障礙樹（CDP）再確認一次：名稱是「備援站」、不含 ::after 的 ▾，且 expanded=false
+      const cdp = await ctx.newCDPSession(p), ax = (await cdp.send("Accessibility.getFullAXTree")).nodes.filter(n => n.role?.value === "button" && /備援站/.test(n.name?.value || ""));
+      assert.deepEqual(ax.map(n => [n.name.value, (n.properties || []).find(x => x.name === "expanded")?.value.value]), [["備援站", false]], `${tag} Chromium 無障礙樹名稱`);
+      assert.deepEqual(errs, []);
+      await ctx.close();
+    }
+  });
+}
+
 test("備援站：離線重新整理可從 Service Worker 快取打開，提示條仍在", async () => {
   const { ctx, p, errs } = await openB("watch.html", { width: 1280, height: 800, sw: true });
   await p.locator("#klBackup").waitFor();
