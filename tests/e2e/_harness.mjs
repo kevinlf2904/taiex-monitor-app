@@ -67,7 +67,20 @@ export async function mock(ctx) {
     { pid: "李大華", name: "李大華", org: "新北市政府", title: "局長", date: "2026-05-01", kind: "就到職申報", issue: 321, stocks: [{ name: "台積電", code: "2330", owner: "李大華", sh: 500 }, { name: "MeganHoldingsLtd", code: "", owner: "李大華", sh: 10, cur: "美元" }] }] }));
   return { KV };
 }
-// 開一個頁面，收集頁面錯誤
+// 程式自己的 console.error 也算錯誤（pageerror 只抓沒被 catch 的例外；被 catch 後只寫 console.error 的會漏掉，例如 renderPollViews）
+// 只放行瀏覽器自己產生的網路載入訊息，三個條件要同時成立：
+//  1. 整句符合固定格式「Failed to load resource: net::ERR_*」或「…the server responded with a status of 4xx／5xx (…)」（多一個字都不放行）
+//  2. 訊息來源行號為 0（瀏覽器網路訊息沒有程式行號）
+//  3. 訊息來源網址正是這個頁面實際失敗（requestfailed）或回 4xx／5xx 的請求網址
+// 程式碼寫的 console.error，來源是它自己的 script 網址（那個 script 沒有載入失敗），即使文字一模一樣也不會被放行
+export const NETWORK_MSG = /^Failed to load resource: (net::ERR_[A-Z_]+|the server responded with a status of [45]\d\d( \([^()]*\))?)$/;
+export const isBrowserNetworkNoise = (text, locUrl, line, failedUrls) => NETWORK_MSG.test(text) && line === 0 && !!locUrl && failedUrls.has(locUrl);
+export function collectConsoleErrors(p, errs, tag = "") {
+  const failed = new Set();
+  p.on("requestfailed", r => failed.add(r.url())); p.on("response", r => { if (r.status() >= 400) failed.add(r.url()); });
+  p.on("console", m => { if (m.type() !== "error") return; const t = m.text(), l = m.location() || {}; if (!isBrowserNetworkNoise(t, l.url || "", l.lineNumber, failed)) errs.push(`${tag}console.error: ${t} @${l.url || ""}:${l.lineNumber ?? "?"}`); });
+}
+// 開一個頁面，收集頁面錯誤（pageerror＋程式的 console.error）
 // sw：允許離線快取（sw.js）；預設擋掉，假資料（route）才不會被 service worker 繞過
 // 首頁裡的看盤 iframe：等它的程式都載入（setLt、select 定義好）才回傳；CI 機器慢時 iframe 出現了但程式還沒跑完，直接呼叫會 ReferenceError
 export async function watchFrame(p) { for (let i = 0; i < 150; i++) { const f = p.frames().find(f => /watch\.html/.test(f.url())); if (f && await f.evaluate(() => typeof setLt === "function" && typeof select === "function" && typeof W !== "undefined").catch(() => false)) { await f.evaluate(() => Promise.all(Object.keys(LAZY).map(lazy))).catch(() => {}); return f; } await p.waitForTimeout(100); } throw new Error("看盤頁沒有載入"); }
@@ -78,7 +91,7 @@ export async function open(browser, base, file, { width = 1180, touch = false, s
   if (!onboard) await ctx.addInitScript(() => { try { localStorage.setItem("kline:watch:onbOff", "true"); } catch {} });
   // 情報局預設打開「今日重點」（會順便抓財報、行事曆）：其他測試照舊從資金雷達開始，避免在測試設好假資料前就先抓過；要測今日重點的自己切過去
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("kline:watch:lt:intel")) localStorage.setItem("kline:watch:lt:intel", '"money"'); } catch {} });
-  const m = await mock(ctx), p = await ctx.newPage(); p.on("pageerror", e => errs.push(`${width} ${e.message}`)); p.on("dialog", d => d.accept());
+  const m = await mock(ctx), p = await ctx.newPage(); p.on("pageerror", e => errs.push(`${width} ${e.message}`)); collectConsoleErrors(p, errs, `${width} `); p.on("dialog", d => d.accept());
   // 必須在首次導覽前固定頁面時鐘，否則應用程式已先用 CI 當下日期初始化行情狀態。
   if (time) await (tick ? p.clock.setSystemTime(time) : p.clock.setFixedTime(time));
   await p.goto(`${base}/learner/${file}`); await p.waitForTimeout(600);
