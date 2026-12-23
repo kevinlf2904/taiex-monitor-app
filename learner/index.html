@@ -3100,12 +3100,12 @@ function renderBT(sigs) {
   </div>`;
   if (!S.fn) { html += `<p class="note" style="margin:0">選一個策略，圖上會標出買賣訊號，這裡會顯示用這些訊號進出的結果。</p>`; }
   else {
-    const lc = labUsesReal() ? REAL.cur?.code : null, etf = /^00/.test(lc || ""), bond = /^00\d+B$/.test(lc || ""), idx = lc === "TAIEX";
+    const lc = labUsesReal() ? REAL.cur?.code : null, etf = /^00/.test(lc || ""), bond = /^00\d+[BC]$/.test(lc || ""), idx = lc === "TAIEX";
     const r = backtest(lab.D, sigs, { capital: lab.capital, lot: lab.lot, useBuy: lab.useBuy, useSell: lab.useSell, skip: lab.skip, tax: taxAt(lc) }), cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
     const nBuy = sigs.filter(x => x.side === "buy" && !x.note).length, nSell = sigs.filter(x => x.side === "sell" && !x.note).length;
     const mode = lab.useBuy && lab.useSell ? "" : lab.useBuy ? "只依買進訊號進場，之後一直持有到期末。" : lab.useSell ? "第一天開盤先全額買進，依賣出訊號出場後不再買回。" : "買進、賣出都沒勾，不會有任何交易。";
     if (idx) html += `<p class="note" style="margin:0 0 8px">⚠︎ 加權指數本身不能買賣，這裡的回測只是看訊號在指數上的效果；實際可以用 0050 等 ETF 或台指期操作。</p>`;
-    if (labUsesReal()) html += `<p class="note" style="margin:0 0 8px">${bond ? "債券 ETF 的證交稅停徵到 2026 年底，以 0 計算。" : etf ? "ETF 的證交稅以 0.1% 計算。" : ""}真實股價沒有還原除權息：除息日的下跌會被算成虧損，配息也沒有加回，長期回測（尤其是買進持有）會略為低估。</p>`;
+    if (labUsesReal()) html += `<p class="note" style="margin:0 0 8px">${bond ? "債券 ETF 的證交稅停徵到 2026 年底，期間內賣出以 0 計算，之後照 ETF 0.1%（依賣出日期）。" : etf ? "ETF 的證交稅以 0.1% 計算。" : ""}真實股價沒有還原除權息：除息日的下跌會被算成虧損，配息也沒有加回，長期回測（尤其是買進持有）會略為低估。</p>`;
     html += `<div class="stats">
       <div class="stat"><div class="k">策略報酬</div><div class="v ${cls(r.total)}">${fmtPct(r.total, 1)}</div><div class="s ${cls(r.pnl)}">${r.pnl >= 0 ? "+" : ""}${fmtMoney(r.pnl)}</div></div>
       <div class="stat"><div class="k">期末資金</div><div class="v">${Math.round(r.end).toLocaleString()}</div><div class="s">初始 ${Math.round(r.cap).toLocaleString()}</div></div>
