@@ -197,3 +197,43 @@ test("存檔前檢查擋下太長的內容；備份匯入要用論點模組檢�
   assert.deepEqual(r, [true, false, false, true], "好的可以、壞的不行、沒有檢查程式不行；備份檔會帶論點");
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+for (const width of [390, 1280]) test(`論點三組 ${width}：已上市（持有）／研究中（沒買過）／已下市（已出清）都看得到，未持有的也能修改、加檢視紀錄`, async () => {
+  const { ctx, p, errs } = await page(width);
+  await p.evaluate(tx => {
+    const sell = { id: "c", v: 1, date: "2026-02-01", type: "sell", symbol: "1101", market: "tw", currency: "TWD", shares: 1000, price: 40, fee: 0, tax: 0 };
+    store.set("pf:v1", { v: 1, method: "avg", transactions: [...tx, { ...sell, id: "d", type: "buy", date: "2026-01-10", price: 35 }, sell], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: {
+      2330: { reason: "持有中的論點", status: "hold" },
+      2454: { reason: "還沒買進的研究論點", watch: ["手機晶片出貨"], status: "watch" },
+      1101: { reason: "已出清的論點", kill: ["水泥價格下跌"], status: "broken" },
+      9999: { status: "hold" } } })); // 沒有內容的空項目不列
+    renderList(); }, TX);
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /已上市\s*2 檔・目前持有/); assert.match(t, /研究中\s*1 檔/); assert.match(t, /已下市\s*1 檔/);
+  const groups = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#lx [data-thgroup]")].map(s => [s.dataset.thgroup, s.querySelector("[data-sel]").dataset.sel])));
+  assert.deepEqual(groups, { research: "2454", gone: "1101" }, "未持有的論點各歸一組");
+  assert.match(t, /還沒買進的研究論點/); assert.match(t, /手機晶片出貨/); assert.match(t, /已出清的論點/); assert.match(t, /水泥價格下跌/);
+  assert.match(t, /已寫論點\s*1\/2/, "持有中的統計不受未持有論點影響"); assert.doesNotMatch(t, /9999/);
+  // 未持有的也能修改：表單出現在最上面，儲存後回到研究中那組
+  await p.click('[data-th=edit][data-c="2454"]'); await p.waitForSelector("#thForm");
+  await p.fill("#thForm [name=reason]", "改過的研究論點"); await p.click("#thForm button[type=submit]");
+  await p.waitForFunction(() => !document.querySelector("#thForm"), null, { timeout: 10000 });
+  assert.match(await lx(p), /改過的研究論點/);
+  await p.click('[data-th=log][data-c="1101"]'); await p.waitForSelector("#thLogForm"); await p.fill("#thLogForm [name=note]", "出清後回顧");
+  await p.click("#thLogForm button[type=submit]"); await p.waitForFunction(() => !document.querySelector("#thLogForm"), null, { timeout: 10000 });
+  assert.match(await lx(p), /最近檢視 .*出清後回顧/);
+  assert.ok(await p.evaluate(w => document.documentElement.scrollWidth <= w + 1, width), "沒有水平溢出");
+  if (process.env.SHOT) { await p.evaluate(() => document.querySelector('#lx [data-thgroup-h="research"]').scrollIntoView()); await p.screenshot({ path: `${process.env.SHOT}-${width}.png` }); }
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("論點三組：完全沒有持股、只有未持有的論點時也看得到（研究中）", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(() => { store.set("pf:v1", { v: 1, method: "avg", transactions: [], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: { 2454: { reason: "只有研究", status: "watch" } } })); renderList(); });
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  assert.match(await lx(p), /目前沒有持股[\s\S]*研究中[\s\S]*只有研究/);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
