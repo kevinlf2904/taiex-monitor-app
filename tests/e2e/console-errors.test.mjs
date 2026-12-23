@@ -2,7 +2,7 @@
 // 程式的 console.error（例如被 catch 後只寫 console.error 的 renderPollViews）要進 open() 回傳的 errs；瀏覽器自己的網路載入訊息不能進。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, serve, open, isBrowserNetworkNoise } from "./_harness.mjs";
+import { chromium, serve, open, mock, isBrowserNetworkNoise, drainOwnConsoleErrors } from "./_harness.mjs";
 
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
@@ -63,4 +63,19 @@ test("端到端：renderPollViews 被 catch 的錯誤（只寫 console.error）�
   await injectPollViewsThrow(ctx); await p.reload(); await p.waitForTimeout(600);
   await p.evaluate(() => renderPollViews("e2e")); await p.waitForTimeout(100); await ctx.close();
   assert.ok(errs.some(e => /console\.error: e2e Error: injected-renderPollViews/.test(e)), errs.join("\n") || "errs 是空的");
+});
+
+// 測試自己 newContext＋mock(ctx) 建頁面（不經 open()，例如 cpu-polling、cpu-idle-gate）：context 層級收集，測試結束時（afterEach）判定
+test("自建 context（mock(ctx)）：程式 console.error 與注入的 renderPollViews 錯誤都被收到；瀏覽器網路訊息不收", async () => {
+  drainOwnConsoleErrors();
+  const ctx = await B.newContext({ serviceWorkers: "block" }); await mock(ctx);
+  const p = await ctx.newPage(); await injectPollViewsThrow(ctx);
+  await p.goto(`${S.url}/learner/watch.html`); await p.waitForTimeout(500);
+  await ctx.route("**/learner/_own503.png", r => r.fulfill({ status: 503, body: "x" }));
+  await p.evaluate(() => new Promise(r => { const i = new Image(); i.onerror = i.onload = r; i.src = "/learner/_own503.png"; }));
+  await p.evaluate(() => { renderPollViews("own"); console.error("自建頁面的程式錯誤"); }); await p.waitForTimeout(100);
+  const got = drainOwnConsoleErrors(); await ctx.close();
+  assert.equal(got.filter(e => /503/.test(e)).length, 0, got.join("\n"));
+  assert.ok(got.some(e => /console\.error: own Error: injected-renderPollViews/.test(e)), got.join("\n") || "沒有收到");
+  assert.ok(got.some(e => /自建頁面的程式錯誤/.test(e)), got.join("\n"));
 });
