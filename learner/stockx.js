@@ -118,7 +118,10 @@ async function sxHoldOaLoad() {
   if (W.sel === c && isSxSub() && dSub() === "info") sxRender();
 }
 // 欄位照 API 回傳列：隱藏每張表都一樣的公司／出表欄位；民國日期年月轉成 115/10（04），長數字加千分位
-const HO_HIDE = /^(公司代號|公司名稱|公司簡稱|證券代號|證券名稱|股票代號|股票名稱|出表日期|資料年月|SecuritiesCompanyCode|CompanyName|CompanyAbbreviation|Code|StockCode|Date)$/i;
+// 上櫃（櫃買中心）t187ap02 的公司欄是英文欄名（Date、SecuritiesCompanyCode、CompanyName），先對應成上市同樣的中文表頭，兩個市場的表頭一致；只隱藏日期欄（日期放在標題旁）
+const HO_EN = { Date: "出表日期", SecuritiesCompanyCode: "公司代號", CompanyName: "公司名稱", CompanyAbbreviation: "公司簡稱" };
+const hoRow = r => Object.fromEntries(Object.entries(r).map(([k, v]) => [Object.hasOwn(HO_EN, String(k).trim()) ? HO_EN[String(k).trim()] : k, v]));
+const HO_HIDE = /^(出表日期|資料年月)$/;
 const hoYmd = v => { const s = String(v ?? "").trim(); if (/^1[01]\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(s)) return `${s.slice(0, 3)}/${s.slice(3, 5)}/${s.slice(5)}`; if (/^1[01]\d(0[1-9]|1[0-2])$/.test(s)) return `${s.slice(0, 3)}/${s.slice(3)}`; return s; };
 const hoCell = (v, k) => { const s = String(v ?? "").trim(); if (!s) return "—";
   if (/日期|年月|Date/i.test(k)) return esc(hoYmd(s));
@@ -139,9 +142,9 @@ function holdOaHtml() {
   const items = HO_SETS.map(([k, t, n]) => [k, t, n, (H.items || []).filter(x => x.k === k)]).filter(([, , , it]) => it.length);
   if (!items.length) return `<p class="note">證交所、櫃買中心的公開資料裡沒有這檔的董監持股與大股東名單（ETF、興櫃股票多半沒有）。</p>`;
   return items.map(([k, t, note, it]) => {
-    let rows = it.flatMap(x => x.rows || []); const ymK = Object.keys(rows[0] || {}).find(x => /資料年月/.test(x)), ym = ymK ? hoYmd(rows[0][ymK]) : "";
+    let rows = it.flatMap(x => (x.rows || []).map(hoRow)); const ymK = Object.keys(rows[0] || {}).find(x => /資料年月/.test(x)), dK = Object.keys(rows[0] || {}).find(x => /^出表日期$/.test(x)), ym = ymK ? hoYmd(rows[0][ymK]) : "", ymd = !ym && dK ? hoYmd(rows[0][dK]) : "";
     const cols = Object.keys(rows[0] || {}).filter(x => !HO_HIDE.test(String(x).trim())), titleK = Object.keys(rows[0] || {}).find(x => /^職稱$/.test(String(x).trim()));
-    const head = sxH(t, `${it[0].src === "twse" ? "上市" : "上櫃"}・證交所、櫃買中心公開資料${ym ? `・資料年月 ${esc(ym)}` : ""}`) + `<p class="note">${note}</p>`;
+    const head = sxH(t, `${it[0].src === "twse" ? "上市" : "上櫃"}・證交所、櫃買中心公開資料${ym ? `・資料年月 ${esc(ym)}` : ymd ? `・出表日期 ${esc(ymd)}` : ""}`) + `<p class="note">${note}</p>`;
     if (k !== "dir" || !titleK) return head + hoTable(cols, rows);
     const ranked = rows.map((r, i) => [hoRank(r[titleK]), i, r]).sort((x, y) => x[0] - y[0] || x[1] - y[1]), main = ranked.filter(x => x[0] < 99).map(x => x[2]), rest = ranked.filter(x => x[0] === 99).map(x => x[2]);
     return head + (main.length ? hoTable(cols, main) : "") + (rest.length ? `<details class="sxho-more"><summary>經理人、財會主管與其他（${rest.length} 人）</summary>${hoTable(cols, rest)}</details>` : "");

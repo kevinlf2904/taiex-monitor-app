@@ -9,6 +9,7 @@ const bigRows = (code, n) => Array.from({ length: n }, (_, i) => ({ 出表日期
 const FIX = {
   "/opendata/t187ap11_L": [...dirRows("9101", 253), ...dirRows("9102", 3)],
   "/opendata/t187ap02_L": [...bigRows("9101", 30), ...bigRows("9102", 2)],
+  "/mopsfin_t187ap02_O": [{ Date: "1151223", SecuritiesCompanyCode: "9201", CompanyName: "測試", 大股東名稱: "甲" }, { Date: "1151223", SecuritiesCompanyCode: "9202", CompanyName: "別家", 大股東名稱: "乙" }],
   "/mopsfin_t187ap11_O": [{ Date: "1151205", SecuritiesCompanyCode: "9201", CompanyName: "Test", Title: "Chairman", Name: "Wang", Shareholding: "1234567" }, ...Array.from({ length: 40 }, (_, i) => ({ Date: "1151205", SecuritiesCompanyCode: "9201", CompanyName: "Test", Title: "Director", Name: `P${i}`, Shareholding: "1" }))],
 };
 const realFetch = globalThis.fetch;
@@ -28,4 +29,8 @@ test("dir 以外仍只留最後 24 筆（big 30 列 → 24 列，是最後 24 �
 test("上櫃：英文欄位（SecuritiesCompanyCode）可依代號篩出，dir 同樣全部回傳", async () => {
   const dir = (await call({ stock: "9201" })).items.find(x => x.k === "dir");
   assert.equal(dir.src, "tpex"); assert.equal(dir.rows.length, 41); assert.equal(dir.rows[0].Title, "Chairman");
+});
+test("上櫃 t187ap02 真實欄位（Date／SecuritiesCompanyCode／CompanyName＋大股東名稱）可依代號篩出", async () => {
+  const big = (await call({ stock: "9201" })).items.find(x => x.k === "big");
+  assert.equal(big.src, "tpex"); assert.deepEqual(big.rows.map(r => r.大股東名稱), ["甲"]);
 });

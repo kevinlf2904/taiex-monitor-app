@@ -118,20 +118,23 @@ test("董監事優先、經理人收合：董事長、副董事長、董事、�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
-test("上櫃：代號、名稱欄是英文也正常顯示（公司欄隱藏、人名與持股照列）；同一檔連續重畫只送一次 /api/oapi", async () => {
+test("上櫃：真實欄位（big 的 Date／SecuritiesCompanyCode／CompanyName 是英文欄名）對應成中文表頭，和上市一致；同一檔連續重畫只送一次 /api/oapi", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
   let n = 0;
   await ctx.route("**/api/oapi?stock=2330*", r => { n++; r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, code: "2330", items: [
-    { k: "dir", t: "董監事持股餘額", src: "tpex", path: "/mopsfin_t187ap11_O", rows: [{ Date: "1151205", SecuritiesCompanyCode: "2330", CompanyName: "TSMC", 資料年月: "11510", 職稱: "董事長", 姓名: "魏哲家", 目前持股: "1293900000", 設質股數: "0" }] },
-    { k: "big", t: "持股逾 10% 大股東", src: "tpex", path: "/mopsfin_t187ap02_O", rows: [{ Date: "1151205", SecuritiesCompanyCode: "2330", CompanyName: "TSMC", 大股東名稱: "飛駝投資" }] }] }) }); });
+    { k: "dir", t: "董監事持股餘額", src: "tpex", path: "/mopsfin_t187ap11_O", rows: [{ 出表日期: "1151218", 資料年月: "11511", 公司代號: "2330", 公司名稱: "台積電", 職稱: "董事長本人", 姓名: "魏哲家", 選任時持股: "714925", 目前持股: "1293900000", 設質股數: "0", 設質股數佔持股比例: "0.00%" }] },
+    { k: "big", t: "持股逾 10% 大股東", src: "tpex", path: "/mopsfin_t187ap02_O", rows: [{ Date: "1151223", SecuritiesCompanyCode: "2330", CompanyName: "台積電", 大股東名稱: "飛駝投資" }] }] }) }); });
   await openInfo(p);
   await p.evaluate(() => { sxRender(); sxRender(); sxRender(); }); // 連續重畫：載入中不重複排程
   await p.waitForSelector("#sxBox .sxtbl td", { timeout: 30000 });
   await p.evaluate(() => { sxRender(); });
   await p.waitForTimeout(300);
-  const t = await p.evaluate(() => $("#sxBox").innerText), th = await p.evaluate(() => [...document.querySelectorAll("#sxBox .sxtbl th")].map(x => x.innerText));
-  assert.match(t, /上櫃/); assert.match(t, /魏哲家/); assert.match(t, /飛駝投資/); assert.match(t, /1,293,900,000/);
-  assert.ok(!th.some(x => /SecuritiesCompanyCode|CompanyName|Date/.test(x)), "英文的公司代號、名稱、日期欄不顯示：" + th);
+  const t = await p.evaluate(() => $("#sxBox").innerText), th = await p.evaluate(() => [...document.querySelectorAll("#sxBox .sxtbl")].map(x => [...x.querySelectorAll("th")].map(y => y.innerText)));
+  assert.match(t, /上櫃/); assert.match(t, /魏哲家/); assert.match(t, /董事長本人/); assert.match(t, /飛駝投資/); assert.match(t, /1,293,900,000/);
+  const big = th.find(h => h.includes("大股東名稱"));
+  assert.deepEqual(big, ["公司代號", "公司名稱", "大股東名稱"], "英文欄名對應成中文表頭（出表日期放在標題旁）");
+  assert.ok(!th.flat().some(x => /SecuritiesCompanyCode|CompanyName|Date/.test(x)), "表頭沒有英文欄名：" + th.flat());
+  assert.match(t, /出表日期 115\/12\/23/, "大股東沒有資料年月欄：標出表日期");
   assert.equal(n, 1, "同一檔只送一次 /api/oapi");
   await ctx.close(); assert.deepEqual(errs, []);
 });
