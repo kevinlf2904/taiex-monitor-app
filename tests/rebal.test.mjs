@@ -120,9 +120,13 @@ test("未知現金（cash === null）、債券 ETF 零稅與手續費折扣（di
   assert.equal(br.fee, Math.floor(120000 * 0.001425 * 0.28 + 1e-9), "手續費依折扣計算");
   assert.equal(tr.action, "buy");
   assert.equal(tr.fee, Math.floor(tr.grossBase * 0.001425 * 0.28 + 1e-9));
-  // 停徵期間後（2027-01-04）同樣的試算照 ETF 0.1%
-  const B2 = R.plan({ positions: bondPos, fx: null, cash: null, targets: { "00679B": 0, "2330": 100 }, band: 1, costs: t => LG.estimateCosts({ ...t, date: "2027-01-04" }, discRules) });
-  assert.equal(row(B2, "00679B").tax, 120, "停徵期間後：120,000 × 0.1%");
+  // 2027-01-04 同樣的試算仍停徵（延長到 2036 年底，#356）；停徵期間後（2037-01-05）照 ETF 0.1%
+  const taxOn = (symbol, assetType, date) => row(R.plan({ positions: [{ ...bondPos[0], symbol, assetType }, bondPos[1]], fx: null, cash: null, targets: { [symbol]: 0, "2330": 100 }, band: 1, costs: t => LG.estimateCosts({ ...t, date }, discRules) }), symbol).tax;
+  assert.equal(taxOn("00679B", "bond_etf", "2027-01-04"), 0, "延長後 2027 年仍停徵");
+  assert.equal(taxOn("00679B", "bond_etf", "2037-01-05"), 120, "停徵期間後：120,000 × 0.1%");
+  // 主動式債券 ETF 靠代號認：再平衡試算要把代號傳給費用規則
+  assert.deepEqual(["2026-12-31", "2027-01-01", "2036-12-31", "2037-01-01"].map(d => taxOn("00980D", "etf", d)), [120, 0, 0, 120]);
+  assert.equal(taxOn("00999D", "etf", "2027-01-01"), 120, "名單外的 D 尾碼照 0.1%");
 });
 
 test("目標基準（basis）：total 與 holdings 切換時不給錯誤買賣建議，僅顯示偏離", () => {

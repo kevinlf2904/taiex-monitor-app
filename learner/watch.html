@@ -1647,7 +1647,7 @@ tr.on td { background: var(--surface-2); }
             <li>成交時機：訊號隔天開盤或當根收盤。</li>
             <li>出場條件：依賣出訊號、停損、停利、移動停利（從最高點回落）、最多持有幾根，哪個先到就先賣。</li></ul></li>
           <li><b>看結果</b>：訊號數、回測期間、投入金額、報酬率與賺賠金額，和同一段「買進持有」比較；筆數、勝率、最大回落（資金從高點掉下來最多幾 %）與出場原因。</li>
-          <li><b>注意</b>：只做多、一次一筆；已扣手續費 0.1425%（最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底（之後 0.1%，依賣出日期））；沒有計算滑價與股利。回測是過去的結果，不代表未來，也不是投資建議。</li>
+          <li><b>注意</b>：只做多、一次一筆；已扣手續費 0.1425%（最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2036 年底（主動式債券 ETF 2027 年起才停徵；之後 0.1%，依賣出日期））；沒有計算滑價與股利。回測是過去的結果，不代表未來，也不是投資建議。</li>
         </ol></details>
       </details>
       <details class="kset" id="klCmp"><summary><span>比較走勢</span><span class="note" id="klCmpSum"></span></summary><div class="strat cmp"><span>比較走勢</span><span id="cmpChips"></span><form id="cmpForm" class="cmp-f"><input class="sel" id="cmpIn" placeholder="代號或名稱" aria-label="加入比較的股票" autocomplete="off"><button class="btn sm">加入</button></form><button type="button" class="btn sm" data-cq="T00">＋加權</button><button type="button" class="btn sm" data-cq="O00">＋櫃買</button><span class="note" id="cmpNote">日／週／月 K 才能比較，以開始比較時畫面最左邊那天為基準換算漲跌幅（拖曳時不變；按圖上的「全部」重設基準）</span></div></details>
@@ -3056,7 +3056,7 @@ async function loadHoldDivs(force = false) {
   try { for (let i = 0; i < codes.length; i += 30) { const j = await getJ(`/api/yield?codes=${codes.slice(i, i + 30).join(",")}&hist=1`, true); (j.rows || []).forEach(r => (W.hdivs[r.code] = r)); } } catch {}
   W.hdivLoading = false; if (W.lt === "hold") renderList();
 }
-// 台股：買進、賣出各收手續費 0.1425%（乘折扣，每筆最低 20 元）；賣出另收證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底為 0，之後照 ETF 0.1%，依賣出日期：taxOf 用今天）。美股不算（各券商不同）
+// 台股：買進、賣出各收手續費 0.1425%（乘折扣，每筆最低 20 元）；賣出另收證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2036 年底為 0（主動式債券 ETF 2027 年起才停徵），之後照 ETF 0.1%，依賣出日期：taxOf 用今天）。美股不算（各券商不同）
 // 每檔損益（照券商 App 的算法）：持有成本＝買進金額＋買進手續費；含息時再扣掉已領股息（均價跟著下降）；
 // 報酬＝市值－賣出手續費－證交稅－持有成本；損益平衡點＝持有成本 ÷（股數 ×（1－賣出手續費率－稅率））
 function holdPnL(c, q) {
@@ -3360,7 +3360,7 @@ function renderList0() {
       if (S.auto === false) return `${pre}存在這個瀏覽器；這台裝置有同步碼，但自動同步已關閉，要到${bkPath}手動上傳才會同步到雲端。${bk}。`;
       if (W.syncCfg && W.syncCfg.kv === false) return `${pre}存在這個瀏覽器；這台裝置有同步碼，但網站的雲端同步服務目前無法使用，資料不會同步。${bk}。`;
       const last = +S.at > 0 ? `最近一次成功同步：${new Date(+S.at + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ")}` : "還沒有成功同步過";
-      return `${pre}存在這個瀏覽器；這台裝置有開雲端同步，雲端服務正常時會一起同步（單項超過 150KB 的不會同步，${bkPath}會提醒）。${last}${W.syncErr ? "；最近一次同步失敗" : ""}。${bk}，以防同步沒有成功。`; })() : W.holdLg ? `持股來自交易紀錄：成本含交易紀錄裡實際的買進手續費與稅${tw && W.hfee ? `；賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，最低 20 元）與證交稅照設定估算` : ""}；${W.hdiv ? "含交易紀錄裡記的已領股息" : "不含股息"}。舊庫存保留沒動。資料只記在這個瀏覽器。` : `${tw ? (W.hfee ? `損益已扣買進、賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，每筆最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2026 年底，之後照 ETF 0.1%，依交易日期）` : "損益未扣手續費與證交稅") + "；" + (W.hdiv ? "含已領股息（要在「編輯庫存」填買進日期才算得出來）" : "不含股息") + "。" : "美股損益未扣手續費。"}持股只記在這個瀏覽器。`;
+      return `${pre}存在這個瀏覽器；這台裝置有開雲端同步，雲端服務正常時會一起同步（單項超過 150KB 的不會同步，${bkPath}會提醒）。${last}${W.syncErr ? "；最近一次同步失敗" : ""}。${bk}，以防同步沒有成功。`; })() : W.holdLg ? `持股來自交易紀錄：成本含交易紀錄裡實際的買進手續費與稅${tw && W.hfee ? `；賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，最低 20 元）與證交稅照設定估算` : ""}；${W.hdiv ? "含交易紀錄裡記的已領股息" : "不含股息"}。舊庫存保留沒動。資料只記在這個瀏覽器。` : `${tw ? (W.hfee ? `損益已扣買進、賣出手續費（0.1425%${W.hdisc < 1 ? " × " + W.hdisc * 10 + " 折" : ""}，每筆最低 20 元）與證交稅（股票 0.3%、ETF 0.1%、債券 ETF 停徵到 2036 年底，之後照 ETF 0.1%，依交易日期；主動式債券 ETF 2027 年起才停徵）` : "損益未扣手續費與證交稅") + "；" + (W.hdiv ? "含已領股息（要在「編輯庫存」填買進日期才算得出來）" : "不含股息") + "。" : "美股損益未扣手續費。"}持股只記在這個瀏覽器。`;
     if (holdToolNote != null) note = holdToolNote;
   } else if (W.lt === "screen") {
     $("#lTools").innerHTML = `<span class="note">${W.scr?.date ? liveTag(W.scr, "收盤後資料") : "選股"}・僅供參考，不是買賣建議</span>${rfBtn("scrRefresh")}`;
