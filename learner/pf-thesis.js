@@ -8,7 +8,10 @@
    按「看歷史區間與情境價」才查這一檔的歷史本益比（/api/stockinfo，和個股頁同一支），算悲觀／中性／樂觀的情境價。只是粗估，不是投資建議。
    用到 watch.html 的 W、$、esc、nameOf、store、getJ、skel、toast、renderList；ledger-ui.js 的 lgViewSeg、lgToday、lgAllocData；ledger.js 的 KLLedger；thesis.js 的 KLThesis。 */
 const TH_KEY = "pf:thesis:v1"; // store 會加上 kline: 前綴
-const thLoad = () => { const s = store.get(TH_KEY, null); return s && s.v === 1 && s.items && typeof s.items === "object" ? s : { v: 1, items: {} }; };
+// 論點的鍵（代號）讀出時先正規化（去空白、大寫）：備份匯入可能帶進小寫或含空白的鍵，不正規化就和持股代號對不上（歸組錯、事件重複）
+const thLoad = () => { const s = store.get(TH_KEY, null); if (!(s && s.v === 1 && s.items && typeof s.items === "object")) return { v: 1, items: {} };
+  const items = {}; for (const [k, v] of Object.entries(s.items)) { const c = String(k).trim().toUpperCase(); if (!(c in items) || k === c) items[c] = v; }
+  return { ...s, items }; };
 // 寫入前一定檢查；有錯誤就不寫
 function thSave(s) { const v = KLThesis.validateStore(s); if (!v.ok) return v; store.set(TH_KEY, { ...s, at: new Date().toISOString() }); return v; }
 // 事件資料：30 分鐘內共用；抓不到的標示出來，不當成「沒有事件」
@@ -70,25 +73,28 @@ function renderThesisView(S) {
   const led = KLLedger.buildReconciledLedger(S, recon, { method: S.method, today }), open = led.positions.filter(p => p.open), codes = open.map(p => p.symbol);
   const reconAlert = typeof lgReconAlertHtml === "function" ? lgReconAlertHtml(recon, led) : "";
   // 從統一動作列「寫論點」帶來、但還沒持有的股票（#471 G3）：先寫好買進理由，表單放在最上面；已有論點就是編輯原本的內容
-  const pre = L.thEdit && !codes.includes(L.thEdit) ? `${L.thMsg ? "" : `<p class="note" style="padding:4px 12px">${esc(nameOf(L.thEdit))} 目前不在持股裡；可以先寫下買進前的論點，之後買進就會出現在下面的持股論點。</p>`}${thForm(L.thEdit, thLoad().items[L.thEdit] || {})}` : "";
+  const pre = L.thEdit && !codes.includes(L.thEdit) ? `${L.thMsg ? "" : `<p class="note" style="padding:4px 12px">${esc(nameOf(L.thEdit))} 目前不在持股裡；可以先寫下買進前的論點，之後買進就會出現在下面的持股論點。</p>`}${thForm(L.thEdit, thLoad().items[L.thEdit] || {}, false)}` : "";
   // 沒有持有的股票也要看得到論點：有寫過論點（有內容）但目前不在持股裡 → 曾經買過又賣出的歸「已賣出」，沒買過的歸「研究中」
   const closedSet = new Set(led.positions.filter(p => !p.open).map(p => p.symbol)), stAll = thLoad();
   const extra = Object.keys(stAll.items).filter(c => !codes.includes(c) && (it => it && (it.reason || it.watch?.length || it.kill?.length || it.log?.length))(stAll.items[c]));
   const byReview = (a, b) => String(stAll.items[a].review || "9999").localeCompare(String(stAll.items[b].review || "9999")) || a.localeCompare(b);
   const research = extra.filter(c => !closedSet.has(c)).sort(byReview), gone = extra.filter(c => closedSet.has(c)).sort(byReview);
+  const evLi = e => `<li class="${e.overdue ? "th-over" : ""}"><span class="thd">${esc(e.date.slice(5))}</span><button type="button" class="linkbtn" data-sel="${esc(e.code)}">${esc(e.name)}</button><span class="thk thk-${e.kind}">${esc(e.label)}</span><span class="note">${esc(e.text)}</span></li>`;
+  const xEv = KLThesis.catalysts({ codes: extra, store: stAll, today, days: 60, name: c => nameOf(c) }), xDue = extra.filter(c => KLThesis.isDate(stAll.items[c].review) && stAll.items[c].review <= today).length; // 研究中、已賣出的檢視日提醒（沒有持股時也要有）
   const xCard = (c, tag) => {
-    if (L.thEdit === c) return ""; // 編輯表單已經放在最上面（pre）
+    if (L.thEdit === c) return `<p class="note thx">${esc(nameOf(c))}：正在編輯，表單在最上面。</p>`; // 編輯表單已經放在最上面（pre）
     if (L.thLog === c) return thLogForm(c, stAll.items[c]);
-    const it = stAll.items[c], s = it.status || "hold", SLx = KLThesis.STATUS_LABEL, ul = a => (a?.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="note">—</p>`);
-    return `<section class="pfcard thcard thx" data-nofold data-thgroup="${tag}"><div class="thh"><button type="button" class="linkbtn" data-sel="${esc(c)}"><b>${esc(nameOf(c))}</b> <small class="note">${esc(c)}</small></button><span class="thst thst-${s}">${SLx[s]}</span>${it.review ? `<span class="note">下次檢視 ${esc(it.review)}</span>` : ""}</div>`
+    const it = stAll.items[c], s = KLThesis.STATUS.includes(it.status) ? it.status : "hold", due = it.review && it.review <= today, SLx = KLThesis.STATUS_LABEL, ul = a => (a?.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="note">—</p>`);
+    return `<section class="pfcard thcard thx" data-nofold data-thgroup="${tag}"><div class="thh"><button type="button" class="linkbtn" data-sel="${esc(c)}"><b>${esc(nameOf(c))}</b> <small class="note">${esc(c)}</small></button><span class="thst thst-${s}">${SLx[s]}</span>${it.review ? `<span class="note${due ? " lgwarn" : ""}">下次檢視 ${esc(it.review)}${due ? "（到期）" : ""}</span>` : ""}</div>`
       + `<div class="thgrid"><div><h5 class="pfh">為什麼買</h5><p>${esc(it.reason || "—")}</p></div><div><h5 class="pfh">要觀察的</h5>${ul(it.watch)}</div><div><h5 class="pfh">什麼情況代表論點不成立</h5>${ul(it.kill)}</div></div>`
       + (it.log?.length ? `<p class="note thlast">最近檢視 ${esc(it.log[0].d)}${it.log[0].status ? `・${SLx[it.log[0].status]}` : ""}：${esc(it.log[0].note || "—")}${it.log.length > 1 ? `（共 ${it.log.length} 筆）` : ""}</p>` : "")
       + `<div class="lgbar"><button type="button" class="btn sm" data-th="edit" data-c="${esc(c)}">修改論點</button><button type="button" class="btn sm" data-th="log" data-c="${esc(c)}">加檢視紀錄</button></div></section>`;
   };
   const grp = (k, title, sub, list, body) => `<h4 class="pfh thgh" data-thgroup-h="${k}">${title} <small class="note">${list.length} 檔・${sub}</small></h4>${body}`;
   const xGroups = (research.length ? grp("research", "研究中", "還沒買進，先寫下的論點", research, research.map(c => xCard(c, "research")).join("")) : "")
-    + (gone.length ? grp("gone", "已賣出", "曾經買過、現在已全部賣出", gone, gone.map(c => xCard(c, "gone")).join("")) : "");
-  if (!codes.length) return ($("#lx").innerHTML = head + reconAlert + pre + (L.thMsg ? `<p class="note lgmsg" role="status" style="padding:4px 12px">${esc(L.thMsg)}</p>` : "") + `<p class="note" style="padding:12px">目前沒有持股。到「交易紀錄」新增買進或匯入庫存快照後，就可以替每檔持股寫投資論點。</p>` + xGroups);
+    + (gone.length ? grp("gone", "已賣出", "已出清、或目前沒有持股", gone, gone.map(c => xCard(c, "gone")).join("")) : "");
+  const xRemind = xEv.length ? `<section class="pfcard thsum" data-nofold><h4>論點檢視提醒</h4><p class="note">該檢視 ${xDue} 檔（檢視日已到或已過）。</p><ul class="thev">${xEv.map(evLi).join("")}</ul><p class="note">只列研究中、已賣出的論點檢視日（60 天內）。</p></section>` : "";
+  if (!codes.length) return ($("#lx").innerHTML = head + reconAlert + pre + xRemind + (L.thMsg ? `<p class="note lgmsg" role="status" style="padding:4px 12px">${esc(L.thMsg)}</p>` : "") + `<p class="note" style="padding:12px">目前沒有持股。到「交易紀錄」新增買進或匯入庫存快照後，就可以替每檔持股寫投資論點。</p>` + xGroups);
   const st = stAll, Sm = KLThesis.summary(st, codes, today), X = W.off ? { busy: false } : thData(), SL = KLThesis.STATUS_LABEL;
   // 停損停利：有設的才抓報價（和配置頁共用）；每檔的價位與狀態
   const anyLv = codes.some(c => st.items[c]?.stop || st.items[c]?.take), Q = (anyLv || codes.some(c => /^\d/.test(c))) && !W.off ? lgAllocData(open) : null, pos = new Map(open.map(p => [p.symbol, p]));
@@ -109,13 +115,13 @@ function renderThesisView(S) {
     const E = [...KLThesis.catalysts({ codes, cal: X.cal, us: X.us, store: st, today, days: 60, name: c => nameOf(c) }), ...KLThesis.catalysts({ codes: extra, store: st, today, days: 60, name: c => nameOf(c) })] // 研究中、已賣出的只列論點檢視日（不查除權息、財報）
       .sort((a, b) => (b.overdue ? 1 : 0) - (a.overdue ? 1 : 0) || a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
     const miss = [!X.cal && "除權息與法說會", !X.us && codes.some(c => !/^\d/.test(c)) && "美股財報日"].filter(Boolean);
-    ev = (E.length ? `<ul class="thev">${E.map(e => `<li class="${e.overdue ? "th-over" : ""}"><span class="thd">${esc(e.date.slice(5))}</span><button type="button" class="linkbtn" data-sel="${esc(e.code)}">${esc(e.name)}</button><span class="thk thk-${e.kind}">${esc(e.label)}</span><span class="note">${esc(e.text)}</span></li>`).join("")}</ul>` : `<p class="note">未來 60 天沒有找到持股的除權息、法說會、財報日或論點檢視日。</p>`)
+    ev = (E.length ? `<ul class="thev">${E.map(evLi).join("")}</ul>` : `<p class="note">未來 60 天沒有找到持股的除權息、法說會、財報日，或各組論點的檢視日。</p>`)
       + (miss.length ? `<p class="note lgwarn">⚠︎ ${miss.join("、")}這次拿不到，上面可能不完整。</p>` : "")
-      + `<p class="note">只列你持有的股票。除權息、法說會：證交所與櫃買中心公開資料；美股財報日：Nasdaq 公開行事曆。台股財報與月營收沒有逐家公布日，請以公司公告為準。</p>`;
+      + `<p class="note">除權息、法說會、財報日只列你持有的股票（研究中、已賣出的只列論點檢視日）。除權息、法說會：證交所與櫃買中心公開資料；美股財報日：Nasdaq 公開行事曆。台股財報與月營收沒有逐家公布日，請以公司公告為準。</p>`;
   }
   // 每檔論點
   const card = c => {
-    const it = st.items[c] || {}, has = !!(it.reason || it.watch?.length || it.kill?.length), s = it.status || "hold", due = it.review && it.review <= today;
+    const it = st.items[c] || {}, has = !!(it.reason || it.watch?.length || it.kill?.length), s = KLThesis.STATUS.includes(it.status) ? it.status : "hold", due = it.review && it.review <= today;
     if (L.thEdit === c) return thForm(c, it);
     if (L.thLog === c) return thLogForm(c, it);
     const symRecon = typeof lgReconAlertHtml === "function" ? lgReconAlertHtml(recon, led, { symbol: c }) : "";
@@ -164,7 +170,7 @@ function renderThesisView(S) {
       <p class="note">論點是你自己的紀錄（為什麼買、觀察什麼、什麼情況不成立），不是投資建議；只存在這個瀏覽器，有開雲端同步時會一起同步，備份檔也會帶。</p></section>`
     + pre + (extra.length ? grp("held", "持有中", "目前持有", codes, "") : "") + codes.map(card).join("") + xGroups;
 }
-function thForm(c, it) {
+function thForm(c, it, held = true) { // held=false（研究中、已賣出）：停損停利要有成本才算，表單不放，卡片也不顯示；原本存的值不動
   const SL = KLThesis.STATUS_LABEL, ta = (n, v, ph) => `<textarea name="${n}" rows="3" placeholder="${ph}">${esc(v)}</textarea>`;
   return `<section class="pfcard thcard" data-nofold><form id="thForm" class="thform" data-c="${esc(c)}"><h4>${esc(nameOf(c))} <small class="note">${esc(c)}</small> 的投資論點</h4>
     <label>為什麼買${ta("reason", it.reason || "", "例如：先進製程領先、AI 需求帶動營收")}</label>
@@ -172,10 +178,10 @@ function thForm(c, it) {
     <label>什麼情況代表論點不成立（一行一項）${ta("kill", (it.kill || []).join("\n"), "例如：毛利率連兩季低於 50%、失去主要客戶")}</label>
     <div class="throw"><label>目前狀態<select name="status">${KLThesis.STATUS.map(s => `<option value="${s}" ${s === (it.status || "hold") ? "selected" : ""}>${SL[s]}</option>`).join("")}</select></label>
     <label>下次檢視<input type="date" name="review" value="${esc(it.review || KLThesis.addDays(lgToday(), 90))}"></label></div>
-    <div class="throw">${["stop", "take"].map(k => { const x = it[k], pct = x?.mode === "pct";
+    ${held ? `<div class="throw">${["stop", "take"].map(k => { const x = it[k], pct = x?.mode === "pct";
       return `<label>${k === "stop" ? "停損" : "停利"}<span class="thlvin"><input type="number" inputmode="decimal" step="any" min="0" name="${k}" value="${x ? Math.abs(x.v) : ""}" placeholder="不設">
       <select name="${k}Mode" aria-label="${k === "stop" ? "停損" : "停利"}的單位"><option value="price" ${pct ? "" : "selected"}>價格</option><option value="pct" ${pct ? "selected" : ""}>${k === "stop" ? "成本跌 %" : "成本漲 %"}</option></select></span></label>`; }).join("")}</div>
-    <p class="note">停損停利是你自己的紀錄：只在這裡顯示距離，不會自動下單；要通知可以按卡片上的「設成到價提醒」。百分比是相對平均成本。</p>
+    <p class="note">停損停利是你自己的紀錄：只在這裡顯示距離，不會自動下單；要通知可以按卡片上的「設成到價提醒」。百分比是相對平均成本。</p>` : ""}
     <div class="lgbar"><button type="submit" class="btn primary">儲存</button><button type="button" class="btn" data-th="close">取消</button></div></form></section>`;
 }
 function thLogForm(c, it) {

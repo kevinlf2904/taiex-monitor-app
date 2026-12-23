@@ -256,3 +256,38 @@ test("論點三組：檢視日提醒涵蓋研究中與已賣出（今天到期�
   assert.deepEqual(rv, [["1101", true], ["2454", false], ["2303", false]], "已過期排最前面，其次今天、再來未到期的");
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test("論點鍵是小寫／含空白（備份匯入）：歸組與持股一致、近期事件不重複、持有中卡片讀得到論點；賣光後歸已賣出", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(([d]) => { localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: { " nvda ": { reason: "GPU 論點", status: "hold", review: d } } })); renderList(); }, [day(-2)]);
+  await p.waitForFunction(() => /GPU 論點/.test($("#lx").innerText), null, { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /已寫論點\s*1\/2/, "持有中的 NVDA 讀得到小寫鍵的論點");
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll("#lx .thev li")].filter(li => li.querySelector(".linkbtn").dataset.sel === "NVDA" && /論點檢視/.test(li.innerText)).length), 1, "同一筆檢視日只出現一次");
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#lx [data-thgroup]').length), 0, "沒有被誤歸研究中／已賣出");
+  // NVDA 賣光：同一筆論點歸已賣出（不是研究中）
+  await p.evaluate(tx => { store.set("pf:v1", { v: 1, method: "avg", transactions: [...tx, { id: "z", v: 1, date: "2026-02-01", type: "sell", symbol: "NVDA", market: "us", currency: "USD", shares: 10, price: 110, fee: 0, tax: 0 }], at: "x" }); renderList(); }, TX);
+  await p.waitForSelector('#lx [data-thgroup="gone"]', { timeout: 30000 });
+  assert.equal(await p.evaluate(() => document.querySelector('#lx [data-thgroup="gone"] [data-sel]').dataset.sel), "NVDA");
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#lx [data-thgroup="research"]').length), 0);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("完全沒有持股：研究中／已賣出的過期檢視日也有提醒（該檢視計數、事件列、到期標記）；研究中的表單沒有停損停利、持有中的有", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(([d0, dPast]) => { store.set("pf:v1", { v: 1, method: "avg", transactions: [], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: { 2454: { reason: "過期的研究", status: "watch", review: dPast }, 2303: { reason: "今天到期", status: "watch", review: d0 } } })); renderList(); }, [day(0), day(-3)]);
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /該檢視 2 檔/); assert.match(t, /論點檢視提醒/);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#lx .thev li")].map(li => [li.querySelector(".linkbtn").dataset.sel, /已過 3 天/.test(li.innerText)])), [["2454", true], ["2303", false]], "已過期排最前面");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#lx .thx .lgwarn").length), 2, "兩張卡片都標到期");
+  await p.click('[data-th=edit][data-c="2454"]'); await p.waitForSelector("#thForm");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#thForm [name=stop], #thForm [name=take]").length), 0, "研究中的表單不放停損停利（要有成本才算）");
+  assert.match(await lx(p), /正在編輯，表單在最上面/);
+  await p.click("#thForm [data-th=close]");
+  await p.evaluate(tx => { store.set("pf:v1", { v: 1, method: "avg", transactions: tx, at: "x" }); renderList(); }, TX);
+  await p.click('[data-th=edit][data-c="2330"]'); await p.waitForSelector("#thForm");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#thForm [name=stop], #thForm [name=take]").length), 2, "持有中的表單有停損停利");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
