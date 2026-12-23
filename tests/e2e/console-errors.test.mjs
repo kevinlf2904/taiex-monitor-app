@@ -61,7 +61,7 @@ test("端到端：renderPollViews 被 catch 的錯誤（只寫 console.error）�
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1180 });
   assert.deepEqual(errs, [], "未注入時乾淨");
   await injectPollViewsThrow(ctx); await p.reload(); await p.waitForTimeout(600);
-  await p.evaluate(() => renderPollViews("e2e")); await p.waitForTimeout(100); await ctx.close();
+  await p.waitForFunction(() => !Chart.busy()); await p.evaluate(() => renderPollViews("e2e")); await p.waitForTimeout(100); await ctx.close();
   assert.ok(errs.some(e => /console\.error: e2e Error: injected-renderPollViews/.test(e)), errs.join("\n") || "errs 是空的");
 });
 
@@ -73,7 +73,7 @@ test("自建 context（mock(ctx)）：程式 console.error 與注入的 renderPo
   await p.goto(`${S.url}/learner/watch.html`); await p.waitForTimeout(500);
   await ctx.route("**/learner/_own503.png", r => r.fulfill({ status: 503, body: "x" }));
   await p.evaluate(() => new Promise(r => { const i = new Image(); i.onerror = i.onload = r; i.src = "/learner/_own503.png"; }));
-  await p.evaluate(() => { renderPollViews("own"); console.error("自建頁面的程式錯誤"); }); await p.waitForTimeout(100);
+  await p.waitForFunction(() => !Chart.busy()); await p.evaluate(() => { renderPollViews("own"); console.error("自建頁面的程式錯誤"); }); await p.waitForTimeout(100);
   const got = drainOwnConsoleErrors(); await ctx.close();
   assert.equal(got.filter(e => /503/.test(e)).length, 0, got.join("\n"));
   assert.ok(got.some(e => /console\.error: own Error: injected-renderPollViews/.test(e)), got.join("\n") || "沒有收到");
