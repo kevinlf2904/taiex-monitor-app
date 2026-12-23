@@ -159,14 +159,35 @@ async function afFrLoad() {
 }
 const afBars = (L, { max, fmt = v => v.toFixed(2) + "%", sel } = {}) => { const mx = max ?? Math.max(...L.map(x => Math.abs(x.v)), 1);
   return `<ul class="afbars">${L.map(x => `<li>${sel ? `<button type="button" class="linkbtn" data-sel="${esc(x.c)}">${esc(x.n || x.c)}<small>${esc(x.c)}</small></button>` : `<span>${esc(x.n)}${x.k ? `<small>${x.k} 家</small>` : ""}</span>`}<i class="${x.v < 0 ? "neg" : ""}" style="--w:${Math.min(100, Math.abs(x.v) / mx * 100).toFixed(1)}%"></i><b class="${x.cls || ""}">${fmt(x.v)}</b></li>`).join("")}</ul>`; };
+// 備援站沒有 /api/oapi（類股比率、前 20 名），只畫 after.json 已經算好的增減榜；資料日期用 frDate（外資持股那份的日期，可能比 date 舊）
+function afFrBackupHtml() {
+  const A = W.af;
+  if (!A && !W.afLoading) setTimeout(() => loadAfter(), 0);
+  if (!A) return `<p class="note" style="padding:12px">載入外資持股增減資料…</p>`;
+  if (A.err) return `<p class="note err" style="padding:12px">⚠︎ ${esc(A.err)}</p>`;
+  const { up, dn, max } = afFrChg(A), nm = {};
+  if (!up.length && !dn.length) return `<p class="note" style="padding:12px">目前沒有外資持股增減資料。</p>`;
+  // 備援站沒有股票清單與報價，股名改從同一份檔案的排行取
+  for (const r of A.ranks || []) for (const t of r.tabs || []) for (const x of t.rows || []) if (x.n) nm[x.c] = x.n;
+  const list = (t, L) => (L.length ? `<h3 class="afgrp">${t}</h3>${afBars(L.map(x => ({ ...x, n: nm[x.c] || nameOf(x.c), cls: cls(x.v) })), { max, fmt: afPp, sel: 1 })}` : "");
+  return `<p class="note" style="padding:12px 12px 0">資料日期 ${esc(A.frDate ? A.frDate.replace(/-/g, "/") : "未標示")}，和前一個交易日相比，單位是百分點。</p>`
+    + list("上市櫃外資持股增加最多", up.filter(x => x.v > 0)) + list("上市櫃外資持股減少最多", dn.filter(x => x.v < 0))
+    + `<p class="note" style="padding:4px 12px">來自每個交易日收盤後整理的盤後資料。類股持股比率與持股前 20 名需要正式站的服務，備援站暫時無法提供。</p>`;
+}
+// 個股外資持股增減（盤後資料：今天 vs 前一個交易日，百分點）：增加、減少各前 10 名
+const afPp = v => (v > 0 ? "+" : "") + v.toFixed(2);
+function afFrChg(A) {
+  const L = Object.entries(A?.fr && A?.frPrev ? A.fr : {}).map(([c, v]) => ({ c, v: A.frPrev[c] != null ? +(v - A.frPrev[c]).toFixed(2) : null })).filter(x => x.v != null && x.v !== 0);
+  const up = L.slice().sort((a, b) => b.v - a.v).slice(0, 10), dn = L.slice().sort((a, b) => a.v - b.v).slice(0, 10);
+  return { up, dn, max: Math.max(...[...up, ...dn].map(x => Math.abs(x.v)), 0.01) };
+}
 function afFrHtml() {
+  if (self.__klIsBackup === true) return afFrBackupHtml();
   const F = W.afFr; if (!F || (!F.loading && Date.now() - F.at > 30 * 60e3)) setTimeout(afFrLoad, 0);
   const m = (W.afFrM ||= (afIsIa() ? store.get("nav:v1:afFrM", null) : null) || store.get("watch:affrm", "上市")), D = F?.[m], A = W.af;
   const seg = `<div class="cochips afchips">${["上市", "上櫃"].map(k => `<button type="button" data-affrm="${k}" aria-pressed="${m === k}">${k}</button>`).join("")}</div>`;
-  // 個股外資持股增減（盤後資料：今天 vs 前一個交易日，百分點）
   let chg = "";
-  if (A?.fr && A?.frPrev) { const L = Object.entries(A.fr).map(([c, v]) => ({ c, v: A.frPrev[c] != null ? +(v - A.frPrev[c]).toFixed(2) : null })).filter(x => x.v != null && x.v !== 0);
-    const up = L.slice().sort((a, b) => b.v - a.v).slice(0, 10), dn = L.slice().sort((a, b) => a.v - b.v).slice(0, 10), nm = x => ({ ...x, n: nameOf(x.c), cls: cls(x.v) }), mx = Math.max(...[...up, ...dn].map(x => Math.abs(x.v)), 0.01), f = v => (v > 0 ? "+" : "") + v.toFixed(2);
+  { const { up, dn, max: mx } = afFrChg(A), nm = x => ({ ...x, n: nameOf(x.c), cls: cls(x.v) }), f = afPp;
     if (up.length) chg = `<h3 class="afgrp">上市櫃外資持股增加最多 <span class="note">${esc((A.frDate || "").replace(/-/g, "/"))} 比前一個交易日，百分點</span></h3>${afBars(up.map(nm), { max: mx, fmt: f, sel: 1 })}
       <h3 class="afgrp">上市櫃外資持股減少最多</h3>${afBars(dn.map(nm), { max: mx, fmt: f, sel: 1 })}`; }
   if (W.off) return seg + `<p class="note" style="padding:12px">需要部署到網站才有資料。</p>`;

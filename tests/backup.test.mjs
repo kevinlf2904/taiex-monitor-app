@@ -27,7 +27,7 @@ class El {
 }
 function load({ src = SRC, store = new Map(), brokenStorage = false, readyState = "complete" } = {}) {
   const body = new El("body"), head = new El("head"), ev = {};
-  const document = { readyState, body, head, createElement: t => new El(t), getElementById: id => [body, ...body.all(() => true)].find(e => e.id === id) || null };
+  const document = { readyState, body, head, createElement: t => new El(t), querySelectorAll: () => [], getElementById: id => [body, ...body.all(() => true)].find(e => e.id === id) || null };
   const sessionStorage = brokenStorage ? { getItem() { throw new Error("SecurityError"); }, setItem() { throw new Error("QuotaExceeded"); }, removeItem() { throw new Error("x"); } }
     : { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
   const ctx = { document, sessionStorage, addEventListener: (t, f) => { ev[t] = f; }, setTimeout() { throw new Error("不得用計時器"); }, setInterval() { throw new Error("不得用計時器"); }, fetch() { throw new Error("不得送出請求"); } };
