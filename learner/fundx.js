@@ -24,7 +24,7 @@ const cbSave = () => { const S = CB(); store.set("watch:cb", S.c); store.set("wa
 const cbNeed = c => new Set(["er", ...CB_CONDS.filter(x => c[x[0]] != null && c[x[0]] !== false).map(x => x[5])]);
 const cbDays = c => Math.max(c.inst || 0, c.trust || 0);
 function cbMissing(c) {
-  const N = cbNeed(c); return [...N].filter(k => (k === "eh" ? !W.ehist : k === "er" ? !ER().data?.rows : k === "bw" ? !W.mfVal : k === "mf" ? W.mf.days.length < cbDays(c) && !(W.mf.days.length && W.mf.tried?.size > cbDays(c) * 2 + 10) : false));
+  const N = cbNeed(c); return [...N].filter(k => (k === "eh" ? !W.ehist : k === "er" ? !ER().data?.rows : k === "bw" ? !mfValOk() : k === "mf" ? W.mf.days.length < cbDays(c) && !(W.mf.days.length && W.mf.tried?.size > cbDays(c) * 2 + 10) : false));
 }
 async function cbLoad() {
   const S = CB(), miss = cbMissing(S.c); if (S.busy || !miss.length || W.off) return; S.busy = true;
@@ -48,31 +48,43 @@ function cbRows(c) {
   }
   return out.sort((a, b) => (b.yoy ?? -1e9) - (a.yoy ?? -1e9));
 }
+// 本益比整個市場都沒有（上市或上櫃其中一個來源失敗，API 仍回成功）：回傳缺的市場
+function bwGap() {
+  const V = W.mfVal || {}, seen = {}; if (!mfValOk()) return [];
+  for (const r of ER().data?.rows || []) if (/^\d{4}$/.test(r[0]) && r[3]) seen[r[3]] ||= !!V[r[0]];
+  return Object.keys(seen).filter(m => !seen[m]);
+}
 /* ---------- 選股：策略雷達（#471 N2 第一段）：已存的組合各自記住上一次的結果，資料更新後列出「新進／移出」 ----------
    只在這台瀏覽器比對，不動排程、不推播。存在 kline:radar:v1（新鍵）：{ 組合名稱: { k: 條件字串, cur: { sig, at, codes }, prev: 同格式 | null } }。
-   sig＝這次用到的資料版本（月營收年月、營收三率檔更新日、法人最後一天；本益比／殖利率沒有日期，用台灣當天日期）：sig 變了才把 cur 移到 prev，
+   sig＝這次用到的資料版本（月營收年月、法人最後一天；本益比／殖利率的 API 沒有給資料日期、營收三率檔的 updated 是排程執行時間，這兩種用內容算版本）：
+   sig 變了才把 cur 移到 prev；週末、假日資料沒變就不動。資料沒拿到（或只拿到一個市場）時不算、不寫基準。
    所以同一份資料重新整理幾次，新進／移出都不變；隔了幾天才打開，就是「和上次打開時比」。每份結果最多記 300 檔，組合刪掉時一併清掉。 */
 const RD_KEY = "radar:v1", RD_MAX = 300;
 const rdTw = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const rdCondKey = c => JSON.stringify(Object.entries(c || {}).filter(([, v]) => v != null && v !== false).sort());
+const RD_VER = new WeakMap(), rdVer = (o, v = o) => { if (!o) return ""; if (!RD_VER.has(o)) RD_VER.set(o, (syncHash(v) >>> 0).toString(36)); return RD_VER.get(o); }; // 同一份物件只算一次
 function rdSig(c) {
   const N = cbNeed(c), nd = cbDays(c), parts = [];
   if (N.has("er")) parts.push("er" + (ER().data?.ym || ""));
-  if (N.has("eh")) parts.push("eh" + String(W.ehist?.updated || W.ehist?.pm?.q || "").slice(0, 10));
-  if (N.has("bw")) parts.push("bw" + rdTw());
+  if (N.has("eh")) parts.push("eh:" + rdVer(W.ehist, { s: W.ehist?.streak, p: W.ehist?.pm }));
+  if (N.has("bw")) parts.push("bw:" + rdVer(W.mfVal));
   if (N.has("mf") && nd) parts.push("mf" + (W.mf.days.at(-1)?.date || ""));
   return parts.join("|");
 }
 function rdAll() { const v = store.get(RD_KEY, null); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 const rdSnap = x => (x && typeof x.sig === "string" && Array.isArray(x.codes) ? { sig: x.sig, at: String(x.at || ""), codes: x.codes.filter(c => typeof c === "string").slice(0, RD_MAX) } : null);
+// 舊版 sig 用日期（bw2026-12-22、eh2026-12-22）：其他部分沒變、結果也相同就當成同一份資料，只換版本字串，升級當天不洗掉變化
+const RD_OLD = /(^|\|)(bw|eh)\d{4}-\d\d-\d\d/, rdRest = s => s.split("|").filter(x => !/^(bw|eh)/.test(x)).join("|");
 // 算一次全部已存組合：資料齊的回 { name, n, add, del, at, prevAt, first }，還沒齊的回 { name, miss }
 function rdRun() {
-  const S = CB(), A = rdAll(), out = [], keep = {}, nmAll = new Map((ER().data?.rows || []).map(r => [r[0], r[1]])); let dirty = false;
+  const S = CB(), A = rdAll(), out = [], keep = {}, nmAll = new Map((ER().data?.rows || []).map(r => [r[0], r[1]])); let dirty = false; const gap = bwGap().length > 0;
   for (const x of S.saved) {
-    const miss = cbMissing(x.c); if (miss.length) { out.push({ name: x.name, miss }); if (A[x.name]) keep[x.name] = A[x.name]; continue; }
+    const miss = cbMissing(x.c); if (gap && cbNeed(x.c).has("bw")) miss.push("bw"); if (miss.length) { out.push({ name: x.name, miss }); if (A[x.name]) keep[x.name] = A[x.name]; continue; }
     const rows = cbRows(x.c), codes = rows.slice(0, RD_MAX).map(r => r.c), sig = rdSig(x.c), k = rdCondKey(x.c), old = A[x.name];
     let e = old && old.k === k && rdSnap(old.cur) ? { k, cur: rdSnap(old.cur), prev: rdSnap(old.prev) } : null;
     if (!e) { e = { k, cur: { sig, at: rdTw(), codes }, prev: null }; dirty = true; }
+    else if (e.prev?.sig === sig) {} // 拿到的是上一版（快取比較舊）：不當成新資料，基準不動
+    else if (RD_OLD.test(e.cur.sig) && rdRest(e.cur.sig) === rdRest(sig) && e.cur.codes.join() === codes.join()) { e.cur = { ...e.cur, sig }; dirty = true; }
     else if (e.cur.sig !== sig) { e = { k, cur: { sig, at: rdTw(), codes }, prev: e.cur }; dirty = true; }
     else if (e.cur.codes.join() !== codes.join()) { e.cur = { ...e.cur, codes }; dirty = true; } // 同一份資料但結果不同（例如資料晚到補齊）：更新這次的結果，不動基準
     keep[x.name] = e;
@@ -86,23 +98,24 @@ function rdRun() {
 function rdHtml() {
   const S = CB(); if (!S.saved.length) return "";
   const R = rdRun(), md = d => (d ? d.slice(5).replace("-", "/") : ""), miss = [...new Set(R.flatMap(r => r.miss || []))];
+  const failed = miss.length && !S.busy && !W.off && S.rtk === miss.join(","), nmOf = L => L.map(k => ({ eh: "營收、三率", er: "月營收", bw: "本益比", mf: "法人" })[k]).join("、"); // 載入過還是缺＝失敗
   if (miss.length && !S.busy && !W.off && S.rtk !== miss.join(",")) { S.rtk = miss.join(","); setTimeout(rdLoad, 0); }
   const chips = (L, f) => L.slice(0, 20).map(f).join("") + (L.length > 20 ? `<span class="note">…另 ${L.length - 20} 檔</span>` : "");
   const li = r => {
-    const head = r.miss ? `<span class="note">${S.busy ? "載入資料中…" : "資料還沒載入"}</span>`
+    const head = r.miss ? `<span class="note">${S.busy ? "載入資料中…" : failed ? `⚠︎ ${nmOf(r.miss)}暫時拿不到，這次不比對，保留上次的基準` : "資料還沒載入"}</span>`
       : `<span>符合 ${r.n} 檔</span><span class="note">${r.first ? `${md(r.at)} 建立基準，下次資料更新後列出變化` : `${md(r.prevAt)} → ${md(r.at)}`}</span>`;
     const body = r.miss || r.first ? "" : `<div class="rdd"><span class="${r.add.length ? "up" : "note"}">新進 ${r.add.length}</span>${chips(r.add, ([c, n]) => `<button class="linkbtn" data-sel="${esc(c)}">${esc(n)} ${esc(c)}</button>`)}
       <span class="${r.del.length ? "down" : "note"}">移出 ${r.del.length}</span>${chips(r.del, ([c, n]) => `<button class="linkbtn" data-sel="${esc(c)}">${esc(n)} ${esc(c)}</button>`)}</div>`;
     return `<li data-rd="${esc(r.name)}"><div class="rdh"><button class="ichip" data-cbsv="${S.saved.findIndex(x => x.name === r.name)}">${esc(r.name)}</button>${head}</div>${body}</li>`;
   };
-  return `<section class="csec rdx"><h3>策略雷達 <span class="note">我的組合和上一份資料比：新符合、不再符合的股票</span></h3><ul class="rdlist">${R.map(li).join("")}</ul>
+  return `<section class="csec rdx"><h3>策略雷達 <span class="note">我的組合和上一份資料比：新符合、不再符合的股票</span></h3><ul class="rdlist">${R.map(li).join("")}</ul>${failed ? `<p class="note"><button type="button" class="btn sm" data-rdretry>重試</button></p>` : ""}
     <p class="note">只在這台裝置比對（開了備份同步會一起同步）；資料每天收盤後更新，不是即時，也不是投資建議。</p></section>`;
 }
 async function rdLoad() {
-  const S = CB(); if (S.busy || W.off) return; const all = S.saved.map(x => x.c), miss = [...new Set(all.flatMap(cbMissing))]; if (!miss.length) return;
+  const S = CB(); if (S.busy || W.off) return; const all = S.saved.map(x => x.c), miss = [...new Set(all.flatMap(cbMissing))], show = () => { if (W.lt === "screen" && W.scrG === "combo") renderList(); }; if (!miss.length) return show(); // 只缺一個市場的本益比：沒有要載的，重畫一次說明原因
   S.busy = true; const nd = Math.max(1, ...all.map(cbDays));
   try { await Promise.all(miss.map(k => (k === "eh" ? ehLoad() : k === "er" ? erLoad() : k === "bw" ? mfValLoad() : k === "mf" ? loadMoney(nd) : null))); } catch {}
-  S.busy = false; if (W.lt === "screen" && W.scrG === "combo") renderList();
+  S.busy = false; show();
 }
 function cbHtml() {
   const S = CB(), c = S.c, miss = cbMissing(c), on = CB_CONDS.filter(x => c[x[0]] != null && c[x[0]] !== false);
@@ -117,7 +130,7 @@ function cbHtml() {
     <div class="irform"><button class="btn sm" data-cbsave>儲存這個組合</button><button class="btn sm" data-cbgrp ${R?.length ? "" : "disabled"}>結果存成自選群組</button></div>
     ${!on.length ? `<p class="note">至少勾一個條件。</p>` : !R ? `<p class="note">${W.off ? "需要部署到網站才有資料。" : `${failed ? "⚠︎ 暫時拿不到" : "載入"}${miss.map(k => ({ eh: "營收、三率", er: "月營收", bw: "本益比", mf: `法人（${nd} 日）` })[k]).join("、")}資料${failed ? `。<button class="btn sm" data-cbretry>重試</button>` : "…"}`}</p>`
       : `<h4>符合 ${R.length} 檔${R.length > 150 ? "（只列前 150 檔）" : ""} <span class="note">依月營收年增排序${D?.ym ? `・月營收 ${erYm(D.ym)}` : ""}${W.ehist?.pm?.q ? `・三率 ${esc(W.ehist.pm.q)}` : ""}${nd ? `・法人最近 ${Math.min(nd, W.mf.days.length)} 個交易日` : ""}</span></h4>
-      ${R.length ? `<div class="ctbl"><table class="cbtbl"><thead><tr><th>股票</th><th>產業</th><th>年增</th><th>連續年增</th><th>三率</th><th>本益比</th><th>殖利率</th>${nd ? "<th>法人買超（張）</th>" : ""}</tr></thead><tbody>${R.slice(0, 150).map(x => `<tr>
+      ${cbNeed(c).has("bw") && bwGap().length ? `<p class="note err" role="status">⚠︎ 結果不完整：${esc(bwGap().join("、"))}的本益比、殖利率這次沒拿到，下面不含這些股票。</p>` : ""}${R.length ? `<div class="ctbl"><table class="cbtbl"><thead><tr><th>股票</th><th>產業</th><th>年增</th><th>連續年增</th><th>三率</th><th>本益比</th><th>殖利率</th>${nd ? "<th>法人買超（張）</th>" : ""}</tr></thead><tbody>${R.slice(0, 150).map(x => `<tr>
         <td><button class="linkbtn" data-sel="${esc(x.c)}">${esc(x.n)} ${esc(x.c)}</button></td><td>${esc(x.ind || "")}</td><td class="${cls(x.yoy)}">${erPct(x.yoy)}</td><td>${x.s ? x.s + " 月" : "—"}${x.hi ? `<small class="note"> 新高 ${x.hi}</small>` : ""}</td>
         <td>${x.pm3 ? `<b class="up">三升</b>` : ""}${x.gm != null ? `<small class="note"> 毛利 ${x.gm}%</small>` : ""}</td><td>${x.pe > 0 ? x.pe.toFixed(1) : "—"}${x.pem != null && x.pe > 0 ? `<small class="note"> 業 ${x.pem.toFixed(1)}</small>` : ""}</td><td>${x.dy != null ? x.dy + "%" : "—"}</td>
         ${nd ? `<td class="${cls(c.trust && !c.inst ? x.trust : x.inst)}">${x.inst == null ? "—" : `${Math.round(x.inst).toLocaleString()}${x.trust ? `<small class="note"> 投信 ${Math.round(x.trust).toLocaleString()}</small>` : ""}`}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="note">沒有同時符合的股票，試著放寬或拿掉一個條件。</p>`}`}</section>`;
@@ -128,7 +141,8 @@ $("#lx").addEventListener("change", e => {
   else if (t.dataset.cbp) { const k = t.dataset.cbp; S.c[k] = +t.value; cbSave(); renderList(); }
 });
 $("#lx").addEventListener("click", e => {
-  if (W.lt !== "screen" || W.scrG !== "combo") return; const b = e.target.closest("[data-cbpre],[data-cbsv],[data-cbdel],[data-cbsave],[data-cbgrp],[data-cbretry]"); if (!b) return; const S = CB(), d = b.dataset;
+  if (W.lt !== "screen" || W.scrG !== "combo") return; const b = e.target.closest("[data-cbpre],[data-cbsv],[data-cbdel],[data-cbsave],[data-cbgrp],[data-cbretry],[data-rdretry]"); if (!b) return; const S = CB(), d = b.dataset;
+  if (b.hasAttribute("data-rdretry")) { if (bwGap().length) W.mfVal = null; S.rtk = S.tk = null; return renderList(); }
   if (b.hasAttribute("data-cbretry")) { S.tk = null; return cbLoad(); }
   if (d.cbpre != null) { S.c = { ...CB_PRESETS[+d.cbpre][1] }; cbSave(); return renderList(); }
   if (d.cbsv != null) { S.c = { ...S.saved[+d.cbsv].c }; cbSave(); return renderList(); }
@@ -173,6 +187,7 @@ function fxMap(E, D, ok) {
   const ind = inds.some(x => x[0] === E.mapInd) ? E.mapInd : inds.some(x => x[0] === selInd) ? selInd : inds[0]?.[0];
   const sel = `<label class="erind-sel"><span class="note">產業</span><select data-fxmap aria-label="選產業">${inds.map(([n, c]) => `<option value="${esc(n)}" ${n === ind ? "selected" : ""}>${esc(n)}（${c}）</option>`).join("")}</select></label>`;
   if (!V) return `<section class="mk"><h3>同業估值地圖</h3><p class="note">${W.off ? "需要部署到網站才有資料。" : "載入本益比…"}</p></section>`;
+  if (!mfValOk()) return `<section class="mk"><h3>同業估值地圖</h3><p class="note" role="status">${W.off ? "需要部署到網站才有資料。" : `⚠︎ 本益比暫時拿不到。<button type="button" class="btn sm" data-fxretry>重試</button>`}</p></section>`;
   const P = rows.filter(r => r[2] === ind).map(r => ({ c: r[0], n: r[1], yoy: r[6], rev: r[4] || 0, pe: V[r[0]]?.[0] })).filter(p => p.pe > 0 && p.pe < 300);
   if (P.length < 3) return `<section class="mk"><h3>同業估值地圖</h3><div class="erbar">${sel}</div><p class="note">這個產業有本益比的公司太少（虧損公司沒有本益比）。</p></section>`;
   // 版面和動能矩陣的「圓點矩陣」一樣：四象限（分界是產業中位數）、象限淡色底、無框半透明圓點、名稱與本益比放在圓裡；手機用方形，字不會被縮得太小
@@ -222,6 +237,7 @@ function fxMap(E, D, ok) {
     ${G.length ? `<h4>成長 ÷ 本益比 <span class="note">年增率除以本益比，越高代表每一倍本益比換到的成長越多（類似 PEG 的倒數）</span></h4><ol class="tlist fxrank">${G.map(p => `<li><button class="linkbtn" data-sel="${esc(p.c)}">${esc(p.n)} ${p.c}</button> <span class="note">本益比 ${p.pe.toFixed(1)}・年增 ${erPct(p.yoy)}</span> <b>${p.g.toFixed(2)}</b></li>`).join("")}</ol>` : ""}</section>`;
 }
 Object.assign(EX_TW_VIEWS, { evt: fxEvt, map: fxMap });
+$("#lx").addEventListener("click", e => { if (W.lt === "earn" && e.target.closest("[data-fxretry]")) { W.mfVal = null; renderList(); } });
 $("#lx").addEventListener("click", e => { if (W.lt !== "earn") return; const b = e.target.closest("[data-erevt]"); if (b) { store.set("watch:erevt", b.dataset.erevt); renderList(); } });
 $("#lx").addEventListener("change", e => { if (W.lt === "earn" && e.target.matches("[data-fxmap]")) { ER().mapInd = e.target.value; ER().mapPick = null; W.fxZ = null; renderList(); } });
 $("#lx").addEventListener("click", e => { if (W.lt !== "earn") return; const g = e.target.closest("[data-fxpt]"); // 估值地圖：點圓圈開資訊框、再點一次或點空白關掉
@@ -305,5 +321,5 @@ function fxPeer(c) {
   const best = f => { const v = R.map(f[1]).filter(x => x != null); return v.length > 1 ? (f[3] ? Math.max(...v) : Math.min(...v)) : null; };
   return `<section class="pkbox"><h3 class="fh">同業 PK<span class="note">${esc(me[2])}・月營收前 ${R.length} 大</span></h3><div class="cotbl-wrap"><table class="tbl excmp pktbl"><thead><tr><th></th>${R.map(r => `<th${r === me ? ' class="pkme"' : ""}><button class="linkbtn" data-sel="${esc(r[0])}">${esc(r[1])}</button></th>`).join("")}</tr></thead><tbody>
     ${F.map(f => { const b = best(f); return `<tr><td>${f[0]}</td>${R.map(r => { const v = f[1](r); return `<td class="${v != null && v === b ? "exbest" : ""}${r === me ? " pkme" : ""}">${f[2](v)}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table></div>
-    <p class="note">粗體是這一列最好的（本益比、股價淨值比越低越好）。三率、EPS 是最新一季，估值是最近交易日；不同產業標準差很多，同業比才有意義。</p></section>`;
+    <p class="note">${mfValOk() ? "" : "⚠︎ 本益比、股價淨值比、殖利率暫時拿不到。"}粗體是這一列最好的（本益比、股價淨值比越低越好）。三率、EPS 是最新一季，估值是最近交易日；不同產業標準差很多，同業比才有意義。</p></section>`;
 }

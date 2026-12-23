@@ -158,6 +158,16 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
       '<div class="td-breadth-foot note">' + escapeHtml([limits, "來源：" + source].filter(Boolean).join("・")) + '</div></div>';
   }
   // 今日市場停在總覽時，大盤統計（W.mkt）沒有或超過 60 秒就補抓一次；同一分鐘只問一次，抓完重畫
+  // 失敗記在 state.liveBreadthErr（不寫進 W.mkt：大盤頁共用，寫了會讓它 5 分鐘內不重抓），畫面改說暫時無法取得，一分鐘後自己再試
+  function retryLiveBreadth(W, state) {
+    if (state.liveBreadthTimer) return;
+    state.liveBreadthTimer = setTimeout(() => {
+      state.liveBreadthTimer = 0;
+      if (W.lt !== "today" || W.off || state.workspace !== "overview") return; // 離開總覽就停，回來重畫時會再抓
+      if (document.visibilityState === "hidden" || !globalPollAllowed()) return retryLiveBreadth(W, state);
+      refreshLiveBreadth(W, state);
+    }, LIVE_BREADTH_MS);
+  }
   function refreshLiveBreadth(W, state) {
     if (!W || !state || W.lt !== "today" || W.off || state.workspace !== "overview" || typeof getJ !== "function") return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -165,10 +175,14 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     if (now - last < LIVE_BREADTH_MS || now - (state.liveBreadthAt || 0) < LIVE_BREADTH_MS || (W.mktLoading && now - W.mktLoading < 40000)) return;
     state.liveBreadthAt = now;
     getJ("/api/market").then(m => {
+      state.liveBreadthErr = false;
       if (typeof mktOlder === "function" && W.mkt && mktOlder(m, W.mkt)) return;
       W.mkt = { ...m, at: typeof gotAt === "function" ? gotAt(m) : Date.now(), tryAt: Date.now() };
       if (W.lt === "today" && typeof renderList === "function") renderList();
-    }).catch(() => {});
+    }).catch(() => {
+      state.liveBreadthErr = true; retryLiveBreadth(W, state);
+      if (W.lt === "today" && typeof renderList === "function") renderList();
+    });
   }
 
   // 總覽的「美元／台幣」核心卡與總經摘要也讀國際行情（W.gl）：全球工作區改成按需載入後，總覽要自己補抓，
@@ -199,7 +213,7 @@ const tip = text => (typeof infoTip === "function" ? infoTip(null, text) : ""); 
     if (breadth && breadthMount && breadth.parentElement !== breadthMount) breadthMount.appendChild(breadth);
     if (breadthMount && !breadthMount.children.length) {
       breadthMount.innerHTML = liveBreadthHtml(W) ||
-        '<p class="mc-empty">' + (!W || !W.mkt ? "市場廣度載入中…" : W.mkt.err ? "市場廣度暫時無法取得，稍後自動重試。" : "市場廣度資料尚未與最新加權行情同日；不以其他交易日資料補入。") + '</p>';
+        '<p class="mc-empty">' + (W && W.off ? "需要部署到網站才有市場廣度。" : !W || (!W.mkt && !W.marketCenter?.liveBreadthErr) ? "市場廣度載入中…" : !W.mkt || W.mkt.err || !isNum(W.mkt.breadth?.up) ? "市場廣度暫時無法取得，稍後自動重試。" : "市場廣度資料尚未與最新加權行情同日；不以其他交易日資料補入。") + '</p>';
     }
     // 手機第一屏優先呈現核心市場數字：將核心卡移到加權報價與分時圖區塊（含標題）之間。
     const side = hero && hero.querySelector(".td-side");
