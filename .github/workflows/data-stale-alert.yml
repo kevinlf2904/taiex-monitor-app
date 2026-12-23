@@ -1,0 +1,40 @@
+# 資料過期告警：每支會寫 learner/data 的 workflow 在 main 跑完（成功、失敗都算）後，用 scripts/data-stale-alert.mjs 讀檔案裡的資料日期，
+# 過期、缺檔、壞檔就更新同一則 Issue（標籤 data-stale；已關閉會重開同一則），恢復後改成「已恢復」，不自動關閉。規則見 docs/data-stale-alert.md。
+# 上游失敗也要檢查：那正是資料會過期的時候。sched-alert 看的是 workflow 成敗，這支看的是資料本身。
+# 已知盲點：這支沒有自己的 cron，所有上游都沒執行時（例如 Actions 停擺、排程被停用）它也不會執行。
+# 安全：和 sched-alert.yml 同一套限制（只處理 main、同一個 repo、不是 pull_request 觸發的執行）；checkout 用分支名稱，拿到的是上游剛提交的最新 main，
+# 不是觸發當時的 commit。權限只有 contents: read、issues: write，只用 GITHUB_TOKEN。
+# 新增會寫 learner/data 的 workflow 時要加進下面的清單（tests/data-stale-alert.test.mjs 會檢查）。
+name: data-stale-alert
+on:
+  workflow_run:
+    workflows: [chipx, confai-sync, congress, earn-hist, etf-annual, etf-divmix, etf-holdings, etf-yield, fut-1m, industry-news, insider, macro-news, macro, market-after, market-breadth, market-hilo, market-scan, podcast-sync, poly-history, poly-translate, sec13f, tdcc, tpex-daily, tpex-ic, tw-officials, twse-daily, us-earn]
+    types: [completed]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    # 全部共用一組、依序執行，不會同時開出兩則；排隊中的只留最新一次，它會讀到最新的 main。
+    # 放在 job 層：被 if 擋掉的執行不會進入群組，就不會擠掉正在排隊的那次（和 pr-guard.yml 相同）
+    concurrency:
+      group: data-stale-alert
+      cancel-in-progress: false
+    if: >-
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node scripts/data-stale-alert.mjs --write
+        env:
+          GH_TOKEN: ${{ github.token }}
