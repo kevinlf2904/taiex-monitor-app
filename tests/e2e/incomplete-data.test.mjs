@@ -85,6 +85,12 @@ for (const width of [390, 1280]) test(`策略雷達：本益比失敗時不寫�
   assert.deepEqual((await radar(p))["價值"].prev.codes, ["3105", "2454"]);
   await ctx.close(); assert.deepEqual(errs, []);
 });
+test("策略雷達：載入開始前、載入中重畫都不誤報「暫時拿不到」", async () => {
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true }), st = { bw: BW }; await earn(ctx, st); await seed(p);
+  const t = await p.evaluate(async () => { const f = () => document.querySelector(".rdlist").innerText, out = []; setLt("screen"); W.scrG = "combo"; W.mfVal = W.ehist = null; ER().data = null; renderList(); out.push(f()); renderList(); out.push(f()); await new Promise(r => setTimeout(r, 0)); renderList(); out.push(f()); return out; });
+  for (const x of t) assert.doesNotMatch(x, /暫時拿不到/);
+  await combo(p, "建立基準"); await ctx.close(); assert.deepEqual(errs, []);
+});
 test("策略雷達：只缺上櫃的本益比也不寫基準；條件組合說明不含上櫃", async () => {
   const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 390, touch: true }), st = { bw: BW }; await earn(ctx, st); await seed(p);
   await combo(p, "建立基準"); const A = await radar(p), { 3105: _, ...half } = BW;

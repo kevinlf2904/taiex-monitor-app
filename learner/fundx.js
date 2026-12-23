@@ -98,7 +98,7 @@ function rdRun() {
 function rdHtml() {
   const S = CB(); if (!S.saved.length) return "";
   const R = rdRun(), md = d => (d ? d.slice(5).replace("-", "/") : ""), miss = [...new Set(R.flatMap(r => r.miss || []))];
-  const failed = miss.length && !S.busy && !W.off && S.rtk === miss.join(","), nmOf = L => L.map(k => ({ eh: "營收、三率", er: "月營收", bw: "本益比", mf: "法人" })[k]).join("、"); // 載入過還是缺＝失敗
+  const failed = miss.length && !S.busy && !W.off && S.rdone === miss.join(","), nmOf = L => L.map(k => ({ eh: "營收、三率", er: "月營收", bw: "本益比", mf: "法人" })[k]).join("、"); // rdone：真的載入完還是缺才算失敗（rtk 只代表排定要載入）
   if (miss.length && !S.busy && !W.off && S.rtk !== miss.join(",")) { S.rtk = miss.join(","); setTimeout(rdLoad, 0); }
   const chips = (L, f) => L.slice(0, 20).map(f).join("") + (L.length > 20 ? `<span class="note">…另 ${L.length - 20} 檔</span>` : "");
   const li = r => {
@@ -112,10 +112,11 @@ function rdHtml() {
     <p class="note">只在這台裝置比對（開了備份同步會一起同步）；資料每天收盤後更新，不是即時，也不是投資建議。</p></section>`;
 }
 async function rdLoad() {
-  const S = CB(); if (S.busy || W.off) return; const all = S.saved.map(x => x.c), miss = [...new Set(all.flatMap(cbMissing))], show = () => { if (W.lt === "screen" && W.scrG === "combo") renderList(); }; if (!miss.length) return show(); // 只缺一個市場的本益比：沒有要載的，重畫一次說明原因
+  const S = CB(); if (W.off) return; if (S.busy) { S.rtk = null; return; } /* 條件組合正在載入：它載完重畫時再排 */ const key = S.rtk, all = S.saved.map(x => x.c), miss = [...new Set(all.flatMap(cbMissing))], show = () => { if (W.lt === "screen" && W.scrG === "combo") renderList(); }; if (!miss.length) { S.rdone = key; return show(); } // 只缺一個市場的本益比：沒有要載的，重畫一次說明原因
   S.busy = true; const nd = Math.max(1, ...all.map(cbDays));
   try { await Promise.all(miss.map(k => (k === "eh" ? ehLoad() : k === "er" ? erLoad() : k === "bw" ? mfValLoad() : k === "mf" ? loadMoney(nd) : null))); } catch {}
-  S.busy = false; show();
+  S.busy = false; if (ER().loading) { S.rtk = null; return setTimeout(show, 500); } // 月營收正由別頁載入：等它，不算失敗
+  S.rdone = key; show();
 }
 function cbHtml() {
   const S = CB(), c = S.c, miss = cbMissing(c), on = CB_CONDS.filter(x => c[x[0]] != null && c[x[0]] !== false);
@@ -142,7 +143,7 @@ $("#lx").addEventListener("change", e => {
 });
 $("#lx").addEventListener("click", e => {
   if (W.lt !== "screen" || W.scrG !== "combo") return; const b = e.target.closest("[data-cbpre],[data-cbsv],[data-cbdel],[data-cbsave],[data-cbgrp],[data-cbretry],[data-rdretry]"); if (!b) return; const S = CB(), d = b.dataset;
-  if (b.hasAttribute("data-rdretry")) { if (bwGap().length) W.mfVal = null; S.rtk = S.tk = null; return renderList(); }
+  if (b.hasAttribute("data-rdretry")) { if (bwGap().length) W.mfVal = null; S.rtk = S.rdone = S.tk = null; return renderList(); }
   if (b.hasAttribute("data-cbretry")) { S.tk = null; return cbLoad(); }
   if (d.cbpre != null) { S.c = { ...CB_PRESETS[+d.cbpre][1] }; cbSave(); return renderList(); }
   if (d.cbsv != null) { S.c = { ...S.saved[+d.cbsv].c }; cbSave(); return renderList(); }
