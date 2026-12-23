@@ -7,6 +7,8 @@
 const SC_ICO = { dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 16V5a1 1 0 0 1 1-1h9"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/>' };
 const scIco = n => (typeof ico === "function" ? ico(n) : `<svg width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.16em;margin-right:.32em" aria-hidden="true">${SC_ICO[n]}</svg>`);
 const SITE_HOST = "kline-school.vercel.app"; // 換網域只要改這裡
+// 備援站（datasrc.js 的 self.__klIsBackup）：正式站暫停時網址打不開，圖卡與分享文字只留品牌名稱，也不放備援站網址
+const scSite = () => (self.__klIsBackup === true ? "" : SITE_HOST);
 const SHARE = {};
 const SCARD = { W: 1080, P: 64, bg: "#09090B", card: "#121215", line: "#27272A", ink: "#FFFFFF", muted: "#A1A1AA", up: "#ef4444", down: "#22c55e",
   font: '"Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif', mono: '"JetBrains Mono", ui-monospace, monospace' };
@@ -27,7 +29,7 @@ function scSvgImage(svg) {
 const scLogo = () => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = "logo.svg?v=4"; });
 function scWrap(x, text, maxW) { const out = []; let line = ""; for (const ch of String(text)) { if (ch === "\n" || x.measureText(line + ch).width > maxW) { out.push(line); line = ch === "\n" ? "" : ch; } else line += ch; } if (line) out.push(line); return out; }
 async function shareCardCanvas(spec) {
-  const { W, P } = SCARD, inner = W - P * 2, cv = document.createElement("canvas"), x = cv.getContext("2d");
+  const { W, P } = SCARD, site = scSite(), inner = W - P * 2, cv = document.createElement("canvas"), x = cv.getContext("2d");
   const [logo, chart] = await Promise.all([scLogo(), spec.svg ? scSvgImage(spec.svg) : null]);
   // 先量高度
   x.font = `600 48px ${SCARD.font}`; const tl = scWrap(x, spec.title || "", inner);
@@ -40,8 +42,8 @@ async function shareCardCanvas(spec) {
   x.fillStyle = SCARD.bg; x.fillRect(0, 0, W, H);
   // 品牌標頭
   if (logo) x.drawImage(logo, P, 40, 64, 64);
-  x.fillStyle = SCARD.ink; x.font = `700 34px ${SCARD.font}`; x.textBaseline = "middle"; x.fillText("KLineLab K線情報局", P + 84, 62);
-  x.fillStyle = SCARD.muted; x.font = `400 24px ${SCARD.mono}`; x.fillText(SITE_HOST, P + 84, 94);
+  x.fillStyle = SCARD.ink; x.font = `700 34px ${SCARD.font}`; x.textBaseline = "middle"; x.fillText("KLineLab K線情報局", P + 84, site ? 62 : 74); // 沒有網址那一行時，品牌名稱對齊 logo 中線
+  if (site) { x.fillStyle = SCARD.muted; x.font = `400 24px ${SCARD.mono}`; x.fillText(site, P + 84, 94); }
   x.strokeStyle = SCARD.line; x.lineWidth = 2; x.beginPath(); x.moveTo(P, 130); x.lineTo(W - P, 130); x.stroke();
   let y = 170; x.textBaseline = "alphabetic";
   x.fillStyle = SCARD.ink; x.font = `600 48px ${SCARD.font}`; tl.forEach(l => { y += 52; x.fillText(l, P, y); y += 8; });
@@ -90,7 +92,7 @@ async function shareCardOpen(key) {
     m.addEventListener("click", async e => { const a = e.target.closest("[data-sca]")?.dataset.sca; if (e.target === m || a === "x") return close();
       if (a === "dl") { const l = D.createElement("a"); l.href = url; l.download = name; D.body.append(l); l.click(); l.remove(); scToast("已下載圖卡"); }
       if (a === "copy") { try { await N.clipboard.write([new H.ClipboardItem({ "image/png": blob })]); scToast("已複製圖卡，可以直接貼上"); } catch { scToast("這個瀏覽器不能複製圖片，請改用下載"); } }
-      if (a === "share") { try { await N.share({ files: [file], text: `${spec.title}｜KLineLab K線情報局 ${SITE_HOST}` }); } catch {} } });
+      if (a === "share") { const site = scSite(); try { await N.share({ files: [file], text: `${spec.title}｜KLineLab K線情報局${site ? " " + site : ""}` }); } catch {} } });
     D.addEventListener("keydown", k); D.body.append(m); m.querySelector('[data-sca="dl"]').focus({ preventScroll: true });
   } finally { wait.remove(); scBusy = false; }
 }

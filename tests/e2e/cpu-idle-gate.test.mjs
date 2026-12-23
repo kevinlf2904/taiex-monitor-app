@@ -167,6 +167,19 @@ for (const width of [390, 1280]) {
 const reqCounter = (p, re = /\/api\//, skip = null) => { const st = { n: 0, urls: [] }; p.on("request", q => { if (re.test(q.url()) && !(skip && skip.test(q.url()))) { st.n++; st.urls.push(q.url()); } }); return st; };
 // 不屬於本 PR 輪詢閘門的請求：/api/stocks 是看盤頁開頁載一次的股票清單；首頁市場中心（market-center.js，本 PR 不改）切回前景會重抓迷你走勢（spark）
 const NOT_POLL = /\/api\/stocks(\?|$)|\/api\/intraday\?.*spark=1|\/api\/futures\?.*bars=spark/;
+// 首頁內嵌的看盤框（#watchFrame）載入較晚時，它的開頁請求（報價、期貨、迷你走勢、行事曆）會落進之後才開始的計數而被算成「首頁」打的。
+// 計數前先等：內嵌框載入完成（WATCH_READY）＋框內第一次輪詢完成（pollInitDone）＋這段期間所有 /api/ 請求都已結束。
+// 都用事件與頁面狀態判斷，不靠加長固定等待，也不把框的請求從計數裡濾掉（切回前景後框若真的多打，仍要被抓到）。
+async function embeddedWatchSettled(p) {
+  const pending = new Set(), add = q => { if (/\/api\//.test(q.url())) pending.add(q); }, del = q => pending.delete(q);
+  p.on("request", add); p.on("requestfinished", del); p.on("requestfailed", del);
+  try {
+    await p.waitForFunction(() => typeof WATCH_READY !== "undefined" && WATCH_READY === true, null, { timeout: 20000 });
+    const f = await watchFrame(p);
+    await f.waitForFunction(() => W.pollInitDone === true, null, { timeout: 20000 });
+    for (const t0 = Date.now(); pending.size; await p.waitForTimeout(25)) if (Date.now() - t0 > 20000) assert.fail(`內嵌看盤框的請求遲遲未結束：${[...pending].map(q => q.url()).join(" ")}`);
+  } finally { p.off("request", add); p.off("requestfinished", del); p.off("requestfailed", del); }
+}
 const policyRoute = (ctx, body, status = 200) => ctx.route("**/data/poll-policy.json", r => r.fulfill({ status, contentType: "application/json", body: typeof body === "string" ? body : JSON.stringify(body) }));
 
 for (const width of [390, 1280]) {
@@ -269,7 +282,8 @@ for (const width of [390, 1280]) {
     await p.evaluate(() => { LIVE.policyAt = 0; return livePolicyLoad(); });
     assert.equal(await p.evaluate(() => liveGuard.state().mode), "policy", "5xx 不可把生效中的 stop 清掉");
     assert.equal(await p.evaluate(() => LIVE.mode), "policy");
-    // 首頁政策暫停中切回前景、liveKick 不打 /api/
+    // 首頁政策暫停中切回前景、liveKick 不打 /api/（先等內嵌看盤框的開頁請求結束，才開始計數）
+    await embeddedWatchSettled(p);
     const api = reqCounter(p, /\/api\//, NOT_POLL);
     await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange")); liveKick(); });
     await p.waitForTimeout(2500);

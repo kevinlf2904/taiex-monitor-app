@@ -197,3 +197,97 @@ test("存檔前檢查擋下太長的內容；備份匯入要用論點模組檢�
   assert.deepEqual(r, [true, false, false, true], "好的可以、壞的不行、沒有檢查程式不行；備份檔會帶論點");
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+for (const width of [390, 1280]) test(`論點三組 ${width}：持有中／研究中（沒買過）／已賣出都看得到，未持有的也能修改、加檢視紀錄`, async () => {
+  const { ctx, p, errs } = await page(width);
+  await p.evaluate(tx => {
+    const sell = { id: "c", v: 1, date: "2026-02-01", type: "sell", symbol: "1101", market: "tw", currency: "TWD", shares: 1000, price: 40, fee: 0, tax: 0 };
+    store.set("pf:v1", { v: 1, method: "avg", transactions: [...tx, { ...sell, id: "d", type: "buy", date: "2026-01-10", price: 35 }, sell], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: {
+      2330: { reason: "持有中的論點", status: "hold" },
+      2454: { reason: "還沒買進的研究論點", watch: ["手機晶片出貨"], status: "watch" },
+      1101: { reason: "已賣出的論點", kill: ["水泥價格下跌"], status: "broken" },
+      9999: { status: "hold" } } })); // 沒有內容的空項目不列
+    renderList(); }, TX);
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /持有中\s*2 檔・目前持有/); assert.match(t, /研究中\s*1 檔/); assert.match(t, /已賣出\s*1 檔/);
+  const groups = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#lx [data-thgroup]")].map(s => [s.dataset.thgroup, s.querySelector("[data-sel]").dataset.sel])));
+  assert.deepEqual(groups, { research: "2454", gone: "1101" }, "未持有的論點各歸一組");
+  assert.match(t, /還沒買進的研究論點/); assert.match(t, /手機晶片出貨/); assert.match(t, /已賣出的論點/); assert.match(t, /水泥價格下跌/);
+  assert.match(t, /已寫論點\s*1\/2/, "持有中的統計不受未持有論點影響"); assert.doesNotMatch(t, /9999/);
+  // 未持有的也能修改：表單出現在最上面，儲存後回到研究中那組
+  await p.click('[data-th=edit][data-c="2454"]'); await p.waitForSelector("#thForm");
+  await p.fill("#thForm [name=reason]", "改過的研究論點"); await p.click("#thForm button[type=submit]");
+  await p.waitForFunction(() => !document.querySelector("#thForm"), null, { timeout: 10000 });
+  assert.match(await lx(p), /改過的研究論點/);
+  await p.click('[data-th=log][data-c="1101"]'); await p.waitForSelector("#thLogForm"); await p.fill("#thLogForm [name=note]", "出清後回顧");
+  await p.click("#thLogForm button[type=submit]"); await p.waitForFunction(() => !document.querySelector("#thLogForm"), null, { timeout: 10000 });
+  assert.match(await lx(p), /最近檢視 .*出清後回顧/);
+  assert.ok(await p.evaluate(w => document.documentElement.scrollWidth <= w + 1, width), "沒有水平溢出");
+  if (process.env.SHOT) { await p.setViewportSize({ width, height: width < 500 ? 844 : 800 }); await p.evaluate(() => document.querySelector('#lx [data-thgroup-h="research"]').scrollIntoView()); await p.screenshot({ path: `${process.env.SHOT}-${width}.png` }); }
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("論點三組：完全沒有持股、只有未持有的論點時也看得到（研究中）", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(() => { store.set("pf:v1", { v: 1, method: "avg", transactions: [], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: { 2454: { reason: "只有研究", status: "watch" } } })); renderList(); });
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  assert.match(await lx(p), /目前沒有持股[\s\S]*研究中[\s\S]*只有研究/);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("論點三組：檢視日提醒涵蓋研究中與已賣出（今天到期、已過期、未到期各一）；已寫論點 N/M 仍只算持有中", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(([tx, d0, dPast, dFut]) => {
+    const sell = { id: "c", v: 1, date: "2026-02-01", type: "sell", symbol: "1101", market: "tw", currency: "TWD", shares: 1000, price: 40, fee: 0, tax: 0 };
+    store.set("pf:v1", { v: 1, method: "avg", transactions: [...tx, { ...sell, id: "d", type: "buy", date: "2026-01-10", price: 35 }, sell], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: {
+      2454: { reason: "研究：今天到期", status: "watch", review: d0 },
+      1101: { reason: "已賣出：已過期", status: "hold", review: dPast },
+      2303: { reason: "研究：未到期", status: "watch", review: dFut } } }));
+    renderList(); }, [TX, day(0), day(-3), day(30)]);
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /該檢視\s*2/, "今天到期與已過期各算一，未到期不算");
+  assert.match(t, /已寫論點\s*0\/2/, "已寫論點只算持有中");
+  const rv = await p.evaluate(() => [...document.querySelectorAll("#lx .thev li")].filter(li => /論點檢視|該檢視/.test(li.innerText)).map(li => [li.querySelector(".linkbtn").dataset.sel, /已過 3 天/.test(li.innerText)]));
+  assert.deepEqual(rv, [["1101", true], ["2454", false], ["2303", false]], "已過期排最前面，其次今天、再來未到期的");
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("論點鍵是小寫／含空白（備份匯入）：歸組與持股一致、近期事件不重複、持有中卡片讀得到論點；賣光後歸已賣出", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(([d]) => { localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: { " nvda ": { reason: "GPU 論點", status: "hold", review: d } } })); renderList(); }, [day(-2)]);
+  await p.waitForFunction(() => /GPU 論點/.test($("#lx").innerText), null, { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /已寫論點\s*1\/2/, "持有中的 NVDA 讀得到小寫鍵的論點");
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll("#lx .thev li")].filter(li => li.querySelector(".linkbtn").dataset.sel === "NVDA" && /論點檢視/.test(li.innerText)).length), 1, "同一筆檢視日只出現一次");
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#lx [data-thgroup]').length), 0, "沒有被誤歸研究中／已賣出");
+  // NVDA 賣光：同一筆論點歸已賣出（不是研究中）
+  await p.evaluate(tx => { store.set("pf:v1", { v: 1, method: "avg", transactions: [...tx, { id: "z", v: 1, date: "2026-02-01", type: "sell", symbol: "NVDA", market: "us", currency: "USD", shares: 10, price: 110, fee: 0, tax: 0 }], at: "x" }); renderList(); }, TX);
+  await p.waitForSelector('#lx [data-thgroup="gone"]', { timeout: 30000 });
+  assert.equal(await p.evaluate(() => document.querySelector('#lx [data-thgroup="gone"] [data-sel]').dataset.sel), "NVDA");
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#lx [data-thgroup="research"]').length), 0);
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test("完全沒有持股：研究中／已賣出的過期檢視日也有提醒（該檢視計數、事件列、到期標記）；研究中的表單沒有停損停利、持有中的有", async () => {
+  const { ctx, p, errs } = await page(390);
+  await p.evaluate(([d0, dPast]) => { store.set("pf:v1", { v: 1, method: "avg", transactions: [], at: "x" });
+    localStorage.setItem("kline:pf:thesis:v1", JSON.stringify({ v: 1, items: { 2454: { reason: "過期的研究", status: "watch", review: dPast }, 2303: { reason: "今天到期", status: "watch", review: d0 } } })); renderList(); }, [day(0), day(-3)]);
+  await p.waitForSelector('#lx [data-thgroup="research"]', { timeout: 30000 });
+  const t = await lx(p);
+  assert.match(t, /該檢視 2 檔/); assert.match(t, /論點檢視提醒/);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#lx .thev li")].map(li => [li.querySelector(".linkbtn").dataset.sel, /已過 3 天/.test(li.innerText)])), [["2454", true], ["2303", false]], "已過期排最前面");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#lx .thx .lgwarn").length), 2, "兩張卡片都標到期");
+  await p.click('[data-th=edit][data-c="2454"]'); await p.waitForSelector("#thForm");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#thForm [name=stop], #thForm [name=take]").length), 0, "研究中的表單不放停損停利（要有成本才算）");
+  assert.match(await lx(p), /正在編輯，表單在最上面/);
+  await p.click("#thForm [data-th=close]");
+  await p.evaluate(tx => { store.set("pf:v1", { v: 1, method: "avg", transactions: tx, at: "x" }); renderList(); }, TX);
+  await p.click('[data-th=edit][data-c="2330"]'); await p.waitForSelector("#thForm");
+  assert.equal(await p.evaluate(() => document.querySelectorAll("#thForm [name=stop], #thForm [name=take]").length), 2, "持有中的表單有停損停利");
+  await ctx.close(); assert.deepEqual(errs, []);
+});

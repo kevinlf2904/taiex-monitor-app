@@ -155,3 +155,26 @@ test("正式行為不變：不帶 ?backup=1 沒有提示條", async () => {
     await ctx.close();
   }
 });
+
+// pro.html 不放上備援站（pages.yml 排除）：備援站隱藏所有通往它的連結，之後才動態加進來的也算；正式站照常顯示
+const PRO = 'a[href*="pro.html"]';
+for (const width of [390, 1280]) test(`備援站 ${width}：看不到、也按不到通往 pro.html 的連結（含動態產生的），其他連結不受影響；正式站照常`, async () => {
+  for (const file of ["index.html", "watch.html", "savings.html"]) {
+    const seen = {};
+    for (const backup of [false, true]) {
+      const { ctx, p, errs } = await openB(file, { width, height: 844, backup });
+      if (backup) await p.locator("#klBackup").waitFor(); else await p.waitForTimeout(600);
+      await p.evaluate(() => { const d = document.createElement("div"); d.id = "dyn"; document.body.append(d);
+        d.innerHTML = '<a href="pro.html">1</a><a href="./pro.html?x=1#y">2</a><a class="hero-btn" href="/learner/pro.html">3</a><a id="keep" href="watch.html">4</a><a id="keep2" href="mypro.html">5</a>'; });
+      seen[backup] = await p.locator(PRO).evaluateAll(L => L.filter(a => a.id !== "keep2" && a.getClientRects().length).length);
+      assert.ok(await p.locator("#keep").isVisible()); assert.ok(await p.locator("#keep2").isVisible(), "檔名只是結尾相同的不算");
+      if (file === "index.html") { const ft = (await p.locator("footer .ft-brand").innerText()).trim();
+        if (backup) assert.match(ft, /看盤終端$/, "連結隱藏後不留下懸空的「・」"); else assert.match(ft, /看盤終端・公開測試版 \(Beta\)$/); }
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${file} 沒有橫向溢出`);
+      assert.deepEqual(errs, []);
+      await ctx.close();
+    }
+    assert.ok(seen.false >= (file === "index.html" ? 5 : 3), `正式站 ${file} 看得到連結：${seen.false}`);
+    assert.equal(seen.true, 0, `備援站 ${file} 不應看到連結`);
+  }
+});

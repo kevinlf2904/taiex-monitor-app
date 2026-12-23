@@ -31,7 +31,7 @@
 npm run dev
 ```
 
-`scripts/dev.mjs` 會在本地啟動靜態伺服器（預設 `http://localhost:3000`，可用 `PORT` 覆寫），並將 `/api/*` 轉發到正式站（預設 `https://kline-school.vercel.app`，可用 `API_HOST` 覆寫）：
+`scripts/dev.mjs` 會在本地啟動開發伺服器（預設 `http://localhost:3000`，可用 `PORT` 覆寫），`/api/*` 預設直接在本機執行 `api/[route].js`；設定 `API_HOST`（例如 `https://kline-school.vercel.app`）時才改為轉發到該網址：
 
 - 主站／學堂：`http://localhost:3000/learner/`
 - 看盤終端：`http://localhost:3000/learner/watch.html`
@@ -79,6 +79,7 @@ npm i --no-save playwright@1.56.1 && npx playwright install chromium
 - 完整功能清單與版本更新紀錄：[`learner/README.md`](learner/README.md)
 - 即時行情與第三方金鑰設定說明：[`docs/realtime-setup.md`](docs/realtime-setup.md)
 - GitHub 分支保護／Ruleset 設定指南：[`docs/ruleset-setup.md`](docs/ruleset-setup.md)
+- 正式站重新上線、停詢、用量記錄與資料還原手冊：[`docs/relaunch.md`](docs/relaunch.md)
 - 全站五區入口與功能重構規格（IA-B 2.0）：[`docs/ia-b2-spec.md`](docs/ia-b2-spec.md)
 - 投資組合帳本與績效規格：[`docs/portfolio/`](docs/portfolio/)
 - AI 研究室資料契約與引擎規格：[`docs/ai-research/`](docs/ai-research/)
