@@ -109,7 +109,7 @@ export default async function handler(req, res) {
     const got = await Promise.all(STOCK_SETS.map(async ([k, t, a, b]) => {
       for (const [src, path] of [...[a].flat().map(p => ["twse", p]), ...[b].flat().map(p => ["tpex", p])]) {
         if (!path) continue;
-        try { const rows = filterRows(await rowsOf(src, path), { code }); if (rows.length) return { k, t, src, path, rows: rows.slice(-24) }; } catch { /* 這一份暫時抓不到就跳過 */ }
+        try { const rows = filterRows(await rowsOf(src, path), { code }); if (rows.length) return { k, t, src, path, rows: k === "dir" ? rows : rows.slice(-24) }; } catch { /* 這一份暫時抓不到就跳過 */ }
       }
       return null;
     }));
