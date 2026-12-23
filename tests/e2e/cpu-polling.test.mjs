@@ -823,13 +823,32 @@ test("R3-P1 / R3-P3：index.html 依監控標的決定 wake，且 pollFollowerMi
     assert.equal(p2MissingHits, 1, "進行中（busy=true）時連叫不得並發第 2 次請求");
 
     // 即使飛行超過 15 秒（節流早已過期），也不得重疊發送：靠 busy 而非節流擋。
-    // 不用 p2.clock.runFor(16000) 快轉：快轉會讓 p2 的 leader 租約（8 秒）在 p1 的心跳送到前過期，
-    // p2 就合法接手當 leader，改走 pollList 自己抓 2454，被誤算成補抓重複發送（高負載下約 1/17 紅燈）。
-    // 改成把「上次送出時間」往前挪 16 秒，等同請求已飛行 16 秒，只剩 busy 在擋。
-    assert.equal(await p2.evaluate(() => pollElector.getRole()), "follower", "p2 應仍是 follower");
+    // 頁面計時器要真的前進 16 秒（才抓得到「busy 被 setTimeout 解除」「請求逾時縮短後中止重送」這類改動）。
+    // 但一次 runFor(16000) 會讓 p2 的 leader 租約（8 秒）在 p1 心跳送到前過期，p2 合法接手當 leader，
+    // 改走 pollList 自己抓 2454，被誤算成補抓重複發送（高負載下約 1/17 紅燈）。
+    // 所以分小段（每段 ≤5 秒＜租約）推進，每段前先等 p1 的心跳確實送達 p2（租約剛續過），推進前後都斷言 p2 仍是 follower。
+    const nextHeartbeat = () => p2.evaluate(() => new Promise((res, rej) => {
+      const ch = new BroadcastChannel("klinelab-watch-poll-v1"), mc = new MessageChannel();
+      const to = setTimeout(() => { ch.close(); rej(new Error("20 秒內沒等到 p1 的心跳")); }, 20000);
+      ch.onmessage = e => { if (e.data?.type !== "HEARTBEAT") return; clearTimeout(to); ch.close(); mc.port1.onmessage = () => res(); mc.port2.postMessage(0); };
+    }));
+    const assertFollowerBusy = async tag => {
+      const st = await p2.evaluate(() => ({ role: pollElector.getRole(), busy: W.followMissingBusy }));
+      assert.deepEqual(st, { role: "follower", busy: true }, `${tag}：p2 應仍是 follower 且請求仍在飛行`);
+    };
+    await assertFollowerBusy("快轉前");
+    for (const step of [5000, 5000, 5000, 1000]) {
+      await nextHeartbeat();
+      await p2.clock.runFor(step);
+      await assertFollowerBusy(`快轉 ${step}ms 後`);
+      await p2.evaluate(() => { pollFollowerMissing(); });
+      await barrier();
+      assert.equal(p2MissingHits, 1, "飛行超過 15 秒仍不得並發第 2 次請求");
+    }
+    // 補充：把「上次送出時間」再往前挪，單獨驗證節流過期時只剩 busy 在擋
     await p2.evaluate(() => { W.followMissingAt = Date.now() - 16000; pollFollowerMissing(); });
     await barrier();
-    assert.equal(p2MissingHits, 1, "飛行超過 15 秒仍不得並發第 2 次請求");
+    assert.equal(p2MissingHits, 1, "節流過期、飛行中仍不得並發第 2 次請求");
 
     holdFollower = false;
     if (releaseFollower) releaseFollower();
