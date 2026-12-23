@@ -105,7 +105,40 @@ function sxBig(C) {
   const arrow = (v, p, inv) => (p == null || v === p ? "" : `<span class="${(v > p) !== !!inv ? "up" : "down"}">${v > p ? "▲" : "▼"}</span>`);
   return `${sxH("千張以上大戶持股（%）", "每週集保")}${sxAreaChart(H.map(x => ({ label: sxMd(x.d), v: x.b1000 })))}
     <div class="cotbl-wrap"><table class="tbl"><thead><tr><th>日期</th><th>大戶持股</th><th>散戶持股</th><th>千張人數</th></tr></thead><tbody>${H.map((x, i) => [x, H[i - 1]]).reverse().map(([x, p]) => `<tr><td>${sxMd(x.d)}</td><td>${arrow(x.b1000, p?.b1000)}${x.b1000.toFixed(2)}</td><td>${x.r50 != null ? arrow(x.r50, p?.r50) + x.r50.toFixed(2) : "—"}</td><td>${sxN(x.people1000)}</td></tr>`).join("")}</tbody></table></div>
-    <p class="note">大戶＝持股 1,000 張以上，散戶＝50 張以下。董監事（內部人）持股要到公開資訊觀測站查。</p>`;
+    <p class="note">大戶＝持股 1,000 張以上，散戶＝50 張以下。董監事（內部人）持股到「公司資料」子頁就查得到（證交所、櫃買中心公開資料）。</p>`;
+}
+// ---------- 董監持股與大股東名單（公司資料子頁）：/api/oapi?stock= 的 dir（董監事持股餘額）、big（持股逾 10% 大股東）、pledge（董監持股質押）三份公開資料（證交所、櫃買中心）。
+// 前十大股東目前沒有免費資料源（只在公開資訊觀測站公布），這裡不列。瀏覽器不直接抓證交所檔案，一律走站內 /api。
+async function sxHoldOaLoad() {
+  const c = W.sel; if (W.off || !isTW(c) || isEtf(c)) return;
+  W.holdOa = { code: c, loading: true };
+  try { const j = await getJ(`/api/oapi?stock=${encodeURIComponent(c)}`); if (W.sel !== c) return; W.holdOa = { code: c, items: j.items || [] }; }
+  catch (e) { if (W.sel === c) W.holdOa = { code: c, err: e.message }; }
+  if (W.sel === c && isSxSub() && dSub() === "info") sxRender();
+}
+// 欄位照 API 回傳列：隱藏每張表都一樣的公司／出表欄位；民國日期年月轉成 115/10（04），長數字加千分位
+const HO_HIDE = /^(公司代號|公司名稱|公司簡稱|證券代號|證券名稱|股票代號|股票名稱|出表日期|資料年月|SecuritiesCompanyCode|CompanyName|CompanyAbbreviation|Code|Name|StockCode|Date)$/i;
+const hoYmd = v => { const s = String(v ?? "").trim(); if (/^1[01]\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(s)) return `${s.slice(0, 3)}/${s.slice(3, 5)}/${s.slice(5)}`; if (/^1[01]\d(0[1-9]|1[0-2])$/.test(s)) return `${s.slice(0, 3)}/${s.slice(3)}`; return s; };
+const hoCell = (v, k) => { const s = String(v ?? "").trim(); if (!s) return "—";
+  if (/日期|年月|Date/i.test(k)) return esc(hoYmd(s));
+  if (/^-?\d{5,}(\.\d+)?$/.test(s)) return (+s).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return esc(s.length > 40 ? s.slice(0, 40) + "…" : s); };
+const HO_SETS = [["dir", "董監事持股餘額"], ["big", "持股逾 10% 大股東"], ["pledge", "董監持股質押"]];
+function holdOaHtml() {
+  const c = W.sel, H = W.holdOa;
+  if (W.off) return `<p class="note">這個環境沒有網站 API（本機、備援站），抓不到董監持股與大股東名單；部署到網站後就能看。</p>`;
+  if (!H || H.code !== c) { setTimeout(sxHoldOaLoad, 0); return `<p class="note sxwait">載入董監持股…</p>`; }
+  if (H.loading) return `<p class="note sxwait">載入董監持股…</p>`;
+  if (H.err) return `<p class="note">⚠︎ 董監持股名單這次拿不到（${esc(H.err)}）：可能是這個環境沒有網站 API、或向證交所／櫃買中心抓取失敗，稍後可以再試。<button type="button" class="btn sm" data-sxho="retry">再試一次</button></p>`;
+  const items = HO_SETS.map(([k, t]) => [t, (H.items || []).filter(x => x.k === k)]).filter(([, it]) => it.length);
+  if (!items.length) return `<p class="note">證交所、櫃買中心的公開資料裡沒有這檔的董監持股與大股東名單（ETF、興櫃股票多半沒有）。</p>`;
+  return items.map(([t, it]) => {
+    const rows = it.flatMap(x => x.rows || []), ymK = Object.keys(rows[0] || {}).find(k => /資料年月/.test(k)), ym = ymK ? hoYmd(rows[0][ymK]) : "";
+    const cols = Object.keys(rows[0] || {}).filter(k => !HO_HIDE.test(String(k).trim()));
+    return `${sxH(t, `${it[0].src === "twse" ? "上市" : "上櫃"}・證交所、櫃買中心公開資料${ym ? `・資料年月 ${esc(ym)}` : ""}`)}
+      <div class="cotbl-wrap"><table class="tbl sxtbl"><thead><tr>${cols.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(r => `<tr>${cols.map(k => `<td>${hoCell(r[k], k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }).join("");
 }
 const SX = {
   // 指標強弱（台股，原多空研判）：併在市場狀態最上面，不再是獨立子頁
@@ -337,7 +370,8 @@ const SX = {
     const C = sxC(); if (!C) return sxLoad(W.co?.err);
     const P = C.profile || {}, T = C.dist, top = T?.levels?.filter(x => x.lo >= 1000001) || [], F = C.foreign?.at(-1);
     return `${sxH("股東結構")}${sxKv([["千張以上股東", top.length ? sxN(top.reduce((s, x) => s + (x.people || 0), 0)) + " 人" : "—"], ["千張以上持股", top.length ? top.reduce((s, x) => s + x.pct, 0).toFixed(1) + "%" : "—"], ["外資持股", F ? F.ratio.toFixed(2) + "%" : "—"]])}
-      <p class="note">前十大股東名單、董監事持股明細只在公開資訊觀測站（公司治理 → 董監事持股、股東會年報）公布，沒有免費 API，所以這裡不列名單。上面是從集保股權分散與外資持股整理的股東結構。</p>
+      <p class="note">董監事持股（含質押）與持股逾 10% 大股東：證交所、櫃買中心的公開資料，站內就有，下面直接列。前十大股東目前沒有免費資料源，只在公開資訊觀測站（公司治理 → 董監事持股、股東會年報）公布。上面是從集保股權分散與外資持股整理的股東結構。</p>
+      ${holdOaHtml()}
       <p><a class="btn sm" href="https://mops.twse.com.tw/" target="_blank" rel="noopener">開啟公開資訊觀測站 ↗</a></p>`;
   },
   info() {
@@ -364,6 +398,7 @@ function sxInit() {
     if (t.matches("[data-stcap]")) { W.stCap = Math.max(10000, +t.value || 1e6); store.set("watch:stcap", W.stCap); sxRender(); }
     else if (t.matches("[data-strisk]")) { W.stRisk = +t.value || 1; store.set("watch:strisk", W.stRisk); sxRender(); } });
   $("#sxBox").addEventListener("click", e => {
+    const ho = e.target.closest("[data-sxho]"); if (ho) { W.holdOa = null; sxRender(); return; }
     const s = e.target.closest("[data-sel]"); if (s) { select(s.dataset.sel); return; }
     const q = e.target.closest("[data-qstrat]"); if (q) { W.strat = q.dataset.qstrat; store.set("watch:strat", W.strat); if ($("#stratSel")) $("#stratSel").value = W.strat; stratCfgRender(); $("#klStrat").open = true; setDtab("tech"); return; }
     const g = e.target.closest("[data-sxgo]"); if (g) { if (g.dataset.sxgo === "co") setDtab("fin"), setDsub("report"); else if (g.dataset.sxgo === "mgfr") setDsub("mgfr"); else if (g.dataset.sxgo === "pod") { showList(); setLt("pod"); } return; }
