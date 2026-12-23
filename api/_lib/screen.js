@@ -1,5 +1,6 @@
 // 選股：給 learner/watch.html 的「選股」分頁使用。都是最近一個交易日收盤後的資料，只供參考。
-// GET /api/screen → { ok, date, ratio: { up, down, flat }, lists: [{ id, title, desc, rows: [{ code, name, price, chgPct, note }] }] }
+// GET /api/screen → { ok, date, ratio: { up, down, flat }, lists: [{ id, title, desc, rows: [{ code, name, price, chgPct, note }] }], missingMarkets }
+//   missingMarkets：行情、法人、月均價、估值、營收、財報任一份沒拿到的市場（格式見 stocks.js）；只有上市才有的資料（T86、月均價、BWIBBU）失敗時算上市
 //   short   單日大漲：漲幅 ≥ 4%、成交值 ≥ 3 億，依漲幅排序
 //   chips   籌碼多：外資＋投信合計買超且收紅，依買超張數排序（證交所 T86，上市）
 //   trust3  投信連買：最近 3 個交易日投信都買超
@@ -16,15 +17,17 @@ import { marketRows, liveCache } from "./_live.js";
 import { getJSON, num } from "./_tw.js";
 import { CONCEPTS } from "./_concepts.js";
 import { limits, tick as mtick } from "./market.js";
+import { marketList, PARTIAL_CACHE } from "./stocks.js";
 
 const pick = (r, ...ks) => { for (const k of ks) if (r[k] != null && r[k] !== "") return r[k]; return null; };
 const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-async function t86Days(n) {
-  const d = new Date(Date.now() + 8 * 3600e3), out = [];
+async function t86Days(n, onMissing) {
+  const d = new Date(Date.now() + 8 * 3600e3), out = []; let failed = false;
   for (let k = 0; k < 12 && out.length < n; k++) {
-    try { const rows = parseT86(await getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${ymd(d)}&selectType=ALLBUT0999&response=json`)); if (rows && rows.length) out.push(rows); } catch {}
+    try { const rows = parseT86(await getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${ymd(d)}&selectType=ALLBUT0999&response=json`)); if (rows && rows.length) out.push(rows); } catch { failed = true; }
     d.setDate(d.getDate() - 1);
   }
+  if (failed && out.length < n) onMissing(); // 非交易日會正常回「沒有資料」，不算失敗；要有查詢失敗、而且天數湊不滿才算缺
   return out; // 新到舊
 }
 const row = (q, note) => ({ code: q.code, name: q.name, price: q.price, chgPct: q.chgPct, note });
@@ -120,22 +123,37 @@ export function themeLists(quotes) {
 export const parseAvg = rows => (Array.isArray(rows) ? rows : []).map(r => ({ code: String(pick(r, "Code") || "").trim(), close: num(pick(r, "ClosingPrice")), avg: num(pick(r, "MonthlyAveragePrice")) })).filter(x => x.code && x.close && x.avg);
 export const parseBw = rows => (Array.isArray(rows) ? rows : []).map(r => ({ code: String(pick(r, "Code", "SecuritiesCompanyCode") || "").trim(), pe: num(pick(r, "PEratio", "PeRatio", "PriceEarningRatio")), dy: num(pick(r, "DividendYield", "YieldRatio")), pb: num(pick(r, "PBratio", "PbRatio", "PriceBookRatio")) })).filter(x => x.code);
 // 全市場本益比、股價淨值比、殖利率（看盤「選股 → 評分 → 多因子」的價值因子）：上市 BWIBBU_ALL＋上櫃 tpex_mainboard_peratio_analysis
-// GET /api/screen?bw=1 → { ok, rows: { 代號: [本益比, 淨值比, 殖利率] } }
+// GET /api/screen?bw=1 → { ok, rows: { 代號: [本益比, 淨值比, 殖利率] }, missingMarkets }
 export async function valuation() {
   const r = await Promise.allSettled([getJSON("https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL", 15000), getJSON("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis", 15000)]);
-  const rows = {}; for (const x of r) if (x.status === "fulfilled") for (const b of parseBw(x.value)) if (/^\d{4}[A-Z]?$/.test(b.code)) rows[b.code] = [b.pe, b.pb, b.dy];
+  const rows = {}, missing = new Set();
+  r.forEach((x, i) => {
+    const got = x.status === "fulfilled" ? parseBw(x.value).filter(b => /^\d{4}[A-Z]?$/.test(b.code)) : [];
+    if (!got.length) missing.add(i ? "上櫃" : "上市"); // 全市場估值不可能一檔都沒有，空清單也算缺
+    for (const b of got) rows[b.code] = [b.pe, b.pb, b.dy];
+  });
   if (!Object.keys(rows).length) throw new Error(r.map(x => x.reason && errText(x.reason)).filter(Boolean).join("；") || "證交所、櫃買中心都沒有回應");
-  return { ok: true, n: Object.keys(rows).length, rows };
+  return { ok: true, n: Object.keys(rows).length, rows, missingMarkets: marketList(missing) };
 }
 
 export default async function handler(req, res, { marketFetcher = marketRows } = {}) {
-  if (req.query?.bw) { try { const j = await valuation(); res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=86400"); return res.status(200).json(j); } catch (e) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: userMsg(e, "估值資料暫時拿不到，請稍後再試", "screen") }); } }
-  const both = async (l, o, parse) => { const r = await Promise.allSettled([getJSON(l, 15000), getJSON(o, 15000)]); return r.flatMap(x => (x.status === "fulfilled" ? parse(x.value) : [])); };
+  if (req.query?.bw) { try { const j = await valuation(); res.setHeader("Cache-Control", j.missingMarkets.length ? PARTIAL_CACHE : "s-maxage=21600, stale-while-revalidate=86400"); return res.status(200).json(j); } catch (e) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: userMsg(e, "估值資料暫時拿不到，請稍後再試", "screen") }); } }
+  const missing = new Set();
+  // 抓一個市場的一份資料；失敗、不是清單、有資料卻讀不懂時記下缺哪個市場並回空清單（其他清單照給）。
+  // emptyOk：營收、財報回空陣列時無法分辨是還沒公布還是來源異常，不標缺；每日全市場資料不可能是空的，照標
+  const load = async (market, url, parse, { ms = 9000, emptyOk = false } = {}) => {
+    try {
+      const j = await getJSON(url, ms), rows = parse(j);
+      if (!rows.length && !(emptyOk && Array.isArray(j) && !j.length)) missing.add(market);
+      return rows;
+    } catch { missing.add(market); return []; }
+  };
+  const both = async (l, o, parse) => (await Promise.all([load("上市", l, parse, { ms: 15000, emptyOk: true }), load("上櫃", o, parse, { ms: 15000, emptyOk: true })])).flat();
   const [a, b, t, avg, bw, rev, eps, mg] = await Promise.allSettled([
     marketFetcher(), null,
-    t86Days(3),
-    getJSON("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_AVG_ALL").then(parseAvg),
-    getJSON("https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL").then(parseBw),
+    t86Days(3, () => missing.add("上市")),
+    load("上市", "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_AVG_ALL", parseAvg),
+    load("上市", "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL", parseBw),
     both("https://openapi.twse.com.tw/v1/opendata/t187ap05_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O", parseRevenue),
     both("https://openapi.twse.com.tw/v1/opendata/t187ap14_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap14_O", parseEps),
     both("https://openapi.twse.com.tw/v1/opendata/t187ap17_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_187ap17_O" /* 櫃買的資料集名稱本來就少一個 t */, parseMargins),
@@ -143,9 +161,13 @@ export default async function handler(req, res, { marketFetcher = marketRows } =
   const L = a.value, quotes = L?.rows || [];
   if (!quotes.length) { res.setHeader("Cache-Control", "no-store"); return res.status(200).json({ ok: false, error: `拿不到選股資料（${a.reason ? errText(a.reason) : "沒有資料"}）` }); }
   const st = quotes.filter(q => /^\d{4}$/.test(q.code));
-  res.setHeader("Cache-Control", liveCache(L.live, 30));
+  // 全市場行情（_live.js）只有一個市場的股票＝另一個市場沒拿到；兩邊都有但檔數不足看 completeness
+  const has = m => quotes.some(q => q.market === m);
+  if (has("上市") !== has("上櫃")) missing.add(has("上市") ? "上櫃" : "上市");
+  const missingMarkets = marketList(missing);
+  res.setHeader("Cache-Control", missingMarkets.length ? PARTIAL_CACHE : liveCache(L.live, 30));
   return res.status(200).json({ ok: true, date: L.date || quotes.find(q => q.date)?.date || null, live: L.live, time: L.time, source: L.live ? `${L.source}；法人、財報為最近公布` : "證交所、櫃買中心 OpenAPI", completeness: L?.completeness || null, dataStatus: L?.dataStatus || null, coverage: L?.coverage || null, dateVerified: L?.dateVerified ?? null, dateConsistent: L?.dateConsistent ?? null,
     ratio: { up: st.filter(q => q.chgPct > 0).length, down: st.filter(q => q.chgPct < 0).length, flat: st.filter(q => q.chgPct === 0).length },
     lists: [...hotLists(quotes, avg.value || []), ...buildLists({ quotes, t86: t.value || [], avg: avg.value || [], bw: bw.value || [] }),
-      ...fundLists(quotes, { rev: rev.value || [], eps: eps.value || [], mg: mg.value || [], bw: bw.value || [] }), ...themeLists(quotes)] });
+      ...fundLists(quotes, { rev: rev.value || [], eps: eps.value || [], mg: mg.value || [], bw: bw.value || [] }), ...themeLists(quotes)], missingMarkets });
 }
