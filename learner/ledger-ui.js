@@ -1215,7 +1215,7 @@ function lgAllocLib() {
 }
 const LG_US_ETF = new Set(["SPY", "QQQ", "VOO", "VTI", "SOXX", "TQQQ", "SOXL", "DIA", "IWM", "IVV", "VT", "SMH", "XLK", "SCHD", "VYM", "VEA", "VWO", "BND", "TLT", "IEF", "GLD", "ARKK"]);
 const lgIsEtf = c => /^00\d{2,4}[A-Z]?$/.test(c) || LG_US_ETF.has(c);
-const lgAssetType = (c, m = "tw") => { const s = String(c || "").trim().toUpperCase(); return m === "tw" && /^00\d{2,4}B$/.test(s) ? "bond_etf" : lgIsEtf(s) ? "etf" : "stock"; };
+const lgAssetType = (c, m = "tw") => { const s = String(c || "").trim().toUpperCase(); return m === "tw" && /^00\d{2,4}[BC]$/.test(s) ? "bond_etf" : lgIsEtf(s) ? "etf" : "stock"; };
 function lgLegacyOpen() {
   const raw = W.holdLg ? (W.holdOwn || {}) : (W.hold || W.holdOwn || {});
   if (typeof KLPortfolio === "undefined") return { open: [], skipped: [], demoCount: 0 };
@@ -1294,7 +1294,7 @@ function renderAllocBody(open, cashB, meta = {}) {
       <li>沒有現價的持股用成本估算市值，並標示。美股沒有產業資料，歸「未分類」。</li>
       <li>ETF 穿透：ETF 權重 × 成分股占比＝透過 ETF 持有的曝險；只揭露部分成分股時，剩下的歸「其他（未揭露）」。各 ETF 的成分股日期可能不同，會分開列出。</li>
       <li>重疊度：兩檔 ETF 共同成分股的占比取小的加總。有效檔數＝1 ÷ 權重平方和（不含現金）。市值規模、投資策略的分類還沒有資料。</li>
-      <li>費用估算口徑：再平衡試算與交易紀錄新增／截圖匯入（未填手續費時）均套用持股頁「手續費折扣」（<code>watch:hdisc</code>）與債券 ETF 免稅；新交易估算值會在存檔時快照，後續調整折扣不會回溯改寫已保存的歷史交易。</li></ul></details>`;
+      <li>費用估算口徑：再平衡試算與交易紀錄新增／截圖匯入（未填手續費時）均套用持股頁「手續費折扣」（<code>watch:hdisc</code>）與債券 ETF 證交稅停徵（停徵到 2026 年底，之後 0.1%，依交易日期）；新交易估算值會在存檔時快照，後續調整折扣不會回溯改寫已保存的歷史交易。</li></ul></details>`;
 }
 const AL_MKT = { tw: "台股", us: "美股", cash: "現金" }, AL_TYPE = { stock: "個股", etf: "ETF", cash: "現金" };
 const alPct = w => (w == null ? "—" : (w * 100).toFixed(1) + "%");

@@ -111,7 +111,8 @@ test("未知現金（cash === null）、債券 ETF 零稅與手續費折扣（di
   // 債券 ETF（bond_etf）賣出證交稅為 0，券商折扣套用（0.28 折）
   const discRules = { ...LG.DEFAULT_RULES, tw: { ...LG.DEFAULT_RULES.tw, discount: 0.28 } };
   const bondPos = [{ symbol: "00679B", market: "tw", currency: "TWD", shares: 4000, price: 30, assetType: "bond_etf" }, { symbol: "2330", market: "tw", currency: "TWD", shares: 100, price: 800, assetType: "stock" }];
-  const B = R.plan({ positions: bondPos, fx: null, cash: null, targets: { "00679B": 0, "2330": 100 }, band: 1, costs: t => LG.estimateCosts(t, discRules) });
+  // 試算本身沒有交易日期（帳本會用今天）：這裡注入固定的停徵期間內日期，不吃系統時鐘（2027 年起才不會變紅，#356）
+  const B = R.plan({ positions: bondPos, fx: null, cash: null, targets: { "00679B": 0, "2330": 100 }, band: 1, costs: t => LG.estimateCosts({ ...t, date: "2026-06-01" }, discRules) });
   const br = row(B, "00679B"), tr = row(B, "2330");
   assert.equal(br.action, "sell");
   assert.equal(br.tradeShares, 4000);
@@ -119,6 +120,9 @@ test("未知現金（cash === null）、債券 ETF 零稅與手續費折扣（di
   assert.equal(br.fee, Math.floor(120000 * 0.001425 * 0.28 + 1e-9), "手續費依折扣計算");
   assert.equal(tr.action, "buy");
   assert.equal(tr.fee, Math.floor(tr.grossBase * 0.001425 * 0.28 + 1e-9));
+  // 停徵期間後（2027-01-04）同樣的試算照 ETF 0.1%
+  const B2 = R.plan({ positions: bondPos, fx: null, cash: null, targets: { "00679B": 0, "2330": 100 }, band: 1, costs: t => LG.estimateCosts({ ...t, date: "2027-01-04" }, discRules) });
+  assert.equal(row(B2, "00679B").tax, 120, "停徵期間後：120,000 × 0.1%");
 });
 
 test("目標基準（basis）：total 與 holdings 切換時不給錯誤買賣建議，僅顯示偏離", () => {

@@ -50,8 +50,10 @@ test("備份：目標配置帶進備份檔；匯入用再平衡模組檢查，�
   await ctx.close(); assert.deepEqual(errs, []);
 });
 
+// 再平衡試算沒有交易日期，帳本用台北的今天判斷債券 ETF 停徵期間：固定瀏覽器時鐘在停徵期間內（2026-12-19 週六，不是盤中），2027 年起才不會變紅（#356）
+const IN_TAX_FREE = "2026-12-19T10:00:00+08:00";
 for (const width of [390, 1280]) test(`只有舊庫存 ${width}：配置與再平衡可用，現金未知不誤報、00679B 零稅與券商折扣對齊、不改動存檔`, async () => {
-  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500 });
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width, touch: width < 500, time: IN_TAX_FREE, tick: true });
   await ctx.route("**/api/kline?code=TWD%3DX**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: [{ d: "2026-10-05", o: 32, h: 32, l: 32, c: 32, v: 0 }] }) }));
   const HOLD = { 2330: { sh: 1000, cost: 500 }, "00679B": { sh: 4000, cost: 30 }, NVDA: { sh: 10, cost: 100 }, "9958": { sh: 100, cost: 100, demo: true } };
   await p.evaluate(h => {
@@ -122,7 +124,7 @@ test("舊庫存邊界：全空導引、缺報價與無效資料明確警告", as
 });
 
 test("交易紀錄邊界：追蹤美元現金缺匯率不清為 0，00679B 賣出證交稅 0", async () => {
-  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280 });
+  const { ctx, p, errs } = await open(B, S.url, "watch.html", { width: 1280, time: IN_TAX_FREE, tick: true });
   await ctx.route("**/api/kline?code=TWD%3DX**", r => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false }) }));
   const TX_USD_CASH = [
     { id: "d1", v: 1, date: "2026-01-02", type: "deposit", market: "tw", currency: "TWD", amount: 100000 },
@@ -147,6 +149,8 @@ test("交易紀錄邊界：追蹤美元現金缺匯率不清為 0，00679B 賣�
     return { tax: P.rows.find(r => r.symbol === "00679B")?.tax, fees: P.fees };
   });
   assert.equal(ledgerCheck.tax, 0);
+  // 持股頁的代號推斷（lgAssetType）：外幣計價的債券 ETF 00687C 也是債券 ETF；槓桿、主動式債券照一般 ETF（#356）
+  assert.deepEqual(await p.evaluate(() => ["00679B", "00687C", "00680L", "00980D", "0050", "2330"].map(c => lgAssetType(c))), ["bond_etf", "bond_etf", "etf", "etf", "etf", "stock"]);
   assert.match(rbTxt, new RegExp(`費用與稅（估算）\\s*\\$?${ledgerCheck.fees.toLocaleString()}`), "畫面費用不含 00679B 交易稅");
   await ctx.close(); assert.deepEqual(errs, []);
 });
