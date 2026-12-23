@@ -66,3 +66,24 @@ test("分享按鈕亮暗色對比", async () => {
   }
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+// 備援站（?backup=1）：正式站暫停時網址打不開，圖卡與分享文字只留品牌名稱，也不放備援站網址；正式站的圖卡與分享文字一字不差
+const shareOut = async (p, spec) => p.evaluate(async spec => {
+  const H = window.top, N = H.navigator, out = [], P = CanvasRenderingContext2D.prototype, f = P.fillText; let shared = null;
+  Object.defineProperty(N, "canShare", { configurable: true, value: () => true }); Object.defineProperty(N, "share", { configurable: true, value: async d => { shared = { text: d.text, files: d.files.map(x => x.name), keys: Object.keys(d) }; } });
+  P.fillText = function (t, x, y) { out.push([String(t), x, y]); return f.apply(this, arguments); };
+  SHARE.probe = () => spec; await shareCardOpen("probe"); P.fillText = f;
+  H.document.querySelector('.sc-modal [data-sca="share"]').click(); await new Promise(r => setTimeout(r, 50));
+  H.document.querySelector('.sc-modal [data-sca="x"]').click(); return { out, shared };
+}, spec);
+const SPEC = { title: "測試標題", name: "probe", date: "2026-11-24", stats: [["a", "1", "up"]] };
+for (const file of ["index.html", "watch.html", "savings.html"]) test(`分享內容 ${file}：備援站不放任何網址，正式站維持原樣`, async () => {
+  const prod = await open(B, S.url, file, { width: 390, touch: true }), a = await shareOut(prod.p, SPEC); await prod.ctx.close();
+  assert.deepEqual(a.out.slice(0, 2), [["KLineLab K線情報局", 148, 62], ["kline-school.vercel.app", 148, 94]], "正式站標頭文字與位置不變");
+  assert.equal(a.shared.text, "測試標題｜KLineLab K線情報局 kline-school.vercel.app"); assert.deepEqual(a.shared.keys, ["files", "text"]);
+  const bk = await open(B, S.url, file + "?backup=1", { width: 390, touch: true }), b = await shareOut(bk.p, SPEC); await bk.ctx.close();
+  assert.equal(b.out[0][0], "KLineLab K線情報局"); assert.equal(b.shared.text, "測試標題｜KLineLab K線情報局");
+  assert.doesNotMatch(JSON.stringify(b), /vercel|github|https?:|\.app|\.io/);
+  assert.deepEqual(b.out.slice(1), a.out.slice(2), "標頭以外的內容兩邊相同");
+  assert.deepEqual([...prod.errs, ...bk.errs], []);
+});
