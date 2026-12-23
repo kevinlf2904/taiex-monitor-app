@@ -1,5 +1,6 @@
 // GitHub Pages 備援站的提示條（只在備援站的最上層視窗由 datasrc.js 載入；正式站與本機不會載入）。
 // 頁面最上方顯示「備援站」說明：可以收合成一顆小標籤，但不能永久關閉（收合只記在這個分頁的 sessionStorage）。
+// 另外隱藏通往 pro.html 的連結（備援站不放這一頁，點了會 404）：用 CSS 選擇器，之後才動態加進來的連結也算。
 // 只在載入時執行一次：沒有計時器、沒有任何網路請求；文字一律用 textContent 組，不用 innerHTML。
 // 不用 position: sticky：三頁原本的頂列（index .top、watch .w-top）已經黏在 top: 0，提示條跟著頁面捲走，才不會蓋住它們。
 // 顏色固定用深字淺琥珀底（不用頁面的 CSS 變數）：三頁的變數不一樣（savings.html 的 --ink 是淺色），用變數會在某些頁面對比不足。
@@ -43,10 +44,14 @@
 #klBackup.kb-min button{margin:0;font-weight:600;color:#1f1a0a;background:#fde68a;border:0;border-left:3px solid #b45309;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 #klBackup.kb-min button::after{content:" ▾";content:" ▾"/"";opacity:.78;font-size:.9em}
 @media (max-width:600px){#klBackup{font-size:12px;padding:4px 8px}#klBackup button{margin-left:4px;padding:0 8px}}
-@media (max-width:600px),(pointer:coarse){#klBackup button::before{content:"";position:absolute;inset:-6px 0}}`;
+@media (max-width:600px),(pointer:coarse){#klBackup button::before{content:"";position:absolute;inset:-6px 0}}
+a[href^="pro.html"],a[href*="/pro.html"]{display:none!important}`;
+  // 連結前面的「・」是文字節點，CSS 藏不到：一起拿掉，頁尾才不會留下懸空的分隔符號
+  const tidy = () => { for (const a of document.querySelectorAll('a[href^="pro.html"],a[href*="/pro.html"]')) { const t = a.previousSibling; if (t?.nodeType === 3) t.data = t.data.replace(/・\s*$/, ""); } };
   const mount = () => {
     if (!document.body || document.getElementById("klBackup")) return;
     document.head.append(el("style", { textContent: css }));
+    tidy();
     const box = el("div", { id: "klBackup" }); box.setAttribute("role", "status");
     const more = el("button", { type: "button", textContent: TEXT.more }), fold = el("button", { type: "button", textContent: TEXT.fold });
     more.setAttribute("aria-expanded", "false");

@@ -243,3 +243,55 @@ for (const width of [390, 1280]) test(`備援站 watch.html ${width}：靜態檔
   assert.deepEqual(apiReqs(reqs), []); assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+// ===== 外資持股增減榜（learner/after.js）：備援站讀 data/market/after.json 已算好的 fr／frPrev，標出資料日期；類股比率、前 20 名要 /api/oapi，備援站不提供 =====
+const AFTER = { updated: "2026-11-24T10:00:00Z", date: "2026-11-25", frDate: "2026-11-24", hist: [],
+  ranks: [{ id: "chips", title: "籌碼總覽排行", tabs: [{ id: "f", t: "外資", keys: ["f"], rows: [{ c: "2330", n: "台積電", p: 1000, pct: 1, f: 10 }, { c: "2317", n: "鴻海", p: 200, pct: -1, f: -5 }] }] }],
+  fr: { 2330: 74.5, 2317: 41.1, 2454: 60.5 }, frPrev: { 2330: 74.1, 2317: 41.6, 2454: 60.5 } };
+const FR_RE = /\/learner\/data\/market\/after\.json/, OFF_FR = "需要部署到網站才有資料。";
+// 非 IA：盤後 › 外資持股；IA：市場 › 資金籌碼 › 法人資券 › 外資持股
+const goFr = (p, ia) => p.evaluate(ia => { showList?.(); if (ia) { W.mf.view = "inst"; W.mf.instSub = "fr"; setLt("money"); loadAfter(); } else { W.afView = "fr"; setLt("after"); } renderList(); }, ia);
+const openFr = async (o, after = AFTER) => { const r = await openS(o); await r.ctx.route("**/data/market/after.json*", x => (after ? J(x, after) : x.fulfill({ status: 404, contentType: "text/plain", body: "nf" }))); return r; };
+
+for (const width of [390, 1280]) for (const ia of [false, true]) test(`備援站外資持股增減榜 ${width}${ia ? " IA" : ""}：有榜單、股名與資料日期（frDate，不是 date），沒有橫向溢出，/api 請求 0`, async () => {
+  const { ctx, p, reqs, errs, cons } = await openFr({ width, backup: true, ia });
+  await p.waitForFunction(() => W.off === true && self.__klIsBackup === true, null, { timeout: 15000 });
+  await p.evaluate(() => { for (const c of ["2330", "2317"]) { delete W.names[c]; W.quotes.delete(c); } }); // 備援站沒有 /api/stocks、/api/quote：股名只能來自 after.json
+  await goFr(p, ia); await p.waitForSelector("#lx .afbars", { timeout: 15000 });
+  assert.ok(hits(reqs, FR_RE) >= 1, "要讀 data/market/after.json");
+  const t = await lx(p);
+  assert.match(t, /資料日期 2026\/11\/24/); assert.match(t, /外資持股增加最多/); assert.match(t, /外資持股減少最多/);
+  assert.doesNotMatch(t, new RegExp(OFF_FR)); assert.doesNotMatch(t, /抓資料|暫時拿不到/);
+  const L = await p.evaluate(() => [...document.querySelectorAll("#lx .afbars")].map(u => [...u.children].map(x => [x.querySelector("button").textContent, x.querySelector("b").textContent])));
+  assert.deepEqual(L, [[["台積電2330", "+0.40"]], [["鴻海2317", "-0.50"]]], "增加榜只列增加的、減少榜只列減少的");
+  assert.equal(await p.locator("#lx [data-affrm]").count(), 0, "榜單不分上市／上櫃，不顯示按了沒作用的切換鈕");
+  assert.ok(await noHOverflow(p), "沒有橫向溢出");
+  assert.deepEqual(apiReqs(reqs), []); assert.deepEqual(errs, []); assert.deepEqual(cons, []);
+  await ctx.close();
+});
+
+test("備援站外資持股增減榜：檔案讀不到或沒有增減資料時照實說明，不畫空榜", async () => {
+  for (const [after, re] of [[null, /盤後資料還沒產生/], [{ ...AFTER, fr: {}, frPrev: {}, frDate: null }, /目前沒有外資持股增減資料/]]) {
+    const { ctx, p, errs } = await openFr({ width: 390, backup: true }, after);
+    await p.waitForFunction(() => W.off === true, null, { timeout: 15000 });
+    await goFr(p, false); await p.waitForFunction(() => W.af && !W.afLoading, null, { timeout: 15000 });
+    assert.match(await lx(p), re); assert.equal(await p.locator("#lx .afbars").count(), 0);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  }
+});
+
+for (const ia of [false, true]) test(`正式站不變外資持股${ia ? " IA" : ""}：W.off 時維持原說明；/api 正常時照舊問 /api/oapi 並有上市／上櫃切換`, async () => {
+  const off = await openFr({ width: 1280, backup: false, ia, api: "404" });
+  await off.p.waitForFunction(() => W.off === true, null, { timeout: 15000 });
+  await goFr(off.p, ia); await off.p.waitForFunction(() => W.af && !W.afLoading, null, { timeout: 15000 });
+  const t = await lx(off.p); assert.match(t, new RegExp(OFF_FR)); assert.doesNotMatch(t, /資料日期 2026/);
+  assert.equal(await off.p.locator("#lx .afbars").count(), 0); assert.equal(await off.p.locator("#lx [data-affrm]").count(), 2);
+  assert.deepEqual(off.errs, []); await off.ctx.close();
+  const on = await openFr({ width: 1280, backup: false, ia });
+  await on.ctx.route("**/api/oapi?src=twse&p=%2Ffund%2FMI_QFIIS_cat*", r => J(r, { ok: true, rows: [{ IndustryCat: "半導體", Numbers: "10", Percentage: "45.5" }] }));
+  await goFr(on.p, ia); await on.p.waitForFunction(() => /各類股外資持股比率[\s\S]*外資持股增加最多/.test(document.querySelector("#lx")?.innerText || ""), null, { timeout: 15000 });
+  assert.match(await lx(on.p), /2026\/11\/24 比前一個交易日，百分點/); assert.doesNotMatch(await lx(on.p), /資料日期 2026/);
+  assert.equal(await on.p.locator("#lx [data-affrm]").count(), 2); assert.ok(on.reqs.some(u => /\/api\/oapi\?src=twse/.test(u)));
+  assert.deepEqual(on.errs, []); await on.ctx.close();
+});
