@@ -726,10 +726,14 @@ test("R3-P1 / R3-P3：index.html 依監控標的決定 wake，且 pollFollowerMi
     const usWake = await p.evaluate(() => {
       shot.src = "real";
       REAL.cur = { code: "NVDA", name: "NVIDIA", data: [{ d: "2026-10-26", o: 140, h: 145, l: 139, c: 144, v: 1000 }] };
-      return { us: liveWatchingUs(), fut: liveWatchingFut(), ms: liveNextOpenMs() };
+      const before = Date.now(), r = { us: liveWatchingUs(), fut: liveWatchingFut(), ms: liveNextOpenMs() };
+      return { ...r, before, after: Date.now() };
     });
     assert.equal(usWake.us, true);
-    assert.ok(usWake.ms > 580e3 && usWake.ms <= 600e3, "監控美股時應喚醒於 21:30（約 10 分鐘後）");
+    // 時鐘從 21:20 起照常往前走，高負載下開頁到這裡可能已過了 20 秒以上；
+    // 所以不比固定的「580–600 秒」，改比「離 21:30 還剩多少」（取值前後的現在時間夾住）。
+    const usOpenAt = Date.parse("2026-10-27T21:30:00+08:00");
+    assert.ok(usWake.ms >= usOpenAt - usWake.after - 1 && usWake.ms <= usOpenAt - usWake.before + 1 && usWake.ms > 0 && usWake.ms <= 600e3, `監控美股時應喚醒於 21:30（約 10 分鐘後）：${JSON.stringify(usWake)}`);
 
     const futWake = await p.evaluate(() => {
       REAL.cur = { code: "TXF", name: "台指期近月", data: [{ d: "2026-10-27", o: 23000, h: 23100, l: 22950, c: 23050, v: 1000 }] };
@@ -755,6 +759,10 @@ test("R3-P1 / R3-P3：index.html 依監控標的決定 wake，且 pollFollowerMi
     }, leaderCodes);
     await mock(ctx);
 
+    const waitUntil = async (fn, msg, ms = 5000) => {
+      const t0 = Date.now();
+      while (!fn()) { if (Date.now() - t0 > ms) assert.fail(msg); await new Promise(r => setTimeout(r, 25)); }
+    };
     let holdFollower = false;
     let releaseFollower = null;
     let p2MissingHits = 0;
@@ -796,6 +804,13 @@ test("R3-P1 / R3-P3：index.html 依監控標的決定 wake，且 pollFollowerMi
       W.followMissingAt = 0;
     });
 
+    // 屏障：同一頁在「被測呼叫」之後再發一個不含 2454 的請求並等它回來。
+    // CDP 依發出順序通知攔截器，屏障回來時，前面若有請求就一定已被 p2MissingHits 記到；
+    // 否則「呼叫後立刻檢查次數」會在請求尚未到達攔截器時假通過。
+    const barrier = () => p2.evaluate(() => fetch("/api/quote?codes=BARRIER_ZZ").then(r => r.text()));
+    const waitHits = n => waitUntil(() => p2MissingHits >= n, `p2MissingHits 應達 ${n}（實際 ${p2MissingHits}）`);
+
+    // A. 飛行中不得並發：第 1 個請求被攔截器扣住（busy=true）
     holdFollower = true;
     await p2.evaluate(() => {
       pollFollowerMissing();
@@ -803,20 +818,67 @@ test("R3-P1 / R3-P3：index.html 依監控標的決定 wake，且 pollFollowerMi
       pollFollowerMissing(true);
     });
     await p2.waitForFunction(() => W.followMissingBusy === true, null, { timeout: 5000 });
+    await waitHits(1);
+    await barrier();
     assert.equal(p2MissingHits, 1, "進行中（busy=true）時連叫不得並發第 2 次請求");
 
-    // 即使過了 16 秒仍在飛行中，也不得重疊發送
-    await p2.clock.runFor(16000);
-    await p2.evaluate(() => { pollFollowerMissing(); });
-    assert.equal(p2MissingHits, 1, "飛行超過 15 秒仍不得並發第 2 次請求");
+    // 即使飛行超過 15 秒（節流早已過期），也不得重疊發送：靠 busy 而非節流擋。
+    // 頁面計時器要真的前進 16 秒（才抓得到「busy 被 setTimeout 解除」「請求逾時縮短後中止重送」這類改動）。
+    // 但一次 runFor(16000) 會讓 p2 的 leader 租約（8 秒）在 p1 心跳送到前過期，p2 合法接手當 leader，
+    // 改走 pollList 自己抓 2454，被誤算成補抓重複發送（高負載下約 1/17 紅燈）。
+    // 所以分小段（每段 ≤5 秒＜租約）推進，每段前先等 p1 的心跳確實送達 p2（租約剛續過），推進前後都斷言 p2 仍是 follower。
+    const nextHeartbeat = () => p2.evaluate(() => new Promise((res, rej) => {
+      const ch = new BroadcastChannel("klinelab-watch-poll-v1"), mc = new MessageChannel();
+      const to = setTimeout(() => { ch.close(); rej(new Error("20 秒內沒等到 p1 的心跳")); }, 20000);
+      ch.onmessage = e => { if (e.data?.type !== "HEARTBEAT") return; clearTimeout(to); ch.close(); mc.port1.onmessage = () => res(); mc.port2.postMessage(0); };
+    }));
+    const assertFollowerBusy = async tag => {
+      const st = await p2.evaluate(() => ({ role: pollElector.getRole(), busy: W.followMissingBusy }));
+      assert.deepEqual(st, { role: "follower", busy: true }, `${tag}：p2 應仍是 follower 且請求仍在飛行`);
+    };
+    await assertFollowerBusy("快轉前");
+    for (const step of [5000, 5000, 5000, 1000]) {
+      await nextHeartbeat();
+      await p2.clock.runFor(step);
+      await assertFollowerBusy(`快轉 ${step}ms 後`);
+      await p2.evaluate(() => { pollFollowerMissing(); });
+      await barrier();
+      assert.equal(p2MissingHits, 1, "飛行超過 15 秒仍不得並發第 2 次請求");
+    }
+    // 補充：把「上次送出時間」再往前挪，單獨驗證節流過期時只剩 busy 在擋
+    await p2.evaluate(() => { W.followMissingAt = Date.now() - 16000; pollFollowerMissing(); });
+    await barrier();
+    assert.equal(p2MissingHits, 1, "節流過期、飛行中仍不得並發第 2 次請求");
 
     holdFollower = false;
     if (releaseFollower) releaseFollower();
     await p2.waitForFunction(() => W.followMissingBusy === false, null, { timeout: 5000 });
 
-    // 完成後節流保護：立刻再叫（< LIVE_MS）不重複發送
+    // B. 節流從「送出那一刻」起算（followMissingAt），不是從完成起算：
+    // 上面第 1 次送出已超過 16 秒，節流早已過期，所以此時再叫必須能送出第 2 次（正向）。
     await p2.evaluate(() => { pollFollowerMissing(); });
-    assert.equal(p2MissingHits, 1, "節流期間內不得重複發送");
+    await waitHits(2);
+    await p2.waitForFunction(() => W.followMissingBusy === false, null, { timeout: 5000 });
+    // 凍結頁面時間到「送出後 100ms」，之後的經過時間完全由測試決定，不受機器負載影響
+    const sentAt = await p2.evaluate(() => W.followMissingAt);
+    await p2.clock.setFixedTime(sentAt + 100);
+    await barrier();
+    const base = p2MissingHits;
+    await p2.evaluate(() => { pollFollowerMissing(); });
+    await barrier();
+    assert.equal(p2MissingHits, base, "節流期間內（送出後 0.1 秒）不得重複發送");
+    await p2.clock.setFixedTime(sentAt + 4900);
+    await p2.evaluate(() => { pollFollowerMissing(); });
+    await barrier();
+    assert.equal(p2MissingHits, base, "節流期間內（距送出 4.9 秒）不得重複發送");
+
+    // 正向：超過節流時間（距送出 5.1 秒）應可再送，且只送 1 次
+    await p2.clock.setFixedTime(sentAt + 5100);
+    await p2.evaluate(() => { pollFollowerMissing(); });
+    await waitHits(base + 1);
+    await p2.waitForFunction(() => W.followMissingBusy === false, null, { timeout: 5000 });
+    await barrier();
+    assert.equal(p2MissingHits, base + 1, "超過節流時間後應再送出 1 次");
 
     await ctx.close();
     assert.deepEqual(errs, []);
