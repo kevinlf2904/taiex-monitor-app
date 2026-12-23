@@ -210,8 +210,8 @@ async function scRun() {
   if (S.uni === "market") { W.scanRes = { busy: true, done: 0, total: 0, rows: [], loading: true }; renderList(); try { await allkLoad(); } catch (e) { W.scanRes = null; renderList(); return toast(e.message); } }
   const list = scUniverse(), R = (W.scanRes = { busy: true, done: 0, total: list.length, rows: [] }); renderList();
   const need = S.rules.some(r => r.k === "yld") && S.uni !== "market"; if (need) { list.forEach(c => yldWant(c)); await new Promise(r => setTimeout(r, 1500)); }
-  if (S.rules.some(r => /^big1k/.test(r.k))) await Promise.all([...new Set(list.map(c => c.slice(0, 2)))].map(tdccShard));
-  const mk = S.uni === "market";
+  if (S.rules.some(r => /^big1k/.test(r.k))) { const P = [...new Set(list.map(c => c.slice(0, 2)))]; await Promise.all(P.map(tdccShard)); R.tdMiss = P.filter(k => W.tdccErr?.has(k)).sort(); }
+  const mk = S.uni === "market"; if (mk) R.miss = W.allk.miss;
   let k = 0; const worker = async () => { while (k < list.length) { const c = list[k++], D = mk ? allkD(c) : await dailyFresh(c); R.done++; if (mk && R.done % 40 === 0) await tick0();
     if (D && D.length >= 65) { const I = indicators(D), hits = [];
       for (const r of S.rules) { const C = SCOND.find(x => x[0] === r.k); if (!C) continue; const p = r.p ?? C[3];
@@ -230,7 +230,7 @@ const rsUniverse = () => (SC().uni === "custom" && SC().codes ? String(SC().code
 async function rsRun() {
   const mk = W.rsU === "market"; if (mk) { W.rsRes = { busy: true, done: 0, total: 0, rows: [] }; renderList(); try { await allkLoad(); } catch (e) { W.rsRes = null; renderList(); return toast(e.message); } }
   const list = mk ? Object.keys(W.allk.k).slice(0, 5000) : rsUniverse();
-  const R = (W.rsRes = { busy: true, done: 0, total: list.length, rows: [], mk }); renderList(); if (!W.hot?.tw && !mk) loadHot("tw");
+  const R = (W.rsRes = { busy: true, done: 0, total: list.length, rows: [], mk, miss: mk ? W.allk.miss : [] }); renderList(); if (!W.hot?.tw && !mk) loadHot("tw");
   const T = await dailyFresh("T00"), ret = (D, n) => (D && D.length > n ? D[D.length - 1].c / D[D.length - 1 - n].c - 1 : null), tr = { 20: ret(T, 20), 60: ret(T, 60), 120: ret(T, 120) };
   let k = 0; const worker = async () => { while (k < list.length) { const c = list[k++], D = mk ? allkD(c) : await dailyFresh(c); R.done++; if (mk && R.done % 100 === 0) { await tick0(); if (rsVis()) renderList(); } if (!D || D.length < 25 || (mk && !(D[D.length - 1].v >= 100))) continue;
     const row = { c, px: D[D.length - 1].c }; [20, 60, 120].forEach(n => { const r = ret(D, n); row["r" + n] = r; row["rs" + n] = r != null && tr[n] != null ? (1 + r) / (1 + tr[n]) - 1 : null; }); R.rows.push(row); } };
@@ -241,11 +241,23 @@ async function rsRun() {
    前幾名附 ATR 參考停損與目標（marketState＋atrSetup），可以跑每月再平衡的歷史回測（factorBacktest，價值因子沒有歷史資料不算） ---------- */
 const MF = () => (W.mfx ||= { w: { ...FACTOR_W0, ...(store.get("watch:mfw", null) || {}) }, uni: store.get("watch:mfu", "") || "", top: 10 });
 const mfVis = () => W.lt === "screen" && (W.scrG === "mf" || ((typeof IA_B === "undefined" || !IA_B) && W.scrG === "score" && W.scoreMode === "factor"));
-async function mfValLoad() { if (W.mfVal) return W.mfVal; try { const j = await getJ("/api/screen?bw=1", true); W.mfVal = j.ok ? j.rows : {}; } catch { W.mfVal = {}; } return W.mfVal; }
+// 全市場本益比、淨值比、殖利率（W.mfVal）：多因子、條件組合與策略雷達、估值地圖、自選估值、同業 PK 共用。有內容才算載入成功（mfValOk）；
+// 失敗時放空物件佔位（自選估值等畫面只看有沒有值，留 null 會每次重畫都重抓），一分鐘後拿掉，下次畫面更新再抓；中間直接呼叫 mfValLoad 也會重抓
+const LOAD_RETRY_MS = 60e3;
+const mfValOk = () => !!(W.mfVal && Object.keys(W.mfVal).length);
+async function mfValLoad() {
+  if (mfValOk()) return W.mfVal; if (W.mfValP) return W.mfValP;
+  W.mfValP = getJ("/api/screen?bw=1", true).then(j => j.rows, () => null).then(v => {
+    W.mfValP = null; if (v && Object.keys(v).length) return (W.mfVal = v);
+    if (mfValOk()) return W.mfVal; // 論點頁（pf-thesis.js）同時抓成功了
+    setTimeout(() => { if (!mfValOk()) W.mfVal = null; }, LOAD_RETRY_MS); return (W.mfVal = {});
+  });
+  return W.mfValP;
+}
 async function mfRun() {
   const S = MF(), mk = S.uni === "market"; W.mfRes = { busy: true, done: 0, total: 0, rows: [] }; W.mfBt = null; renderList();
   if (mk) { try { await allkLoad(); } catch (e) { W.mfRes = null; renderList(); return toast(e.message); } } else if (!W.hot?.tw) await loadHot("tw").catch(() => {});
-  const list = mk ? Object.keys(W.allk.k) : rsUniverse(), R = (W.mfRes = { busy: true, done: 0, total: list.length, rows: [], mk }), V = await mfValLoad();
+  const list = mk ? Object.keys(W.allk.k) : rsUniverse(), R = (W.mfRes = { busy: true, done: 0, total: list.length, rows: [], mk, miss: mk ? W.allk.miss : [] }), V = await mfValLoad();
   let k = 0; const worker = async () => { while (k < list.length) { const c = list[k++], D = mk ? allkD(c) : await dailyFresh(c); R.done++; if (mk && R.done % 150 === 0) { await tick0(); if (mfVis()) renderList(); }
     if (!D || D.length < 72 || (mk && !(D[D.length - 1].v >= 300))) continue; const v = V[c], f = factorRaw(D, D.length - 1, v ? { pe: v[0] } : null); if (f) R.rows.push({ c, f, px: D[D.length - 1].c, pe: v?.[0] ?? null, D: mk ? null : D }); } };
   await Promise.all(Array.from({ length: mk ? 1 : 6 }, worker)); R.busy = false; R.at = Date.now(); R.val = Object.keys(V).length > 0; if (mfVis()) renderList();
@@ -265,7 +277,7 @@ function mfHtml() {
   if (!R) return h + `<p class="note">按「開始計算」。全市場第一次要下載約 3MB 的全市場日 K。</p></section>`;
   const rows = factorScore(R.rows.map(r => ({ ...r })), S.w), top = rows.slice(0, 30);
   const setups = top.map(r => { const D = r.D || (R.mk ? allkD(r.c) : null), St = D ? marketState(D) : null; return St ? { St, X: atrSetup(St) } : null; });
-  h += `<p class="note">${R.busy ? "計算中…" : `共 ${rows.length} 檔有足夠資料${R.mk ? "（排除當天成交量不到 300 張）" : ""}；${R.val ? "本益比來自證交所、櫃買中心" : "本益比暫時拿不到，價值因子都給 50 分"}。`}</p>
+  h += `<p class="note">${R.busy ? "計算中…" : `共 ${rows.length} 檔有足夠資料${R.mk ? "（排除當天成交量不到 300 張）" : ""}；${R.val ? "本益比來自證交所、櫃買中心" : "本益比暫時拿不到，價值因子都給 50 分，稍後按「重新計算」再試"}。`}</p>${R.busy ? "" : allkMissNote(R.miss, "data-mfrun")}
     <div class="ctbl"><table><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>總分</th>${FACTORS.map(([, t]) => `<th>${t}</th>`).join("")}<th>本益比</th><th>行情</th><th>ATR 參考停損／目標</th><th>報酬風險比</th></tr></thead><tbody>
     ${top.map((r, i) => { const X = setups[i]; return `<tr><td>${i + 1}</td><td><button class="linkbtn" data-tsel="${r.c}">${esc(nameOf(r.c))} ${r.c}</button></td><td>${fmtP(r.px)}</td><td><b class="${r.score >= 70 ? "up" : r.score <= 40 ? "down" : ""}">${r.score}</b></td>${FACTORS.map(([k]) => `<td>${r.s[k]}</td>`).join("")}<td>${r.pe > 0 ? r.pe.toFixed(1) : "—"}</td><td class="${X?.St.trend === "bull" ? "up" : X?.St.trend === "bear" ? "down" : ""}">${X ? REG_NAME[X.St.trend] : "—"}</td><td>${X?.X ? `${fmtP(X.X.stop)}／${fmtP(X.X.tgt)}` : "—"}</td><td class="${X?.X?.rr >= 2 ? "up" : X?.X?.rr < 1.5 ? "down" : ""}">${X?.X ? X.X.rr.toFixed(2) : "—"}</td></tr>`; }).join("") || `<tr><td colspan="12" class="note">${R.busy ? "…" : "沒有資料"}</td></tr>`}</tbody></table></div>`;
   if (top.length >= 4) { const n = Math.min(S.top, top.length);
@@ -353,13 +365,13 @@ function toolsBody(v) {
       ${S.uni === "custom" ? `<input data-scc value="${esc(S.codes || "")}" placeholder="代號用空白或逗號分開" style="flex:1;min-width:200px">` : ""}</div>
       <div class="scrules">${S.rules.map((r, i) => { const C = SCOND.find(x => x[0] === r.k); return `<div class="irform"><span class="note">${i ? "且" : "條件"}</span><select data-scr="${i}">${copt(r.k)}</select>${C?.[2] ? `<input type="number" step="any" data-scp="${i}" value="${r.p ?? C[3]}" style="width:80px" aria-label="${esc(C[2])}"><span class="note">${esc(C[2])}</span>` : ""}<button class="linkbtn" data-scdel="${i}">刪除</button></div>`; }).join("")}</div>
       <div class="irform"><button class="btn sm" data-scadd>＋ 加一個條件</button><button class="btn sm primary" data-scrun ${R?.busy ? "disabled" : ""}>${R?.loading ? "下載全市場資料…" : R?.busy ? `掃描中 ${R.done}/${R.total}…` : "開始選股"}</button></div>
-      ${R ? `<h4>符合全部條件：${R.rows.length} 檔${R.busy ? "（掃描中）" : `／共掃描 ${R.total} 檔`}${R.rows.length > 200 ? "（只列前 200 檔，依漲跌幅排序）" : ""}</h4><div class="ctbl"><table><thead><tr><th>股票</th><th>收盤</th><th>漲跌</th><th>符合的條件</th></tr></thead><tbody>${R.rows.slice(0, 200).map(x => `<tr><td><button class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${fmtP(x.px)}</td><td class="${cls(x.chg)}">${(x.chg * 100).toFixed(2)}%</td><td>${x.hits.map(esc).join("・")}</td></tr>`).join("") || `<tr><td colspan="4" class="note">${R.busy ? "…" : "沒有股票同時符合全部條件，試著拿掉一個條件"}</td></tr>`}</tbody></table></div>` : ""}</section>`;
+      ${R && !R.busy ? allkMissNote(R.miss, "data-scrun") + tdccMissNote(R.tdMiss, "data-scrun") : ""}${R ? `<h4>符合全部條件：${R.rows.length} 檔${R.busy ? "（掃描中）" : `／共掃描 ${R.total} 檔`}${R.rows.length > 200 ? "（只列前 200 檔，依漲跌幅排序）" : ""}</h4><div class="ctbl"><table><thead><tr><th>股票</th><th>收盤</th><th>漲跌</th><th>符合的條件</th></tr></thead><tbody>${R.rows.slice(0, 200).map(x => `<tr><td><button class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${fmtP(x.px)}</td><td class="${cls(x.chg)}">${(x.chg * 100).toFixed(2)}%</td><td>${x.hits.map(esc).join("・")}</td></tr>`).join("") || `<tr><td colspan="4" class="note">${R.busy ? "…" : "沒有股票同時符合全部條件，試著拿掉一個條件"}</td></tr>`}</tbody></table></div>` : ""}</section>`;
     note = (S.uni === "market" ? `全市場用排程每天收盤後整理的日 K（最近 130 個交易日${W.allk?.date ? "，資料日 " + W.allk.date : ""}），第一次要下載約 3MB；殖利率條件在全市場模式不檢查。` : "") + "用日 K（最近 6 個月）判斷；「今天：」開頭的是今天剛發生的事件（例如金叉），其他是目前的狀態。條件與範圍會記住。只是篩選工具，不是買賣建議。";
   } else if (v === "rs") {
     const R = W.rsRes, k = W.rsK || "rs60", rows = (R?.rows || []).filter(x => x[k] != null).sort((a, b) => b[k] - a[k]), n = rows.length;
     h = `<section class="csec"><h3>相對強弱排行 <span class="seg sm" role="group">${[["rs20", "20 日"], ["rs60", "60 日"], ["rs120", "120 日"]].map(([a, t]) => `<button data-rsk="${a}" aria-pressed="${k === a}">${t}</button>`).join("")}</span> <span class="seg sm" role="group">${[["", "自選＋熱門"], ["market", "全市場"]].map(([a, t]) => `<button data-rsu="${a}" aria-pressed="${(W.rsU || "") === a}">${t}</button>`).join("")}</span> <button class="btn sm primary" data-rsrun ${R?.busy ? "disabled" : ""}>${R?.busy ? `計算中 ${R.done}/${R.total}…` : R ? "重新計算" : "開始計算"}</button></h3>
       <p class="note">RS＝（1＋個股報酬）÷（1＋加權指數報酬）− 1，正的代表比大盤強。範圍：自選、庫存與台股熱門前 60（條件選股選「自己輸入代號」時改用那些代號）；選「全市場」時用排程整理的全部上市櫃股票（排除當天成交量不到 100 張的）。${R?.tr ? `同期加權指數：20 日 ${retPct(R.tr[20])}、60 日 ${retPct(R.tr[60])}、120 日 ${retPct(R.tr[120])}` : ""}</p>
-      ${R ? `<div class="ctbl"><table><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>20 日</th><th>60 日</th><th>120 日</th><th>RS（${k.slice(2)} 日）</th><th>百分位</th></tr></thead><tbody>${rows.slice(0, 300).map((x, i) => `<tr><td>${i + 1}</td><td><button class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${fmtP(x.px)}</td><td class="${cls(x.r20)}">${retPct(x.r20)}</td><td class="${cls(x.r60)}">${retPct(x.r60)}</td><td class="${cls(x.r120)}">${retPct(x.r120)}</td><td class="${cls(x[k])}"><b>${retPct(x[k])}</b></td><td>${n > 1 ? Math.round((1 - i / (n - 1)) * 100) : 100}</td></tr>`).join("")}</tbody></table></div>` : ""}</section>`;
+      ${R && !R.busy ? allkMissNote(R.miss, "data-rsrun") : ""}${R ? `<div class="ctbl"><table><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>20 日</th><th>60 日</th><th>120 日</th><th>RS（${k.slice(2)} 日）</th><th>百分位</th></tr></thead><tbody>${rows.slice(0, 300).map((x, i) => `<tr><td>${i + 1}</td><td><button class="linkbtn" data-tsel="${x.c}">${esc(nameOf(x.c))} ${x.c}</button></td><td>${fmtP(x.px)}</td><td class="${cls(x.r20)}">${retPct(x.r20)}</td><td class="${cls(x.r60)}">${retPct(x.r60)}</td><td class="${cls(x.r120)}">${retPct(x.r120)}</td><td class="${cls(x[k])}"><b>${retPct(x[k])}</b></td><td>${n > 1 ? Math.round((1 - i / (n - 1)) * 100) : 100}</td></tr>`).join("")}</tbody></table></div>` : ""}</section>`;
     note = "相對強弱只看過去的價格表現，強勢股也可能隨時轉弱；百分位 100 是範圍內最強。";
   } else if (v === "mf") {
     h = mfHtml(); note = "多因子排行是把幾個常見的選股因子換成分數，幫你縮小研究範圍；ATR 停損與目標是教學用的參考計算，不是買賣建議。";
@@ -885,7 +897,13 @@ async function syncApplyGuarded(data, prep) {
 const syncNewId = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 async function syncTok(id) { const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id))); return [...b].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 24); }
 async function syncApi(op, extra = {}) { const S = syncGet(); const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, id: S.id, ...extra }), signal: tmo(20000) }).catch(e => { throw new Error(/Timeout|Abort/.test(e.name) ? "雲端連線逾時" : "連不上雲端"); }); return r.json(); }
-async function syncCfg() { if (W.syncCfg) return W.syncCfg; try { W.syncCfg = await (await fetch("/api/sync?op=cfg", { signal: tmo(10000) })).json(); } catch { W.syncCfg = { kv: false }; } return W.syncCfg; }
+// 雲端服務能不能用。逾時、斷線只是「這次沒問到」：先當成不能用並標 err，一分鐘後拿掉再問；伺服器明確回 kv:false、或這個環境沒有這項服務（404，備援站）才記住
+async function syncCfg() {
+  if (W.syncCfg && !W.syncCfg.err) return W.syncCfg; if (W.syncCfgP) return W.syncCfgP;
+  W.syncCfgP = fetch("/api/sync?op=cfg", { signal: tmo(10000) }).then(r => (r.status === 404 ? { kv: false } : r.json())).then(j => { if (j?.kv == null) throw new Error("沒有設定資料"); return j; }).catch(() => ({ kv: false, err: true })).then(j => {
+    W.syncCfgP = null; if (j.err) setTimeout(() => { if (W.syncCfg === j) { W.syncCfg = null; syncShow(); } }, LOAD_RETRY_MS); return (W.syncCfg = j); });
+  return W.syncCfgP;
+}
 // 同步結果有變（成功／失敗／雲端服務不能用）：同步頁和交易紀錄頁（底下的資料說明）跟著重畫
 const syncShow = () => { if ((W.lt === "tools" && W.tv === "sync") || (W.lt === "hold" && W.holdView === "tx")) renderList(); };
 async function syncPush(quiet, force = false) {
@@ -912,19 +930,38 @@ async function syncPull(ask = true) {
   W.syncErr = null; W.syncConflict = null; syncSet({ at: j.at, hash: syncHash(syncSnap()), tg: j.tg, ...(j.wp != null ? { wp: !!j.wp, ...(j.wp ? {} : { wpHere: false }) } : {}) }); toast(`已下載 ${n} 項，重新載入…`); setTimeout(() => location.reload(), 600);
 }
 // 開網頁時：雲端比這台新、而且這台上次同步後沒改過 → 自動下載；之後每分鐘檢查，有改動就自動上傳
-async function syncBoot() {
-  const S = syncGet(); if (!S.id || S.auto === false || W.off) return; const cfg = await syncCfg(); if (!cfg.kv) return syncShow(); // 雲端服務不能用：交易紀錄頁的說明要改
-  try { const j = await syncApi("pull");
-    // 下載失敗（伺服器回 ok:false）要記下來，畫面才不會繼續顯示之前的成功；成功連上就清掉舊的錯誤
-    if (!j.ok) { W.syncErr = j.error || "下載失敗"; syncShow(); } else if (W.syncErr) { W.syncErr = null; syncShow(); }
-    if (j.ok && j.at > (S.at || 0) && syncHash(syncSnap()) === S.hash) {
+// 檢查時逾時、斷線：過一陣子自己再檢查（間隔拉長到 15 分鐘），恢復後才停；同時最多一個檢查、一個重試、一個自動上傳計時器
+const SYNC_RETRY_MS = [60e3, 120e3, 300e3, 900e3];
+function syncRetry() {
+  if (W.syncRetryT) return;
+  const n = W.syncRetryN || 0; W.syncRetryN = n + 1;
+  W.syncRetryT = setTimeout(() => {
+    W.syncRetryT = 0; if (W.syncConflict) return; // 有衝突等使用者選，不自動檢查
+    // 分頁在背景、或正在輸入（套用雲端資料會重新載入頁面）：先不檢查，下一輪再看
+    if (document.visibilityState !== "visible" || document.activeElement?.matches?.("input,textarea,select")) { W.syncRetryN = n; return syncRetry(); }
+    syncBoot();
+  }, SYNC_RETRY_MS[Math.min(n, SYNC_RETRY_MS.length - 1)]);
+}
+async function syncBoot() { if (W.syncBooting) return; W.syncBooting = true; try { return await syncCheck(); } finally { W.syncBooting = false; } }
+async function syncCheck() {
+  const S = syncGet(); if (!S.id || S.auto === false || W.off) return; const cfg = await syncCfg();
+  if (!cfg.kv) { if (cfg.err) { W.syncErr = "連不上雲端"; syncRetry(); } return syncShow(); } // 雲端服務不能用：交易紀錄頁的說明要改
+  try { const j = await syncApi("pull").catch(e => ({ ok: false, net: true, error: e?.message || "連不上雲端" }));
+    // 等回應時這台換了同步碼、關掉自動同步，或已經手動上傳／下載過：這份回應過時了，不處理
+    const T = syncGet(), same = T.id === S.id && T.auto !== false && (T.at || 0) === (S.at || 0);
+    // 下載失敗（伺服器回 ok:false）要記下來，畫面才不會繼續顯示之前的成功；成功連上就清掉舊的錯誤。
+    // 只有連線問題、伺服器說暫時不能用才自動重試；「沒有這個同步碼」等明確回覆不重試（伺服器會算成錯誤嘗試）
+    if (same && !j.ok) { W.syncErr = j.error || "下載失敗"; if (j.net || j.reason === "unavailable") syncRetry(); syncShow(); }
+    else if (same) { W.syncRetryN = 0; if (W.syncErr && !W.syncConflict) { W.syncErr = null; syncShow(); } }
+    if (same && j.ok && j.at > (S.at || 0) && syncHash(syncSnap()) === S.hash) {
       const prep = await syncPrepareCloudData(j.data);
       if (!prep.ok) { W.syncErr = prep.error; syncShow(); toast(prep.error, 4500); }
-      else { try { await syncApplyGuarded(j.data, prep); } catch (e) { W.syncErr = e.message; throw e; } syncSet({ at: j.at, hash: syncHash(syncSnap()), tg: j.tg, ...(j.wp != null ? { wp: !!j.wp, ...(j.wp ? {} : { wpHere: false }) } : {}) }); toast("已從雲端同步最新資料，重新載入…"); return setTimeout(() => location.reload(), 800); }
+      else if (syncHash(syncSnap()) === S.hash) { // 檢查資料時這台又改了就不套用，留給自動上傳判斷衝突
+        try { await syncApplyGuarded(j.data, prep); } catch (e) { W.syncErr = e.message; throw e; } syncSet({ at: j.at, hash: syncHash(syncSnap()), tg: j.tg, ...(j.wp != null ? { wp: !!j.wp, ...(j.wp ? {} : { wpHere: false }) } : {}) }); toast("已從雲端同步最新資料，重新載入…"); return setTimeout(() => location.reload(), 800); }
     }
   } catch (e) { W.syncErr = e?.message || "連不上雲端"; syncShow(); } // 連線失敗也要記下來
   // 有衝突（雲端比較新、這台也改過）就先不自動上傳，等使用者在「備份同步」選；若有 pendingCommit 亦暫停自動上傳
-  setInterval(() => { const T = syncGet(); if (T.id && T.auto !== false && !W.syncConflict && document.visibilityState === "visible" && syncHash(syncSnap()) !== T.hash) syncPush(true); }, 60000);
+  W.syncTimer ||= setInterval(() => { const T = syncGet(); if (T.id && T.auto !== false && !W.syncConflict && document.visibilityState === "visible" && syncHash(syncSnap()) !== T.hash) syncPush(true); }, 60000);
 }
 // 備份檔格式版本 v：2＝投資組合資料一定會帶（v1 沒有這個欄位，也能匯入）
 function syncExport() { const blob = new Blob([JSON.stringify({ app: "kline-school", v: 2, at: new Date().toISOString(), data: syncSnap(true) })], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `K線學堂備份-${toolsDay()}.json`; a.click(); }
@@ -1018,6 +1055,7 @@ function syncHtml() {
     <p class="note">匯入只收這裡匯出的 .json 備份檔；投資組合資料（交易紀錄、對帳快照、融資）會先檢查，有問題就整份不匯入；匯入後，檔案裡有的項目會蓋掉這台裝置現在的設定（沒有的項目保留）。不確定的話，先按「匯出備份檔」留一份。</p>
     <h4>雲端同步</h4>`;
   if (!C) h += `<p class="note">檢查中…</p>`;
+  else if (C.err) h += `<p class="note" role="status">⚠︎ 連不上雲端同步服務，稍後自動重試；也可以先用上面的備份檔。</p>`;
   else if (!C.kv) h += `<p class="note">網站的雲端同步暫時還不能使用，目前只能用上面的備份檔。${DEBUG ? "（除錯：Vercel 專案的 Storage 加上 Upstash for Redis，重新部署後就能用同步碼）" : ""}</p>`;
   else if (!S.id) h += `<p class="note">第一台裝置按「建立同步碼」，再到另一台裝置輸入同一組同步碼，兩邊就會同步。同步碼等於密碼，不要給別人。</p>
     <div class="irform"><button class="btn sm primary" data-sy="new">建立同步碼</button><input data-syid placeholder="已經有同步碼？貼在這裡" style="flex:1;min-width:200px" autocomplete="off"><button class="btn sm" data-sy="join">加入</button></div>`;
@@ -1028,7 +1066,7 @@ function syncHtml() {
     <div class="irform"><button class="btn sm primary" data-sy="pull">⬇ 用雲端的（蓋掉這台）</button><button class="btn sm" data-sy="force">⬆ 用這台的（蓋掉雲端）</button></div>` : ""}
     <div class="irform"><button class="btn sm primary" data-sy="push">⬆ 上傳到雲端</button><button class="btn sm" data-sy="pull">⬇ 從雲端下載</button><button class="linkbtn" data-sy="leave">這台停止同步</button></div>`;
   h += `<h4>Telegram 收盤提醒</h4>`;
-  if (!C) h += `<p class="note">檢查中…</p>`;
+  if (!C || C.err) h += `<p class="note">檢查中…</p>`;
   else if (!C.tg) h += `<p class="note">${C.kv ? "網站還沒設定 Telegram 機器人。" : "需要先設定雲端儲存。"}設定好後，「指標提醒」與個股的價格提醒會在每個交易日收盤後（約 16:10）檢查，成立就傳到 Telegram，不用開著網頁。</p>`;
   else if (!S.id) h += `<p class="note">先建立同步碼，提醒條件才會存到雲端讓收盤後的排程檢查。</p>`;
   else if (!S.tg) h += `<p class="note">1. 點下面的連結開啟 Telegram 機器人，按「開始（Start）」　2. 回到這裡按「完成綁定」。</p>
@@ -1036,7 +1074,7 @@ function syncHtml() {
   else h += `<p class="note">✓ 已綁定。每個交易日收盤後檢查「指標提醒」（${IR().filter(r => r.on).length} 條）與價格提醒，成立就通知。改了提醒條件會自動上傳。</p><div class="irform"><button class="btn sm" data-sy="tgtest">傳測試訊息</button><button class="linkbtn" data-sy="tgoff">解除綁定</button></div>`;
   h += `<h4>瀏覽器推播 <span class="note">不用 Telegram</span></h4>`;
   const wpCan = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, ios = /iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.standalone || matchMedia("(display-mode: standalone)").matches);
-  if (!C) h += `<p class="note">檢查中…</p>`;
+  if (!C || C.err) h += `<p class="note">檢查中…</p>`;
   else if (!C.wp) h += `<p class="note">${C.kv ? "網站還沒設定瀏覽器推播的金鑰。" : "需要先設定雲端儲存。"}設定好後，收盤提醒與盤中警示可以直接推到這台裝置的通知，不用開著網頁、也不用 Telegram。</p>`;
   else if (!S.id) h += `<p class="note">先建立同步碼，提醒條件才會存到雲端讓排程檢查。</p>`;
   else if (ios) h += `<p class="note">iPhone、iPad 要先用 Safari 的「分享 → 加入主畫面」，從主畫面打開網站（iOS 16.4 以上），才能開啟推播。</p>`;
@@ -1077,21 +1115,34 @@ async function wpOn() {
 }
 
 /* ---------- 全市場日 K（/api/allk，排程每天收盤後更新）：條件選股、相對強弱選「全市場」時使用 ---------- */
+// 有幾片沒抓到時先用拿到的，缺的記在 miss（代號第一碼），畫面要標示結果不完整；下次再呼叫只補抓缺的那幾片。
+// ax：每一片自己的日期軸（補抓到的可能比先前的晚一天，不能共用同一條）
 async function allkLoad() {
-  if (W.allk?.ok) return W.allk; if (W.allkP) return W.allkP;
-  W.allkP = (async () => { const parts = await Promise.all([...Array(10).keys()].map(i => fetch(`/api/allk?s=${i}`).then(r => r.json()).catch(e => ({ ok: false, error: e.message }))));
-    const bad = parts.find(p => !p.k); if (bad && parts.every(p => !p.k)) throw new Error(bad.error || "全市場資料暫時拿不到");
-    const A = { ok: true, d: parts.find(p => p.d)?.d || [], date: parts.find(p => p.date)?.date, n: {}, k: {} };
-    for (const p of parts) if (p.k) { Object.assign(A.n, p.n); Object.assign(A.k, p.k); }
+  if (W.allk?.ok && !W.allk.miss?.length) return W.allk; if (W.allkP) return W.allkP;
+  W.allkP = (async () => { const old = W.allk?.ok ? W.allk : null, ids = old ? old.miss : [...Array(10).keys()], parts = await Promise.all(ids.map(i => fetch(`/api/allk?s=${i}`).then(r => r.json()).catch(e => ({ ok: false, error: e.message }))));
+    const bad = parts.find(p => !p?.k); if (!old && bad && parts.every(p => !p?.k)) throw new Error(bad?.error || "全市場資料暫時拿不到");
+    const A = { ok: true, d: old?.d || parts.find(p => p?.d)?.d || [], date: old?.date || parts.find(p => p?.date)?.date, n: { ...old?.n }, k: { ...old?.k }, ax: { ...old?.ax }, miss: ids.filter((_, j) => !parts[j]?.k) };
+    parts.forEach((p, j) => { if (p?.k) { Object.assign(A.n, p.n); Object.assign(A.k, p.k); A.ax[ids[j]] = p.d || A.d; } });
     for (const [c, nm] of Object.entries(A.n)) if (nm && !W.names?.[c]) (W.names ||= {})[c] = nm;
     return (W.allk = A); })();
   try { return await W.allkP; } finally { W.allkP = null; }
 }
-function allkD(c) { const A = W.allk, a = A?.k?.[c]; if (!a) return null; const D = []; for (let i = 0; i < A.d.length; i++) if (a[3][i] != null) D.push({ d: A.d[i], o: a[0][i] ?? a[3][i], h: a[1][i] ?? a[3][i], l: a[2][i] ?? a[3][i], c: a[3][i], v: a[4][i] ?? 0 }); return D; }
+function allkD(c) { const A = W.allk, a = A?.k?.[c]; if (!a) return null; const D = [], ax = A.ax?.[+c[0] || 0] || A.d; for (let i = 0; i < ax.length; i++) if (a[3][i] != null) D.push({ d: ax[i], o: a[0][i] ?? a[3][i], h: a[1][i] ?? a[3][i], l: a[2][i] ?? a[3][i], c: a[3][i], v: a[4][i] ?? 0 }); return D; }
+// 結果不完整的提示：按鈕沿用各自的「開始／重新計算」（allkLoad、tdccShard 只會重抓缺的），data-missretry 只是標記
+const missNote = (t, btn) => `<p class="note err" role="status">⚠︎ 結果不完整：${t} <button type="button" class="btn sm" ${btn} data-missretry>重抓缺的資料</button></p>`;
+const allkMissNote = (m, btn) => (m?.length ? missNote(`全市場日 K 有 ${m.length}／10 份沒抓到，代號 ${m.join("、")} 開頭的股票不在結果裡。`, btn) : "");
+const tdccMissNote = (m, btn) => (m?.length ? missNote(`千張大戶資料有 ${m.length} 份沒抓到，代號 ${m.slice(0, 12).join("、")}${m.length > 12 ? " 等" : ""} 開頭的股票沒有檢查到。`, btn) : "");
 const tick0 = () => new Promise(r => setTimeout(r, 0));
 
 /* ---------- 集保大戶週資料（learner/data/tdcc/<前兩碼>.json）：選股條件「千張大戶週增減」與大戶動向排行 ---------- */
-async function tdccShard(k) { W.tdcc ||= {}; if (W.tdcc[k]) return W.tdcc[k]; try { const r = await fetch(`data/tdcc/${k}.json`, { cache: "no-cache" }); W.tdcc[k] = r.ok ? await r.json() : {}; } catch { W.tdcc[k] = {}; } return W.tdcc[k]; }
+// 404＝這個前兩碼沒有大戶資料（正常）。其他失敗記在 W.tdccErr，先放空物件佔位（國會、產業頁只看有沒有值，不佔位會每次重畫都重抓），
+// 一分鐘後拿掉，下次畫面更新再抓；中間直接呼叫（例如條件選股重跑）也會重抓
+async function tdccShard(k) {
+  W.tdcc ||= {}; const E = (W.tdccErr ||= new Set()); if (W.tdcc[k] && !E.has(k)) return W.tdcc[k];
+  try { const r = await fetch(`data/tdcc/${k}.json`, { cache: "no-cache" }); if (!r.ok && r.status !== 404) throw new Error(`HTTP ${r.status}`); W.tdcc[k] = (r.ok && (await r.json())) || {}; E.delete(k); }
+  catch { W.tdcc[k] = {}; E.add(k); setTimeout(() => { if (E.delete(k)) delete W.tdcc[k]; }, LOAD_RETRY_MS); }
+  return W.tdcc[k];
+}
 const tdccChg = c => { const a = W.tdcc?.[c.slice(0, 2)]?.[c]; return a && a.length >= 2 ? +(a[a.length - 1][1] - a[a.length - 2][1]).toFixed(2) : null; };
 async function chipxLoad() { if (W.chipx) return W.chipx; try { const r = await fetch("data/chipx.json", { cache: "no-cache" }); W.chipx = r.ok ? await r.json() : { err: `HTTP ${r.status}` }; } catch (e) { W.chipx = { err: e.message }; } return W.chipx; }
 async function tdccRank() { if (W.tdccR) return W.tdccR; try { const r = await fetch("data/tdcc/rank.json", { cache: "no-cache" }); W.tdccR = r.ok ? await r.json() : { err: "還沒有排行（集保每週公布一次，累積兩週後才算得出週變化）" }; } catch (e) { W.tdccR = { err: e.message }; } return W.tdccR; }
