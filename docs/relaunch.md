@@ -51,7 +51,11 @@
 >
 > - `vercel.json` 讓 main 的每次推送都嘗試部署，再由 `scripts/vercel-ignore.mjs` 和**上次成功部署**的提交比對，決定要不要略過。
 > - 用這支腳本比對 `e49be1b9` 與 main，結果是「照常部署」：差異有約 140 個非資料檔（2026-12-23 的數字，之後會增加）。只要還沒有新的成功部署，每次資料推送都會再部署一次。
-> - 2026-12-16 到 12-22，main 每天有 23–65 個提交，多數是排程資料。首次部署若失敗，同樣的失敗可能一天重複數十次，用掉每天 100 次的部署上限。停止方法見 1-4。
+> - 2026-12-16 到 12-22（台北時間整天），main 每天有 23–65 個提交，七天共 339 個，其中 298 個是帶 `[skip ci]` 的排程資料。首次部署若失敗，同樣的失敗可能一天重複數十次，用掉每天 100 次的部署上限。停止方法見 1-4。
+>   - 2026-12-23 用下面的指令算出（電腦時區要是台北；PowerShell 把 `| sort | uniq -c` 換成 `| Group-Object -NoElement`）。起訖一定要寫時間與時區，只寫日期的話，git 會補上執行當下的時刻，首日會少算。
+>     ```bash
+>     git log --first-parent --format="%cd" --date=format-local:%Y-%m-%d --since="2026-12-16T00:00:00+08:00" --until="2026-12-23T00:00:00+08:00" origin/main | sort | uniq -c
+>     ```
 > - 首次部署成功後，只改資料的推送會被略過，但官方寫明**被略過的部署仍計入每日上限**（[Ignored Build Step](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step)）。
 >
 > 以上由程式與官方文件推得，平台恢復後的實際行為待確認。政策必須在恢復前就位。
@@ -62,7 +66,7 @@
 - [ ] **【BOT】** 確認不再是 402：`curl.exe -s -o NUL -w "%{http_code}" https://kline-school.vercel.app/learner/version.json`（Git Bash 把 `NUL` 換成 `/dev/null`）
 - [ ] **【Owner 操作】** **部署前先核對，避免重複部署。** 後台 → 專案 → **Deployments**，篩選 Production：
   - 有 Queued 或 Building：等它結束，不要再觸發。
-  - 有失敗（Error）：直接到 1-4。
+  - 最新一筆是失敗（Error）：直接到 1-4。較舊的失敗紀錄不算。
   - 沒有以上情況：抄下網域目前使用的那一筆 Ready 部署的提交 SHA，由 BOT 比對：
     ```bash
     git fetch origin main
@@ -72,7 +76,7 @@
 - [ ] **【Owner 核准】** 需要部署時，讓最新 main 部署**一次**：合併一個已核准的 PR，或等下一次資料推送觸發，兩者擇一。
 - [ ] **【Owner 操作】** 回到 **Deployments**，確認新的 Production 狀態是 Ready，再用上面的 `git diff` 確認已是最新。
   - 不要只對 #508 那一筆按 **Redeploy** 就當作完成：那一筆對應的是舊提交，要以 1-3 的版本號為準。
-- [ ] 只要有一次正式部署失敗，就照 1-4 停止自動部署，不要等下一次。30 分鐘內（建議值）沒有新部署，則先查 Git 連線與部署次數上限，不要反覆觸發。
+- [ ] 只要有一次正式部署失敗，就照 1-4 停止自動部署，不要等下一次。main 有新推送後 30 分鐘內（建議值）沒有新部署，則先查 Git 連線與部署次數上限，不要反覆觸發。
 
 ### 1-3 恢復後驗證
 
@@ -116,9 +120,12 @@
 
 1. Vercel 專案 → **Settings** → **Git** → **Connected Git Repository** → **Disconnect**（[官方步驟](https://vercel.com/docs/project-configuration/git-settings)）。
 2. 到 **Deployments** 把還在 Queued 或 Building 的部署取消。
-3. 看失敗那一筆的 Build Logs，開 PR 修正，等 CI `test` 成功，先不要合併。
-4. 恢復：在同一頁重新連接 `kevinlf2904/taiex-monitor-app`，確認 Production Branch 是 `main`。
-5. **【Owner 核准】** 合併修正 PR，觸發一次部署。成功就回到 1-2 的核對步驟；又失敗就回到第 1 步。
+3. 看失敗那一筆的 Build Logs，開 PR 修正，等 CI `test` 成功。
+4. **【Owner 核准】** **還在斷線時**就合併修正 PR，這時推送不會觸發部署。再用 1-1 的 CI 查詢指令，確認 main 上那個合併提交的 `test` 是 completed、success。沒有成功就先不要重新連接。
+5. 重新連接：在同一頁連回 `kevinlf2904/taiex-monitor-app`，確認 Production Branch 是 `main`。先修好再連接，之後不論由什麼觸發，部署的都是已修正的 main。
+6. **先看 Deployments，再決定下一步。** 重新連接後會不會立刻部署，**尚未確認**：
+   - 已有新的 Production 部署：等它結束，不要再觸發。Ready 就回到 1-2 的核對步驟；失敗就回到第 1 步。
+   - 沒有新部署：等下一次資料推送觸發，不要另外合併 PR 或重複觸發。main 有新推送後 30 分鐘內（建議值）仍沒有，先查 Git 連線與部署次數上限。
 
 **乙、停用資料排程【Owner 核准】**（以下用 PowerShell 7）
 
@@ -333,7 +340,7 @@ CDN Requests：近 30 天 ____（____%）
 | 確切可恢復日期 | 官方只寫「多數情況需等 30 天」，沒有本帳號的日期。任何日期都不能當成已確定 | Owner 看後台或問 Support |
 | 後台實際恢復方式 | 官方有「聯絡 Support」與「Resume Project」兩種說法，本站的 `DEPLOYMENT_DISABLED` 適用哪一種不明 | Owner |
 | 恢復後會不會自動部署、失敗後會不會每次推送都重試 | 依設定與腳本推得會，未在恢復後的平台驗證 | 恢復當天看 Deployments |
-| 中斷再重新連接 Git 後，專案設定是否完整保留、重新連接是否會立刻部署 | 官方文件沒有寫明，沒有試 | Owner，操作前可問 Support |
+| 中斷再重新連接 Git 後，專案設定是否完整保留、重新連接是否會立刻部署 | 官方文件沒有寫明，沒有試。1-4 甲的順序是先合併修正再連接，兩種情況都適用 | Owner，操作前可問 Support，連接後看 Deployments |
 | 恢復後 30 天用量怎麼算 | 是否歸零或仍含停權前用量不明 | Owner 看 Usage |
 | 目前各項用量數字 | 本次沒有讀取 Usage | Owner |
 | 正式站環境變數 | 本次沒有讀取，`KL_CLIENT_GATE` 是否存在不明 | Owner |
