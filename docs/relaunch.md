@@ -30,26 +30,49 @@
 ### 1-1 恢復前
 
 - [ ] **【Owner 操作】** 看 Vercel 寄來的停權信，並到 Vercel 後台確認停權原因、何時能恢復、要按什麼或要不要聯絡 [Support](https://vercel.com/help)。把答案填回本文件「待確認」。
-- [ ] **【Owner 操作】** 後台選團隊 → **Usage**，記下恢復前的 Active CPU、Function Invocations、Provisioned Memory（第 3 節表格的第一列）。
+- [ ] **【Owner 核准】** 開一則用量紀錄 Issue（第 3 節）。
+- [ ] **【Owner 操作】** 後台選團隊 → **Usage**，記下恢復前第 3 節表格的四項用量（Active CPU、Function Invocations、Provisioned Memory、CDN Requests），貼成該 Issue 的第一則紀錄，當作比較基準。
 - [ ] **【Owner 核准】** 處理第 2 節「先決條件」的測試，並合併。
 - [ ] **【Owner 核准】** 決定開站時的速度，先把停詢政策合併進 main。建議值是 `minLiveMs: 30000`（30 秒）。政策要在部署**之前**就位，新版一打開就會讀到。
-- [ ] **【BOT】** 確認 main 最近一次 `ci` 成功：`gh run list --workflow ci.yml --branch main --limit 3`
+- [ ] **【BOT】** 確認 main 最新一個**會觸發 CI 的提交**，`test` 是 completed、success：
+  ```bash
+  git fetch origin main
+  git log -1 --first-parent --format="%H %s" origin/main -- "learner/*.js" "learner/*.html" "learner/*.css" api scripts tests .github/workflows vercel.json package.json package-lock.json
+  gh api "repos/kevinlf2904/taiex-monitor-app/commits/<上一行的 SHA>/check-runs?check_name=test" --jq ".check_runs[] | [.head_sha, .status, .conclusion] | @tsv"
+  ```
+  不能直接查 main 最新的提交：它多半是排程資料提交，帶 `[skip ci]`，沒有 `test` 結果（2026-12-23 查 `7d4b373c` 是 0 筆）。路徑清單照 `.github/workflows/ci.yml:12`。查不到結果就當作沒通過。
 - [ ] **【Owner 操作】** 到 Vercel 專案的 Environment Variables 確認 `KL_CLIENT_GATE` 沒有設成 `0`（設成 `0` 會關掉舊分頁門檻，`api/[route].js:79-81`）。只看名稱與這一項，不要把其他值貼出來。
 - [ ] **【Owner 操作】** 關掉自己裝置上所有 KLineLab 正式站、預覽、舊部署分頁。
-- [ ] **【Owner 核准】** 開一則用量紀錄 Issue（第 3 節）。
 - [ ] **【Owner 核准】** 約好開站時段。建議選台股與台指期都沒交易的時間，例如週日，讓第一批流量小一點。
 - [ ] **【BOT】** 開站當天暫停合併其他 PR，避免部署到還沒打算上線的內容。
+- [ ] **【Owner 核准】** 先決定部署失敗時用 1-4 的甲或乙停止自動部署。選乙的話，先存好排程清單。
 
-> **注意：恢復後可能不等人就自動部署。** `vercel.json` 讓 main 的推送自動部署，資料排程每天會推送很多次。實際用 `scripts/vercel-ignore.mjs` 比對 `e49be1b9` 與 main，結果是「照常部署（有 140 個非資料檔）」。所以恢復後下一次資料推送就可能觸發正式部署。這是由程式推得，平台恢復後的實際行為待確認；政策因此必須在恢復前就位。
+> **注意：恢復後可能不等人就自動部署，失敗也會一直重試。**
+>
+> - `vercel.json` 讓 main 的每次推送都嘗試部署，再由 `scripts/vercel-ignore.mjs` 和**上次成功部署**的提交比對，決定要不要略過。
+> - 用這支腳本比對 `e49be1b9` 與 main，結果是「照常部署」：差異有約 140 個非資料檔（2026-12-23 的數字，之後會增加）。只要還沒有新的成功部署，每次資料推送都會再部署一次。
+> - 2026-12-16 到 12-22，main 每天有 23–65 個提交，多數是排程資料。首次部署若失敗，同樣的失敗可能一天重複數十次，用掉每天 100 次的部署上限。停止方法見 1-4。
+> - 首次部署成功後，只改資料的推送會被略過，但官方寫明**被略過的部署仍計入每日上限**（[Ignored Build Step](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step)）。
+>
+> 以上由程式與官方文件推得，平台恢復後的實際行為待確認。政策必須在恢復前就位。
 
 ### 1-2 恢復當下
 
 - [ ] **【Owner 操作】** 在 Vercel 後台恢復服務。**實際方式待確認**：網站現在回的是 `DEPLOYMENT_DISABLED`，不是手動暫停的 `DEPLOYMENT_PAUSED`，不保證有 **Resume Project** 按鈕可按。不要為了恢復而升級付費方案，除非 owner 另外決定。
 - [ ] **【BOT】** 確認不再是 402：`curl.exe -s -o NUL -w "%{http_code}" https://kline-school.vercel.app/learner/version.json`（Git Bash 把 `NUL` 換成 `/dev/null`）
-- [ ] **【Owner 核准】** 立刻讓最新 main 部署到正式站。做法是合併一個已核准的 PR，或等下一次資料推送觸發。
-- [ ] **【Owner 操作】** 後台 → 專案 → **Deployments**，確認最新的 Production 是 main 最新的非資料提交或更新的提交，狀態是 Ready。
+- [ ] **【Owner 操作】** **部署前先核對，避免重複部署。** 後台 → 專案 → **Deployments**，篩選 Production：
+  - 有 Queued 或 Building：等它結束，不要再觸發。
+  - 有失敗（Error）：直接到 1-4。
+  - 沒有以上情況：抄下網域目前使用的那一筆 Ready 部署的提交 SHA，由 BOT 比對：
+    ```bash
+    git fetch origin main
+    git diff --stat <Production 的 SHA> origin/main -- . ":(exclude)learner/data"
+    ```
+    **沒有輸出**，代表正式站已是最新，跳過下一步。只差資料檔不必部署，資料本來就從 GitHub 讀。輸出只有 `docs/`、`tests/`、`.github/` 或根目錄的 `*.md` 時，網站內容相同，也可以跳過。其他情況才做下一步。
+- [ ] **【Owner 核准】** 需要部署時，讓最新 main 部署**一次**：合併一個已核准的 PR，或等下一次資料推送觸發，兩者擇一。
+- [ ] **【Owner 操作】** 回到 **Deployments**，確認新的 Production 狀態是 Ready，再用上面的 `git diff` 確認已是最新。
   - 不要只對 #508 那一筆按 **Redeploy** 就當作完成：那一筆對應的是舊提交，要以 1-3 的版本號為準。
-- [ ] 部署失敗或 30 分鐘內沒有新部署：不要反覆重試（Hobby 每天上限 100 次部署，[Limits](https://vercel.com/docs/limits)），先看該筆部署的 Build Logs。
+- [ ] 只要有一次正式部署失敗，就照 1-4 停止自動部署，不要等下一次。30 分鐘內（建議值）沒有新部署，則先查 Git 連線與部署次數上限，不要反覆觸發。
 
 ### 1-3 恢復後驗證
 
@@ -76,6 +99,48 @@
 - [ ] **【Owner 核准】** 用量連續 3 天正常（建議值）後，再把 `minLiveMs` 降到 15000，再過 3 天才恢復 `{}`。
 - [ ] **【Owner 核准】** 需要時重新啟用 `probe-live`：`gh workflow enable probe-live.yml`。它平日排 4 次，每次打 5 支正式站 API（`.github/workflows/probe-live.yml:10-13`、`scripts/health-check.mjs`）。
 - [ ] 保留備援站，不必下線（`docs/backup-pages.md`「Owner 步驟」第 5 點）。
+
+### 1-4 部署失敗時：停止自動部署，再恢復
+
+**本節的停止與恢復步驟都沒有實際試過**，只試過其中的唯讀查詢。每次執行都要 owner 核准。
+
+首次部署失敗時，網域應仍指向上一個成功的版本，也就是沒有停詢保護的 #508。如果網站已能開啟、用量又在上升，同時做第 4 節的 C 暫停專案。
+
+| | 甲：中斷 Vercel 的 Git 連線（建議） | 乙：停用資料排程 |
+|---|---|---|
+| 擋得住 | main 的所有推送，含 PR 合併 | 只有排程推送；合併 PR 仍會部署 |
+| 副作用 | 期間不能靠推送部署 | 所有排程資料停止更新，**備援站的資料也會停在舊的**，因為它同樣從 GitHub 的 main 讀（`docs/backup-pages.md`）；有些資料事後不一定補得回來 |
+| 步驟數 | 一個動作 | 25 支排程 |
+
+**甲、中斷 Git 連線【Owner 操作】**
+
+1. Vercel 專案 → **Settings** → **Git** → **Connected Git Repository** → **Disconnect**（[官方步驟](https://vercel.com/docs/project-configuration/git-settings)）。
+2. 到 **Deployments** 把還在 Queued 或 Building 的部署取消。
+3. 看失敗那一筆的 Build Logs，開 PR 修正，等 CI `test` 成功，先不要合併。
+4. 恢復：在同一頁重新連接 `kevinlf2904/taiex-monitor-app`，確認 Production Branch 是 `main`。
+5. **【Owner 核准】** 合併修正 PR，觸發一次部署。成功就回到 1-2 的核對步驟；又失敗就回到第 1 步。
+
+**乙、停用資料排程【Owner 核准】**（以下用 PowerShell 7）
+
+1. 存下目前啟用中、會推送資料的排程清單。這一步不會改動 GitHub，2026-12-23 試跑得到 25 支。**停用之後不要再跑這一步**，否則清單會被空的結果蓋掉：
+   ```powershell
+   $data = git grep -l "commit-data.sh" -- .github/workflows
+   $active = gh workflow list --limit 100 --json path | ConvertFrom-Json | ForEach-Object path
+   $list = $data | Where-Object { $active -contains $_ } | ForEach-Object { Split-Path $_ -Leaf }
+   $list | Set-Content "$HOME\relaunch-paused-workflows.txt"
+   $list.Count
+   ```
+2. 停用清單內的排程：
+   ```powershell
+   Get-Content "$HOME\relaunch-paused-workflows.txt" | ForEach-Object { gh workflow disable $_ }
+   ```
+3. 停用不會中止已經開始的執行。用 `gh run list --status in_progress` 等它們結束，並暫停合併 PR。
+4. 看失敗那一筆的 Build Logs，開 PR 修正，CI 通過、owner 核准後合併，觸發一次部署。
+5. 正式部署 Ready 並通過 1-3 後，只啟用清單內的排程，不要動原本就停用的：
+   ```powershell
+   Get-Content "$HOME\relaunch-paused-workflows.txt" | ForEach-Object { gh workflow enable $_ }
+   ```
+6. 用 `gh workflow list --all` 核對狀態，隔天確認資料有更新；缺的日期另外處理。
 
 ## 2. 慢速開站（`minLiveMs`）與停詢（`stop`）
 
@@ -185,6 +250,7 @@ CDN Requests：近 30 天 ____（____%）
 | 調慢後隔天仍超過 8 分鐘，或近 30 天超過 75%，或 1 小時內用掉 8 分鐘 | B. 停詢 |
 | 近 30 天超過 90%，或停詢 30 分鐘後仍快速上升，或收到 Vercel 用量警告信 | C. 暫停專案 |
 | 新版造成白畫面、報價錯誤、API 持續 5xx | D. 退回程式 |
+| 正式部署失敗 | 1-4，停止自動部署 |
 | 只有某個資料區塊數字錯誤或空白 | 第 5 節，不必退版 |
 
 恢復初期，近 30 天的數字可能還包含停權前的用量，這時先看單日用量。
@@ -266,7 +332,8 @@ CDN Requests：近 30 天 ____（____%）
 |---|---|---|
 | 確切可恢復日期 | 官方只寫「多數情況需等 30 天」，沒有本帳號的日期。任何日期都不能當成已確定 | Owner 看後台或問 Support |
 | 後台實際恢復方式 | 官方有「聯絡 Support」與「Resume Project」兩種說法，本站的 `DEPLOYMENT_DISABLED` 適用哪一種不明 | Owner |
-| 恢復後會不會自動部署 | 依設定與腳本推得會，未在恢復後的平台驗證 | 恢復當天看 Deployments |
+| 恢復後會不會自動部署、失敗後會不會每次推送都重試 | 依設定與腳本推得會，未在恢復後的平台驗證 | 恢復當天看 Deployments |
+| 中斷再重新連接 Git 後，專案設定是否完整保留、重新連接是否會立刻部署 | 官方文件沒有寫明，沒有試 | Owner，操作前可問 Support |
 | 恢復後 30 天用量怎麼算 | 是否歸零或仍含停權前用量不明 | Owner 看 Usage |
 | 目前各項用量數字 | 本次沒有讀取 Usage | Owner |
 | 正式站環境變數 | 本次沒有讀取，`KL_CLIENT_GATE` 是否存在不明 | Owner |
