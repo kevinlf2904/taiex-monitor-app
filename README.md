@@ -31,7 +31,7 @@
 npm run dev
 ```
 
-`scripts/dev.mjs` 會在本地啟動靜態伺服器（預設 `http://localhost:3000`，可用 `PORT` 覆寫），並將 `/api/*` 轉發到正式站（預設 `https://kline-school.vercel.app`，可用 `API_HOST` 覆寫）：
+`scripts/dev.mjs` 會在本地啟動開發伺服器（預設 `http://localhost:3000`，可用 `PORT` 覆寫），`/api/*` 預設直接在本機執行 `api/[route].js`；設定 `API_HOST`（例如 `https://kline-school.vercel.app`）時才改為轉發到該網址：
 
 - 主站／學堂：`http://localhost:3000/learner/`
 - 看盤終端：`http://localhost:3000/learner/watch.html`
