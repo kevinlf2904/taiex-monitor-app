@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-23T03:24:58.560Z",
+  "updated": "2026-12-24T03:28:36.691Z",
   "items": {
     "25413": {
       "id": "25413",
@@ -71,6 +71,14 @@
       "source_title": "Will Trump resign by December 31, 2026?",
       "zh": "川普會在 2026 年 12 月 31 日前辭職嗎？",
       "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "48930": {
+      "id": "48930",
+      "hash": "63bf009f90feaacd",
+      "source_title": "NATO x Russia military clash by...?",
+      "zh": "北約與俄羅斯將於何時前發生軍事衝突？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
       "model": "gemini-3.5-flash-lite"
     },
     "48978": {
@@ -168,6 +176,14 @@
       "zh": "2026 年 12 月底市值最大的公司？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "79123": {
+      "id": "79123",
+      "hash": "1fe0b3df856d96b5",
+      "source_title": "How low will 10-year Treasury yield get before 2027?",
+      "zh": "10 年期美國公債殖利率在 2027 年前會跌至多低？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "79987": {
       "id": "79987",
@@ -321,6 +337,14 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "201624": {
+      "id": "201624",
+      "hash": "f4b816cdbe06dfcb",
+      "source_title": "Mexico Annual Inflation 2026",
+      "zh": "2026 年墨西哥年度通膨率",
+      "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "216716": {
       "id": "216716",
       "hash": "7f7998b8679a3460",
@@ -335,6 +359,14 @@
       "source_title": "Which bills will become law in 2026?",
       "zh": "哪些法案會在 2026 年成為法律？",
       "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "230885": {
+      "id": "230885",
+      "hash": "6c70b5054071a36b",
+      "source_title": "US x Cuba military clash in 2026?",
+      "zh": "美國與古巴會在 2026 年發生軍事衝突嗎？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
       "model": "gemini-3.5-flash-lite"
     },
     "233098": {
@@ -480,6 +512,14 @@
       "zh": "俄羅斯與烏克蘭何時停火？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "496496": {
+      "id": "496496",
+      "hash": "de2344a57b59cd81",
+      "source_title": "Cuba leader Miguel Diaz-Canel in US custody by...?",
+      "zh": "古巴領導人米格爾·迪亞斯-卡內爾將於何時前遭到美國拘留？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "500753": {
       "id": "500753",
@@ -647,6 +687,14 @@
       "source_title": "What will the median home value in the Austin Metro area be on December 31?",
       "zh": "奧斯汀都會區的中位數房價在 12 月 31 日會是多少？",
       "translated_at": "2026-12-23T03:24:58.560Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1177681": {
+      "id": "1177681",
+      "hash": "020f549d4507daf3",
+      "source_title": "Ilhan Omar federally charged by...?",
+      "zh": "伊爾汗·奧馬爾將於何時前遭到聯邦起訴？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1178436": {
@@ -1441,6 +1489,14 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1577840": {
+      "id": "1577840",
+      "hash": "1ab18c2977506752",
+      "source_title": "Bitcoin price on December 24?",
+      "zh": "比特幣在 12 月 24 日的價格？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1577841": {
       "id": "1577841",
       "hash": "1ff4ac7ec3318f9c",
@@ -1553,6 +1609,14 @@
       "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1597569": {
+      "id": "1597569",
+      "hash": "86ad0558625002f3",
+      "source_title": "Bitcoin above ___ on December 28?",
+      "zh": "比特幣在 12 月 28 日將高於 ___？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1600261": {
       "id": "1600261",
       "hash": "2fc8f0d76f98f428",
@@ -1575,6 +1639,22 @@
       "source_title": "Bitcoin above ___ on December 29?",
       "zh": "比特幣在 12 月 29 日高於 ___？",
       "translated_at": "2026-12-23T03:24:58.560Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1605538": {
+      "id": "1605538",
+      "hash": "3bb0b905cfd8eb89",
+      "source_title": "What price will Bitcoin hit on December 23?",
+      "zh": "比特幣在 12 月 23 日將觸及什麼價格？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1605549": {
+      "id": "1605549",
+      "hash": "1ec06ad491a564b4",
+      "source_title": "What price will Ethereum hit on December 23?",
+      "zh": "以太幣在 12 月 23 日將觸及什麼價格？",
+      "translated_at": "2026-12-24T03:28:36.691Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
