@@ -8,7 +8,7 @@
 // 全部用 _harness 的離線假資料。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, serve, open, hOverflow } from "./_harness.mjs";
+import { chromium, serve, open, mock, hOverflow } from "./_harness.mjs";
 
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
@@ -46,7 +46,7 @@ for (const width of [390, 768, 1280]) for (const [file, tabs] of Object.entries(
 });
 
 test("掃描本身有效：故意放一個被蓋住的按鈕、一個文字被裁切的按鈕，都抓得到", async () => {
-  const ctx = await B.newContext({ viewport: { width: 390, height: 600 } }), p = await ctx.newPage();
+  const ctx = await B.newContext({ viewport: { width: 390, height: 600 } }); await mock(ctx); const p = await ctx.newPage();
   await p.setContent(`<body style="margin:0"><button id="a" style="position:absolute;top:100px;left:10px;width:120px">被蓋住</button>
     <div style="position:fixed;top:90px;left:0;width:200px;height:60px;background:red"></div>
     <button id="b" style="width:40px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">很長很長的按鈕文字</button>

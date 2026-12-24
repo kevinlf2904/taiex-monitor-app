@@ -6,7 +6,7 @@
 // 設 A1_REPORT=1 會印出 14 組對比表（自驗用）。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, serve, open } from "./_harness.mjs";
+import { chromium, serve, open, mock } from "./_harness.mjs";
 
 const S = await serve(), B = await (await chromium()).launch();
 test.after(async () => { await B.close(); S.close(); });
@@ -31,7 +31,7 @@ const PAGE_FN = () => {
 };
 
 test("A1 對比：14 組風格 × 主題，語意色、深色漲跌色與 L4 選中指示器都達標", async () => {
-  const ctx = await B.newContext({ viewport: { width: 600, height: 400 } }), p = await ctx.newPage();
+  const ctx = await B.newContext({ viewport: { width: 600, height: 400 } }); await mock(ctx); const p = await ctx.newPage();
   await p.goto(`${S.url}/learner/version.json`);
   await p.setContent(`<!doctype html><html><head><base href="${S.url}/learner/"><link rel="stylesheet" href="core.css"><link rel="stylesheet" href="minimal.css"></head><body><span class="pa-badge">練習</span></body></html>`, { waitUntil: "load" });
   await p.evaluate(PAGE_FN);
