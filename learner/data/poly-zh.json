@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-24T03:28:36.691Z",
+  "updated": "2026-12-25T03:14:05.450Z",
   "items": {
     "25413": {
       "id": "25413",
@@ -65,12 +65,28 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "34348": {
+      "id": "34348",
+      "hash": "2704ad442a8bd1a0",
+      "source_title": "Will Trump be impeached by...?",
+      "zh": "川普會在何時前遭到彈劾？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "34349": {
       "id": "34349",
       "hash": "86b35ca25accc589",
       "source_title": "Will Trump resign by December 31, 2026?",
       "zh": "川普會在 2026 年 12 月 31 日前辭職嗎？",
       "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "48802": {
+      "id": "48802",
+      "hash": "fdc31e5a5fe6b6cb",
+      "source_title": "US recession by end of 2026?",
+      "zh": "美國會在 2026 年底前陷入經濟衰退嗎？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     },
     "48930": {
@@ -513,6 +529,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "496260": {
+      "id": "496260",
+      "hash": "9d829fbce27d8db3",
+      "source_title": "Ex-Cuba leader Raul Castro in US custody by...?",
+      "zh": "古巴前領導人勞爾·卡斯楚在何時前會遭到美國拘留？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "496496": {
       "id": "496496",
       "hash": "de2344a57b59cd81",
@@ -663,6 +687,22 @@
       "source_title": "Russia military action against EU country by...?",
       "zh": "俄羅斯對歐盟國家採取軍事行動的時間在...？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1100695": {
+      "id": "1100695",
+      "hash": "6f54123ae574b3b5",
+      "source_title": "Where will Putin and Zelenskyy meet next?",
+      "zh": "普丁與澤倫斯基接下來將在哪裡會面？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1113957": {
+      "id": "1113957",
+      "hash": "707b8865f183f973",
+      "source_title": "Best Chinese AI Company end of December?",
+      "zh": "12 月底最佳中國 AI 公司？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1116383": {
@@ -1031,6 +1071,14 @@
       "source_title": "H200 average rental price in March 2027?",
       "zh": "2027 年 3 月 H200 平均租賃價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1461529": {
+      "id": "1461529",
+      "hash": "2b12002eec072e53",
+      "source_title": "H200 average rental price in June 2027?",
+      "zh": "2027 年 6 月 H200 平均租賃價格？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1461530": {
@@ -1409,6 +1457,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1563994": {
+      "id": "1563994",
+      "hash": "337ca53bc98b00df",
+      "source_title": "Donald Trump # Truth Social posts December 18 - December 25, 2026?",
+      "zh": "唐納·川普在 2026 年 12 月 18 日至 12 月 25 日期間的 Truth Social 發文數？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1566734": {
       "id": "1566734",
       "hash": "e5966c8f468edb9f",
@@ -1529,6 +1585,22 @@
       "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1582799": {
+      "id": "1582799",
+      "hash": "946991b02378ff2a",
+      "source_title": "Bitcoin price on December 25?",
+      "zh": "12 月 25 日比特幣價格？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1582800": {
+      "id": "1582800",
+      "hash": "4da6c738d9e531c4",
+      "source_title": "Ethereum above ___ on December 25?",
+      "zh": "以太幣在 12 月 25 日會高於 ___ 嗎？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1582802": {
       "id": "1582802",
       "hash": "bf60cf2b4323467c",
@@ -1575,6 +1647,14 @@
       "source_title": "What price will Ethereum hit on December 20?",
       "zh": "以太幣在 12 月 20 日將達到什麼價格？",
       "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1592496": {
+      "id": "1592496",
+      "hash": "f871a032121e955d",
+      "source_title": "Bitcoin above ___ on December 27?",
+      "zh": "比特幣在 12 月 27 日會高於 ___ 嗎？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1595168": {
@@ -1641,6 +1721,14 @@
       "translated_at": "2026-12-23T03:24:58.560Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1602851": {
+      "id": "1602851",
+      "hash": "4bcd6514b6ad7b68",
+      "source_title": "Will Trump veto the chip export bill?",
+      "zh": "川普會否決晶片出口法案嗎？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1605538": {
       "id": "1605538",
       "hash": "3bb0b905cfd8eb89",
@@ -1655,6 +1743,22 @@
       "source_title": "What price will Ethereum hit on December 23?",
       "zh": "以太幣在 12 月 23 日將觸及什麼價格？",
       "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1608083": {
+      "id": "1608083",
+      "hash": "13f9a9f8a37a3910",
+      "source_title": "Bitcoin above ___ on December 30?",
+      "zh": "比特幣在 12 月 30 日會高於 ___ 嗎？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1610338": {
+      "id": "1610338",
+      "hash": "bc7bc0d9165ac751",
+      "source_title": "What price will Bitcoin hit on December 24?",
+      "zh": "比特幣在 12 月 24 日將達到什麼價格？",
+      "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
