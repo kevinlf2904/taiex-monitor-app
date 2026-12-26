@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-25T03:14:05.450Z",
+  "updated": "2026-12-26T03:08:30.673Z",
   "items": {
     "25413": {
       "id": "25413",
@@ -1465,6 +1465,14 @@
       "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1565978": {
+      "id": "1565978",
+      "hash": "32f54502427f918a",
+      "source_title": "Serbia Presidential Election First Round: Turnout? (Lower Strikes)",
+      "zh": "塞爾維亞總統大選第一輪：投票率？（較低罷工）",
+      "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1566734": {
       "id": "1566734",
       "hash": "e5966c8f468edb9f",
@@ -1625,6 +1633,22 @@
       "translated_at": "2026-12-20T01:59:58.850Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1587487": {
+      "id": "1587487",
+      "hash": "c225ba3bda8a285a",
+      "source_title": "Bitcoin price on December 26?",
+      "zh": "12 月 26 日比特幣價格？",
+      "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1587488": {
+      "id": "1587488",
+      "hash": "b92ba0d9f4609538",
+      "source_title": "Ethereum above ___ on December 26?",
+      "zh": "以太幣在 12 月 26 日高於 ___？",
+      "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1587490": {
       "id": "1587490",
       "hash": "232a9f77dd555a4e",
@@ -1697,6 +1721,14 @@
       "translated_at": "2026-12-24T03:28:36.691Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1599768": {
+      "id": "1599768",
+      "hash": "1f2f660ebbe21230",
+      "source_title": "Military action against Crimean Bridge by...?",
+      "zh": "對克里米亞大橋採取軍事行動的是...？",
+      "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1600261": {
       "id": "1600261",
       "hash": "2fc8f0d76f98f428",
@@ -1759,6 +1791,22 @@
       "source_title": "What price will Bitcoin hit on December 24?",
       "zh": "比特幣在 12 月 24 日將達到什麼價格？",
       "translated_at": "2026-12-25T03:14:05.450Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1614632": {
+      "id": "1614632",
+      "hash": "97a68fe00b05a771",
+      "source_title": "What price will Bitcoin hit on December 25?",
+      "zh": "比特幣在 12 月 25 日將觸及什麼價格？",
+      "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1614665": {
+      "id": "1614665",
+      "hash": "705c3104597e6954",
+      "source_title": "What price will Ethereum hit on December 25?",
+      "zh": "以太幣在 12 月 25 日將觸及什麼價格？",
+      "translated_at": "2026-12-26T03:08:30.673Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
