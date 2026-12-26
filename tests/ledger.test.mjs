@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { engine } from "../scripts/_engine.mjs";
 
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(readFileSync(new URL("../learner/ledger.js", import.meta.url), "utf8"), ctx);
@@ -192,12 +193,14 @@ test("證交稅：現股當沖減半只適用股票；ETF、債券 ETF 當沖照
   assert.deepEqual(sells.map(t => [t.symbol, t.assetType, t.tax]), [["00679B", "bond_etf", 0], ["0050", "etf", 101]]);
 });
 
-test("債券 ETF 證交稅停徵依交易日期判斷（稽核 AUD-04）：期間內 0、期間外照 ETF 0.1%；三讀延長只要改 until", () => {
+test("債券 ETF 證交稅停徵依交易日期判斷（稽核 AUD-04）：期間內 0、期間外照 ETF 0.1%；延長到 2036 年底", () => {
   const F = L.BOND_ETF_TAX_FREE, sell = (date, rules) => L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, assetType: "bond_etf", date }, rules).tax;
-  assert.deepEqual([F.from, F.until], ["2017-01-01", "2026-12-31"], "現行法定期間（延長修法待三讀）");
-  assert.deepEqual([sell("2016-12-30"), sell("2017-01-01"), sell("2026-12-31"), sell("2027-01-04")], [100, 0, 0, 100], "期間前、首日、末日、期間後");
+  assert.deepEqual([F.from, F.until], ["2017-01-01", "2036-12-31"], "2026-12-22 三讀的停徵期間（被動式）");
+  assert.deepEqual([sell("2016-12-30"), sell("2017-01-01"), sell("2026-12-31"), sell("2027-01-04")], [100, 0, 0, 0], "期間前、首日、原本的末日、延長後的期間內");
+  assert.deepEqual([sell("2036-12-31"), sell("2037-01-01")], [0, 100], "延長後的末日、期間後");
   assert.equal(sell("2026-12-31", { tw: { ...L.DEFAULT_RULES.tw, discount: 0.5 } }), 0, "再平衡等地方換折扣時，停徵期間跟著規則帶過去");
-  // 三讀通過延長：只改規則的 until，2027 年起的賣出就回到 0
+  // 停徵期間由規則的 until 決定，換規則就跟著變
+  assert.equal(sell("2027-01-04", { tw: { ...L.DEFAULT_RULES.tw, bondEtfTaxFree: { from: "2017-01-01", until: "2026-12-31" } } }), 100, "規則停在 2026 年底");
   assert.equal(sell("2027-01-04", { tw: { ...L.DEFAULT_RULES.tw, bondEtfTaxFree: { from: "2017-01-01", until: "2036-12-31" } } }), 0, "延長到 2036 年底");
   // 舊的自訂規則沒有 bondEtfTaxFree：不看日期，和以前一樣一律 taxBondEtf
   const { bondEtfTaxFree, ...old } = L.DEFAULT_RULES.tw;
@@ -211,16 +214,41 @@ test("債券 ETF 證交稅停徵依交易日期判斷（稽核 AUD-04）：期�
   // 回測（analysis.js 的 TAX_BOND_FREE）和帳本用同一段停徵期間（#356）
   const A = readFileSync(new URL("../learner/analysis.js", import.meta.url), "utf8").match(/const TAX_BOND_FREE = \{ from: "([\d-]+)", until: "([\d-]+)" \}/);
   assert.deepEqual(A && [A[1], A[2]], [F.from, F.until], "analysis.js TAX_BOND_FREE 和帳本一致");
+  const E = engine(), AF = L.DEFAULT_RULES.tw.activeBondEtfTaxFree;
+  assert.deepEqual([E.TAX_ACTIVE_BOND_FREE.from, E.TAX_ACTIVE_BOND_FREE.until, [...E.TAX_ACTIVE_BOND_FREE.codes]], [AF.from, AF.until, [...AF.codes]], "主動式債券 ETF 的期間與名單，回測和帳本一致");
+  assert.ok(L.DEFAULT_RULES.tw.source.includes(AF.from), "ledger 規則說明寫出主動式的起算日");
   // 回測說明文字不能還寫死「賣出另收 0.3%」：要寫出 ETF 與債券 ETF 的稅率和停徵到期年（Antigravity 驗證 #366 P2）
   for (const f of ["index.html", "labx.js", "watch.html"]) {
     const t = readFileSync(new URL(`../learner/${f}`, import.meta.url), "utf8");
     assert.ok(!/賣出另[收計] ?0\.3% ?證交稅|證交稅 0\.3%（ETF 0\.1%）/.test(t), `${f} 回測說明沒有寫死 0.3%`);
     assert.ok(t.includes(`債券 ETF 停徵到 ${F.until.slice(0, 4)} 年底`), `${f} 回測說明寫出債券 ETF 停徵到期年`);
+    assert.ok(t.includes(`主動式債券 ETF ${AF.from.slice(0, 4)} 年起才停徵`), `${f} 寫出主動式債券 ETF 的起算年`);
   }
   // 持股頁損益說明（watch.html）也寫停徵到期年與之後的稅率，不能只寫「債券 ETF 免」（#565 審查 P2）
   const W = readFileSync(new URL("../learner/watch.html", import.meta.url), "utf8");
   assert.ok(!W.includes("債券 ETF 免"), "watch.html 沒有不帶期限的「債券 ETF 免」");
   assert.ok(W.includes(`債券 ETF 停徵到 ${F.until.slice(0, 4)} 年底，之後照 ETF 0.1%，依交易日期`), "watch.html 持股損益說明寫出停徵到期年與之後稅率");
+  // 每一處使用者看得到的說明都不能留著舊的到期年（README 的歷史更新紀錄除外）
+  for (const f of ["learner/index.html", "learner/watch.html", "learner/labx.js", "learner/ledger-ui.js", "learner/pf-rebal.js", "learner/lessons-more.js", "learner/ledger.js", "learner/analysis.js", "docs/portfolio/LEDGER.md", "docs/portfolio/REBALANCE.md"])
+    assert.ok(!/停徵到 ?2026|停徵 2017-01-01～2026/.test(readFileSync(new URL("../" + f, import.meta.url), "utf8")), `${f} 沒有舊的停徵到期年`);
+});
+
+test("債券 ETF 停徵延長的日期邊界（#356）：主動式 2027 年起才停徵、只認名單，不看 D 尾碼", () => {
+  const EDGE = ["2026-12-31", "2027-01-01", "2036-12-31", "2037-01-01"];
+  const tx = (symbol, date, o = {}) => L.checkTx({ id: "e-" + symbol, type: "sell", market: "tw", currency: "TWD", date, symbol, shares: 1000, price: 100, fee: 20, ...o }).tx;
+  for (const [c, type, want] of [["00679B", "bond_etf", [0, 0, 0, 100]], ["00687C", "bond_etf", [0, 0, 0, 100]], ["0050", "etf", [100, 100, 100, 100]], ["2330", "stock", [300, 300, 300, 300]],
+    ["00999D", "etf", [100, 100, 100, 100]], ["00680L", "etf", [100, 100, 100, 100]], ["00681R", "etf", [100, 100, 100, 100]],
+    ...["00980D", "00981D", "00982D", "00983D", "00984D", "00985D", "00986D", "00987D"].map(c => [c, "etf", [100, 0, 0, 100]])]) {
+    assert.deepEqual(EDGE.map(d => tx(c, d).tax), want, c); assert.equal(tx(c, EDGE[0]).assetType, type, c + " 類型");
+    assert.deepEqual(EDGE.map(d => tx(c, d, { assetType: type }).tax), want, c + "（畫面已帶類型）");
+  }
+  assert.equal(tx("00980D", "2027-01-01", { tax: 50 }).tax, 50, "使用者填了稅：不被估算覆蓋");
+  assert.equal(tx("00980D", "2027-01-01", { dayTrade: true }).tax, 0, "當沖也停徵");
+  const est = (o, rules) => L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 100, date: "2027-01-01", ...o }, rules).tax;
+  assert.equal(est({ assetType: "etf" }), 100, "沒有代號就認不出主動式債券 ETF：保守照 0.1%");
+  assert.equal(est({ assetType: "bond_etf", symbol: "00980D", date: "2026-12-31" }), 100, "類型被標成 bond_etf 也照主動式的起算日");
+  const { activeBondEtfTaxFree, ...old } = L.DEFAULT_RULES.tw;
+  assert.equal(est({ assetType: "etf", symbol: "00980D" }, { tw: old }), 100, "舊的自訂規則沒有主動式欄位：照 0.1%");
 });
 
 test("CSV 匯出：中文欄名、依日期排序、有 BOM；含逗號、引號的備註正確跳脫；開頭是 = + - @ 的文字前面加 ' 防止被當成公式", () => {
@@ -274,7 +302,8 @@ test("沒填稅時依代號推斷：債券 ETF（尾碼 B）0%、一般 ETF 0.1%
   // 外幣計價的債券 ETF（尾碼 C，例如 00687C）也是債券 ETF（#356）；槓桿 L、反向 R、平衡 T、主動式債券 D、期貨 U 照一般 ETF
   const t7 = sell("00687C");
   assert.deepEqual([t7.tx.assetType, t7.tx.tax], ["bond_etf", 0], "00687C 停徵期間 0");
-  assert.deepEqual([sell("00687C", { date: "2027-01-04" }).tx.tax, sell("00679B", { date: "2027-01-04" }).tx.tax], [100, 100], "停徵期間後照 ETF 0.1%");
+  assert.deepEqual([sell("00687C", { date: "2037-01-05" }).tx.tax, sell("00679B", { date: "2037-01-05" }).tx.tax], [100, 100], "停徵期間後照 ETF 0.1%");
+  assert.deepEqual([sell("00687C", { date: "2027-01-04" }).tx.tax, sell("00679B", { date: "2027-01-04" }).tx.tax], [0, 0], "延長後 2027 年仍停徵");
   for (const c of ["00680L", "00681R", "00980T", "00980D", "00635U"]) { const t = sell(c); assert.deepEqual([t.tx.assetType, t.tx.tax], ["etf", 100], `${c} 不是停徵的債券 ETF`); }
   assert.equal(L.checkTx({ id: "t-bnd", type: "sell", market: "us", currency: "USD", date: "2026-03-02", symbol: "BND", shares: 10, price: 70, fee: 0 }).tx.assetType, "stock", "美股不套用台股代號規則");
 });
@@ -292,7 +321,8 @@ test("Issue #303：手續費折扣（1／0.6／0.28）、最低 20 元、部分�
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "stock" }, rulesOf(0.28)).tax, 1500);
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "etf" }, rulesOf(0.28)).tax, 500);
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf", date: "2026-06-01" }, rulesOf(0.28)).tax, 0, "停徵期間內（固定日期，不吃系統時鐘，#356）");
-  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf", date: "2027-01-04" }, rulesOf(0.28)).tax, 500, "停徵期間後照 ETF 0.1%，也不受手續費折扣影響");
+  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf", date: "2027-01-04" }, rulesOf(0.28)).tax, 0, "延長後 2027 年仍停徵");
+  assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, assetType: "bond_etf", date: "2037-01-05" }, rulesOf(0.28)).tax, 500, "停徵期間後照 ETF 0.1%，也不受手續費折扣影響");
   assert.equal(L.estimateCosts({ type: "sell", market: "tw", shares: 1000, price: 500, dayTrade: true }, rulesOf(0.28)).tax, 750);
 
   // 部分手填：賣出手填 fee、未填 tax → 僅估算 tax（feeEst=false, taxEst=true）；未填 fee、手填 tax → 僅依折扣估算 fee（feeEst=true, taxEst=false）；明確填 0 不覆蓋

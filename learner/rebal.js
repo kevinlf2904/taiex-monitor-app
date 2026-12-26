@@ -26,7 +26,7 @@
   }
 
   // positions：[{ symbol, market, currency, shares, price(原幣), assetType }]；fx：台幣／美元；cash：台幣（可為負，null＝沒有記錄現金）
-  // targets：{ 代號: 百分比, CASH: 百分比 }；targetBasis："total"|"holdings"|null（缺省且有 CASH 時推斷為 "total"）；band：容許偏離（百分點）；costs(t)：{ fee, tax }（t＝{ type, market, shares, price, assetType }），用帳本的費用規則
+  // targets：{ 代號: 百分比, CASH: 百分比 }；targetBasis："total"|"holdings"|null（缺省且有 CASH 時推斷為 "total"）；band：容許偏離（百分點）；costs(t)：{ fee, tax }（t＝{ type, symbol, market, shares, price, assetType }），用帳本的費用規則
   function plan({ positions = [], fx = null, cash = null, targets = {}, targetBasis = null, band = 5, costs = null } = {}) {
     const rate = c => (c === "USD" ? (isNum(fx) && fx > 0 ? fx : null) : 1), issues = [], T = {};
     for (const [k, v] of Object.entries(targets || {})) if (isNum(v) && v >= 0) T[up(k)] = v;
@@ -62,7 +62,7 @@
       const unit = r.price * r.rate; let n = Math.trunc(diffV / unit);
       if (n < 0) n = Math.max(n, -Math.floor(r.shares + EPS)); // 賣出不超過持有
       if (n === 0) return { ...base, valueAfter: r.value, diff: r4(diffW / 100), diffValue: r2(diffV), action: "hold", reason: "less_than_one_share" };
-      const type = n > 0 ? "buy" : "sell", sh = Math.abs(n), gross = sh * r.price, c = C({ type, market: r.market, shares: sh, price: r.price, assetType: r.assetType }) || { fee: 0, tax: 0 };
+      const type = n > 0 ? "buy" : "sell", sh = Math.abs(n), gross = sh * r.price, c = C({ type, symbol: r.symbol, market: r.market, shares: sh, price: r.price, assetType: r.assetType }) || { fee: 0, tax: 0 };
       const cost = ((c.fee || 0) + (c.tax || 0)) * r.rate, grossB = gross * r.rate;
       if (type === "buy") buy += grossB + cost; else sell += grossB - cost; fees += cost; turnover += grossB;
       return { ...base, valueAfter: r.value + n * unit, diff: r4(diffW / 100), diffValue: r2(diffV), action: type, tradeShares: sh, lots: r.market === "tw" ? Math.floor(sh / 1000) : null, odd: r.market === "tw" ? sh % 1000 : null,

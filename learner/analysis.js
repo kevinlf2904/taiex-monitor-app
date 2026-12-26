@@ -422,10 +422,12 @@ const FEE = 0.001425, TAX = 0.003;
 // opt.capital 初始資金（元）；opt.lot 每次買進的最小單位（1 = 零股、1000 = 整張）；opt.useBuy / opt.useSell 是否依買進／賣出訊號交易；
 // opt.skip 要略過的訊號（key = 索引＋方向）。手續費 0.1425%（最低 20 元），賣出另計 0.3% 證交稅。
 const btKey = s => `${s.i}${s.side}`;
-// 證交稅率：股票 0.3%（預設）、ETF 0.1%、債券 ETF（00xxxB；外幣計價的 00xxxC，例如 00687C）停徵到 2026-12-31（證券交易稅條例第 2 條之 1；和 learner/ledger.js 的 bondEtfTaxFree 同一段期間，tests/ledger.test.mjs 檢查兩處一致）。
-// d（YYYY-MM-DD，可帶時間）：賣出日期；停徵期間外的債券 ETF 照 ETF 0.1%。沒給日期時視為在停徵期間內（和以前一樣）。延長修法三讀後只要改 TAX_BOND_FREE.until（#356）
-const TAX_BOND_FREE = { from: "2017-01-01", until: "2026-12-31" };
-const taxOf = (c, d) => { if (/^00\d+[BC]$/.test(c || "")) { const x = d ? String(d).slice(0, 10) : ""; return x && (x < TAX_BOND_FREE.from || x > TAX_BOND_FREE.until) ? 0.001 : 0; } return /^00/.test(c || "") ? 0.001 : undefined; };
+// 證交稅率：股票 0.3%（預設）、ETF 0.1%、債券 ETF（00xxxB；外幣計價的 00xxxC，例如 00687C）停徵到 2036-12-31（2026-12-22 三讀延長；證券交易稅條例第 2 條之 1；和 learner/ledger.js 的 bondEtfTaxFree 同一段期間，tests/ledger.test.mjs 檢查兩處一致）。
+// d（YYYY-MM-DD，可帶時間）：賣出日期；停徵期間外的債券 ETF 照 ETF 0.1%。沒給日期時也照 0.1%（保守，和 taxAt 一致）。
+// 主動式債券 ETF 2027-01-01 起才停徵，只認名單：D 尾碼不等於官方歸類為債券型，新上市的要查證交所／櫃買中心的基金類別再加（和 ledger.js 的 activeBondEtfTaxFree 同一份，測試檢查一致）。槓桿、反向型不停徵（#356）
+const TAX_BOND_FREE = { from: "2017-01-01", until: "2036-12-31" };
+const TAX_ACTIVE_BOND_FREE = { from: "2027-01-01", until: "2036-12-31", codes: ["00980D", "00981D", "00982D", "00983D", "00984D", "00985D", "00986D", "00987D"] };
+const taxOf = (c, d) => { const P = /^00\d+[BC]$/.test(c || "") ? TAX_BOND_FREE : TAX_ACTIVE_BOND_FREE.codes.includes(c) ? TAX_ACTIVE_BOND_FREE : null, x = String(d || "").slice(0, 10); return P && x >= P.from && x <= P.until ? 0 : /^00/.test(c || "") ? 0.001 : undefined; };
 // 回測用：依賣出那根 K 棒的日期查稅率（backtest 的 opt.tax 可以是函式）。
 // K 棒缺日期或日期格式不對時，不能當成停徵期間（會讓回測成本偏低）：保守用停徵期間外的稅率（Codex 審查 #366 P2）
 // 日期要是真的日曆日（例如 2026-02-31、13 月都不算），可以帶時間（"2026-03-02 09:05"、"2026-03-02T09:05"），其他字尾不算（Codex 複審 #366 P2）
