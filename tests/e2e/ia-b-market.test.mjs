@@ -1,7 +1,7 @@
 // IA-B Phase 3.1：市場區 5 個二級入口內容整理（今日市場／台股大盤／國際總經／資金籌碼／官方公告）、獨立子視圖記憶、深連結、6 斷點與獨立 watch.html 保護
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, serve, open, watchFrame, noHOverflow } from "./_harness.mjs";
+import { chromium, serve, open, mock, watchFrame, noHOverflow } from "./_harness.mjs";
 import { officialPack } from "../../api/_lib/official.js";
 import { readFileSync } from "node:fs";
 
@@ -66,7 +66,6 @@ async function mockMarketApis(ctx) {
 
 async function openMkt(path, { width = 1280, touch = false, seed = null } = {}) {
   const ctx = await B.newContext({ viewport: { width, height: 860 }, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
-  const { mock } = await import("./_harness.mjs");
   await mock(ctx);
   await mockMarketApis(ctx);
   if (seed) await ctx.addInitScript(s => { for (const [k, v] of Object.entries(s)) localStorage.setItem("kline:" + k, JSON.stringify(v)); }, seed);
@@ -289,6 +288,7 @@ test("MK_REGS 單一來源：IA／獨立版清單差集只有 esb、off，白名
 
 test("P2-2 回歸（#492）：獨立 watch.html 舊值 esb 回落大盤總覽、點 esb 與 navApply esb 都不寫入 watch:mkReg", async () => {
   const ctx = await B.newContext({ viewport: { width: 390, height: 860 }, serviceWorkers: "block" });
+  await mock(ctx);
   await mockMarketApis(ctx);
   await ctx.addInitScript(() => { localStorage.setItem("kline:watch:onbOff", "true"); localStorage.setItem("kline:watch:lt", JSON.stringify("mkt")); localStorage.setItem("kline:watch:mkReg", JSON.stringify("esb")); });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
@@ -312,6 +312,7 @@ test("P2-2 回歸（#492）：獨立 watch.html 舊值 esb 回落大盤總覽、
 for (const width of [390, 1280]) test(`大盤總覽 ${width}px：委買委賣／融資融券／三大法人標題含「上市」，上櫃分開顯示各標單位，且不溢出`, async () => {
   const touch = width < 700;
   const ctx = await B.newContext({ viewport: { width, height: 860 }, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
+  await mock(ctx);
   await mockMarketApis(ctx);
   await ctx.route("**/api/market**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, source: "測試", date: today, indices: [], inst: { date: today, foreign: 120.5, trust: 18.2, dealer: -5.4, total: 133.3 } }) }));
   await ctx.route("**/api/mktstats**", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, at: Date.now(), orders: { date: today, time: "13:30:00", bidVol: 5200000, bidCnt: 1200000, askVol: 4800000, askCnt: 1100000, dealVol: 3000000, dealCnt: 900000, dealAmt: 3500 }, margin: { date: today, finBal: 3200.5, finChg: 12.3, shortBal: 210000, shortChg: -1200 } }) }));
