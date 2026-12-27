@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-26T03:08:30.673Z",
+  "updated": "2026-12-27T02:40:47.489Z",
   "items": {
     "25413": {
       "id": "25413",
@@ -259,10 +259,10 @@
     },
     "118172": {
       "id": "118172",
-      "hash": "bd030e82b23a420f",
-      "source_title": "Will Trump acquire Greenland before 2027?",
-      "zh": "川普會在 2027 年前收購格陵蘭嗎？",
-      "translated_at": "2026-12-21T02:20:32.818Z",
+      "hash": "265a13d27f430fee",
+      "source_title": "Will Trump acquire Greenland by...?",
+      "zh": "川普會在何時之前買下格陵蘭？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
       "model": "gemini-3.5-flash-lite"
     },
     "143443": {
@@ -288,6 +288,14 @@
       "zh": "美國會在 2026 年入侵古巴嗎？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "143723": {
+      "id": "143723",
+      "hash": "fd8a842062546f87",
+      "source_title": "Will the U.S. invade a Latin American country in 2026?",
+      "zh": "美國會在 2026 年入侵拉丁美洲國家嗎？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "148014": {
       "id": "148014",
@@ -673,6 +681,14 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1030155": {
+      "id": "1030155",
+      "hash": "dcdad1ae096aa0e5",
+      "source_title": "Israeli airspace closed by...? (Excluding Holiday Closures)",
+      "zh": "以色列領空將在何時之前關閉？（不含假日關閉）",
+      "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1045438": {
       "id": "1045438",
       "hash": "990c072183dd68aa",
@@ -791,6 +807,14 @@
       "source_title": "Bank of Russia Decision in February?",
       "zh": "俄羅斯央行 2 月的決議為何？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1280565": {
+      "id": "1280565",
+      "hash": "ea818d240ef8ed90",
+      "source_title": "Central Bank of Chile Decision in March?",
+      "zh": "智利央行 3 月的決策為何？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1309907": {
@@ -1183,6 +1207,14 @@
       "source_title": "Cloudflare CEO's encryption warning: what was found?",
       "zh": "Cloudflare 執行長的加密警告：發現了什麼？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1507543": {
+      "id": "1507543",
+      "hash": "0d079677a29d57d3",
+      "source_title": "Largest company end of 2027?",
+      "zh": "2027 年底市值最大的公司為何？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1507881": {
@@ -1673,6 +1705,22 @@
       "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1592493": {
+      "id": "1592493",
+      "hash": "2aae37fe8b09b8b8",
+      "source_title": "Bitcoin price on December 27?",
+      "zh": "12 月 27 日比特幣價格？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1592494": {
+      "id": "1592494",
+      "hash": "bb935e7b65341c2d",
+      "source_title": "Ethereum above ___ on December 27?",
+      "zh": "12 月 27 日以太幣高於 ___？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1592496": {
       "id": "1592496",
       "hash": "f871a032121e955d",
@@ -1807,6 +1855,14 @@
       "source_title": "What price will Ethereum hit on December 25?",
       "zh": "以太幣在 12 月 25 日將觸及什麼價格？",
       "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1619156": {
+      "id": "1619156",
+      "hash": "7f3bb88b783a08cf",
+      "source_title": "What price will Bitcoin hit on December 26?",
+      "zh": "比特幣在 12 月 26 日將達到什麼價格？",
+      "translated_at": "2026-12-27T02:40:47.489Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
