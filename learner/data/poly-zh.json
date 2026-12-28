@@ -1,6 +1,14 @@
 {
-  "updated": "2026-12-27T02:40:47.489Z",
+  "updated": "2026-12-28T02:56:55.286Z",
   "items": {
+    "17526": {
+      "id": "17526",
+      "hash": "73f4e50388623693",
+      "source_title": "China x India military clash by...?",
+      "zh": "中國與印度何時發生軍事衝突？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "25413": {
       "id": "25413",
       "hash": "1c5daf1c6cc5512d",
@@ -609,6 +617,14 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "648983": {
+      "id": "648983",
+      "hash": "6b4589bfd2d1f492",
+      "source_title": "Next Serbia Presidential Election Winner",
+      "zh": "下屆塞爾維亞總統選舉獲勝者",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "655483": {
       "id": "655483",
       "hash": "dc635edf006d26ad",
@@ -705,6 +721,14 @@
       "translated_at": "2026-12-17T03:20:44.650Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1066394": {
+      "id": "1066394",
+      "hash": "1da5485a8aa99fe2",
+      "source_title": "Next US-Iran senior diplomatic meeting by...?",
+      "zh": "下一次美國與伊朗高層外交會談何時舉行？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1100695": {
       "id": "1100695",
       "hash": "6f54123ae574b3b5",
@@ -799,6 +823,14 @@
       "source_title": "Fed Decision in April?",
       "zh": "聯準會 4 月的決議為何？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1280521": {
+      "id": "1280521",
+      "hash": "ac5f3c2f256282bc",
+      "source_title": "ECB Interest Rates: February 2027",
+      "zh": "歐洲央行利率：2027 年 2 月",
+      "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1280526": {
@@ -903,6 +935,14 @@
       "source_title": "Canadian unwrought aluminum duty rate on December 31, 2027?",
       "zh": "2027 年 12 月 31 日加拿大未鍛造鋁關稅稅率為何？",
       "translated_at": "2026-12-19T02:20:30.060Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1427657": {
+      "id": "1427657",
+      "hash": "83ac2cc82aff3d58",
+      "source_title": "Will the Iranian regime fall by March 31, 2027?",
+      "zh": "伊朗政權會在 2027 年 3 月 31 日前倒台嗎？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1445599": {
@@ -1193,6 +1233,14 @@
       "translated_at": "2026-12-21T02:20:32.818Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1496124": {
+      "id": "1496124",
+      "hash": "12dce187807344d1",
+      "source_title": "Serbia Presidential Election First Round: 2nd Place",
+      "zh": "塞爾維亞總統選舉第一輪：第二名",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1498293": {
       "id": "1498293",
       "hash": "de52a87aa842b3ec",
@@ -1239,6 +1287,14 @@
       "source_title": "Bitcoin's cryptography broken by...?",
       "zh": "比特幣的密碼學被破解於……？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1524563": {
+      "id": "1524563",
+      "hash": "df946588d3446e44",
+      "source_title": "Serbia Presidential Election First Round: Saičić Vote Share? (Higher Strikes)",
+      "zh": "塞爾維亞總統選舉第一輪：賽齊奇得票率？（更高履約價）",
+      "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1525658": {
@@ -1761,6 +1817,22 @@
       "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1597566": {
+      "id": "1597566",
+      "hash": "e1611af8777e3ef6",
+      "source_title": "Ethereum above ___ on December 28?",
+      "zh": "以太幣在 12 月 28 日高於 ___？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1597567": {
+      "id": "1597567",
+      "hash": "8e8e41191b05726d",
+      "source_title": "Bitcoin price on December 28?",
+      "zh": "12 月 28 日比特幣價格？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1597569": {
       "id": "1597569",
       "hash": "86ad0558625002f3",
@@ -1799,6 +1871,14 @@
       "source_title": "Bitcoin above ___ on December 29?",
       "zh": "比特幣在 12 月 29 日高於 ___？",
       "translated_at": "2026-12-23T03:24:58.560Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1602850": {
+      "id": "1602850",
+      "hash": "60a5bc14506e4e39",
+      "source_title": "When will Trump sign the chip export bill?",
+      "zh": "川普何時會簽署晶片出口法案？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1602851": {
@@ -1863,6 +1943,22 @@
       "source_title": "What price will Bitcoin hit on December 26?",
       "zh": "比特幣在 12 月 26 日將達到什麼價格？",
       "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1623480": {
+      "id": "1623480",
+      "hash": "ddbe32361f88154e",
+      "source_title": "Bitcoin Up or Down - December 27, 9:00PM-10:00PM ET",
+      "zh": "比特幣上漲或下跌 - 12 月 27 日 晚上 9:00-10:00 ET",
+      "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1623987": {
+      "id": "1623987",
+      "hash": "17524f2d303deb75",
+      "source_title": "What price will Bitcoin hit on December 27?",
+      "zh": "比特幣在 12 月 27 日將達到什麼價格？",
+      "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
