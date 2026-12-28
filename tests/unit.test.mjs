@@ -18,6 +18,7 @@ import { evalDoc, evalFollow } from "../scripts/alerts-push.mjs";
 import { alertDoc, docHas } from "../api/_lib/sync.js";
 import { engine } from "../scripts/_engine.mjs";
 import { buildDays, futByDate, evalMethods, score } from "../scripts/levels-bt.mjs";
+import { maPos, spreadChg, spreadPos, matchTh, simulate, BUY, SELL } from "../scripts/timing-bt.mjs";
 
 test("內部人：上市中文欄位、上櫃英文欄位", () => {
   const a = normRow({ 出表日期: "1151013", 公司代號: "2884", 公司名稱: "玉山金", 申報人身分: "董事本人", 姓名: "王", "預定轉讓方式及股數-轉讓方式": "贈與", "目前持有股數-自有持股": "1105869", "目前持有股數-保留運用決定權信託股數": "0", "預定轉讓總股數-自有持股": "50000", "預定轉讓總股數-保留運用決定權信託股數": "0", 有效轉讓期間: "1151013~1151015" }, "上市");
@@ -3236,4 +3237,18 @@ test("財報分析串學堂（計畫 2a）：對應表只連現有課，金融�
   const none = api.frView(api.frTW({}, {}), "9999", false);
   assert.match(none, /財報資料不夠/); assert.doesNotMatch(none, /data-frles/);
   assert.doesNotMatch(api.frView(api.frUS({}), "ZZZZ", true), /data-frles/);
+});
+
+test("大盤擇時長期回測：不偷看未來、隔天成交、成本、缺資料", () => {
+  const C = Array.from({ length: 60 }, (_, i) => 100 + 10 * Math.sin(i / 5)), D = C.map((_, i) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10));
+  // 改掉第 40 天以後的價格，前面的訊號不變
+  const X = C.map((c, i) => (i >= 40 ? c * 3 : c)); assert.deepEqual(maPos(X, 10).slice(0, 40), maPos(C, 10).slice(0, 40)); assert.equal(maPos(C, 10)[8], null); assert.notEqual(maPos(C, 10)[9], null);
+  // 利差只用早於當天的值：當天的值不影響當天
+  const S = D.map(d => [d, 4]), S2 = S.map(([d, v], i) => [d, i >= 40 ? 8 : v]), a = spreadChg(D, S2); assert.equal(a[40], 1); assert.equal(a[41], 2); assert.equal(a[5], null, "不到 28 天沒有變化可算");
+  assert.deepEqual(spreadPos([null, 1, 1.06], 1.05), [null, 1, 0]); assert.equal(spreadChg(["2021-01-01"], S)[0], null, "太久沒更新當缺資料");
+  // 第 1 天收盤的訊號，第 2 天收盤成交，第 3 天才有報酬；賣出後大跌不受影響
+  const R = simulate(["a", "b", "c", "d", "e"], [100, 100, 100, 110, 55], [null, 1, 0, 0, 0]); assert.equal(R[0].d, "d");
+  assert.ok(Math.abs(R[0].r - ((1 - BUY) * 1.1 - 1)) < 1e-12); assert.ok(Math.abs(R[1].r + SELL) < 1e-12); assert.equal(R[1].b, -0.5);
+  // 門檻校準：持有比例和參考規則一樣
+  const ch = Array.from({ length: 200 }, (_, i) => 1 + i / 1000), ref = ch.map((_, i) => +(i % 4 !== 0)), th = matchTh(ch, ref); assert.equal(spreadPos(ch, th).filter(Boolean).length, 150); assert.equal(matchTh([1], [1]), null);
 });

@@ -172,6 +172,10 @@ if (process.argv[2] === "levels") {
   for (const r of L.evalMethods(D)) for (const [t, s] of [["訓練", r.train], ["測試", r.test]]) if (s) console.log(`${t}｜${r.name}｜${s.n}｜${s.mae}｜${s.gapMae}｜${s.dir}｜${s.keep}｜${s.inBand}｜${s.hitP}｜${s.hitS}｜${s.band}`);
   process.exit(0);
 }
+if (process.argv[2] === "timing") {
+  // 大盤擇時長期回測（scripts/timing-bt.mjs）：抓加權、0050、信用利差的長歷史，只印結果、不寫檔
+  const { loadAll, report } = await import("./timing-bt.mjs"); report(await loadAll()); process.exit(0);
+}
 if (process.argv[2] === "fred") {
   // 總經數據排程（scripts/macro.mjs）同一套：FRED 官方介面＋CSV，看幾個數列拿得到、拿不到的原因（不印金鑰）
   const { buildMacro } = await import("../api/_lib/macro.js"), t0 = Date.now(), j = await buildMacro();
