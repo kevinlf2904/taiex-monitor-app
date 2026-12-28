@@ -65,6 +65,9 @@ export function boot(R, times = 2000, len = 60, seed = 7) {
   const q = a => { a.sort((p, c) => p - c); return [a[Math.floor(times * 0.025)], a[Math.floor(times * 0.975)]]; }; return { sh: q(S), ex: q(E) };
 }
 
+// 台股單日漲跌超過 11% 是分割／除權沒還原：只留最後一次假跳空之後的資料（Yahoo 的 0050 在 2014-01-02 有約 −70% 的假跳空）
+export const afterBreak = A => { let k = 0; A.forEach((x, i) => { if (i && Math.abs(x.ac / A[i - 1].ac - 1) > 0.11) k = i; }); return A.slice(k); };
+
 // ---------- 報告 ----------
 const p = x => `${(x * 100).toFixed(1)}%`, f2 = x => x.toFixed(2);
 const line = (nm, R) => { if (R.length < 120) return `${nm}｜資料不足（${R.length} 天）`; const a = stats(R.map(x => x.r)), b = stats(R.map(x => x.b)); let to = 0; R.forEach((x, i) => { if (i && x.w !== R[i - 1].w) to++; });
@@ -79,7 +82,7 @@ export function report(A, log = console.log) {
   if (A.hy) { const ref = sig["高收益利差"] = spreadPos(spreadChg(D, A.hy), 1.05);
     for (const [nm, S] of [["替代：BAA利差", A.baa], ["替代：HYG對公債", ratio]]) { if (!S) continue; const ch = spreadChg(D, S), th = matchTh(ch, ref); if (th == null) continue; const q = sig[nm] = spreadPos(ch, th), P = q.map((v, i) => [v, ref[i]]).filter(([a, b]) => a != null && b != null);
       log(`${nm} 門檻 ×${th.toFixed(4)}；重疊 ${P.length} 天，和高收益利差同方向 ${p(P.filter(([a, b]) => a === b).length / P.length)}，高收益利差空手時也空手 ${p(P.filter(([a, b]) => !a && !b).length / Math.max(1, P.filter(([, b]) => !b).length))}`); } }
-  const etf = A.etf && new Map(A.etf.map(x => [x.d, x.ac]));
+  const etf = A.etf && new Map(afterBreak(A.etf).map(x => [x.d, x.ac]));
   const assets = [["加權指數（不含息）", D, C, D.map((_, i) => i)]]; if (etf) { const ix = D.map((_, i) => i).filter(i => etf.has(D[i])); assets.push(["0050 還原價（含息）", ix.map(i => D[i]), ix.map(i => etf.get(D[i])), ix]); }
   for (const [an, d, px, ix] of assets) {
     log(`\n===== ${an} =====`); const run = (s, lag) => simulate(d, px, ix.map(i => s[i]), lag);

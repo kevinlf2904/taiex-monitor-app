@@ -18,7 +18,7 @@ import { evalDoc, evalFollow } from "../scripts/alerts-push.mjs";
 import { alertDoc, docHas } from "../api/_lib/sync.js";
 import { engine } from "../scripts/_engine.mjs";
 import { buildDays, futByDate, evalMethods, score } from "../scripts/levels-bt.mjs";
-import { maPos, spreadChg, spreadPos, matchTh, simulate, BUY, SELL } from "../scripts/timing-bt.mjs";
+import { maPos, spreadChg, spreadPos, matchTh, simulate, afterBreak, BUY, SELL } from "../scripts/timing-bt.mjs";
 
 test("內部人：上市中文欄位、上櫃英文欄位", () => {
   const a = normRow({ 出表日期: "1151013", 公司代號: "2884", 公司名稱: "玉山金", 申報人身分: "董事本人", 姓名: "王", "預定轉讓方式及股數-轉讓方式": "贈與", "目前持有股數-自有持股": "1105869", "目前持有股數-保留運用決定權信託股數": "0", "預定轉讓總股數-自有持股": "50000", "預定轉讓總股數-保留運用決定權信託股數": "0", 有效轉讓期間: "1151013~1151015" }, "上市");
@@ -3251,4 +3251,5 @@ test("大盤擇時長期回測：不偷看未來、隔天成交、成本、缺�
   assert.ok(Math.abs(R[0].r - ((1 - BUY) * 1.1 - 1)) < 1e-12); assert.ok(Math.abs(R[1].r + SELL) < 1e-12); assert.equal(R[1].b, -0.5);
   // 門檻校準：持有比例和參考規則一樣
   const ch = Array.from({ length: 200 }, (_, i) => 1 + i / 1000), ref = ch.map((_, i) => +(i % 4 !== 0)), th = matchTh(ch, ref); assert.equal(spreadPos(ch, th).filter(Boolean).length, 150); assert.equal(matchTh([1], [1]), null);
+  assert.deepEqual(afterBreak([{ ac: 100 }, { ac: 30 }, { ac: 31 }]).map(x => x.ac), [30, 31], "假跳空以前的資料不用");
 });
