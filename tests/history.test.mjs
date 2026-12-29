@@ -5,7 +5,7 @@ import { readFileSync, mkdtempSync, writeFileSync, copyFileSync, rmSync } from "
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
-import { parsePx, parseVal, section, merge, mergeFut, missing, doDay, daily, backfill, range, ghStore, futMonths, NEED } from "../scripts/history.mjs";
+import { parsePx, parseVal, parseInstTpex, section, merge, mergeFut, missing, doDay, daily, backfill, range, ghStore, futMonths, NEED } from "../scripts/history.mjs";
 
 const codes = Array.from({ length: 250 }, (_, i) => String(1101 + i)), D = "2026-12-28", rocT = d => `${+d.slice(0, 4) - 1911}/${d.slice(5, 7)}/${d.slice(8)}`;
 // 假來源：依網址回對應格式；opt.day 是「來源自己寫的日期」，opt.off(url) 為真時回空的
@@ -32,7 +32,17 @@ test("歷史存檔：來源日期不符、沒有日期、檔數太少都不收",
   assert.match((await section("px.tpex", D, fake({ day: () => "2026-12-24" }))).why, /來源日期是 2026-12-24/);
   assert.match((await section("px.twse", D, fake({ off: () => true }))).why, /沒有日期/);
   assert.match((await section("inst.twse", D, async () => ({ date: "20261228", fields: ["證券代號", "投信買賣超股數"], data: [["2330", "1"]] }))).why, /只有 1 檔/);
-  const r = await section("px.twse", D, fake({ fail: () => true })); assert.equal(r.err, true); assert.equal(r.rows, undefined);
+  const r = await section("px.twse", D, fake({ fail: () => true }), 0); assert.equal(r.err, true); assert.equal(r.rows, undefined);
+});
+test("歷史存檔：櫃買法人欄名重複時依位置取，逐列驗算；對不上整段不收", () => {
+  const g = ["買進股數", "賣出股數", "買賣超股數"], F = ["代號", "名稱", ...Array(7).fill(g).flat(), "三大法人買賣超股數合計"], s = (...n) => n.map(x => x.toLocaleString("en-US"));
+  const row = ["6488", "環球晶", ...s(9000, 4000, 5000, 1000, 0, 1000, 10000, 4000, 6000, 0, 2000, -2000, 3000, 0, 3000, 0, 1000, -1000, 3000, 1000, 2000, 6000)];
+  assert.deepEqual(parseInstTpex({ tables: [{ fields: F, data: [row] }] }).get("6488"), [5, -2, 2]);
+  const bad = [...row]; bad[13] = "-3,000"; assert.equal(parseInstTpex({ tables: [{ fields: F, data: [row, bad] }] }).size, 0);
+  assert.equal(parseInstTpex({ tables: [{ fields: F.slice(0, 20), data: [row] }] }).size, 0);
+});
+test("歷史存檔：逾時或 5xx 會再試一次", async () => {
+  let n = 0; const f = fake(), r = await section("margin.tpex", D, async u => { if (!n++) throw new Error("HTTP 525"); return f(u); }, 0); assert.equal(Object.keys(r.rows).length, 250); assert.equal(n, 2);
 });
 test("歷史存檔：晚公布的下次補上，先拿到的時間不變；齊全後不再抓", async () => {
   const store = mem(), t1 = Date.parse("2026-12-28T09:40:00Z"), t2 = Date.parse("2026-12-28T13:30:00Z");

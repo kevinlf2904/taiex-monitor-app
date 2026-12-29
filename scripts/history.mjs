@@ -50,13 +50,28 @@ export function parseVal(j) { // 本益比、淨值比、殖利率
   for (const r of t.data) { const c = clean(r[c0]); if (isCode(c)) out.set(c, I.map(i => (i < 0 ? null : num(r[i])))); }
   return out;
 }
+// 櫃買個股法人：欄位名稱可能是重複的「買進股數、賣出股數、買賣超股數」，名稱裡沒有「投信」，parseInst 認不出來。
+// 這時依位置取：代號、名稱、外資(不含自營)、外資自營商、外資合計、投信、自營(自行)、自營(避險)、自營合計各三欄（買、賣、買賣超），最後是三大法人合計，共 24 欄。
+// 位置是假設，所以每一列都用加總關係驗算（買−賣＝買賣超、小計、合計），有一列對不上就整段不收，不會存錯欄。外資取「不含自營商」，和上市同口徑
+export function parseInstTpex(j) {
+  const a = parseInst(j); if (a.size) return a;
+  const t = pickTable(j, /代號/), out = new Map(); if (!t || t.fields.length !== 24) return out;
+  for (const r of t.data) {
+    const c = clean(r[0]); if (!isCode(c)) continue; const v = r.map((x, i) => (i < 2 ? null : num(x)));
+    if (v.slice(2).some(x => x == null)) continue;
+    const ok = [2, 5, 8, 11, 14, 17, 20].every(i => v[i] - v[i + 1] === v[i + 2]) && v[4] + v[7] === v[10] && v[16] + v[19] === v[22] && v[10] + v[13] + v[22] === v[23];
+    if (!ok) return new Map();
+    out.set(c, [v[4], v[13], v[22]].map(x => Math.round(x / 1000)));
+  }
+  return out;
+}
 const marginRows = (j, d, k) => { const m = marginSide(j, d, k); return new Map([...m.rows].map(([c, x]) => [c, [x.m, x.mChg, x.s, x.sChg]])); };
 // 段落 → [網址（依序試）, 解析, 市場]
 export const SOURCES = {
   "px.twse": [d => [`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${ymd(d)}&type=ALLBUT0999&response=json`], parsePx, "twse"],
   "px.tpex": [d => [`https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=${slash(d)}&type=EW&response=json`, `https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=${slash(d)}&response=json`], parsePx, "tpex"],
   "inst.twse": [d => [`https://www.twse.com.tw/rwd/zh/fund/T86?date=${ymd(d)}&selectType=ALLBUT0999&response=json`], parseInst, "twse"],
-  "inst.tpex": [d => [`https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&t=D&se=EW&d=${roc(d)}&o=json`], parseInst, "tpex"],
+  "inst.tpex": [d => [`https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&t=D&se=EW&d=${roc(d)}&o=json`], parseInstTpex, "tpex"],
   "margin.twse": [d => [`https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date=${ymd(d)}&selectType=ALL&response=json`], (j, d) => marginRows(j, d, "twse"), "twse"],
   "margin.tpex": [d => [`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash(d)}&response=json`, `https://www.tpex.org.tw/web/stock/margin_trading/margin_balance/margin_bal_result.php?l=zh-tw&o=json&d=${roc(d)}`], (j, d) => marginRows(j, d, "tpex"), "tpex"],
   "fr.twse": [d => [`https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date=${ymd(d)}&selectType=ALLBUT0999&response=json`], parseQfiis, "twse"],
@@ -64,16 +79,17 @@ export const SOURCES = {
   "val.tpex": [d => [`https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=${slash(d)}&response=json`], parseVal, "tpex"],
 };
 // 一段：{ rows } 或 { why }；err＝連線錯誤（不是「沒有資料」），補歷史時連續太多次就停
-export async function section(k, d, fetchJson = getJSON) {
-  const [urls, parse, mk] = SOURCES[k]; let why = "沒有資料", err = false;
+export async function section(k, d, fetchJson = getJSON, wait = 3000) {
+  const [urls, parse, mk] = SOURCES[k], notes = []; let err = false;
   for (const u of urls(d)) {
-    let j; try { j = await fetchJson(u, 20000); } catch (e) { why = String(e.message || e).slice(0, 80); err = true; continue; }
+    let j = null, bad = ""; for (let i = 0; i < 2 && !j; i++) try { if (i) await sleep(wait); j = await fetchJson(u, 20000); } catch (e) { bad = String(e.message || e).slice(0, 80); } // 逾時、5xx 再試一次
+    if (!j) { notes.push(bad || "空的回應"); err = true; continue; }
     err = false; const src = mk === "tpex" ? extractTpexDate(j) : extractTwseRwdDate(j);
-    if (src !== d) { why = src ? `來源日期是 ${src}` : "來源沒有日期"; continue; }
-    const m = parse(j, d); if (m.size < MIN) { why = `只有 ${m.size} 檔`; continue; }
+    if (src !== d) { notes.push(src ? `來源日期是 ${src}` : "來源沒有日期"); continue; }
+    const m = parse(j, d); if (m.size < MIN) { notes.push(`只有 ${m.size} 檔`); continue; }
     return { rows: Object.fromEntries(m) };
   }
-  return { why, err };
+  return { why: notes.join(" → "), err };
 }
 
 // ---------- 合併 ----------
@@ -115,7 +131,7 @@ export async function doDay(d, { store, gap = 3000, now = Date.now, bf = false, 
   for (const k of Object.keys(SOURCES)) {
     if (old?.sec?.[k]) continue;
     if (k === "inst.twse" && !old?.sec?.["px.twse"] && !old?.sec?.["px.tpex"] && !got["px.twse"] && !got["px.tpex"]) { log(d, "沒有行情，跳過：" + why.join("；")); return { d, state: errs ? "連線失敗" : "休市", errs }; }
-    const r = await section(k, d, fetchJson); if (r.rows) got[k] = r.rows; else why.push(`${k} ${r.why}`); if (r.err) errs++; await sleep(gap);
+    const r = await section(k, d, fetchJson, gap); if (r.rows) got[k] = r.rows; else why.push(`${k} ${r.why}`); if (r.err) errs++; await sleep(gap);
   }
   if (extra) Object.assign(got, await extra(d));
   const { file, added } = merge(old, d, got, { now: now(), bf }), miss = missing(file);

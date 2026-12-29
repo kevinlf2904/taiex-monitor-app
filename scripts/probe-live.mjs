@@ -181,6 +181,9 @@ if (process.argv[2] === "history") {
     if (r.miss?.length || r.state === "連線失敗") bad++; console.log("==", d, r.state, "必要段落缺", r.miss?.join("、") || "無", "／", NEED.length);
     for (const s of ["px.twse", "margin.twse", "val.twse"]) { const x = await section(s, d); console.log("  ", s, "2330", JSON.stringify(x.rows?.["2330"] ?? x.why)); await sleep(3000); } break;
   }
+  // 櫃買個股法人的原始格式（欄位名稱、第一列），確認 parseInstTpex 的位置
+  { const { getJSON } = await import("../api/_lib/_tw.js"); let d = isoTw(Date.now() - 864e5); while (new Date(d).getUTCDay() % 6 === 0) d = isoTw(Date.parse(d) - 864e5);
+    for (const u of SOURCES["inst.tpex"][0](d)) { try { const j = await getJSON(u, 30000), t = j.tables?.[0] || j; console.log("== inst.tpex", u.split("?")[0], j.date, t.date, "欄", t.fields?.length, JSON.stringify(t.fields), "列", t.data?.length ?? j.aaData?.length, JSON.stringify((t.data || j.aaData)?.[0])); } catch (e) { console.log("== inst.tpex", u.split("?")[0], e.message); } await sleep(3000); } }
   console.log(bad ? `有 ${bad} 天不齊` : "三天都齊全", Object.keys(SOURCES).length, "段"); process.exit(0);
 }
 if (process.argv[2] === "fred") {
