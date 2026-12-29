@@ -39,3 +39,10 @@ jobs:
           DATA_PUSH_TOKEN: ${{ steps.datatoken.outputs.token }}
         run: |
           bash scripts/commit-data.sh "盤後：更新排行與大盤法人、資券歷史" learner/data/market
+      # 每日歷史存檔（scripts/history.mjs）：全市場行情、法人、資券、外資持股、估值、營收、新聞、台指期 1 分 K，存到 Release「history-<年>」給回測用，不進 git。
+      # 排在網站資料寫回之後：這一步失敗會讓排程顯示失敗（sched-alert 會提醒），但不影響網站資料
+      - name: history archive
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/history.mjs
