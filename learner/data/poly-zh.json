@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-28T02:56:55.286Z",
+  "updated": "2026-12-29T04:43:10.950Z",
   "items": {
     "17526": {
       "id": "17526",
@@ -207,6 +207,14 @@
       "source_title": "How low will 10-year Treasury yield get before 2027?",
       "zh": "10 年期美國公債殖利率在 2027 年前會跌至多低？",
       "translated_at": "2026-12-24T03:28:36.691Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "79230": {
+      "id": "79230",
+      "hash": "4c0f49dfca33cc35",
+      "source_title": "China x Taiwan military clash before 2027?",
+      "zh": "中國與台灣在 2027 年前發生軍事衝突？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
     },
     "79987": {
@@ -481,6 +489,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "330223": {
+      "id": "330223",
+      "hash": "9daaa86c272f6e7d",
+      "source_title": "Will China invade Taiwan by June 30, 2027?",
+      "zh": "中國會在 2027 年 6 月 30 日前侵略台灣嗎？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "333814": {
       "id": "333814",
       "hash": "e87f50fbf048df5e",
@@ -584,6 +600,14 @@
       "zh": "下一屆法國總統大選：誰將進入第二輪投票？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "536282": {
+      "id": "536282",
+      "hash": "3f70766fb24f8df6",
+      "source_title": "China blockades Taiwan by...?",
+      "zh": "中國封鎖台灣於...？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "620025": {
       "id": "620025",
@@ -800,6 +824,14 @@
       "zh": "英國央行 12 月的決策？",
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
+    },
+    "1226870": {
+      "id": "1226870",
+      "hash": "b21e3586a2f0779c",
+      "source_title": "How many Tesla deliveries in Q4 2026?",
+      "zh": "特斯拉 2026 年第四季交車量為多少？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
     },
     "1230652": {
       "id": "1230652",
@@ -1177,12 +1209,28 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1482030": {
+      "id": "1482030",
+      "hash": "683f66ebc04ea9cb",
+      "source_title": "Will the RSA-2048 challenge number be factored by...?",
+      "zh": "RSA-2048 挑戰數會被因式分解於...？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1486517": {
       "id": "1486517",
       "hash": "3eeeed640b32783b",
       "source_title": "US-Iran effective ceasefire continues through...?",
       "zh": "美伊實質停火協議將持續到...？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1487271": {
+      "id": "1487271",
+      "hash": "f6ab8cc27519fa87",
+      "source_title": "Israel military action against Lebanon on...?",
+      "zh": "以色列對黎巴嫩採取軍事行動於...？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1487417": {
@@ -1625,6 +1673,14 @@
       "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1574067": {
+      "id": "1574067",
+      "hash": "899b6a45067cb148",
+      "source_title": "Russia x Ukraine prisoner exchange by...?",
+      "zh": "俄羅斯與烏克蘭交換戰俘於...？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1575266": {
       "id": "1575266",
       "hash": "486bc557200dca19",
@@ -1865,6 +1921,22 @@
       "translated_at": "2026-12-23T03:24:58.560Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1602753": {
+      "id": "1602753",
+      "hash": "642276f8d2fae67c",
+      "source_title": "Bitcoin price on December 29?",
+      "zh": "比特幣在 12 月 29 日的價格？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1602754": {
+      "id": "1602754",
+      "hash": "902aa4449631f58a",
+      "source_title": "Ethereum above ___ on December 29?",
+      "zh": "以太幣在 12 月 29 日高於 ___？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1602814": {
       "id": "1602814",
       "hash": "66a123133e8092c1",
@@ -1959,6 +2031,30 @@
       "source_title": "What price will Bitcoin hit on December 27?",
       "zh": "比特幣在 12 月 27 日將達到什麼價格？",
       "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1629304": {
+      "id": "1629304",
+      "hash": "5e240ba26fe453e2",
+      "source_title": "What price will Bitcoin hit on December 28?",
+      "zh": "比特幣在 12 月 28 日將觸及什麼價格？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1629305": {
+      "id": "1629305",
+      "hash": "79fbe1a0768a095b",
+      "source_title": "What price will Bitcoin hit December 28-January 3?",
+      "zh": "比特幣在 12 月 28 日至 1 月 3 日將觸及什麼價格？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1633543": {
+      "id": "1633543",
+      "hash": "7eeedfab718c9206",
+      "source_title": "US-Cuba effective ceasefire continues through...?",
+      "zh": "美古實質停火持續到...？",
+      "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
