@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-29T04:43:10.950Z",
+  "updated": "2026-12-30T03:35:06.260Z",
   "items": {
     "17526": {
       "id": "17526",
@@ -609,6 +609,14 @@
       "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "580843": {
+      "id": "580843",
+      "hash": "dce1aac5c12f9613",
+      "source_title": "Japan 10Y Bond Yield: End of 2026",
+      "zh": "日本 10 年期公債殖利率：2026 年底",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
+    },
     "620025": {
       "id": "620025",
       "hash": "3f7ef1ca23314549",
@@ -841,6 +849,14 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1237225": {
+      "id": "1237225",
+      "hash": "1821335958053035",
+      "source_title": "NATO downs another Russian drone by...?",
+      "zh": "北約在此時間之前會再擊落一架俄羅斯無人機嗎？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
+    },
     "1267895": {
       "id": "1267895",
       "hash": "d7ea67ea8dd67534",
@@ -976,6 +992,14 @@
       "zh": "伊朗政權會在 2027 年 3 月 31 日前倒台嗎？",
       "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
+    },
+    "1427758": {
+      "id": "1427758",
+      "hash": "1f9fae7b8f554c00",
+      "source_title": "EU country blames Russia for new sabotage attack by...?",
+      "zh": "歐盟國家會在此時間之前指責俄羅斯發動新的破壞攻擊嗎？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
     },
     "1445599": {
       "id": "1445599",
@@ -1344,6 +1368,14 @@
       "zh": "塞爾維亞總統選舉第一輪：賽齊奇得票率？（更高履約價）",
       "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
+    },
+    "1525565": {
+      "id": "1525565",
+      "hash": "65b20bfd4a4c9273",
+      "source_title": "Will the U.S. invade Iran by...?",
+      "zh": "美國會在此時間之前入侵伊朗嗎？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
     },
     "1525658": {
       "id": "1525658",
@@ -1977,6 +2009,14 @@
       "translated_at": "2026-12-24T03:28:36.691Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1608051": {
+      "id": "1608051",
+      "hash": "48e8be3e16a22fa4",
+      "source_title": "Ethereum above ___ on December 30?",
+      "zh": "以太幣在 12 月 30 日會高於 ___ 嗎？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
+    },
     "1608083": {
       "id": "1608083",
       "hash": "13f9a9f8a37a3910",
@@ -1992,6 +2032,14 @@
       "zh": "比特幣在 12 月 24 日將達到什麼價格？",
       "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
+    },
+    "1612458": {
+      "id": "1612458",
+      "hash": "dd88b8600660656d",
+      "source_title": "Bitcoin above ___ on December 31?",
+      "zh": "比特幣在 12 月 31 日會高於 ___ 嗎？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
     },
     "1614632": {
       "id": "1614632",
@@ -2016,6 +2064,14 @@
       "zh": "比特幣在 12 月 26 日將達到什麼價格？",
       "translated_at": "2026-12-27T02:40:47.489Z",
       "model": "gemini-3.5-flash-lite"
+    },
+    "1622194": {
+      "id": "1622194",
+      "hash": "a030201b9f608656",
+      "source_title": "What will Trump say during the Shield of the Americas dinner?",
+      "zh": "川普在美洲之盾晚宴上會說些什麼？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
     },
     "1623480": {
       "id": "1623480",
@@ -2049,6 +2105,14 @@
       "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1632883": {
+      "id": "1632883",
+      "hash": "b21faedaffc8248f",
+      "source_title": "Which countries will Donald Trump visit in 2027?",
+      "zh": "川普在 2027 年會訪問哪些國家？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
+    },
     "1633543": {
       "id": "1633543",
       "hash": "7eeedfab718c9206",
@@ -2056,6 +2120,14 @@
       "zh": "美古實質停火持續到...？",
       "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
+    },
+    "1634612": {
+      "id": "1634612",
+      "hash": "80be50a60f3b649b",
+      "source_title": "What price will Bitcoin hit on December 29?",
+      "zh": "比特幣在 12 月 29 日會達到什麼價格？",
+      "translated_at": "2026-12-30T03:35:06.260Z",
+      "model": "gemini-flash-lite-latest"
     }
   }
 }
