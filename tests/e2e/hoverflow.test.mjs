@@ -2,12 +2,12 @@
 // 舊寫法 scrollWidth <= innerWidth + 1 在 isMobile 時 innerWidth 會被內容撐大，永遠通過；這裡一併確認舊寫法確實會漏掉，證明測試情境有效
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chromium, hOverflow, noHOverflow } from "./_harness.mjs";
+import { chromium, mock, hOverflow, noHOverflow } from "./_harness.mjs";
 
 const B = await (await chromium()).launch();
 test.after(async () => { await B.close(); });
 const VP = '<meta name="viewport" content="width=device-width, initial-scale=1">';
-const phone = async () => { const ctx = await B.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }); return { ctx, p: await ctx.newPage() }; };
+const phone = async () => { const ctx = await B.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }); await mock(ctx); return { ctx, p: await ctx.newPage() }; };
 
 test("手機 390px：放 555px 寬的元素，hOverflow 回報溢出、noHOverflow 回傳 false（舊寫法會漏掉）", async () => {
   const { ctx, p } = await phone();
