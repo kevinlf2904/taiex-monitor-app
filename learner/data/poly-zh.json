@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-30T03:35:06.260Z",
+  "updated": "2026-12-31T03:44:54.823Z",
   "items": {
     "17526": {
       "id": "17526",
@@ -87,6 +87,14 @@
       "source_title": "Will Trump resign by December 31, 2026?",
       "zh": "川普會在 2026 年 12 月 31 日前辭職嗎？",
       "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "36173": {
+      "id": "36173",
+      "hash": "9647d5d2f5b42076",
+      "source_title": "When will Bitcoin hit $150k?",
+      "zh": "比特幣何時會達到 150k 美元？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
     "48802": {
@@ -273,6 +281,14 @@
       "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "106884": {
+      "id": "106884",
+      "hash": "c909341f59c5d70b",
+      "source_title": "Fed rate cut by...?",
+      "zh": "聯準會降息於...？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "118172": {
       "id": "118172",
       "hash": "265a13d27f430fee",
@@ -343,6 +359,14 @@
       "source_title": "Clarity Act (H.R.3633) signed into law in 2026?",
       "zh": "《明確法案》（H.R.3633）是否會在 2026 年簽署成為法律？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "160366": {
+      "id": "160366",
+      "hash": "be05f7ed397ec19a",
+      "source_title": "Will the US officially declare war on Iran by...?",
+      "zh": "美國是否會在...之前正式對伊朗宣戰？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
     "166793": {
@@ -433,6 +457,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "257462": {
+      "id": "257462",
+      "hash": "820fe7e8ab41230d",
+      "source_title": "Mojtaba Khamenei public appearance by...?",
+      "zh": "穆杰塔巴·哈梅內伊（Mojtaba Khamenei）公開露面於...？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "259355": {
       "id": "259355",
       "hash": "aa9c862a71e59178",
@@ -511,6 +543,14 @@
       "source_title": "Satoshi's identity be proven by...?",
       "zh": "中本聰的身分會在何時被證實？",
       "translated_at": "2026-12-22T03:58:43.867Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "360883": {
+      "id": "360883",
+      "hash": "81e308adb3518199",
+      "source_title": "Adam Back confirmed to be Satoshi by December 31?",
+      "zh": "亞當·巴克（Adam Back）在 12 月 31 日前被證實為中本聰？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
     "407284": {
@@ -713,6 +753,14 @@
       "translated_at": "2026-12-18T02:30:18.165Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "961373": {
+      "id": "961373",
+      "hash": "8d00be76c13ab729",
+      "source_title": "USD x Iranian rials End of December?",
+      "zh": "12 月底美元兌伊朗里亞爾？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1025305": {
       "id": "1025305",
       "hash": "d5fcd4a062b46692",
@@ -759,6 +807,14 @@
       "source_title": "Next US-Iran senior diplomatic meeting by...?",
       "zh": "下一次美國與伊朗高層外交會談何時舉行？",
       "translated_at": "2026-12-28T02:56:55.286Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1066485": {
+      "id": "1066485",
+      "hash": "37907b49c630038f",
+      "source_title": "Where will the next US-Iran senior diplomatic meeting take place...?",
+      "zh": "下一場美國與伊朗高級外交會議將在哪裡舉行...？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1100695": {
@@ -2033,6 +2089,22 @@
       "translated_at": "2026-12-25T03:14:05.450Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1612446": {
+      "id": "1612446",
+      "hash": "0ce65695abd5e7ba",
+      "source_title": "Ethereum above ___ on December 31?",
+      "zh": "12 月 31 日以太幣高於 ___？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1612447": {
+      "id": "1612447",
+      "hash": "d021cedbaf8ea8a7",
+      "source_title": "Bitcoin price on December 31?",
+      "zh": "12 月 31 日比特幣價格？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1612458": {
       "id": "1612458",
       "hash": "dd88b8600660656d",
@@ -2055,6 +2127,14 @@
       "source_title": "What price will Ethereum hit on December 25?",
       "zh": "以太幣在 12 月 25 日將觸及什麼價格？",
       "translated_at": "2026-12-26T03:08:30.673Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1616885": {
+      "id": "1616885",
+      "hash": "9a2cd9b6a3986a96",
+      "source_title": "Bitcoin above ___ on January 1?",
+      "zh": "1 月 1 日比特幣高於 ___？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1619156": {
@@ -2105,6 +2185,14 @@
       "translated_at": "2026-12-29T04:43:10.950Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1629350": {
+      "id": "1629350",
+      "hash": "3462132dc3e26afa",
+      "source_title": "What price will Ethereum hit December 28-January 3?",
+      "zh": "以太幣在 12 月 28 日至 1 月 3 日將達到什麼價格？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1632883": {
       "id": "1632883",
       "hash": "b21faedaffc8248f",
@@ -2128,6 +2216,30 @@
       "zh": "比特幣在 12 月 29 日會達到什麼價格？",
       "translated_at": "2026-12-30T03:35:06.260Z",
       "model": "gemini-flash-lite-latest"
+    },
+    "1639586": {
+      "id": "1639586",
+      "hash": "0c180e53d6a1e2da",
+      "source_title": "Bitcoin Up or Down - December 30, 10:40PM-10:45PM ET",
+      "zh": "比特幣上漲或下跌 - 12 月 30 日 10:40PM-10:45PM ET",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1639799": {
+      "id": "1639799",
+      "hash": "a1db50e8ea142fd6",
+      "source_title": "What price will Bitcoin hit on December 30?",
+      "zh": "比特幣在 12 月 30 日將達到什麼價格？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1639815": {
+      "id": "1639815",
+      "hash": "48725f66d8dc6d98",
+      "source_title": "What price will Ethereum hit on December 30?",
+      "zh": "以太幣在 12 月 30 日將達到什麼價格？",
+      "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
     }
   }
 }
