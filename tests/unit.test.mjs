@@ -191,25 +191,37 @@ test("台積電 ADR 溢價：換算、匯率缺日沿用前一天、樣本太少
 });
 test("證交稅依賣出日期（#356）：債券 ETF 停徵期間內 0、期間外 0.1%；股票、ETF 不看日期；舊的數字稅率不變", () => {
   const E = engine(), F = E.TAX_BOND_FREE;
-  assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0.001, 0.001, 0.001, 0], "期間內、期間後、期間前、分 K 帶時間、沒給日期");
+  assert.deepEqual([E.taxOf("00679B", "2026-12-31"), E.taxOf("00679B", "2027-01-04"), E.taxOf("00679B", "2016-12-30"), E.taxOf("00679B", "2027-01-04 09:05"), E.taxOf("00679B")], [0, 0, 0.001, 0, 0.001], "期間內、延長後的期間內、期間前、分 K 帶時間、沒給日期（保守照 0.1%，和 taxAt 一致）");
+  assert.deepEqual([E.taxOf("00679B", "2036-12-31"), E.taxOf("00679B", "2037-01-01"), E.taxOf("00679B", "2037-01-02 09:05"), E.taxOf("00679B", "")], [0, 0.001, 0.001, 0.001], "延長後的末日、期間後、分 K 帶時間、空字串");
   assert.deepEqual([E.taxOf("0050", "2027-01-04"), E.taxOf("2330", "2027-01-04")], [0.001, undefined]);
-  // 外幣計價的債券 ETF（尾碼 C，例如 00687C）和 00679B 同一段停徵期間；槓桿 L、反向 R、平衡 T、主動式債券 D、主動式股票 A 照 ETF 0.1%（#356）
-  assert.deepEqual([E.taxOf("00687C", "2026-06-01"), E.taxOf("00687C", "2027-01-04"), E.taxAt("00687C")("2026-12-31"), E.taxAt("00687C")("2027-01-04")], [0, 0.001, 0, 0.001]);
+  // 外幣計價的債券 ETF（尾碼 C，例如 00687C）和 00679B 同一段停徵期間；槓桿 L、反向 R、平衡 T、主動式債券 D（2027 年起才停徵）、主動式股票 A 照 ETF 0.1%（#356）
+  assert.deepEqual([E.taxOf("00687C", "2026-06-01"), E.taxOf("00687C", "2027-01-04"), E.taxAt("00687C")("2026-12-31"), E.taxAt("00687C")("2027-01-04")], [0, 0, 0, 0]);
+  assert.deepEqual([E.taxOf("00687C", "2037-01-01"), E.taxAt("00687C")("2037-01-01")], [0.001, 0.001]);
   assert.deepEqual(["00680L", "00681R", "00980T", "00980D", "00403A"].map(c => E.taxOf(c, "2026-06-01")), [0.001, 0.001, 0.001, 0.001, 0.001]);
   assert.deepEqual([E.taxAt("2330")("2027-01-04"), E.taxAt("00679B")("2026-06-01"), E.taxAt(undefined)("2026-06-01")], [0.003, 0, 0.003]);
   // 回測的 K 棒缺日期／日期格式不對：不當成停徵，保守照 0.1%（Codex 審查 #366 P2）
   assert.deepEqual([E.taxAt("00679B")(undefined), E.taxAt("00679B")(""), E.taxAt("00679B")("bad"), E.taxAt("0050")(undefined), E.taxAt("2330")(undefined)], [0.001, 0.001, 0.001, 0.001, 0.003]);
   // 不存在的日期、13 月、尾巴有垃圾字元也不當成停徵；真的日期（可帶時間）、閏年 2/29 照常（Codex 複審 #366 P2）
   assert.deepEqual(["2026-02-31", "2026-02-29", "2026-13-01", "2026-06-01xyz", "2026-06-01 09:05", "2026-06-01T09:05:00", "2026-06-01T01:05:00.000Z", "2024-02-29"].map(d => E.taxAt("00679B")(d)), [0.001, 0.001, 0.001, 0.001, 0, 0, 0, 0]);
-  // 同一段走勢、同一組訊號：賣在 2026 年底前不課稅，賣在 2027 年起課 0.1%（買進持有的期末賣出也一樣）
+  // 延長修法的日期邊界（#356）：被動式 2017-01-01～2036-12-31、主動式 2027-01-01～2036-12-31；名單外的 D 尾碼、槓桿、反向一律 0.1%
+  const EDGE = ["2026-12-31", "2027-01-01", "2036-12-31", "2037-01-01"], at = c => EDGE.map(d => E.taxAt(c)(d)), of = c => EDGE.map(d => E.taxOf(c, d));
+  for (const [c, want] of [["00679B", [0, 0, 0, 0.001]], ["00687C", [0, 0, 0, 0.001]], ["00980D", [0.001, 0, 0, 0.001]], ["00987D", [0.001, 0, 0, 0.001]], ["0050", [0.001, 0.001, 0.001, 0.001]],
+    ["00999D", [0.001, 0.001, 0.001, 0.001]], ["00680L", [0.001, 0.001, 0.001, 0.001]], ["00681R", [0.001, 0.001, 0.001, 0.001]], ["2330", [0.003, 0.003, 0.003, 0.003]]]) {
+    assert.deepEqual(at(c), want, `${c} taxAt`); if (c !== "2330") assert.deepEqual(of(c), want, `${c} taxOf`); }
+  assert.deepEqual([E.taxOf("00980D"), E.taxAt("00980D")(undefined), E.taxAt("00980D")("2027-02-31")], [0.001, 0.001, 0.001], "主動式債券 ETF 缺日期、日期不存在：0.1%");
+  // 同一段走勢、同一組訊號：停徵期間內賣出不課稅，2037 年起課 0.1%（買進持有的期末賣出也一樣）
   const bars = ds => ds.map(d => ({ d, o: 100, h: 101, l: 99, c: 100, v: 1 })), S = [{ i: 0, side: "buy" }, { i: 1, side: "sell" }];
   const D0 = bars(["2026-12-28", "2026-12-29", "2026-12-30"]), D1 = bars(["2026-12-30", "2026-12-31", "2027-01-04"]);
   const r0 = E.backtest(D0, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") }), r1 = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: E.taxAt("00679B") });
   assert.equal(r0.trades[0].xi, 2); assert.equal(r1.trades[0].xi, 2, "隔日開盤成交：賣在第 3 根");
   const sh = r1.trades[0].sh, fee = Math.max(20, Math.floor(sh * 100 * 0.001425));
   assert.equal(r0.costs, 2 * fee, "2026-12-30 賣出：只有手續費");
-  assert.equal(r1.costs, 2 * fee + Math.floor(sh * 100 * 0.001), "2027-01-04 賣出：加 0.1% 證交稅");
-  assert.equal(r0.bhEnd - r1.bhEnd, Math.floor(r1.bhShares * 100 * 0.001), "買進持有的期末賣出也依日期");
+  assert.equal(r1.costs, 2 * fee, "2027-01-04 賣出：停徵延長，只有手續費");
+  assert.equal(r0.bhEnd - r1.bhEnd, 0, "跨 2026 年底的買進持有不受影響");
+  const D2 = bars(["2036-12-30", "2036-12-31", "2037-01-02"]), run = (D, c) => E.backtest(D, S, { capital: 1e6, lot: 1000, tax: E.taxAt(c) }), r2 = run(D2, "00679B"), taxed = 2 * fee + Math.floor(sh * 100 * 0.001);
+  assert.equal(r2.costs, taxed, "2037-01-02 賣出：加 0.1% 證交稅");
+  assert.equal(r0.bhEnd - r2.bhEnd, Math.floor(r2.bhShares * 100 * 0.001), "買進持有的期末賣出也依日期");
+  assert.deepEqual([run(D0, "00980D").costs, run(D1, "00980D").costs, run(D2, "00980D").costs, run(D1, "00999D").costs], [taxed, 2 * fee, taxed, taxed], "主動式債券 ETF：2026 年底前課、2027 年起停徵、2037 年起課；名單外的 D 尾碼照課");
   // 數字稅率照舊（含 0），不給就是 0.3%
   const n = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: 0 }), d = E.backtest(D1, S, { capital: 1e6, lot: 1000 }), f = E.backtest(D1, S, { capital: 1e6, lot: 1000, tax: () => 0.003 });
   assert.equal(n.costs, 2 * fee); assert.equal(d.costs, f.costs); assert.equal(d.costs, 2 * fee + Math.floor(sh * 100 * 0.003));
