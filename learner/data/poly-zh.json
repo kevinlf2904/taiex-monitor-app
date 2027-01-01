@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-31T03:44:54.823Z",
+  "updated": "2027-01-01T03:51:29.928Z",
   "items": {
     "17526": {
       "id": "17526",
@@ -151,6 +151,14 @@
       "source_title": "Will the Iranian regime fall before 2027?",
       "zh": "伊朗政權會在 2027 年之前倒台嗎？",
       "translated_at": "2026-12-17T03:20:44.650Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "73050": {
+      "id": "73050",
+      "hash": "34b1fc80d2c10215",
+      "source_title": "Israel and Saudi Arabia normalize relations before 2027?",
+      "zh": "以色列與沙烏地阿拉伯是否會在 2027 年之前實現關係正常化？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
       "model": "gemini-3.5-flash-lite"
     },
     "73056": {
@@ -497,6 +505,22 @@
       "translated_at": "2026-12-19T02:20:30.060Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "304701": {
+      "id": "304701",
+      "hash": "98afdfc818552d2b",
+      "source_title": "Mohammed bin Salman out as leader of Saudi Arabia by...?",
+      "zh": "穆罕默德·本·薩爾曼卸任沙烏地阿拉伯領導人的時間點是...？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "310530": {
+      "id": "310530",
+      "hash": "5621b09827326fba",
+      "source_title": "Iran agrees to surrender enriched uranium stockpile by...?",
+      "zh": "伊朗同意放棄濃縮鈾庫存的時間點是...？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "326475": {
       "id": "326475",
       "hash": "00c9d42aac92ccec",
@@ -743,6 +767,14 @@
       "source_title": "Nvidia’s Market Cap end of 2026?",
       "zh": "輝達 2026 年底市值為多少？",
       "translated_at": "2026-12-18T02:30:18.165Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "872544": {
+      "id": "872544",
+      "hash": "39218d7ba86f6033",
+      "source_title": "US-Canada diplomatic agreement to lower tariffs by...?",
+      "zh": "美加達成降低關稅外交協議的時間點是...？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
       "model": "gemini-3.5-flash-lite"
     },
     "906699": {
@@ -1289,6 +1321,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1470180": {
+      "id": "1470180",
+      "hash": "d61c81c5b3a0e566",
+      "source_title": "Iran full airspace closure by...?",
+      "zh": "伊朗全面關閉領空的時間點是...？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1482030": {
       "id": "1482030",
       "hash": "683f66ebc04ea9cb",
@@ -1335,6 +1375,14 @@
       "source_title": "What price will Ethereum hit in December?",
       "zh": "以太幣在 12 月將觸及什麼價格？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1492263": {
+      "id": "1492263",
+      "hash": "89dba6f491f3491e",
+      "source_title": "Which companies will the US take a stake in by December 31, 2027?",
+      "zh": "美國將在 2027 年 12 月 31 日前入股哪些公司？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1492459": {
@@ -1889,6 +1937,14 @@
       "translated_at": "2026-12-23T03:24:58.560Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1588325": {
+      "id": "1588325",
+      "hash": "de52a87aa842b3ec",
+      "source_title": "U.S. anti-cartel operation on foreign soil by...?",
+      "zh": "美國在外國領土展開反販毒集團行動的時間點是...？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1590010": {
       "id": "1590010",
       "hash": "0832dc04e7875aea",
@@ -2129,6 +2185,14 @@
       "translated_at": "2026-12-26T03:08:30.673Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1616871": {
+      "id": "1616871",
+      "hash": "507d6dec7e416983",
+      "source_title": "Ethereum above ___ on January 1?",
+      "zh": "以太幣在 1 月 1 日高於 ___？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1616885": {
       "id": "1616885",
       "hash": "9a2cd9b6a3986a96",
@@ -2143,6 +2207,14 @@
       "source_title": "What price will Bitcoin hit on December 26?",
       "zh": "比特幣在 12 月 26 日將達到什麼價格？",
       "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1621472": {
+      "id": "1621472",
+      "hash": "80e49f466e92bdae",
+      "source_title": "Bitcoin above ___ on January 2?",
+      "zh": "比特幣在 1 月 2 日高於 ___？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1622194": {
@@ -2239,6 +2311,22 @@
       "source_title": "What price will Ethereum hit on December 30?",
       "zh": "以太幣在 12 月 30 日將達到什麼價格？",
       "translated_at": "2026-12-31T03:44:54.823Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1644942": {
+      "id": "1644942",
+      "hash": "75424ba757f199d0",
+      "source_title": "What price will Bitcoin hit on December 31?",
+      "zh": "比特幣在 12 月 31 日會達到什麼價格？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1648333": {
+      "id": "1648333",
+      "hash": "3eeeed640b32783b",
+      "source_title": "US-Iran effective ceasefire continues through...?",
+      "zh": "美伊實質停火持續到...？",
+      "translated_at": "2027-01-01T03:51:29.928Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
