@@ -1088,12 +1088,79 @@ test("P0-C bindActivity：提示條上的操作不算（交給按鈕 click），
   assert.equal(warn.length, 1);
 });
 
-test("P0-C learner/data/poll-policy.json：預設檔存在、是空設定，readPolicy 回預設（不限制輪詢）", () => {
+// 輪詢設定檔（learner/data/poll-policy.json）的欄位與數值範圍檢查：只允許 minLiveMs／stop／until 三個欄位，
+// 型別正確、數值在合理上下限內；空物件（不限制輪詢）也通過。回傳問題字串陣列，空陣列代表合理。
+// 執行時期對不合理值的防護（夾回下限／上限、回預設）已由上方 P0-B readPolicy 測試涵蓋；這裡管設定檔本身。
+function validatePollPolicy(cfg) {
+  const MAX_TIMEOUT_MS = 2147483647; // setTimeout 32-bit 上限（與 learner/poll.js 相同）
+  const problems = [];
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return ["設定檔必須是 JSON 物件"];
+  for (const k of Object.keys(cfg)) {
+    if (!["minLiveMs", "stop", "until"].includes(k)) problems.push(`未知欄位「${k}」（只允許 minLiveMs、stop、until）`);
+  }
+  if (cfg.minLiveMs !== undefined) {
+    if (typeof cfg.minLiveMs !== "number" || !Number.isFinite(cfg.minLiveMs)) problems.push("minLiveMs 必須是有限數字");
+    else if (cfg.minLiveMs < KL_POLL.POLICY_MIN_LIVE_MS) problems.push(`minLiveMs=${cfg.minLiveMs} 低於下限 ${KL_POLL.POLICY_MIN_LIVE_MS}（政策只能讓輪詢變慢）`);
+    else if (cfg.minLiveMs > MAX_TIMEOUT_MS) problems.push(`minLiveMs=${cfg.minLiveMs} 超過 setTimeout 上限 ${MAX_TIMEOUT_MS}`);
+  }
+  if (cfg.stop !== undefined && typeof cfg.stop !== "boolean") problems.push("stop 必須是布林值");
+  if (cfg.until !== undefined && cfg.until !== null && (typeof cfg.until !== "string" || !Number.isFinite(Date.parse(cfg.until)))) {
+    problems.push("until 必須是可解析的時間字串或 null");
+  }
+  return problems;
+}
+
+test("P0-C learner/data/poll-policy.json：欄位與數值範圍合理（空設定仍通過）", () => {
+  const now = Date.parse("2026-12-21T02:00:00Z");
   const raw = readFileSync(new URL("../learner/data/poll-policy.json", import.meta.url), "utf8");
-  assert.deepEqual(JSON.parse(raw), {});
-  assert.deepEqual(plain(KL_POLL.readPolicy(raw, Date.parse("2026-12-21T02:00:00Z"))), { minLiveMs: 5000, stop: false, until: null });
+  const cfg = JSON.parse(raw); // 不是合法 JSON 會直接讓測試失敗
+  assert.deepEqual(validatePollPolicy(cfg), [], `設定檔欄位或數值不合理：${raw}`);
+  // 檔案字串與解析後物件讀出的政策必須一致（不限定內容，空物件也適用）
+  assert.deepEqual(plain(KL_POLL.readPolicy(raw, now)), plain(KL_POLL.readPolicy(cfg, now)), "字串與物件讀出的政策應一致");
+  // 空設定（不限制輪詢）仍須通過：readPolicy 回預設、guard 維持 live
+  assert.deepEqual(plain(KL_POLL.readPolicy("{}", now)), { minLiveMs: 5000, stop: false, until: null });
   const g = KL_POLL.createLiveGuard({ host: "kline-school.vercel.app", now: () => 1_000_000, lastAct: () => 1_000_000 });
-  g.setPolicy(raw);
+  g.setPolicy("{}");
   assert.equal(g.delay(5000), 5000);
   assert.equal(g.state().mode, "live");
+});
+
+test("P0-C poll-policy 不合理數值要擋下：負數、超出上下限、型別錯誤、未知欄位", () => {
+  // 設定檔層級：驗證器要抓出每一種不合理值
+  const badCases = [
+    [{ minLiveMs: -1 }, "負數"],
+    [{ minLiveMs: 0 }, "低於下限"],
+    [{ minLiveMs: 4999 }, "低於下限"],
+    [{ minLiveMs: 2147483648 }, "超過上限"],
+    [{ minLiveMs: 1e12 }, "超過上限"],
+    [{ minLiveMs: "30000" }, "型別錯誤（字串）"],
+    [{ minLiveMs: NaN }, "型別錯誤（NaN）"],
+    [{ minLiveMs: null }, "型別錯誤（null）"],
+    [{ minLiveMs: true }, "型別錯誤（布林）"],
+    [{ stop: "true" }, "型別錯誤（字串）"],
+    [{ stop: 1 }, "型別錯誤（數字）"],
+    [{ until: 1766246400000 }, "型別錯誤（數字）"],
+    [{ until: "not a date" }, "無法解析"],
+    [{ until: "" }, "無法解析（空字串）"],
+    [{ until: "2099-01-01T00:00:00Z", foo: 1 }, "未知欄位"],
+    [[], "非物件（陣列）"],
+    [42, "非物件（數字）"],
+    ["minLiveMs", "非物件（字串）"],
+  ];
+  for (const [cfg, why] of badCases) {
+    assert.ok(validatePollPolicy(cfg).length > 0, `應擋下：${why} ${JSON.stringify(cfg)}`);
+  }
+  // 執行時期層級（guard）：壞政策不得讓輪詢變快；合理的慢速／停詢政策要生效
+  const g = KL_POLL.createLiveGuard({ host: "kline-school.vercel.app", now: () => 1_000_000, lastAct: () => 1_000_000 });
+  for (const bad of ['{"minLiveMs":-1}', '{"minLiveMs":"30000"}', '{"stop":"yes"}', '{"until":123}', "{"]) {
+    g.setPolicy(bad);
+    assert.equal(g.delay(5000), 5000, `壞政策不得讓輪詢變快：${bad}`);
+  }
+  g.setPolicy('{"minLiveMs":60000}');
+  assert.equal(g.delay(5000), 60000, "合理的慢速政策（60000ms）應生效");
+  assert.equal(g.state().mode, "live", "只有 minLiveMs 的慢速政策不是停詢");
+  g.setPolicy('{"minLiveMs":30000,"stop":true,"until":"2027-01-05T00:00:00Z"}');
+  assert.equal(g.delay(5000), null, "合理的停詢政策（未到期）應停止自動輪詢");
+  assert.equal(g.state().mode, "policy", "合理的停詢政策應進入 policy 模式");
+  assert.deepEqual(validatePollPolicy({ minLiveMs: 30000, stop: true, until: "2027-01-05T00:00:00Z" }), [], "完整的合理政策應通過驗證");
 });
