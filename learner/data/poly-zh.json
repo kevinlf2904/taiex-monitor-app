@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T03:51:29.928Z",
+  "updated": "2027-01-02T03:32:55.515Z",
   "items": {
     "17526": {
       "id": "17526",
@@ -649,6 +649,14 @@
       "translated_at": "2026-12-16T05:38:09.444Z",
       "model": "gemini-3.1-flash-lite"
     },
+    "500775": {
+      "id": "500775",
+      "hash": "b711b55100ef5012",
+      "source_title": "Will OpenAI's valuation hit __ by December 31?",
+      "zh": "OpenAI 的估值會在 12 月 31 日前達到 ___ 嗎？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "507875": {
       "id": "507875",
       "hash": "5f89f419e58925d9",
@@ -721,6 +729,14 @@
       "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "652109": {
+      "id": "652109",
+      "hash": "d5018aca56e6096b",
+      "source_title": "Will Apple purchase CXMT memory chips by...?",
+      "zh": "蘋果會否在...前採購長辛存儲（CXMT）記憶體晶片？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "655483": {
       "id": "655483",
       "hash": "dc635edf006d26ad",
@@ -751,6 +767,14 @@
       "source_title": "Fed Decision in January?",
       "zh": "聯準會 1 月將做出決策？",
       "translated_at": "2026-12-16T05:38:09.444Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "794064": {
+      "id": "794064",
+      "hash": "4c585e328f36092f",
+      "source_title": "US-Iran Hormuz Agreement by...?",
+      "zh": "美國與伊朗是否會在...前達成荷姆茲海峽協議？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     },
     "798125": {
@@ -793,6 +817,14 @@
       "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1000928": {
+      "id": "1000928",
+      "hash": "fe06738d7f5dcf48",
+      "source_title": "Houthis enter Aden by...?",
+      "zh": "胡塞武裝會在...前進入亞丁嗎？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1025305": {
       "id": "1025305",
       "hash": "d5fcd4a062b46692",
@@ -815,6 +847,14 @@
       "source_title": "Israeli airspace closed by...? (Excluding Holiday Closures)",
       "zh": "以色列領空將在何時之前關閉？（不含假日關閉）",
       "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1040303": {
+      "id": "1040303",
+      "hash": "f52cb50c53a314a0",
+      "source_title": "Anthropic announces bankruptcy by...?",
+      "zh": "Anthropic 會在...前宣布破產嗎？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1045438": {
@@ -887,6 +927,14 @@
       "source_title": "What will the median home value in the Austin Metro area be on December 31?",
       "zh": "奧斯汀都會區的中位數房價在 12 月 31 日會是多少？",
       "translated_at": "2026-12-23T03:24:58.560Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1150959": {
+      "id": "1150959",
+      "hash": "914b16736ad4d818",
+      "source_title": "Zelenskyy out as Ukraine president by June 30, 2027?",
+      "zh": "澤倫斯基會在 2027 年 6 月 30 日前卸任烏克蘭總統嗎？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1177681": {
@@ -1047,6 +1095,14 @@
       "source_title": "Strait of Hormuz traffic returns to normal by...?",
       "zh": "荷姆茲海峽通航會在何時恢復正常？",
       "translated_at": "2026-12-21T02:20:32.818Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1383735": {
+      "id": "1383735",
+      "hash": "952d802462537617",
+      "source_title": "Bab el-Mandeb Strait effectively closed by...?",
+      "zh": "曼德海峽是否會在...前實際關閉？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1405176": {
@@ -1625,6 +1681,14 @@
       "translated_at": "2026-12-22T03:58:43.867Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1550180": {
+      "id": "1550180",
+      "hash": "f7d1bd2fa5c44a07",
+      "source_title": "Fed Funds Rate Hit In 2027?",
+      "zh": "聯邦資金利率會在 2027 年達到多少？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1550312": {
       "id": "1550312",
       "hash": "821c6696dedf085b",
@@ -2185,6 +2249,14 @@
       "translated_at": "2026-12-26T03:08:30.673Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1614689": {
+      "id": "1614689",
+      "hash": "f1e81170b6f9f98c",
+      "source_title": "What will WTI Crude Oil (WTI) hit in January 2027?",
+      "zh": "WTI 原油（WTI）在 2027 年 1 月將觸及多少？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1616871": {
       "id": "1616871",
       "hash": "507d6dec7e416983",
@@ -2207,6 +2279,22 @@
       "source_title": "What price will Bitcoin hit on December 26?",
       "zh": "比特幣在 12 月 26 日將達到什麼價格？",
       "translated_at": "2026-12-27T02:40:47.489Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1621469": {
+      "id": "1621469",
+      "hash": "8292e78c3436a227",
+      "source_title": "Ethereum above ___ on January 2?",
+      "zh": "1 月 2 日以太幣高於 ___？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1621470": {
+      "id": "1621470",
+      "hash": "9cc51d6684245d75",
+      "source_title": "Bitcoin price on January 2?",
+      "zh": "1 月 2 日比特幣價格是多少？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1621472": {
@@ -2241,6 +2329,14 @@
       "translated_at": "2026-12-28T02:56:55.286Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1626478": {
+      "id": "1626478",
+      "hash": "cde643402fab3325",
+      "source_title": "Bitcoin above ___ on January 3?",
+      "zh": "1 月 3 日比特幣高於 ___？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1629304": {
       "id": "1629304",
       "hash": "5e240ba26fe453e2",
@@ -2265,6 +2361,14 @@
       "translated_at": "2026-12-31T03:44:54.823Z",
       "model": "gemini-3.5-flash-lite"
     },
+    "1631766": {
+      "id": "1631766",
+      "hash": "4efd1b0f362bc191",
+      "source_title": "Bitcoin above ___ on January 4?",
+      "zh": "1 月 4 日比特幣高於 ___？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
     "1632883": {
       "id": "1632883",
       "hash": "b21faedaffc8248f",
@@ -2279,6 +2383,14 @@
       "source_title": "US-Cuba effective ceasefire continues through...?",
       "zh": "美古實質停火持續到...？",
       "translated_at": "2026-12-29T04:43:10.950Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1633829": {
+      "id": "1633829",
+      "hash": "70b36d747a3b83b9",
+      "source_title": "US announces evacuation of Havana Embassy by...?",
+      "zh": "美國會在...前宣布撤離駐哈瓦那大使館嗎？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     },
     "1634612": {
@@ -2327,6 +2439,38 @@
       "source_title": "US-Iran effective ceasefire continues through...?",
       "zh": "美伊實質停火持續到...？",
       "translated_at": "2027-01-01T03:51:29.928Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1649332": {
+      "id": "1649332",
+      "hash": "4d60e5a7d144a9f5",
+      "source_title": "What price will Bitcoin hit on January 1?",
+      "zh": "比特幣在 1 月 1 日將觸及什麼價格？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1649333": {
+      "id": "1649333",
+      "hash": "fda7612ee056b284",
+      "source_title": "What price will Ethereum hit on January 1?",
+      "zh": "以太幣在 1 月 1 日將觸及什麼價格？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1649375": {
+      "id": "1649375",
+      "hash": "e8e15abb905544e2",
+      "source_title": "What price will Bitcoin hit in January?",
+      "zh": "比特幣在 1 月將觸及什麼價格？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "1649376": {
+      "id": "1649376",
+      "hash": "904fb1e714dca5b4",
+      "source_title": "What price will Ethereum hit in January?",
+      "zh": "以太幣在 1 月將觸及什麼價格？",
+      "translated_at": "2027-01-02T03:32:55.515Z",
       "model": "gemini-3.5-flash-lite"
     }
   }
