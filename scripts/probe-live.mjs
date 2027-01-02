@@ -172,6 +172,20 @@ if (process.argv[2] === "levels") {
   for (const r of L.evalMethods(D)) for (const [t, s] of [["訓練", r.train], ["測試", r.test]]) if (s) console.log(`${t}｜${r.name}｜${s.n}｜${s.mae}｜${s.gapMae}｜${s.dir}｜${s.keep}｜${s.inBand}｜${s.hitP}｜${s.hitS}｜${s.band}`);
   process.exit(0);
 }
+if (process.argv[2] === "history") {
+  // 每日歷史存檔（scripts/history.mjs）的來源檢查：最近一個交易日、約 1 年前、約 5 年前各一天，只印每段檔數與 2330 的內容，不寫檔
+  const { doDay, isoTw, NEED, section, SOURCES } = await import("./history.mjs"); let bad = 0;
+  for (const back of [1, 365, 1826]) for (let k = 0; k < 12; k++) {
+    const d = isoTw(Date.now() - (back + k) * 864e5); if (new Date(d).getUTCDay() % 6 === 0) continue;
+    const r = await doDay(d, { store: null, gap: 3000 }); if (r.state === "休市") continue;
+    if (r.miss?.length || r.state === "連線失敗") bad++; console.log("==", d, r.state, "必要段落缺", r.miss?.join("、") || "無", "／", NEED.length);
+    for (const s of ["px.twse", "margin.twse", "val.twse"]) { const x = await section(s, d); console.log("  ", s, "2330", JSON.stringify(x.rows?.["2330"] ?? x.why)); await sleep(3000); } break;
+  }
+  // 櫃買個股法人的原始格式（欄位名稱、第一列），確認 parseInstTpex 的位置
+  { const { getJSON } = await import("../api/_lib/_tw.js"); let d = isoTw(Date.now() - 864e5); while (new Date(d).getUTCDay() % 6 === 0) d = isoTw(Date.parse(d) - 864e5);
+    for (const u of SOURCES["inst.tpex"][0](d)) { try { const j = await getJSON(u, 30000), t = j.tables?.[0] || j; console.log("== inst.tpex", u.split("?")[0], j.date, t.date, "欄", t.fields?.length, JSON.stringify(t.fields), "列", t.data?.length ?? j.aaData?.length, JSON.stringify((t.data || j.aaData)?.[0])); } catch (e) { console.log("== inst.tpex", u.split("?")[0], e.message); } await sleep(3000); } }
+  console.log(bad ? `有 ${bad} 天不齊` : "三天都齊全", Object.keys(SOURCES).length, "段"); process.exit(0);
+}
 if (process.argv[2] === "fred") {
   // 總經數據排程（scripts/macro.mjs）同一套：FRED 官方介面＋CSV，看幾個數列拿得到、拿不到的原因（不印金鑰）
   const { buildMacro } = await import("../api/_lib/macro.js"), t0 = Date.now(), j = await buildMacro();
